@@ -329,6 +329,9 @@ static const SDL_GPUBootstrap *backends[] = {
 #ifdef SDL_GPU_VULKAN
     &VulkanDriver,
 #endif
+#ifdef SDL_GPU_WEBGPU
+    &WebGPUDriver,
+#endif
     NULL
 };
 #endif // !SDL_GPU_DISABLED
@@ -671,6 +674,9 @@ static void SDL_GPU_FillProperties(
     }
     if (format_flags & SDL_GPU_SHADERFORMAT_METALLIB) {
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_METALLIB_BOOLEAN, true);
+    }
+    if (format_flags & SDL_GPU_SHADERFORMAT_WGSL) {
+        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_WGSL_BOOLEAN, true);
     }
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug_mode);
     SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, name);
@@ -1411,6 +1417,11 @@ SDL_GPUBuffer *SDL_CreateGPUBuffer(
         }
     }
 
+    if (createinfo->size < 4) {
+        SDL_SetError("Cannot create a buffer with size less than 4 bytes");
+        return NULL;
+    }
+
     const char *debugName = SDL_GetStringProperty(createinfo->props, SDL_PROP_GPU_BUFFER_CREATE_NAME_STRING, NULL);
 
     return device->CreateBuffer(
@@ -1436,6 +1447,15 @@ SDL_GPUTransferBuffer *SDL_CreateGPUTransferBuffer(
             createinfo->usage != SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD) {
             SDL_assert_release(!"Invalid transfer buffer usage!");
         }
+
+        if (createinfo->size < 4) {
+            SDL_assert_release(!"Cannot create a transfer buffer with size less than 4 bytes!");
+        }
+    }
+
+    if (createinfo->size < 4) {
+        SDL_SetError("Cannot create a transfer buffer with size less than 4 bytes");
+        return NULL;
     }
 
     const char *debugName = SDL_GetStringProperty(createinfo->props, SDL_PROP_GPU_TRANSFERBUFFER_CREATE_NAME_STRING, NULL);
@@ -3541,6 +3561,13 @@ bool SDL_WaitForGPUFences(
     CHECK_PARAM(fences == NULL) {
         SDL_InvalidParamError("fences");
         return false;
+    }
+
+    for (Uint32 i = 0; i < num_fences; ++i) {
+        CHECK_PARAM(fences[i] == NULL) {
+            SDL_InvalidParamError("fences");
+            return false;
+        }
     }
 
     return device->WaitForFences(

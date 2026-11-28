@@ -725,12 +725,6 @@ bool SDL_InitVideo(const char *driver_name)
         return false;
     }
 
-    // Make sure some displays were added
-    if (_this->num_displays == 0) {
-        SDL_QuitVideo();
-        return SDL_SetError("The video driver did not add any displays");
-    }
-
     SDL_AddHintCallback(SDL_HINT_VIDEO_SYNC_WINDOW_OPERATIONS, SDL_SyncHintWatcher, NULL);
 
     /* Disable the screen saver by default. This is a change from <= 2.0.1,
@@ -1027,8 +1021,12 @@ SDL_VideoDisplay *SDL_GetVideoDisplayForWindow(SDL_Window *window)
 
 SDL_DisplayID SDL_GetPrimaryDisplay(void)
 {
-    if (!_this || _this->num_displays == 0) {
+    if (!_this) {
         SDL_UninitializedVideo();
+        return 0;
+    }
+    if (_this->num_displays == 0) {
+        SDL_SetError("No displays available");
         return 0;
     }
     return _this->displays[0]->id;
@@ -1925,8 +1923,9 @@ static void SDL_CheckWindowDisplayScaleChanged(SDL_Window *window)
     if (_this->GetWindowContentScale) {
         display_scale = _this->GetWindowContentScale(_this, window);
     } else {
+        const SDL_VideoDisplay *display = SDL_GetVideoDisplay(window->displayID);
         const float pixel_density = SDL_GetWindowPixelDensity(window);
-        const float content_scale = SDL_GetDisplayContentScale(window->displayID);
+        const float content_scale = display ? display->content_scale : 1.0f;
 
         display_scale = pixel_density * content_scale;
     }
@@ -1957,8 +1956,8 @@ bool SDL_UpdateFullscreenMode(SDL_Window *window, SDL_FullscreenOp fullscreen, b
     if (fullscreen) {
         display = SDL_GetVideoDisplayForFullscreenWindow(window);
         if (!display) {
-            // This should never happen, but it did...
-            goto done;
+            SDL_SetError("No display available for fullscreen");
+            goto error;
         }
     } else {
         for (i = 0; i < _this->num_displays; ++i) {
@@ -2148,14 +2147,18 @@ bool SDL_UpdateFullscreenMode(SDL_Window *window, SDL_FullscreenOp fullscreen, b
         }
     }
 
+#if defined(SDL_PLATFORM_MACOS) && defined(SDL_VIDEO_DRIVER_COCOA)
 done:
+#endif
     window->last_fullscreen_exclusive_display = display && (window->flags & SDL_WINDOW_FULLSCREEN) && window->fullscreen_exclusive ? display->id : 0;
     return true;
 
 error:
     if (fullscreen) {
         // Something went wrong and the window is no longer fullscreen.
+        SDL_PushError();
         SDL_UpdateFullscreenMode(window, SDL_FULLSCREEN_OP_LEAVE, commit);
+        SDL_PopError();
     }
     return false;
 }
@@ -2236,7 +2239,7 @@ SDL_PixelFormat SDL_GetWindowPixelFormat(SDL_Window *window)
 }
 
 #define CREATE_FLAGS \
-    (SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_POPUP_MENU | SDL_WINDOW_UTILITY | SDL_WINDOW_TOOLTIP | SDL_WINDOW_VULKAN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_METAL | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_FILL_DOCUMENT)
+    (SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_POPUP_MENU | SDL_WINDOW_UTILITY | SDL_WINDOW_TOOLTIP | SDL_WINDOW_VULKAN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_METAL | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_FILL_DOCUMENT | SDL_WINDOW_MOUSE_PASSTHROUGH)
 
 static SDL_INLINE bool IsAcceptingDragAndDrop(void)
 {
@@ -2337,10 +2340,25 @@ static void SDL_FinishWindowCreation(SDL_Window *window, SDL_WindowFlags flags)
 {
     PrepareDragAndDropSupport(window);
 
+    // This is applied to external windows too, since SDL filters mouse events based on this flag
+    if ((window->flags & SDL_WINDOW_MOUSE_PASSTHROUGH) &&
+        (!_this->SetWindowMousePassthrough ||
+         !_this->SetWindowMousePassthrough(_this, window, true))) {
+        window->flags &= ~SDL_WINDOW_MOUSE_PASSTHROUGH;
+    }
+
+    // Restore the window opacity if the window is being recreated.
+    if (window->opacity < 1.0f) {
+        if (!_this->SetWindowOpacity(_this, window, window->opacity)) {
+            window->opacity = 1.0f;
+        }
+    }
+
     if (window->flags & SDL_WINDOW_EXTERNAL) {
         // Whoever has created the window has already applied whatever flags are needed
     } else {
         ApplyWindowFlags(window, flags);
+
         if (!(flags & SDL_WINDOW_HIDDEN)) {
             SDL_ShowWindow(window);
         }
@@ -2386,6 +2404,7 @@ static struct {
     { SDL_PROP_WINDOW_CREATE_MINIMIZED_BOOLEAN,          SDL_WINDOW_MINIMIZED,           false },
     { SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN,              SDL_WINDOW_MODAL,               false },
     { SDL_PROP_WINDOW_CREATE_MOUSE_GRABBED_BOOLEAN,      SDL_WINDOW_MOUSE_GRABBED,       false },
+    { SDL_PROP_WINDOW_CREATE_MOUSE_PASSTHROUGH_BOOLEAN,  SDL_WINDOW_MOUSE_PASSTHROUGH,   false },
     { SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN,             SDL_WINDOW_OPENGL,              false },
     { SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN,          SDL_WINDOW_RESIZABLE,           false },
     { SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN,        SDL_WINDOW_TRANSPARENT,         false },
@@ -2496,10 +2515,13 @@ SDL_Window *SDL_CreateWindowWithProperties(SDL_PropertiesID props)
         }
 
         SDL_zero(bounds);
-        SDL_GetDisplayUsableBounds(displayID, &bounds);
-        if (w > bounds.w || h > bounds.h) {
+        if (!SDL_GetDisplayUsableBounds(displayID, &bounds) || w > bounds.w || h > bounds.h) {
             // This window is larger than the usable bounds, just center on the display
-            SDL_GetDisplayBounds(displayID, &bounds);
+            if (!SDL_GetDisplayBounds(displayID, &bounds)) {
+                // There are no displays, put the window at the origin
+                bounds.w = w;
+                bounds.h = h;
+            }
         }
         if (SDL_WINDOWPOS_ISCENTERED(x) || SDL_WINDOWPOS_ISUNDEFINED(x)) {
             if (SDL_WINDOWPOS_ISUNDEFINED(x)) {
@@ -2576,11 +2598,12 @@ SDL_Window *SDL_CreateWindowWithProperties(SDL_PropertiesID props)
     if (flags & SDL_WINDOW_FULLSCREEN || IsFullscreenOnly(_this)) {
         SDL_Rect bounds;
 
-        SDL_GetDisplayBounds(display ? display->id : SDL_GetPrimaryDisplay(), &bounds);
-        window->x = bounds.x;
-        window->y = bounds.y;
-        window->w = bounds.w;
-        window->h = bounds.h;
+        if (display && SDL_GetDisplayBounds(display->id, &bounds)) {
+            window->x = bounds.x;
+            window->y = bounds.y;
+            window->w = bounds.w;
+            window->h = bounds.h;
+        }
         window->pending_flags |= SDL_WINDOW_FULLSCREEN;
         flags |= SDL_WINDOW_FULLSCREEN;
     }
@@ -2596,6 +2619,9 @@ SDL_Window *SDL_CreateWindowWithProperties(SDL_PropertiesID props)
 
     if (!_this->SetWindowFillDocument) {
         window->flags &= ~SDL_WINDOW_FILL_DOCUMENT;  // not an error, just unsupported here, so remove the flag.
+    }
+    if (!_this->SetWindowMousePassthrough) {
+        window->flags &= ~SDL_WINDOW_MOUSE_PASSTHROUGH;  // not an error, just unsupported here, so remove the flag.
     }
 
     if (_this->windows) {
@@ -3063,7 +3089,9 @@ bool SDL_SetWindowPosition(SDL_Window *window, int x, int y)
         SDL_zero(bounds);
         if (!SDL_GetDisplayUsableBounds(displayID, &bounds) || w > bounds.w || h > bounds.h) {
             if (!SDL_GetDisplayBounds(displayID, &bounds)) {
-                return false;
+                // There are no displays, put the window at the origin
+                bounds.w = w;
+                bounds.h = h;
             }
         }
         if (SDL_WINDOWPOS_ISCENTERED(x)) {
@@ -3296,8 +3324,8 @@ bool SDL_SetWindowAspectRatio(SDL_Window *window, float min_aspect, float max_as
     }
 
     // Ensure that window has the correct aspect ratio
-    int w = window->last_size_pending ? window->pending.w : window->floating.w;
-    int h = window->last_size_pending ? window->pending.h : window->floating.h;
+    int w = window->last_size_pending ? window->pending.w : window->windowed.w;
+    int h = window->last_size_pending ? window->pending.h : window->windowed.h;
     return SDL_SetWindowSize(window, w, h);
 }
 
@@ -3400,8 +3428,8 @@ bool SDL_SetWindowMinimumSize(SDL_Window *window, int min_w, int min_h)
     }
 
     // Ensure that window is not smaller than minimal size
-    int w = window->last_size_pending ? window->pending.w : window->floating.w;
-    int h = window->last_size_pending ? window->pending.h : window->floating.h;
+    int w = window->last_size_pending ? window->pending.w : window->windowed.w;
+    int h = window->last_size_pending ? window->pending.h : window->windowed.h;
     return SDL_SetWindowSize(window, w, h);
 }
 
@@ -3440,8 +3468,8 @@ bool SDL_SetWindowMaximumSize(SDL_Window *window, int max_w, int max_h)
     }
 
     // Ensure that window is not larger than maximal size
-    int w = window->last_size_pending ? window->pending.w : window->floating.w;
-    int h = window->last_size_pending ? window->pending.h : window->floating.h;
+    int w = window->last_size_pending ? window->pending.w : window->windowed.w;
+    int h = window->last_size_pending ? window->pending.h : window->windowed.h;
     return SDL_SetWindowSize(window, w, h);
 }
 
@@ -3840,6 +3868,12 @@ bool SDL_SetWindowOpacity(SDL_Window *window, float opacity)
         opacity = 1.0f;
     }
 
+    if (window->flags & SDL_WINDOW_FULLSCREEN) {
+        // Fullscreen windows are always opaque, this will be applied when the window leaves fullscreen
+        window->opacity = opacity;
+        return true;
+    }
+
     result = _this->SetWindowOpacity(_this, window, opacity);
     if (result) {
         window->opacity = opacity;
@@ -3853,6 +3887,60 @@ float SDL_GetWindowOpacity(SDL_Window *window)
     CHECK_WINDOW_MAGIC(window, -1.0f);
 
     return window->opacity;
+}
+
+bool SDL_IsMousePassthroughWindow(SDL_Window *window)
+{
+    if (window && (window->flags & SDL_WINDOW_MOUSE_PASSTHROUGH)) {
+        return true;
+    }
+    return false;
+}
+
+bool SDL_SetWindowMousePassthrough(SDL_Window *window, bool passthrough)
+{
+    CHECK_WINDOW_MAGIC(window, false);
+
+    const bool want = (passthrough != false); // normalize the flag.
+    const bool have = ((window->flags & SDL_WINDOW_MOUSE_PASSTHROUGH) != 0);
+    if (want == have) {
+        return true;
+    }
+
+    if (!_this->SetWindowMousePassthrough) {
+        return SDL_Unsupported();
+    }
+
+    // Set the window flag so the backends can update appropriately
+    if (want) {
+        window->flags |= SDL_WINDOW_MOUSE_PASSTHROUGH;
+    } else {
+        window->flags &= ~SDL_WINDOW_MOUSE_PASSTHROUGH;
+    }
+    if (!_this->SetWindowMousePassthrough(_this, window, want)) {
+        // Undo the flags we set above
+        if (want) {
+            window->flags &= ~SDL_WINDOW_MOUSE_PASSTHROUGH;
+        } else {
+            window->flags |= SDL_WINDOW_MOUSE_PASSTHROUGH;
+        }
+        return false;
+    }
+
+    // The window doesn't get mouse events anymore, so send the mouse leave event now.
+    // Automatic mouse capture stays until any held buttons are released.
+    if (want && SDL_GetMouseFocus() == window) {
+        SDL_SetMouseFocus(NULL);
+    }
+
+    // The mouse isn't grabbed or confined while mouse passthrough is enabled
+    if (window->flags & SDL_WINDOW_MOUSE_GRABBED) {
+        SDL_UpdateWindowGrab(window);
+    }
+    if (_this->SetWindowMouseRect && !SDL_RectEmpty(&window->mouse_rect)) {
+        _this->SetWindowMouseRect(_this, window);
+    }
+    return true;
 }
 
 bool SDL_SetWindowParent(SDL_Window *window, SDL_Window *parent)
@@ -4000,7 +4088,9 @@ void SDL_UpdateWindowGrab(SDL_Window *window)
     bool keyboard_grabbed, mouse_grabbed;
 
     if (window->flags & SDL_WINDOW_INPUT_FOCUS) {
-        if (SDL_GetMouse()->relative_mode || (window->flags & SDL_WINDOW_MOUSE_GRABBED)) {
+        if (SDL_IsMousePassthroughWindow(window)) {
+            mouse_grabbed = false;
+        } else if (SDL_GetMouse()->relative_mode || (window->flags & SDL_WINDOW_MOUSE_GRABBED)) {
             mouse_grabbed = true;
         } else {
             mouse_grabbed = false;
@@ -4289,6 +4379,19 @@ void SDL_OnWindowHidden(SDL_Window *window)
     SDL_UpdateFullscreenMode(window, SDL_FULLSCREEN_OP_LEAVE, false);
 }
 
+void SDL_OnWindowFullscreenChanged(SDL_Window *window)
+{
+    if (_this->SetWindowOpacity && window->opacity < 1.0f) {
+        float opacity;
+        if (window->flags & SDL_WINDOW_FULLSCREEN) {
+            opacity = 1.0f;
+        } else {
+            opacity = window->opacity;
+        }
+        _this->SetWindowOpacity(_this, window, opacity);
+    }
+}
+
 void SDL_OnWindowDisplayChanged(SDL_Window *window)
 {
     // Don't run this if a fullscreen change was made in an event watcher callback in response to a display changed event.
@@ -4317,6 +4420,13 @@ void SDL_OnWindowDisplayChanged(SDL_Window *window)
 
         if (SDL_WINDOW_FULLSCREEN_VISIBLE(window)) {
             SDL_UpdateFullscreenMode(window, SDL_FULLSCREEN_OP_UPDATE, true);
+        }
+    }
+
+    if (!SDL_DriverSendsHDRChanges(_this)) {
+        SDL_VideoDisplay *display = SDL_GetVideoDisplayForWindow(window);
+        if (display) {
+            SDL_SetWindowHDRProperties(window, &display->HDR, true);
         }
     }
 
@@ -4355,6 +4465,21 @@ void SDL_CheckWindowPixelSizeChanged(SDL_Window *window)
 void SDL_OnWindowPixelSizeChanged(SDL_Window *window)
 {
     window->surface_valid = false;
+}
+
+void SDL_StartWindowLiveResize(SDL_Window *window)
+{
+    window->is_live_resizing = true;
+}
+
+void SDL_StopWindowLiveResize(SDL_Window *window)
+{
+    window->is_live_resizing = false;
+}
+
+bool SDL_IsWindowLiveResizing(SDL_Window *window)
+{
+    return window && window->is_live_resizing;
 }
 
 void SDL_OnWindowLiveResizeUpdate(SDL_Window *window)
@@ -5828,6 +5953,19 @@ bool SDL_GetTextInputMultiline(SDL_PropertiesID props)
     }
 }
 
+int SDL_GetTextInputKeyboardMargin(SDL_PropertiesID props)
+{
+    if (SDL_HasProperty(props, SDL_PROP_TEXTINPUT_KEYBOARD_MARGIN_NUMBER)) {
+        return (int)SDL_GetNumberProperty(props, SDL_PROP_TEXTINPUT_KEYBOARD_MARGIN_NUMBER, 0);
+    }
+
+    const char *hint = SDL_GetHint(SDL_HINT_TEXTINPUT_KEYBOARD_MARGIN);
+    if (hint && *hint) {
+        return SDL_atoi(hint);
+    }
+    return 0;
+}
+
 static bool AutoShowingScreenKeyboard(void)
 {
     const char *hint = SDL_GetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD);
@@ -6505,6 +6643,24 @@ void *SDL_Metal_GetLayer(SDL_MetalView view)
     } else {
         SDL_SetError("Metal is not supported.");
         return NULL;
+    }
+}
+
+bool SDL_WGPU_CreateSurface(SDL_Window *window, WGPUInstance instance, WGPUSurface *surface)
+{
+    if (_this && _this->WGPU_CreateSurface) {
+        return _this->WGPU_CreateSurface(_this, window, instance, surface);
+    } else {
+        return SDL_SetError("WebGPU is not supported.");
+    }
+}
+
+void SDL_WGPU_DestroySurface(WGPUSurface surface)
+{
+    if (_this && _this->WGPU_DestroySurface) {
+        _this->WGPU_DestroySurface(surface);
+    } else {
+        SDL_SetError("WebGPU is not supported.");
     }
 }
 

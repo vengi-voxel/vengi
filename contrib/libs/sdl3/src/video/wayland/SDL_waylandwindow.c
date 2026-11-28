@@ -38,18 +38,20 @@
 #include "SDL_waylandcolor.h"
 
 #include "alpha-modifier-v1-client-protocol.h"
-#include "xdg-shell-client-protocol.h"
-#include "xdg-decoration-unstable-v1-client-protocol.h"
-#include "idle-inhibit-unstable-v1-client-protocol.h"
-#include "xdg-activation-v1-client-protocol.h"
-#include "viewporter-client-protocol.h"
-#include "fractional-scale-v1-client-protocol.h"
-#include "xdg-foreign-unstable-v2-client-protocol.h"
-#include "xdg-dialog-v1-client-protocol.h"
-#include "frog-color-management-v1-client-protocol.h"
-#include "xdg-toplevel-icon-v1-client-protocol.h"
 #include "color-management-v1-client-protocol.h"
+#include "commit-timing-v1-client-protocol.h"
+#include "fifo-v1-client-protocol.h"
+#include "fractional-scale-v1-client-protocol.h"
+#include "frog-color-management-v1-client-protocol.h"
+#include "idle-inhibit-unstable-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"
+#include "xdg-activation-v1-client-protocol.h"
+#include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-dialog-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-session-management-v1-client-protocol.h"
+#include "xdg-shell-client-protocol.h"
+#include "xdg-toplevel-icon-v1-client-protocol.h"
 #include "xdg-toplevel-tag-v1-client-protocol.h"
 
 #ifdef HAVE_LIBDECOR_H
@@ -376,7 +378,7 @@ static void ConfigureWindowGeometry(SDL_Window *window)
     int viewport_width, viewport_height;
     bool window_size_changed;
     bool buffer_size_changed;
-    const bool is_opaque = !(window->flags & SDL_WINDOW_TRANSPARENT) && window->opacity == 1.0f;
+    const bool is_opaque = !(window->flags & SDL_WINDOW_TRANSPARENT) && (window->opacity == 1.0f || (window->flags & SDL_WINDOW_FULLSCREEN));
 
     if (data->is_fullscreen && window->fullscreen_exclusive) {
         window_width = window->current_fullscreen_mode.w;
@@ -904,6 +906,22 @@ static void UpdateWindowFullscreen(SDL_Window *window, bool fullscreen)
     }
 }
 
+static void SetKeyboardFocus(SDL_Window *window, bool set_focus)
+{
+    SDL_Window *toplevel = window;
+
+    // Find the toplevel parent
+    while (SDL_WINDOW_IS_POPUP(toplevel)) {
+        toplevel = toplevel->parent;
+    }
+
+    toplevel->keyboard_focus = window;
+
+    if (set_focus && !window->is_hiding && !window->is_destroying) {
+        SDL_SetKeyboardFocus(window);
+    }
+}
+
 static const struct wl_callback_listener surface_frame_listener;
 
 static void surface_frame_done(void *data, struct wl_callback *cb, uint32_t time)
@@ -942,6 +960,11 @@ static void surface_frame_done(void *data, struct wl_callback *cb, uint32_t time
                     Wayland_SetWindowModal(SDL_GetVideoDevice(), w, true);
                 }
             }
+        }
+
+        // If this is a popup window, see if it should get keyboard focus.
+        if ((wind->sdlwindow->flags & SDL_WINDOW_POPUP_MENU) && !(wind->sdlwindow->flags & SDL_WINDOW_NOT_FOCUSABLE)) {
+            SetKeyboardFocus(wind->sdlwindow, true);
         }
 
         /* If the window was initially set to the suspended state, send the occluded event now,
@@ -1193,7 +1216,7 @@ static void handle_xdg_toplevel_configure(void *data, struct xdg_toplevel *xdg_t
         /* xdg_toplevel spec states that this is a suggestion.
          * Ignore if less than or greater than max/min size.
          */
-        if ((window->flags & SDL_WINDOW_RESIZABLE) || maximized) {
+        if ((window->flags & SDL_WINDOW_RESIZABLE) || maximized || tiled) {
             if (!width) {
                 /* This happens when the compositor indicates that the size is
                  * up to the client, so use the cached window size here.
@@ -1525,6 +1548,9 @@ static void LibdecorGetMinContentSize(struct libdecor_frame *frame, int *min_w, 
 #elif SDL_LIBDECOR_CHECK_VERSION(0, 2, 0)
     libdecor_frame_get_min_content_size(frame, min_w, min_h);
 #endif
+
+    *min_w = SDL_max(*min_w, 1);
+    *min_h = SDL_max(*min_h, 1);
 }
 
 static void decoration_frame_configure(struct libdecor_frame *frame,
@@ -1547,10 +1573,6 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
 
     static const enum libdecor_window_state tiled_states = (LIBDECOR_WINDOW_STATE_TILED_LEFT | LIBDECOR_WINDOW_STATE_TILED_RIGHT |
                                                             LIBDECOR_WINDOW_STATE_TILED_TOP | LIBDECOR_WINDOW_STATE_TILED_BOTTOM);
-
-    if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_WAITING_FOR_CONFIGURE) {
-        LibdecorGetMinContentSize(frame, &wind->system_limits.min_width, &wind->system_limits.min_height);
-    }
 
     // Window State
     if (libdecor_configuration_get_window_state(configuration, &window_state)) {
@@ -1618,8 +1640,8 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
             }
         }
     } else {
-        if (!(window->flags & SDL_WINDOW_RESIZABLE) && !maximized) {
-            /* If we're a fixed-size, non-maximized window, we know our size for sure.
+        if (!(window->flags & SDL_WINDOW_RESIZABLE) && !maximized && !tiled) {
+            /* If we're a fixed-size, non-maximized, non-tiled window, we know our size for sure.
              * Always assume the configure is wrong.
              */
             if (!wind->scale_to_display) {
@@ -1732,6 +1754,15 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
             }
         }
 
+        /* Libdecor can set arbitrary minimum sizes that don't match the requested minimum size, and there's no
+         * indication when this happens, so the minimum values need to be queried on every configure event.
+         *
+         * For non-resizable windows, this just returns the fixed-size, which can break programmatic resizes.
+         */
+        if (window->flags & SDL_WINDOW_RESIZABLE) {
+            LibdecorGetMinContentSize(frame, &wind->system_limits.min_width, &wind->system_limits.min_height);
+        }
+
         /* Notes on the spec and implementations:
          *
          * - The content limits are only a hint, which the compositor is free to ignore,
@@ -1745,6 +1776,10 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
          *   aspect ratio.
          */
         if (floating) {
+            // Clamp to the system minimums queried earlier, as libdecor sometimes sends sizes below this.
+            wind->requested.logical_width = SDL_max(wind->requested.logical_width, wind->system_limits.min_width);
+            wind->requested.logical_height = SDL_max(wind->requested.logical_height, wind->system_limits.min_height);
+
             if (!wind->scale_to_display) {
                 ApplyGeometryLimits(window,
                                     wind->requested.logical_width, wind->requested.logical_height,
@@ -2073,22 +2108,6 @@ static const struct wp_color_management_surface_feedback_v1_listener color_manag
     handle_surface_feedback_preferred_changed2
 };
 
-static void Wayland_SetKeyboardFocus(SDL_Window *window, bool set_focus)
-{
-    SDL_Window *toplevel = window;
-
-    // Find the toplevel parent
-    while (SDL_WINDOW_IS_POPUP(toplevel)) {
-        toplevel = toplevel->parent;
-    }
-
-    toplevel->keyboard_focus = window;
-
-    if (set_focus && !window->is_hiding && !window->is_destroying) {
-        SDL_SetKeyboardFocus(window);
-    }
-}
-
 bool Wayland_SetWindowHitTest(SDL_Window *window, bool enabled)
 {
     return true; // just succeed, the real work is done elsewhere.
@@ -2400,8 +2419,6 @@ void Wayland_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
                 wl_region_add(region, 0, 0, 0, 0);
                 wl_surface_set_input_region(data->surface, region);
                 wl_region_destroy(region);
-            } else if ((window->flags & SDL_WINDOW_POPUP_MENU) && !(window->flags & SDL_WINDOW_NOT_FOCUSABLE)) {
-                Wayland_SetKeyboardFocus(window, true);
             }
 
             SDL_SetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_XDG_POPUP_POINTER, data->shell_surface.xdg.popup.xdg_popup);
@@ -2500,24 +2517,7 @@ void Wayland_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
      * display, because we need to create the decorations before possibly hiding
      * them immediately afterward.
      */
-#ifdef HAVE_LIBDECOR_H
-    if (data->shell_surface_type == WAYLAND_SHELL_SURFACE_TYPE_LIBDECOR) {
-        // Libdecor plugins can enforce minimum window sizes, so adjust if the initial window size is too small.
-        if (window->windowed.w < data->system_limits.min_width ||
-            window->windowed.h < data->system_limits.min_height) {
-
-            // Warn if the window frame will be larger than the content surface.
-            SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO,
-                        "Window dimensions (%i, %i) are smaller than the system enforced minimum (%i, %i); window borders will be larger than the content surface.",
-                        window->windowed.w, window->windowed.h, data->system_limits.min_width, data->system_limits.min_height);
-
-            data->current.logical_width = SDL_max(window->windowed.w, data->system_limits.min_width);
-            data->current.logical_height = SDL_max(window->windowed.h, data->system_limits.min_height);
-            CommitLibdecorFrame(window);
-        }
-    }
-#endif
-    Wayland_SetWindowResizable(_this, window, !!(window->flags & SDL_WINDOW_RESIZABLE));
+    Wayland_SetWindowResizable(_this, window, (window->flags & SDL_WINDOW_RESIZABLE) != 0);
 
     // We're finally done putting the window together. Try to raise it, if nothing is requesting otherwise.
     if (!(window->flags & SDL_WINDOW_NOT_FOCUSABLE) && SDL_GetHintBoolean(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, true)) {
@@ -2567,7 +2567,7 @@ static void ReleasePopup(SDL_VideoDevice *_this, SDL_Window *popup)
     if ((popup->flags & SDL_WINDOW_POPUP_MENU) && !(popup->flags & SDL_WINDOW_NOT_FOCUSABLE)) {
         SDL_Window *new_focus;
         const bool set_focus = SDL_ShouldRelinquishPopupFocus(popup, &new_focus);
-        Wayland_SetKeyboardFocus(new_focus, set_focus);
+        SetKeyboardFocus(new_focus, set_focus);
     }
 
     xdg_popup_destroy(popupdata->shell_surface.xdg.popup.xdg_popup);
@@ -2929,10 +2929,23 @@ void Wayland_SetWindowResizable(SDL_VideoDevice *_this, SDL_Window *window, bool
 {
     SDL_WindowData *wind = window->internal;
 
+    if (!resizable) {
+        // In a fixed-size layout, freeze the current dimensions after fast-forwarding.
+        FlushPendingEvents(window);
+        if ((window->flags & SDL_WINDOW_MAXIMIZED) || window->tiled) {
+            window->floating.w = window->windowed.w = window->w;
+            window->floating.h = window->windowed.h = window->h;
+        }
+    }
+
+    // Reset the system limits if libdecor changed them.
+    wind->system_limits.min_width = 1;
+    wind->system_limits.min_height = 1;
+
     /* When changing the resize capability on libdecor windows, the limits must always
      * be reapplied, as when libdecor changes states, it overwrites the values internally.
      */
-    SetMinMaxDimensions(window);
+    ConfigureWindowGeometry(window);
     CommitLibdecorFrame(window);
 
     if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_SHOWN) {
@@ -3056,6 +3069,28 @@ bool Wayland_ReconfigureWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_W
         data->shell_surface_type != WAYLAND_SHELL_SURFACE_TYPE_CUSTOM) {
         // Window is already mapped; abort.
         return false;
+    }
+
+    // Clear any presentation objects when reconfiguring.
+    if (data->presentation.frame_callback) {
+        wl_callback_destroy(data->presentation.frame_callback);
+        data->presentation.frame_callback = NULL;
+    }
+    if (data->presentation.fifo) {
+        wp_fifo_v1_destroy(data->presentation.fifo);
+        data->presentation.fifo = NULL;
+    }
+    if (data->presentation.commit_timer) {
+        wp_commit_timer_v1_destroy(data->presentation.commit_timer);
+        data->presentation.commit_timer = NULL;
+    }
+    if (data->presentation.surface_wrapper) {
+        WAYLAND_wl_proxy_wrapper_destroy(data->presentation.surface_wrapper);
+        data->presentation.surface_wrapper = NULL;
+    }
+    if (data->presentation.queue) {
+        WAYLAND_wl_event_queue_destroy(data->presentation.queue);
+        data->presentation.queue = NULL;
     }
 
     /* The caller guarantees that only one of the GL or Vulkan flags will be set.
@@ -3337,21 +3372,23 @@ void Wayland_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
      */
     FlushPendingEvents(window);
 
-    const bool maximized = (window->flags & SDL_WINDOW_MAXIMIZED) != 0;
-    const bool resizable_state = !(window->flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN));
-
-    /* Maximized and fullscreen windows don't get resized, and the new size is ignored
-     * if this is just to recalculate the min/max or aspect limits on a tiled window.
+    /* The sizes of maximized and fullscreen windows are dictated by the compositor.
      *
      * Some compositors will mark tiled windows as maximized. In these cases, the content
      * size is recalculated, but window size itself is left alone, as the spec states that
      * the configure size of a maximized window must be obeyed.
      */
-    if (resizable_state || (window->tiled && !wind->limits_changed) ||
-        wind->shell_surface_type == WAYLAND_SHELL_SURFACE_TYPE_CUSTOM) {
+    const bool resizable_state = !(window->flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN));
 
-        // Don't change the window size if maximized and tiled.
-        if (!maximized) {
+    if (resizable_state || wind->shell_surface_type == WAYLAND_SHELL_SURFACE_TYPE_CUSTOM) {
+        /* Only try to resize tiled windows if this isn't in response to a limits change.
+         *
+         * The spec doesn't explicitly prohibit programmatically resizing tiled windows,
+         * but it won't be done unless directly requested since compositors typically
+         * either don't allow it, or the window and tiled arrangement ends up in some
+         * semi-broken state.
+         */
+        if (!window->tiled || (window->tiled && !wind->limits_changed)) {
             if (!wind->scale_to_display) {
                 wind->requested.logical_width = window->pending.w;
                 wind->requested.logical_height = window->pending.h;
@@ -3361,21 +3398,21 @@ void Wayland_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
                 wind->requested.pixel_width = window->pending.w;
                 wind->requested.pixel_height = window->pending.h;
             }
-        }
-
-        /* If a non-resizable window somehow wound up in the tiled state, store the new
-         * size in the floating parameters so the size will be preserved for future
-         * configure events.
-         *
-         * This shouldn't happen, but apparently it can on at least one compositor...
-         */
-        if (window->tiled && !(window->flags & SDL_WINDOW_RESIZABLE)) {
-            window->floating.w = window->pending.w;
-            window->floating.h = window->pending.h;
+        } else {
+            window->last_size_pending = false;
         }
     } else {
         // Can't resize the window.
         window->last_size_pending = false;
+    }
+
+    /* If a non-resizable window somehow wound up in the tiled state, and this isn't
+     * just a limits change, store the new size in the floating parameters so the
+     * size will be preserved for future configure events.
+     */
+    if (window->tiled && !wind->limits_changed && !(window->flags & SDL_WINDOW_RESIZABLE)) {
+        window->floating.w = window->pending.w;
+        window->floating.h = window->pending.h;
     }
 
     wind->limits_changed = false;
@@ -3470,6 +3507,27 @@ bool Wayland_SetWindowOpacity(SDL_VideoDevice *_this, SDL_Window *window, float 
     }
 
     return SDL_SetError("wayland: set window opacity failed; compositor lacks support for the required wp_alpha_modifier_v1 protocol");
+}
+
+bool Wayland_SetWindowMousePassthrough(SDL_VideoDevice *_this, SDL_Window *window, bool passthrough)
+{
+    SDL_VideoData *viddata = _this->internal;
+    SDL_WindowData *data = window->internal;
+
+    // Tooltips and mouse passthrough windows never receive mouse input
+    if (window->flags & (SDL_WINDOW_TOOLTIP | SDL_WINDOW_MOUSE_PASSTHROUGH)) {
+        struct wl_region *region = wl_compositor_create_region(viddata->compositor);
+        if (!region) {
+            return SDL_OutOfMemory();
+        }
+        wl_surface_set_input_region(data->surface, region);
+        wl_region_destroy(region);
+    } else {
+        wl_surface_set_input_region(data->surface, NULL);
+    }
+
+    // The input region is double-buffered and is applied with the next surface commit
+    return true;
 }
 
 void Wayland_SetWindowTitle(SDL_VideoDevice *_this, SDL_Window *window)
@@ -3679,10 +3737,10 @@ bool Wayland_SetWindowFocusable(SDL_VideoDevice *_this, SDL_Window *window, bool
             if (!focusable && (window->flags & SDL_WINDOW_INPUT_FOCUS)) {
                 SDL_Window *new_focus;
                 const bool set_focus = SDL_ShouldRelinquishPopupFocus(window, &new_focus);
-                Wayland_SetKeyboardFocus(new_focus, set_focus);
+                SetKeyboardFocus(new_focus, set_focus);
             } else if (focusable) {
                 if (SDL_ShouldFocusPopup(window)) {
-                    Wayland_SetKeyboardFocus(window, true);
+                    SetKeyboardFocus(window, true);
                 }
             }
         }
@@ -3836,6 +3894,12 @@ void Wayland_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
 
         if (wind->presentation.frame_callback) {
             wl_callback_destroy(wind->presentation.frame_callback);
+        }
+        if (wind->presentation.fifo) {
+            wp_fifo_v1_destroy(wind->presentation.fifo);
+        }
+        if (wind->presentation.commit_timer) {
+            wp_commit_timer_v1_destroy(wind->presentation.commit_timer);
         }
         if (wind->presentation.surface_wrapper) {
             WAYLAND_wl_proxy_wrapper_destroy(wind->presentation.surface_wrapper);

@@ -1104,10 +1104,13 @@ static bool HIDAPI_CreateCombinedJoyCons(void)
             children[0] = joycons[0];
             children[1] = joycons[1];
 
+            // Use the product from the GUID, not the charging grip product_id
+            SDL_GetJoystickGUIDInfo(joycons[0]->guid, NULL, &product, NULL, NULL);
+
             SDL_zero(info);
             info.path = "nintendo_joycons_combined";
             info.vendor_id = USB_VENDOR_NINTENDO;
-            if (joycons[0]->product_id == USB_PRODUCT_NINTENDO_SWITCH_JOYCON_LEFT) {
+            if (product == USB_PRODUCT_NINTENDO_SWITCH_JOYCON_LEFT) {
                 info.product_id = USB_PRODUCT_NINTENDO_SWITCH_JOYCON_PAIR;
             } else {
                 info.product_id = USB_PRODUCT_NINTENDO_SWITCH2_JOYCON_PAIR;
@@ -1531,13 +1534,6 @@ static bool HIDAPI_JoystickOpen(SDL_Joystick *joystick, SDL_JoystickDevice *joys
     if (device->num_joysticks == 0) {
         SDL_free(hwdata);
         return SDL_SetError("HIDAPI device disconnected while opening");
-    }
-
-    // Set the default connection state, can be overridden below
-    if (device->is_bluetooth) {
-        joystick->connection_state = SDL_JOYSTICK_CONNECTION_WIRELESS;
-    } else {
-        joystick->connection_state = SDL_JOYSTICK_CONNECTION_WIRED;
     }
 
     if (!device->driver->OpenJoystick(device, joystick)) {

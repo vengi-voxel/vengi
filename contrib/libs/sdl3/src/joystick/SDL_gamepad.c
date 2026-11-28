@@ -122,9 +122,11 @@ typedef struct
 
 static GamepadMapping_t *s_pSupportedGamepads SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
 static GamepadMapping_t *s_pDefaultMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
-static GamepadMapping_t *s_pXInputMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
 static MappingChangeTracker *s_mappingChangeTracker SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
 static SDL_HashTable *s_gamepadInstanceIDs SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+#ifdef SDL_JOYSTICK_XINPUT
+static GamepadMapping_t *s_pXInputMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+#endif
 
 #define _guarded SDL_GUARDED_BY(SDL_joystick_lock)
 
@@ -1193,9 +1195,9 @@ static GamepadMapping_t *SDL_CreateMappingForHIDAPIGamepad(SDL_GUID guid)
             const bool map_nunchuck_left_side = true;
 
             if (map_nunchuck_left_side) {
-                SDL_strlcat(mapping_string, "a:b0,b:b1,back:b4,dpdown:b12,dpleft:b13,dpright:b14,dpup:b11,guide:b5,leftshoulder:b9,lefttrigger:a4,leftx:a0,lefty:a1,start:b6,x:b2,y:b3,", sizeof(mapping_string));
+                SDL_strlcat(mapping_string, "a:b0,b:b1,back:b4,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b5,leftshoulder:b9,lefttrigger:a4,leftx:a0,lefty:a1,start:b6,x:b2,y:b3,", sizeof(mapping_string));
             } else {
-                SDL_strlcat(mapping_string, "a:b0,b:b1,back:b4,dpdown:b12,dpleft:b13,dpright:b14,dpup:b11,guide:b5,rightshoulder:b9,righttrigger:a4,rightx:a0,righty:a1,start:b6,x:b2,y:b3,", sizeof(mapping_string));
+                SDL_strlcat(mapping_string, "a:b0,b:b1,back:b4,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b5,rightshoulder:b9,righttrigger:a4,rightx:a0,righty:a1,start:b6,x:b2,y:b3,", sizeof(mapping_string));
             }
         } break;
         default:
@@ -1223,11 +1225,12 @@ static GamepadMapping_t *SDL_CreateMappingForHIDAPIGamepad(SDL_GUID guid)
                 product == USB_PRODUCT_8BITDO_SN30_PRO_BT ||
                 product == USB_PRODUCT_8BITDO_PRO_2 ||
                 product == USB_PRODUCT_8BITDO_PRO_2_BT ||
+                product == USB_PRODUCT_8BITDO_ULTIMATE2_BT ||
                 product == USB_PRODUCT_8BITDO_PRO_3)) {
             SDL_strlcat(mapping_string, "a:b1,b:b0,back:b4,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b5,leftshoulder:b9,leftstick:b7,lefttrigger:a4,leftx:a0,lefty:a1,rightshoulder:b10,rightstick:b8,righttrigger:a5,rightx:a2,righty:a3,start:b6,x:b3,y:b2,hint:!SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,", sizeof(mapping_string));
             if (product == USB_PRODUCT_8BITDO_PRO_2 || product == USB_PRODUCT_8BITDO_PRO_2_BT) {
                 SDL_strlcat(mapping_string, "paddle1:b14,paddle2:b13,", sizeof(mapping_string));
-            } else if (product == USB_PRODUCT_8BITDO_PRO_3) {
+            } else if (product == USB_PRODUCT_8BITDO_PRO_3 || product == USB_PRODUCT_8BITDO_ULTIMATE2_BT) {
                 SDL_strlcat(mapping_string, "paddle1:b12,paddle2:b11,paddle3:b14,paddle4:b13,", sizeof(mapping_string));
             }
     } else if (vendor == USB_VENDOR_8BITDO &&
@@ -1310,7 +1313,10 @@ static GamepadMapping_t *SDL_CreateMappingForHIDAPIGamepad(SDL_GUID guid)
             }
         } else if (vendor == USB_VENDOR_8BITDO && product == USB_PRODUCT_8BITDO_ULTIMATE2_WIRELESS) {
             SDL_strlcat(mapping_string, "paddle1:b12,paddle2:b11,paddle3:b14,paddle4:b13,", sizeof(mapping_string));
-        } else if (vendor == USB_VENDOR_8BITDO && product == USB_PRODUCT_8BITDO_ULTIMATE2C_WIRELESS) {
+        } else if (vendor == USB_VENDOR_8BITDO &&
+                   (product == USB_PRODUCT_8BITDO_ULTIMATE2C_WIRED ||
+                    product == USB_PRODUCT_8BITDO_ULTIMATE2C_WIRELESS ||
+                    product == USB_PRODUCT_8BITDO_ULTIMATE2C_WIRELESS_2_4G)) {
             SDL_strlcat(mapping_string, "paddle1:b12,paddle2:b11,", sizeof(mapping_string));
         } else {
             switch (SDL_GetGamepadTypeFromGUID(guid, NULL)) {
@@ -1405,7 +1411,7 @@ static GamepadMapping_t *SDL_PrivateMatchGamepadMappingForGUID(SDL_GUID guid, bo
 /*
  * Helper function to scan the mappings database for a gamepad with the specified GUID
  */
-static GamepadMapping_t *SDL_PrivateGetGamepadMappingForGUID(SDL_GUID guid, bool adding_mapping)
+static GamepadMapping_t *SDL_PrivateFindGamepadMappingForGUID(SDL_GUID guid)
 {
     GamepadMapping_t *mapping;
 
@@ -1413,11 +1419,6 @@ static GamepadMapping_t *SDL_PrivateGetGamepadMappingForGUID(SDL_GUID guid, bool
     mapping = SDL_PrivateMatchGamepadMappingForGUID(guid, true, true);
     if (mapping) {
         return mapping;
-    }
-
-    if (adding_mapping) {
-        // We didn't find an existing mapping
-        return NULL;
     }
 
     // Try without CRC match
@@ -1438,6 +1439,48 @@ static GamepadMapping_t *SDL_PrivateGetGamepadMappingForGUID(SDL_GUID guid, bool
             return mapping;
         }
     }
+    return NULL;
+}
+
+static GamepadMapping_t *SDL_PrivateGetGamepadMappingForGUID(SDL_GUID guid, bool adding_mapping)
+{
+    GamepadMapping_t *mapping;
+
+    if (adding_mapping) {
+        return SDL_PrivateMatchGamepadMappingForGUID(guid, true, true);
+    }
+
+    mapping = SDL_PrivateFindGamepadMappingForGUID(guid);
+    if (mapping) {
+        return mapping;
+    }
+
+#if defined(SDL_JOYSTICK_IOKIT) || defined(SDL_JOYSTICK_DINPUT)
+    // IOKit and DirectInput used to report Bluetooth gamepads on the USB bus, so fall back to existing mappings for those
+    if (SDL_GetJoystickGUIDBus(guid) == SDL_HARDWARE_BUS_BLUETOOTH && guid.data[14] == 0) {
+        SDL_GUID usb_guid = guid;
+
+        SDL_SetJoystickGUIDBus(&usb_guid, SDL_HARDWARE_BUS_USB);
+        mapping = SDL_PrivateFindGamepadMappingForGUID(usb_guid);
+        if (mapping) {
+            return mapping;
+        }
+    }
+#endif
+
+#ifdef SDL_JOYSTICK_ANDROID
+    // Android used to report all gamepads on the Bluetooth bus, so fall back to existing mappings for those
+    if (SDL_GetJoystickGUIDBus(guid) == SDL_HARDWARE_BUS_USB &&
+        !SDL_IsJoystickHIDAPI(guid) && !SDL_IsJoystickVIRTUAL(guid)) {
+        SDL_GUID bluetooth_guid = guid;
+
+        SDL_SetJoystickGUIDBus(&bluetooth_guid, SDL_HARDWARE_BUS_BLUETOOTH);
+        mapping = SDL_PrivateFindGamepadMappingForGUID(bluetooth_guid);
+        if (mapping) {
+            return mapping;
+        }
+    }
+#endif
 
 #ifdef SDL_JOYSTICK_XINPUT
     if (SDL_IsJoystickXInput(guid)) {
@@ -2548,7 +2591,9 @@ static int SDL_PrivateAddGamepadMapping(const char *mappingString, SDL_GamepadMa
     SDL_GUID guid;
     Uint16 vendor, product;
     bool is_default_mapping = false;
+#ifdef SDL_JOYSTICK_XINPUT
     bool is_xinput_mapping = false;
+#endif
     bool existing = false;
     GamepadMapping_t *pGamepadMapping;
     int result = -1;
@@ -2567,9 +2612,12 @@ static int SDL_PrivateAddGamepadMapping(const char *mappingString, SDL_GamepadMa
     }
     if (!SDL_strcasecmp(pchGUID, "default")) {
         is_default_mapping = true;
-    } else if (!SDL_strcasecmp(pchGUID, "xinput")) {
+    }
+#ifdef SDL_JOYSTICK_XINPUT
+    else if (!SDL_strcasecmp(pchGUID, "xinput")) {
         is_xinput_mapping = true;
     }
+#endif
     guid = SDL_StringToGUID(pchGUID);
     SDL_free(pchGUID);
 
@@ -2688,9 +2736,12 @@ static int SDL_PrivateAddGamepadMapping(const char *mappingString, SDL_GamepadMa
     } else {
         if (is_default_mapping) {
             s_pDefaultMapping = pGamepadMapping;
-        } else if (is_xinput_mapping) {
+        }
+#ifdef SDL_JOYSTICK_XINPUT
+        else if (is_xinput_mapping) {
             s_pXInputMapping = pGamepadMapping;
         }
+#endif
         result = 1;
     }
 done:
