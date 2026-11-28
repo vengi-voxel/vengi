@@ -7,6 +7,7 @@
 #include "video/Shader.h"
 #include "video/Renderer.h"
 #include "video/TextureConfig.h"
+#include "video/Texture.h"
 #include "video/Buffer.h"
 #include "video/UploadRing.h"
 #include "video/tests/AbstractGLTest.h"
@@ -56,6 +57,36 @@ TEST_F(RendererStreamingTest, SelectsReadOnlyBackendAtStartup) {
 	EXPECT_EQ(isVulkanRenderer(), (SDL_GetWindowFlags(_window) & SDL_WINDOW_VULKAN) != 0);
 	EXPECT_EQ(isVulkanRenderer(), Shader::vulkan);
 	EXPECT_FALSE(renderer->setVal(isVulkanRenderer() ? "opengl" : "vulkan"));
+}
+
+TEST_F(RendererStreamingTest, testLineAndPointState) {
+	if (isVulkanRenderer()) {
+		GTEST_SKIP() << "Requires an OpenGL context";
+	}
+	enable(State::MultiSample);
+	enable(State::LineSmooth);
+	lineWidth(1.0f);
+	pointSize(2.0f);
+	clear(ClearFlag::Color);
+	EXPECT_FALSE(checkError(false));
+	disable(State::LineSmooth);
+	disable(State::MultiSample);
+	clear(ClearFlag::Color);
+	EXPECT_FALSE(checkError(false));
+}
+
+TEST_F(RendererStreamingTest, testTextureWithOptionalSamplerParameters) {
+	if (isVulkanRenderer()) {
+		GTEST_SKIP() << "Requires an OpenGL context";
+	}
+	TextureConfig config = createDefaultTextureConfig();
+	config.wrapS(TextureWrap::ClampToBorder);
+	config.wrapT(TextureWrap::ClampToBorder);
+	config.borderColor(math::Vec4f(0.0f));
+	config.lodBias(0.5f);
+	const TexturePtr texture = createTexture(config, 8, 8);
+	ASSERT_TRUE(texture);
+	EXPECT_FALSE(checkError(false));
 }
 
 TEST_F(RendererStreamingTest, testDynamicUploadsPreserveContentsWhenResizingAndOrphaning) {

@@ -41,6 +41,14 @@
 
 namespace video {
 
+static constexpr bool isGLESPlatform() {
+#ifdef USE_OPENGLES
+	return true;
+#else
+	return core::isWebPlatform();
+#endif
+}
+
 #define SANITY_CHECKS_GL 0
 
 namespace _priv {
@@ -230,7 +238,7 @@ static_assert(core::enumVal(TextureFilter::Max) == lengthof(TextureFilters), "Ar
 
 static const GLenum TextureWraps[] {
 	GL_CLAMP_TO_EDGE,
-	GL_CLAMP_TO_BORDER,
+	isGLESPlatform() ? GL_CLAMP_TO_EDGE : GL_CLAMP_TO_BORDER,
 	GL_REPEAT,
 	GL_MIRRORED_REPEAT
 };
@@ -878,6 +886,16 @@ static bool bindTextureForce(TextureUnit unit, TextureType type, Id handle) {
 	return false;
 }
 
+static bool isSupportedState(State state) {
+	if (isGLESPlatform()) {
+		if (state == State::LineSmooth || state == State::MultiSample || state == State::PolygonOffsetLine ||
+			state == State::PolygonOffsetPoint) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static void syncState() {
 	RendererState &rs = rendererState();
 
@@ -963,6 +981,9 @@ static void syncState() {
 		for (int i = 0; i < core::enumVal(State::Max); ++i) {
 			if (rs.states[i] != rs.pendingStates[i]) {
 				const State state = (State)i;
+				if (!isSupportedState(state)) {
+					continue;
+				}
 				const bool enable = rs.pendingStates[i];
 				if (state == State::DepthMask) {
 					core_assert(glDepthMask != nullptr);
@@ -1048,9 +1069,11 @@ static void syncState() {
 
 	if (rs.pointSize != rs.pendingPointSize) {
 		rs.pointSize = rs.pendingPointSize;
-		core_assert(glPointSize != nullptr);
-		glPointSize(rs.pointSize);
-		checkError();
+		if (!isGLESPlatform()) {
+			core_assert(glPointSize != nullptr);
+			glPointSize(rs.pointSize);
+			checkError();
+		}
 	}
 
 	if (math::abs(rs.lineWidth - rs.pendingLineWidth) >= math::epsilonf) {
@@ -2376,7 +2399,7 @@ void _priv::GLRenderer::setupTexture(Id texture, const TextureConfig &config) {
 				glTextureParameteri(texture, GL_TEXTURE_COMPARE_FUNC, glFunc);
 				checkError();
 			}
-			if (!core::isWebPlatform()) {
+			if (!isGLESPlatform()) {
 				if (config.useBorderColor()) {
 					glTextureParameterfv(texture, GL_TEXTURE_BORDER_COLOR, math::value_ptr(config.borderColor()));
 				}
@@ -2445,7 +2468,7 @@ void _priv::GLRenderer::setupTexture(Id texture, const TextureConfig &config) {
 				glTexParameteri(glType, GL_TEXTURE_COMPARE_FUNC, glFunc);
 				checkError();
 			}
-			if (!core::isWebPlatform()) {
+			if (!isGLESPlatform()) {
 				if (config.useBorderColor()) {
 					glTexParameterfv(glType, GL_TEXTURE_BORDER_COLOR, math::value_ptr(config.borderColor()));
 				}
@@ -3185,7 +3208,7 @@ bool _priv::GLRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 
 	const core::VarPtr &multisampleBuffers = core::getVar(cfg::ClientMultiSampleBuffers);
 	const core::VarPtr &multisampleSamples = core::getVar(cfg::ClientMultiSampleSamples);
-	bool multisampling = multisampleSamples->intVal() > 0 && multisampleBuffers->intVal() > 0;
+	bool multisampling = !isGLESPlatform() && multisampleSamples->intVal() > 0 && multisampleBuffers->intVal() > 0;
 	if (multisampling) {
 		int buffers, samples;
 		SDL_GL_GetAttribute(SDL_GL_MULTISAMPLEBUFFERS, &buffers);
@@ -3220,19 +3243,16 @@ bool _priv::GLRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		rs.pendingPointSize = 1.0f;
 		rs.smoothedLineWidth = math::Vec2f(1.0f);
 		rs.aliasedLineWidth = math::Vec2f(1.0f);
+	} else if (isGLESPlatform()) {
+		// GLES exposes aliased line widths. Point size comes from the vertex shader.
+		rs.pointSize = rs.pendingPointSize = 1.0f;
+		GLfloat buf[2];
+		glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, buf);
+		rs.aliasedLineWidth = math::Vec2f(buf[0], buf[1]);
+		rs.smoothedLineWidth = rs.aliasedLineWidth;
 	} else {
 		glGetFloatv(GL_POINT_SIZE, &rs.pointSize);
 		if (rs.smoothedLineWidth.x < 0.0f) {
-#ifdef USE_OPENGLES
-			GLfloat buf[2];
-			core_assert(glGetFloatv != nullptr);
-			glGetFloatv(GL_SMOOTH_LINE_WIDTH_RANGE, buf);
-			rs.smoothedLineWidth.x = buf[0];
-			rs.smoothedLineWidth.y = buf[1];
-			glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, buf);
-			rs.aliasedLineWidth.x = buf[0];
-			rs.aliasedLineWidth.y = buf[1];
-#else
 			GLdouble buf[2];
 			core_assert(glGetDoublev != nullptr);
 			glGetDoublev(GL_SMOOTH_LINE_WIDTH_RANGE, buf);
@@ -3241,7 +3261,6 @@ bool _priv::GLRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 			glGetDoublev(GL_ALIASED_LINE_WIDTH_RANGE, buf);
 			rs.aliasedLineWidth.x = (float)buf[0];
 			rs.aliasedLineWidth.y = (float)buf[1];
-#endif
 			// TODO GL_SMOOTH_LINE_WIDTH_GRANULARITY
 		}
 	}
