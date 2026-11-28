@@ -510,6 +510,7 @@ public:
 	const math::Vec2i &mousePos() const;
 	void setMouseLook(bool active);
 	void setMouseDelta(int dx, int dy);
+	void applyTouchCameraInput(video::Camera &camera, bool fixedCamera, const math::Vec2f &delta, float zoom);
 
 	/**
 	 * @brief world matrix for the current active node

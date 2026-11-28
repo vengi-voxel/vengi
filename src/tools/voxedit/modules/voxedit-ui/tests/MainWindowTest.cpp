@@ -5,7 +5,9 @@
 #include "../MainWindow.h"
 #include "../Viewport.h"
 #include "../WindowTitles.h"
+#include "core/ConfigVar.h"
 #include "TestUtil.h"
+#include "../ViewMode.h"
 #include "core/StringUtil.h"
 #include "io/Filesystem.h"
 #include "ui/PopupAbout.h"
@@ -50,6 +52,34 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	// viewport tests are registered at init phase
 
 	// main window itself
+	IM_REGISTER_TEST(engine, testCategory(), "compact docking layout")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		const math::Vec2i &size = _app->windowDimension();
+		IM_CHECK(size.x > 0 && size.y > 0);
+		IM_CHECK(_app->windowDisplayScale() > 0.0f);
+		IM_CHECK(mobileViewMode(1080.0f, 2400.0f, 2.625f) == ViewMode::Compact);
+		IM_CHECK(mobileViewMode(2560.0f, 1600.0f, 2.0f) == ViewMode::Default);
+
+		const core::VarPtr &viewMode = core::getVar(cfg::VoxEditViewMode);
+		viewMode->setVal((int)ViewMode::Compact);
+		ctx->Yield(6);
+		const ImGuiWindow *palette = ImGui::FindWindowByName(TITLE_PALETTE);
+		const ImGuiWindow *brushes = ImGui::FindWindowByName(TITLE_BRUSH_TOOLBAR);
+		const ImGuiWindow *viewport = ImGui::FindWindowByName(Viewport::viewportId(0).c_str());
+		IM_CHECK(palette != nullptr && brushes != nullptr && viewport != nullptr);
+		IM_CHECK(palette->DockId != 0 && palette->DockId == brushes->DockId);
+		IM_CHECK(viewport->DockId != 0 && viewport->DockId != palette->DockId);
+		IM_CHECK(core::getVar(cfg::VoxEditShowBrushes)->boolVal());
+		IM_CHECK(!core::getVar(cfg::VoxEditShowTools)->boolVal());
+		IM_CHECK(!core::getVar(cfg::VoxEditShowScene)->boolVal());
+		IM_CHECK(!core::getVar(cfg::UIShowConsole)->boolVal());
+
+		viewMode->setVal((int)ViewMode::Default);
+		ctx->Yield(6);
+		IM_CHECK(core::getVar(cfg::VoxEditShowTools)->boolVal());
+		IM_CHECK(palette->DockId != brushes->DockId);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "viewport hud follows hovered viewport")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		util::ScopedVarChange hudEnabled(cfg::VoxEditViewportHud, "true");

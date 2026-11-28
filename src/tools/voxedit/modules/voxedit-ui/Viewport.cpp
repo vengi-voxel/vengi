@@ -258,12 +258,22 @@ bool Viewport::isFixedCamera() const {
 	return _camMode != voxelrender::SceneCameraMode::Free;
 }
 
-void Viewport::updateViewportInput(float headerSize) {
+void Viewport::updateViewportInput() {
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	updateCanvasInput({mouse.x, mouse.y});
+}
+
+bool Viewport::containsCanvas(const char *windowName, const math::Vec2f &position) const {
+	return _visible && _windowTitle == windowName && position.x >= _canvasMin.x && position.y >= _canvasMin.y &&
+		   position.x < _canvasMax.x && position.y < _canvasMax.y &&
+		   (position.x >= _sliceControlsMax.x || position.y >= _sliceControlsMax.y);
+}
+
+void Viewport::updateCanvasInput(const math::Vec2f &position) {
 	_sceneMgr->modifier().setSliceMode(false);
 	_sceneMgr->modifier().setSliceRegion(voxel::Region::InvalidRegion);
-	const ImVec2 windowPos = ImGui::GetWindowPos();
-	const int mouseX = (int)(ImGui::GetIO().MousePos.x - windowPos.x);
-	const int mouseY = (int)((ImGui::GetIO().MousePos.y - windowPos.y) - headerSize);
+	const int mouseX = (int)(position.x - _canvasMin.x);
+	const int mouseY = (int)(position.y - _canvasMin.y);
 	_sceneMgr->setMousePos(mouseX, mouseY);
 	_sceneMgr->setActiveCamera(&camera(), isFixedCamera());
 	const math::Mat4f &worldToModel = math::inverse(_sceneMgr->worldMatrix(_renderContext.frame, _renderContext.applyTransforms()));
@@ -273,11 +283,11 @@ void Viewport::updateViewportInput(float headerSize) {
 	}
 }
 
-void Viewport::dragAndDrop(float headerSize) {
+void Viewport::dragAndDrop() {
 	if (ImGui::BeginDragDropTarget()) {
 		if (!isSceneMode()) {
 			if (const image::ImagePtr image = voxelui::dragdrop::acceptImagePayload()) {
-				updateViewportInput(headerSize);
+				updateViewportInput();
 				_sceneMgr->fillPlane(image);
 			}
 		}
@@ -286,7 +296,7 @@ void Viewport::dragAndDrop(float headerSize) {
 			const int nodeId = _sceneMgr->sceneGraph().activeNode();
 			if (scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphNode(nodeId)) {
 				if (node->visible() && node->isModelNode()) {
-					updateViewportInput(headerSize);
+					updateViewportInput();
 					Modifier &modifier = _sceneMgr->modifier();
 					modifier.setCursorVoxel(voxel::createVoxel(node->palette(), dragPalIdx));
 					modifier.beginBrush();
@@ -413,6 +423,7 @@ bool Viewport::renderSlicer(const math::Vec2i &contentSize) {
 			}
 			changed = true;
 		}
+		_sliceControlsMax = ImGui::GetItemRectMax();
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetItemTooltipUnformatted(_("Slice view"));
 			_viewportUIElementHovered = true;
@@ -427,6 +438,9 @@ bool Viewport::renderSlicer(const math::Vec2i &contentSize) {
 								  nodeRegion.getLowerY(), nodeRegion.getUpperY())) {
 				changed = true;
 			}
+			const ImVec2 sliderMax = ImGui::GetItemRectMax();
+			_sliceControlsMax.x = math::max(_sliceControlsMax.x, sliderMax.x);
+			_sliceControlsMax.y = sliderMax.y;
 			if (ImGui::IsItemHovered()) {
 				_viewportUIElementHovered = true;
 			}
@@ -452,6 +466,10 @@ void Viewport::renderViewport() {
 		renderSlicer(contentSize);
 		ImGui::SetCursorPos(cursorPos);
 		renderViewportImage(contentSize);
+		const ImVec2 canvasMin = ImGui::GetItemRectMin();
+		const ImVec2 canvasMax = ImGui::GetItemRectMax();
+		_canvasMin = {canvasMin.x, canvasMin.y};
+		_canvasMax = {canvasMax.x, canvasMax.y};
 		const bool modifiedRegion = renderGizmo(camera(), headerSize, contentSize);
 
 		if (_sceneMgr->isLoading()) {
@@ -463,11 +481,11 @@ void Viewport::renderViewport() {
 			}
 		} else if (ImGui::IsItemHovered() && !modifiedRegion) {
 			renderCursor();
-			updateViewportInput(headerSize);
+			updateViewportInput();
 			_hovered = true;
 		}
 
-		dragAndDrop(headerSize);
+		dragAndDrop();
 	}
 	renderSceneJobQueue(*_sceneMgr.get());
 }
@@ -691,6 +709,8 @@ void Viewport::update(double nowSeconds, command::CommandExecutionListener *list
 	_viewportUIElementHovered = false;
 	_hovered = false;
 	_visible = false;
+	_canvasMin = _canvasMax = math::Vec2f(0.0f);
+	_sliceControlsMax = ImVec2(0.0f, 0.0f);
 	_cameraManipulated = false;
 	_nowSeconds = nowSeconds;
 

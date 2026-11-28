@@ -87,9 +87,12 @@ If the same modifier is bound both alone and in a combo (e.g. `shift` and `shift
 | `one_finger_drag`     | Drag with one finger             |
 | `two_finger_drag`     | Drag with two fingers            |
 
-One-finger drag rotates the viewport camera, two-finger drag pans, and a pinch zooms. A short tap still uses the left mouse binding, so placing a voxel stays a tap.
+### Touch and pen
 
-On Android the primary pointer is also treated as a pen (`ve_emulatepen`). Pressure is derived from how fast the pointer moves: a slow stroke uses a larger brush radius, a fast stroke a smaller one. A hardware stylus still sends its own pressure and eraser.
+- Tap the viewport to use the current tool in Edit Mode or select a node in Scene Mode. Drag with one finger to rotate. Drag with two fingers to pan, and pinch or spread to zoom.
+- Enable **Draw with one finger** under **Touch and Pen** in **Options** (`ve_touchdraw`) to use the brush while dragging in Edit Mode. Two fingers still pan and zoom. If you put down a second finger during a stroke, VoxEdit finishes the stroke before moving the camera.
+- A stylus moves the cursor while hovering and uses the current tool on contact. For radius-based brushes in stroke mode, **Pen pressure controls radius** sets the size of each dab within the configured range. The eraser temporarily selects Erase when **Pen eraser switches mode** is enabled.
+- **Emulate pen** (`ve_emulatepen`) optionally maps mouse movement to pressure in Edit Mode. Slow movement uses a larger radius.
 
 ### Keyboard
 

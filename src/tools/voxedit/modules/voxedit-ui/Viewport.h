@@ -82,6 +82,9 @@ private:
 	double _resizeRequestSeconds = 1.0;
 	math::Vec2i _resizeRequestSize{0, 0};
 	math::Vec2i _pos{0};
+	math::Vec2f _canvasMin{0.0f};
+	math::Vec2f _canvasMax{0.0f};
+	ImVec2 _sliceControlsMax{0.0f, 0.0f};
 	math::Vec2i _size{0};
 
 	struct Bounds {
@@ -156,9 +159,9 @@ private:
 	 * to get executed in
 	 */
 	bool renderGizmo(video::Camera &camera, float headerSize, const ImVec2 &size);
-	void updateViewportInput(float headerSize);
+	void updateViewportInput();
 	void renderViewportImage(const math::Vec2i &contentSize);
-	void dragAndDrop(float headerSize);
+	void dragAndDrop();
 	void renderCursor();
 	void renderCursorDetails() const;
 	bool renderSlicer(const math::Vec2i &contentSize);
@@ -197,6 +200,8 @@ public:
 	const video::Camera &camera() const;
 
 	bool isHovered() const;
+	bool containsCanvas(const char *windowName, const math::Vec2f &position) const;
+	void updateCanvasInput(const math::Vec2f &position);
 	bool isVisible() const;
 	void renderHud();
 	void setEnableBloom(bool enable);

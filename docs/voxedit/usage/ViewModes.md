@@ -25,3 +25,7 @@ Individual panels can then be shown or hidden from the **View** menu or by closi
 Those choices persist across sessions (see [configuration](../Configuration.md)).
 
 **Reset layout** rebuilds the default dock layout and re-applies the panel visibility preset for the currently selected view mode.
+
+## Compact
+
+Compact keeps the scene and edit viewports next to one dock with the palette, brush toolbar, and brush settings. Other panels start closed and can be opened from the View menu. VoxEdit selects Compact on the first launch on mobile windows whose shortest side is below 600 dp. Choose another view mode in Options to change the layout.

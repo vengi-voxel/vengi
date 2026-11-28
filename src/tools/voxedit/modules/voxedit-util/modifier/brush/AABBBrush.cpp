@@ -24,6 +24,7 @@ AABBBrush::AABBBrush(BrushType type, ModifierType defaultModifier, ModifierType 
 void AABBBrush::syncInput(const Brush &input) {
 	if (const AABBBrush *source = input.aabb()) {
 		_boxGesture = source->_boxGesture;
+		_pressureRadius = source->_pressureRadius;
 		_editedRegion = source->_editedRegion;
 	}
 }
@@ -113,13 +114,13 @@ math::Vec3i AABBBrush::applyGridResolution(const math::Vec3i &inPos, const math:
 }
 
 bool AABBBrush::needsAdditionalAction(const BrushContext &ctx) const {
-	return radius() == 0 && ctx.lockedAxis == math::Axis::None && BoxGesture::needsDepth(ctx, calcRegion(ctx));
+	return effectiveRadius() == 0 && ctx.lockedAxis == math::Axis::None && BoxGesture::needsDepth(ctx, calcRegion(ctx));
 }
 
 voxel::Region AABBBrush::extendRegionInOrthoMode(const voxel::Region &brushRegion, const voxel::Region &volumeRegion,
 												 const BrushContext &ctx) const {
 	if (ctx.fixedOrthoSideView) {
-		if (radius() > 0) {
+		if (effectiveRadius() > 0) {
 			// TODO: BRUSH
 			return brushRegion;
 		}
@@ -185,7 +186,7 @@ bool AABBBrush::execute(scenegraph::SceneGraph &sceneGraph, ModifierVolumeWrappe
 }
 
 math::Vec3i AABBBrush::currentCursorPosition(const BrushContext &ctx) const {
-	return _boxGesture.cursorPosition(ctx, radius());
+	return _boxGesture.cursorPosition(ctx, effectiveRadius());
 }
 
 bool AABBBrush::wantBox() const {
@@ -231,7 +232,7 @@ bool AABBBrush::aborted(const BrushContext &ctx) const {
 }
 
 void AABBBrush::step(const BrushContext &ctx) {
-	if (_boxGesture.step(ctx, radius())) {
+	if (_boxGesture.step(ctx, effectiveRadius())) {
 		markDirty();
 	}
 }
@@ -263,6 +264,13 @@ void AABBBrush::setRadius(int radius) {
 	markDirty();
 }
 
+void AABBBrush::setPressureRadius(int radius) {
+	if (_pressureRadius != radius) {
+		_pressureRadius = radius;
+		markDirty();
+	}
+}
+
 voxel::Region AABBBrush::calcRegion(const BrushContext &ctx) const {
 	if (ctx.evaluatedRegion.isValid()) {
 		return ctx.evaluatedRegion;
@@ -271,7 +279,7 @@ voxel::Region AABBBrush::calcRegion(const BrushContext &ctx) const {
 		return _editedRegion;
 	}
 	if (anyStrokeMode()) {
-		return StrokeGesture::region(currentCursorPosition(ctx), radius(), ctx.gridResolution);
+		return StrokeGesture::region(currentCursorPosition(ctx), effectiveRadius(), ctx.gridResolution);
 	}
 	return _boxGesture.region(ctx, centerMode());
 }

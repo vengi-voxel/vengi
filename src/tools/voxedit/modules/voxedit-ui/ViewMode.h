@@ -8,7 +8,7 @@
 
 namespace voxedit {
 
-enum class ViewMode : uint8_t { Default, Simple, All, TiberianSun, RedAlert2, MinecraftSkin, AceOfSpades, Minimal, Max };
+enum class ViewMode : uint8_t { Default, Simple, All, TiberianSun, RedAlert2, MinecraftSkin, AceOfSpades, Minimal, Compact, Max };
 
 #define VIEWMODE_FLAG_PALFORMAT6BIT       (1 << 0)
 #define VIEWMODE_FLAG_ALL_VIEWPORTS       (1 << 1)
@@ -36,6 +36,7 @@ enum class ViewMode : uint8_t { Default, Simple, All, TiberianSun, RedAlert2, Mi
 #define VIEWMODE_FLAG_PIXELARTPANEL       (1 << 24)
 
 uint64_t viewModeFlags(ViewMode viewMode);
+ViewMode mobileViewMode(float width, float height, float displayScale);
 
 template<typename T>
 inline bool viewModeAllViewports(T viewMode) {

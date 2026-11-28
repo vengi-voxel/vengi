@@ -29,34 +29,13 @@
 #include "voxedit-util/SceneManager.h"
 #include "voxedit-util/modifier/ScriptManager.h"
 #include "voxedit-util/modifier/ModifierType.h"
-#include "voxedit-util/modifier/brush/AABBBrush.h"
 #include "voxedit-util/network/McpConfig.h"
 #include "voxelformat/VolumeFormat.h"
 #include "voxelformat/private/vengi/VENGIFormat.h"
 #include "voxelui/FileDialogOptions.h"
 #include "voxelui/ScriptApi.h"
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_mouse.h>
-#include <SDL3/SDL_pen.h>
-
-bool VoxEdit::onFingerPress(void *windowHandle, int64_t finger, float x, float y, float pressure, uint32_t timestamp) {
-	const bool wasGesture = touchGestureActive();
-	const bool handled = Super::onFingerPress(windowHandle, finger, x, y, pressure, timestamp);
-	// The finger also synthesizes a left click. Once the gesture is a camera drag, drop that edit
-	// so releasing the finger does not place a voxel.
-	if (!wasGesture && touchGestureActive() && _sceneMgr && _sceneMgr->modifier().isEditActive()) {
-		_sceneMgr->modifier().abort();
-	}
-	return handled;
-}
-
-void VoxEdit::onFingerMotion(void *windowHandle, int64_t finger, float x, float y, float dx, float dy, float pressure,
-							 uint32_t timestamp) {
-	const bool wasGesture = touchGestureActive();
-	Super::onFingerMotion(windowHandle, finger, x, y, dx, dy, pressure, timestamp);
-	if (!wasGesture && touchGestureActive() && _sceneMgr && _sceneMgr->modifier().isEditActive()) {
-		_sceneMgr->modifier().abort();
-	}
-}
 
 bool VoxEdit::onMouseWheel(void *windowHandle, float x, float y, int32_t mouseId) {
 	if (_mainWindow && _mainWindow->isSlicePanelHovered()) {
@@ -161,6 +140,8 @@ app::AppState VoxEdit::onConstruct() {
 		.setDescription(_("Print mcp.json for MCP clients using the current network settings and quit"))
 		.addFlag(ARGUMENT_FLAG_BOOL);
 	_framesPerSecondsCap->setVal(60.0f);
+	_touchDraw = core::Var::registerVar(core::VarDef(cfg::VoxEditTouchDraw, false, N_("Draw with one finger"),
+		N_("In Edit Mode, drag one finger to use the brush and two fingers to move or zoom the camera")));
 	_penPressureAffectsRadius = core::Var::registerVar(
 		core::VarDef(cfg::VoxEditPenPressureAffectsRadius, true, N_("Pen pressure controls radius"),
 					 N_("Map pen pressure to brush radius for radius-based brushes")));
@@ -173,14 +154,9 @@ app::AppState VoxEdit::onConstruct() {
 	_penEraserSwitchesMode = core::Var::registerVar(
 		core::VarDef(cfg::VoxEditPenEraserSwitchesMode, true, N_("Pen eraser switches mode"),
 					 N_("Temporarily switch to erase mode while pen eraser is active")));
-#ifdef __ANDROID__
-	const bool emulatePenDefault = true;
-#else
-	const bool emulatePenDefault = false;
-#endif
 	_emulatePen = core::Var::registerVar(
-		core::VarDef(cfg::VoxEditEmulatePen, emulatePenDefault, N_("Emulate pen"),
-					 N_("Treat the primary pointer as a pen and map speed to pressure")));
+		core::VarDef(cfg::VoxEditEmulatePen, false, N_("Emulate pen"),
+					 N_("Map mouse movement speed to pressure in Edit Mode")));
 
 	for (const io::FormatDescription *desc = palette::palettes(); desc->valid(); ++desc) {
 		_paletteFormats.push_back(*desc);
@@ -480,152 +456,6 @@ app::AppState VoxEdit::onConstruct() {
 	return state;
 }
 
-void VoxEdit::onPenAxis(void *windowHandle, uint32_t pen, float x, float y, video::PenAxis axis, float value) {
-	Super::onPenAxis(windowHandle, pen, x, y, axis, value);
-	if (axis != video::PenAxis::Pressure || !_penPressureAffectsRadius || !_penPressureAffectsRadius->boolVal()) {
-		return;
-	}
-	voxedit::AABBBrush *brush = _sceneMgr->modifier().currentAABBBrush();
-	if (brush == nullptr) {
-		return;
-	}
-	if (_penBaseRadius < 0) {
-		_penBaseRadius = brush->radius();
-		if (_penBaseRadius < 1) {
-			_penBaseRadius = 1;
-		}
-	}
-
-	float pressure = value;
-	if (pressure < 0.0f) {
-		pressure = 0.0f;
-	} else if (pressure > 1.0f) {
-		pressure = 1.0f;
-	}
-
-	int minRadius = _penRadiusMin ? _penRadiusMin->intVal() : 1;
-	int maxRadius = _penRadiusMax ? _penRadiusMax->intVal() : 12;
-	if (maxRadius < minRadius) {
-		const int tmp = maxRadius;
-		maxRadius = minRadius;
-		minRadius = tmp;
-	}
-	int targetRadius = minRadius + (int)((maxRadius - minRadius) * pressure);
-	if (targetRadius < 1) {
-		targetRadius = 1;
-	}
-	if (brush->radius() != targetRadius) {
-		brush->setRadius(targetRadius);
-	}
-}
-
-void VoxEdit::onPenDown(void *windowHandle, uint32_t pen, float x, float y, bool eraser) {
-	Super::onPenDown(windowHandle, pen, x, y, eraser);
-	if (_penPressureAffectsRadius && _penPressureAffectsRadius->boolVal()) {
-		_penBaseRadius = _sceneMgr->modifier().currentAABBBrush() ? _sceneMgr->modifier().currentAABBBrush()->radius() : -1;
-	}
-	if (!eraser || !_penEraserSwitchesMode || !_penEraserSwitchesMode->boolVal() || _penEraserActive) {
-		return;
-	}
-	voxedit::Modifier &modifier = _sceneMgr->modifier();
-	_penPrevModifierType = modifier.modifierType();
-	modifier.setModifierType(ModifierType::Erase);
-	_penEraserActive = true;
-}
-
-bool VoxEdit::emulatePenActive(int32_t mouseId) const {
-	if (_emulatePen == nullptr || !_emulatePen->boolVal()) {
-		return false;
-	}
-	if (mouseId == (int32_t)SDL_PEN_MOUSEID) {
-		return false;
-	}
-	if (touchGestureActive()) {
-		return false;
-	}
-	const core::BindingContext ctx = core::bindingContext();
-	if (ctx == core::BindingContext::UI || ctx == core::BindingContext::All) {
-		return false;
-	}
-	return true;
-}
-
-float VoxEdit::emulatedPenPressure(int relX, int relY) {
-	const int ax = relX < 0 ? -relX : relX;
-	const int ay = relY < 0 ? -relY : relY;
-	float pressure = 1.0f - (float)(ax + ay) / 48.0f;
-	if (pressure < 0.15f) {
-		pressure = 0.15f;
-	} else if (pressure > 1.0f) {
-		pressure = 1.0f;
-	}
-	return pressure;
-}
-
-void VoxEdit::endEmulatedPen(void *windowHandle, int32_t x, int32_t y) {
-	if (_emulatedPenMoved) {
-		onPenUp(windowHandle, 0u, (float)x, (float)y, false);
-	}
-	_emulatedPenDown = false;
-	_emulatedPenMoved = false;
-	_emulatedPenTravel = 0;
-}
-
-void VoxEdit::onMouseButtonPress(void *windowHandle, int32_t x, int32_t y, uint8_t button, uint8_t clicks, int32_t mouseId) {
-	if (button == SDL_BUTTON_LEFT && emulatePenActive(mouseId)) {
-		_emulatedPenDown = true;
-		_emulatedPenMoved = false;
-		_emulatedPenTravel = 0;
-	}
-	Super::onMouseButtonPress(windowHandle, x, y, button, clicks, mouseId);
-}
-
-void VoxEdit::onMouseButtonRelease(void *windowHandle, int32_t x, int32_t y, uint8_t button, int32_t mouseId) {
-	Super::onMouseButtonRelease(windowHandle, x, y, button, mouseId);
-	if (button == SDL_BUTTON_LEFT && _emulatedPenDown) {
-		endEmulatedPen(windowHandle, x, y);
-	}
-}
-
-void VoxEdit::onMouseMotion(void *windowHandle, int32_t x, int32_t y, int32_t relX, int32_t relY, int32_t mouseId) {
-	Super::onMouseMotion(windowHandle, x, y, relX, relY, mouseId);
-	if (!_emulatedPenDown) {
-		return;
-	}
-	if (!emulatePenActive(mouseId)) {
-		endEmulatedPen(windowHandle, x, y);
-		return;
-	}
-	const int ax = relX < 0 ? -relX : relX;
-	const int ay = relY < 0 ? -relY : relY;
-	_emulatedPenTravel += ax + ay;
-	// A click must not resize the brush. Pressure starts once the pointer actually moves.
-	if (_emulatedPenTravel < 6) {
-		return;
-	}
-	if (!_emulatedPenMoved) {
-		_emulatedPenMoved = true;
-		onPenDown(windowHandle, 0u, (float)x, (float)y, false);
-	}
-	onPenAxis(windowHandle, 0u, (float)x, (float)y, video::PenAxis::Pressure, emulatedPenPressure(relX, relY));
-}
-
-void VoxEdit::onPenUp(void *windowHandle, uint32_t pen, float x, float y, bool eraser) {
-	Super::onPenUp(windowHandle, pen, x, y, eraser);
-	if (_penPressureAffectsRadius && _penPressureAffectsRadius->boolVal()) {
-		voxedit::AABBBrush *brush = _sceneMgr->modifier().currentAABBBrush();
-		if (brush != nullptr && _penBaseRadius >= 0) {
-			brush->setRadius(_penBaseRadius);
-		}
-		_penBaseRadius = -1;
-	}
-	if (!eraser || !_penEraserActive) {
-		return;
-	}
-	_sceneMgr->modifier().setModifierType(_penPrevModifierType);
-	_penEraserActive = false;
-}
-
 void VoxEdit::importPalette(const core::String &file) {
 	if (_sceneMgr->importPalette(file, false, false)) {
 		core::String paletteName(core::string::extractFilename(file));
@@ -882,6 +712,10 @@ void VoxEdit::validateKeyBindings() {
 }
 
 app::AppState VoxEdit::onInit() {
+	// Dispatch direct pointers once, through their native event streams.
+	SDL_SetHintWithPriority(SDL_HINT_TOUCH_MOUSE_EVENTS, "0", SDL_HINT_OVERRIDE);
+	SDL_SetHintWithPriority(SDL_HINT_PEN_MOUSE_EVENTS, "0", SDL_HINT_OVERRIDE);
+	SDL_SetHintWithPriority(SDL_HINT_PEN_TOUCH_EVENTS, "0", SDL_HINT_OVERRIDE);
 	const app::AppState state = Super::onInit();
 	if (state != app::AppState::Running) {
 		return state;
@@ -981,11 +815,21 @@ bool VoxEdit::allowedToQuit() {
 }
 
 void VoxEdit::onRenderUI() {
+	if (_mainWindow->willRebuildViewports()) {
+		cancelTouch();
+		if (_penId != 0) {
+			endPen({}, true);
+		}
+	}
 	_mainWindow->syncActiveCamera();
+	if (_touchKey != 0) {
+		_sceneMgr->setMouseDelta(0, 0);
+	}
 	if (_sceneMgr->update(_nowSeconds)) {
 		_mainWindow->onNewScene();
 	}
 	_mainWindow->update(_nowSeconds);
+	updateSlicePointer();
 }
 
 app::AppState VoxEdit::onRunning() {
@@ -1017,19 +861,7 @@ app::AppState VoxEdit::onRunning() {
 	} else if (_mainWindow->isSlicePanelHovered()) {
 		core::setBindingContext(core::BindingContext::Context2);
 	} else if (viewport) {
-		int ctx = 0;
-		if (viewport->isGameMode()) {
-			ctx |= (int)core::BindingContext::Context3;
-		}
-		if (viewport->isSceneMode()) {
-			ctx |= (int)core::BindingContext::Context1;
-		} else {
-			ctx |= (int)core::BindingContext::Context2;
-		}
-		if (_sceneMgr->isViewportGizmoActive()) {
-			ctx |= (int)core::BindingContext::Context4;
-		}
-		core::setBindingContext(ctx);
+		core::setBindingContext(viewportBindingContext(*viewport));
 	} else {
 		core::setBindingContext(core::BindingContext::UI);
 	}

@@ -35,12 +35,17 @@ class VoxEditSurface extends SDLSurface {
 	private boolean _mouseDown;
 	private boolean _mouseUpSent;
 
+	private static native void nativeCancelPen();
+
 	VoxEditSurface(Context context) {
 		super(context);
 	}
 
 	@Override
 	public boolean onTouch(View v, MotionEvent event) {
+		if (!isMouse(event) && cancelContacts(event)) {
+			return true;
+		}
 		if (dropDuplicateMouseUp(event)) {
 			return true;
 		}
@@ -53,6 +58,40 @@ class VoxEditSurface extends SDLSurface {
 			_mouseDown = false;
 		}
 		return handled;
+	}
+
+	private boolean cancelContacts(MotionEvent event) {
+		final int action = event.getActionMasked();
+		if (action == MotionEvent.ACTION_CANCEL) {
+			for (int i = 0; i < event.getPointerCount(); ++i) {
+				cancelContact(event, i);
+			}
+			return true;
+		}
+		if ((event.getFlags() & MotionEvent.FLAG_CANCELED) != 0 &&
+			(action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)) {
+			cancelContact(event, event.getActionIndex());
+			return true;
+		}
+		return false;
+	}
+
+	private void cancelContact(MotionEvent event, int index) {
+		final int toolType = event.getToolType(index);
+		final int pointerId = event.getPointerId(index);
+		final float x = event.getX(index);
+		final float y = event.getY(index);
+		if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {
+			// Queue cancellation before releasing the native tip so the next down is delivered.
+			nativeCancelPen();
+			final int tip = toolType == MotionEvent.TOOL_TYPE_ERASER ? 1 << 30 : 1;
+			SDLActivity.onNativePen(pointerId, 0, tip, MotionEvent.ACTION_UP, x, y, 0.0f);
+		} else {
+			final float normalizedX = x / Math.max(1, getWidth() - 1);
+			final float normalizedY = y / Math.max(1, getHeight() - 1);
+			SDLActivity.onNativeTouch(event.getDeviceId(), pointerId, MotionEvent.ACTION_CANCEL,
+					normalizedX, normalizedY, event.getPressure(index));
+		}
 	}
 
 	@Override

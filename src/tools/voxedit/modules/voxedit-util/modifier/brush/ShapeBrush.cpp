@@ -30,7 +30,7 @@ void ShapeBrush::construct() {
 }
 
 ShapeType ShapeBrush::shapeType() const {
-	return anyStrokeMode() && radius() == 0 ? ShapeType::Box : _shapeType;
+	return anyStrokeMode() && effectiveRadius() == 0 ? ShapeType::Box : _shapeType;
 }
 
 void ShapeBrush::setShapeType(ShapeType type) {
@@ -42,7 +42,7 @@ void ShapeBrush::setShapeType(ShapeType type) {
 }
 
 bool ShapeBrush::preferFaceCursorPreview() const {
-	if (!anyStrokeMode() || radius() != 0) {
+	if (!anyStrokeMode() || effectiveRadius() != 0) {
 		return false;
 	}
 	if (const core::VarPtr &var = core::findVar(cfg::VoxEditShapeFaceCursor)) {
@@ -60,7 +60,7 @@ void ShapeBrush::update(const BrushContext &ctx, double nowSeconds) {
 	}
 	if (_lastCursorFace != ctx.cursorFace) {
 		_lastCursorFace = ctx.cursorFace;
-		if (anyStrokeMode() && radius() > 0) {
+		if (anyStrokeMode() && effectiveRadius() > 0) {
 			markDirty();
 		}
 	}

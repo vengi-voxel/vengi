@@ -61,7 +61,7 @@ select::AABBBrushState SelectBrush::buildState(const BrushContext &ctx) const {
 	state.aabbFace = _boxGesture.face();
 	state.aabbFirstPos = applyGridResolution(_boxGesture.firstPosition(), ctx.gridResolution);
 	state.cursorPosition = currentCursorPosition(ctx);
-	state.radius = radius();
+	state.radius = effectiveRadius();
 	return state;
 }
 

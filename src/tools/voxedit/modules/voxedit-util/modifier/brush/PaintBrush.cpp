@@ -183,7 +183,7 @@ void PaintBrush::generate(scenegraph::SceneGraph &sceneGraph, ModifierVolumeWrap
 		float falloffRadius;
 		if (anyStrokeMode()) {
 			center = math::Vec3f(ctx.cursorPosition);
-			falloffRadius = (float)radius();
+			falloffRadius = (float)effectiveRadius();
 		} else {
 			center = math::Vec3f(region.getCenter());
 			const math::Vec3f halfExtents = math::Vec3f(region.getDimensionsInVoxels()) * 0.5f;

@@ -177,6 +177,10 @@ void WindowedApp::onWindowClose(void *windowHandle) {
 	}
 }
 
+float WindowedApp::windowDisplayScale() const {
+	return SDL_GetWindowDisplayScale(_window);
+}
+
 // https://stackoverflow.com/questions/25207077/how-to-detect-if-os-x-is-in-dark-mode
 // https://wiki.archlinux.org/title/Dark_mode_switching#gsettings
 bool WindowedApp::isDarkMode() const {

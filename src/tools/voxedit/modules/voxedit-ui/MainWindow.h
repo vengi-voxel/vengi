@@ -79,6 +79,8 @@ private:
 	bool _isNewVersionAvailable = false;
 	http::Client _httpClient;
 	bool _requestResetDockLayout = false;
+	bool _compactLayout = false;
+	bool _allViewports = false;
 	uint32_t _currentTip = 0;
 
 	core::String _currentNodeName;
@@ -196,6 +198,7 @@ public:
 	void setCameraMode(voxelrender::SceneCameraMode mode);
 	/** @brief Rebuild the default dock layout on the next frame (same as View/Reset layout). */
 	void requestResetDockLayout();
+	bool willRebuildViewports() const;
 	/**
 	 * called directly after the scene manager has finished loading a new scene
 	 * @sa afterLoad()
@@ -205,6 +208,7 @@ public:
 	void update(double nowSeconds);
 	QuitDisallowReason allowToQuit();
 	Viewport *hoveredViewport();
+	Viewport *viewportAt(const math::Vec2f &position);
 	Viewport *visibleViewport();
 	Viewport *activeViewport() const;
 	bool isRenderPanelHovered() const;

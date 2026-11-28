@@ -3,7 +3,7 @@ add_subdirectory(modules)
 
 project(voxedit)
 set(SRCS
-	VoxEdit.h VoxEdit.cpp
+	VoxEdit.h VoxEdit.cpp VoxEditInput.cpp
 	VoxEditMain.cpp
 )
 
@@ -105,7 +105,7 @@ endif()
 # headless ui tests
 if (USE_IMGUITESTENGINE)
 	set(TEST_SRCS
-		VoxEdit.h VoxEdit.cpp
+		VoxEdit.h VoxEdit.cpp VoxEditInput.cpp
 		VoxEditTest.cpp
 	)
 	engine_add_executable(TARGET tests-voxedit SRCS ${TEST_SRCS} FILES ${FILES} NOINSTALL DESCRIPTION "Voxel Editor Tests")

@@ -160,6 +160,7 @@ public:
 	 * pixelDimension() to get the real client area size in pixels.
 	 */
 	const math::Vec2i& windowDimension() const;
+	float windowDisplayScale() const;
 	int frameBufferWidth() const;
 	int frameBufferHeight() const;
 

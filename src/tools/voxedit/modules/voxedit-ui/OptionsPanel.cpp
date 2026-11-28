@@ -58,7 +58,7 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 			   matchesVarFilter(cfg::CoreColorReduction) || matchesVarFilter(cfg::VoxelMeshMode) ||
 			   matchesVarFilter(cfg::VoxelMeshAlloc);
 	case OptionCategory::Input:
-		return matchesVarFilter(cfg::VoxEditPenPressureAffectsRadius) ||
+		return matchesVarFilter(cfg::VoxEditTouchDraw) || matchesVarFilter(cfg::VoxEditPenPressureAffectsRadius) ||
 			   matchesVarFilter(cfg::VoxEditPenRadiusMin) || matchesVarFilter(cfg::VoxEditPenRadiusMax) ||
 			   matchesVarFilter(cfg::VoxEditPenEraserSwitchesMode) || matchesVarFilter(cfg::VoxEditEmulatePen);
 	case OptionCategory::Metrics:
@@ -170,6 +170,9 @@ void OptionsPanel::renderUserInterface() {
 }
 
 void OptionsPanel::renderInput() {
+	if (matchesVarFilter(cfg::VoxEditTouchDraw)) {
+		ImGui::IconCheckboxVar(ICON_LC_PEN, cfg::VoxEditTouchDraw);
+	}
 	if (matchesVarFilter(cfg::VoxEditPenPressureAffectsRadius)) {
 		ImGui::IconCheckboxVar(ICON_LC_PEN, cfg::VoxEditPenPressureAffectsRadius);
 	}
@@ -690,7 +693,7 @@ void OptionsPanel::renderTree() {
 		  {OptionCategory::Layout, _("Layout")}},
 		 4},
 		{ICON_LC_PEN, _("Input"),
-		 {{OptionCategory::Input, _("Pen")},
+		 {{OptionCategory::Input, _("Touch and Pen")},
 		  {}, {}, {}},
 		 1},
 		{ICON_LC_MONITOR, _("Viewport"),

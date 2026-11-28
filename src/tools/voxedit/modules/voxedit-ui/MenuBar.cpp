@@ -77,9 +77,10 @@ void MenuBar::viewModeOption() {
 		getViewModeString(ViewMode::RedAlert2),		// RedAlert2
 		getViewModeString(ViewMode::MinecraftSkin),	// MinecraftSkin
 		getViewModeString(ViewMode::AceOfSpades),		// AceOfSpades
-		getViewModeString(ViewMode::Minimal)			// Minimal
+		getViewModeString(ViewMode::Minimal),
+		getViewModeString(ViewMode::Compact)
 	};
-	static_assert(8 == (size_t)ViewMode::Max, "Unexpected viewmode array size");
+	static_assert(9 == (size_t)ViewMode::Max, "Unexpected viewmode array size");
 	const core::VarPtr &viewMode = core::getVar(cfg::VoxEditViewMode);
 	ImGui::ComboVar(viewMode, viewModes);
 }

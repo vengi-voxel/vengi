@@ -96,6 +96,7 @@ protected:
 	voxel::Region _editedRegion = voxel::Region::InvalidRegion;
 	uint32_t _mode = BRUSH_MODE_BOX; ///< User preference for box, center or stroke interaction
 	int _radius = 0; ///< Radius for stroke mode (0 = single voxel dab)
+	int _pressureRadius = -1;
 
 	/**
 	 * @brief Snap a position to the grid resolution
@@ -302,6 +303,10 @@ public:
 	 */
 	int radius() const;
 
+	/** Override the radius for live input. A negative value restores the configured radius. */
+	void setPressureRadius(int radius);
+	int effectiveRadius() const;
+
 	int previewRadius() const override;
 	bool wantsContinuousExecution() const override {
 		return anyStrokeMode();
@@ -318,11 +323,13 @@ inline int AABBBrush::radius() const {
 	return _radius;
 }
 
+inline int AABBBrush::effectiveRadius() const {
+	return anyStrokeMode() && _pressureRadius >= 0 ? _pressureRadius : radius();
+}
+
 inline int AABBBrush::previewRadius() const {
-	if (!anyStrokeMode() || _radius <= 0) {
-		return -1;
-	}
-	return _radius;
+	const int radius = effectiveRadius();
+	return radius > 0 ? radius : -1;
 }
 
 inline bool AABBBrush::centerMode() const {

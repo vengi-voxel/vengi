@@ -11,6 +11,7 @@
 #include "WindowTitles.h"
 #include "command/Command.h"
 #include "core/ArrayLength.h"
+#include "core/Platform.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/String.h"
@@ -156,7 +157,8 @@ void MainWindow::shutdownViewports() {
 bool MainWindow::initViewports() {
 	shutdownViewports();
 
-	if (viewModeAllViewports(_viewMode->intVal())) {
+	_allViewports = viewModeAllViewports(_viewMode->intVal());
+	if (_allViewports) {
 		_viewports.resize(_numViewports->intVal());
 		bool sceneMode = true;
 		for (int i = 0; i < _numViewports->intVal(); ++i) {
@@ -190,6 +192,15 @@ bool MainWindow::initViewports() {
 
 bool MainWindow::init() {
 	_viewMode = core::getVar(cfg::VoxEditViewMode);
+	const uint32_t viewModeFlags = _viewMode->getFlags();
+	if (core::isMobilePlatform() && (viewModeFlags & (core::CV_FROMFILE | core::CV_FROMCOMMANDLINE | core::CV_FROMENV)) == 0) {
+		const math::Vec2i &size = _app->windowDimension();
+		if (mobileViewMode(size.x, size.y, _app->windowDisplayScale()) == ViewMode::Compact) {
+			_viewMode->setVal((int)ViewMode::Compact);
+			_requestResetDockLayout = true;
+		}
+	}
+	_compactLayout = _viewMode->intVal() == (int)ViewMode::Compact;
 	_numViewports = core::getVar(cfg::VoxEditViewports);
 	_tipOfTheDay = core::getVar(cfg::VoxEditTipOftheDay);
 	_popupTipOfTheDay = core::getVar(cfg::VoxEditPopupTipOfTheDay);
@@ -1163,15 +1174,24 @@ void MainWindow::updateViewMode() {
 	}
 }
 
+bool MainWindow::willRebuildViewports() const {
+	return _numViewports->isDirty() || _allViewports != viewModeAllViewports(_viewMode->intVal());
+}
+
 void MainWindow::update(double nowSeconds) {
 	core_trace_scoped(MainWindow);
 	const bool viewModeDirty = _viewMode->isDirty();
-	if (viewModeDirty || _numViewports->isDirty()) {
-		if (!initViewports()) {
+	const bool rebuildViewports = willRebuildViewports();
+	if (viewModeDirty || rebuildViewports) {
+		if (rebuildViewports && !initViewports()) {
 			Log::error("Failed to update scenes");
 		}
+		_viewMode->markClean();
 		if (viewModeDirty) {
 			applyViewModePanelCvars((ViewMode)_viewMode->intVal());
+			const bool compactLayout = _viewMode->intVal() == (int)ViewMode::Compact;
+			_requestResetDockLayout |= _compactLayout != compactLayout;
+			_compactLayout = compactLayout;
 		}
 		updateViewMode();
 	}
@@ -1239,6 +1259,18 @@ void MainWindow::update(double nowSeconds) {
 	if (!existingLayout && viewport->WorkSize.x > 0.0f) {
 		ImGui::DockBuilderAddNode(dockIdMain, ImGuiDockNodeFlags_DockSpace);
 		ImGui::DockBuilderSetNodeSize(dockIdMain, viewport->WorkSize);
+		if (_compactLayout) {
+			const ImGuiID toolsDock = ImGui::DockBuilderSplitNode(dockIdMain, ImGuiDir_Left, 0.25f, nullptr, &dockIdMain);
+			configureLeftTopWidgetDock(toolsDock);
+			configureBrushToolbarDock(toolsDock);
+			configureLeftBottomWidgetDock(toolsDock);
+			configureRightTopWidgetDock(toolsDock);
+			configureRightBottomWidgetDock(toolsDock);
+			configureMainBottomWidgetDock(toolsDock);
+			configureMainTopWidgetDock(dockIdMain);
+			ImGui::DockBuilderFinish(dockIdMain);
+			return;
+		}
 		ImGuiID dockIdLeft = ImGui::DockBuilderSplitNode(dockIdMain, ImGuiDir_Left, 0.2f, nullptr, &dockIdMain);
 		ImGuiID dockIdRight = ImGui::DockBuilderSplitNode(dockIdMain, ImGuiDir_Right, 0.3f, nullptr, &dockIdMain);
 		ImGuiID dockIdLeftDown = ImGui::DockBuilderSplitNode(dockIdLeft, ImGuiDir_Down, 0.55f, nullptr, &dockIdLeft);
@@ -1294,6 +1326,23 @@ Viewport *MainWindow::hoveredViewport() {
 	for (size_t i = 0; i < _viewports.size(); ++i) {
 		if (_viewports[i]->isHovered()) {
 			return _viewports[i];
+		}
+	}
+	return nullptr;
+}
+
+Viewport *MainWindow::viewportAt(const math::Vec2f &position) {
+	if (ImGui::GetTopMostPopupModal() != nullptr || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+		return nullptr;
+	}
+	ImGuiWindow *hovered = nullptr;
+	ImGuiWindow *underMoving = nullptr;
+	ImGui::FindHoveredWindowEx({position.x, position.y}, true, &hovered, &underMoving);
+	if (hovered != nullptr) {
+		for (Viewport *viewport : _viewports) {
+			if (viewport->containsCanvas(hovered->Name, position)) {
+				return viewport;
+			}
 		}
 	}
 	return nullptr;

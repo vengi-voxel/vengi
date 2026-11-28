@@ -1062,6 +1062,18 @@ void SceneManager::setMouseDelta(int dx, int dy) {
 	_mouseCursorDelta.y = dy;
 }
 
+void SceneManager::applyTouchCameraInput(video::Camera &camera, bool fixedCamera, const math::Vec2f &delta, float zoom) {
+	if (_pan.pressed()) {
+		_camMovement->pan(camera, (int)delta.x, (int)delta.y);
+	}
+	if (_rotate.pressed() && !fixedCamera) {
+		_camMovement->rotate(camera, delta.x, delta.y);
+	}
+	if (zoom != 0.0f) {
+		_camMovement->zoom(camera, zoom);
+	}
+}
+
 math::Mat4f SceneManager::worldMatrix(scenegraph::FrameIndex frameIdx, bool applyTransforms) const {
 	const int nodeId = _sceneGraph.activeNode();
 	const scenegraph::SceneGraphNode &node = _sceneGraph.node(nodeId);

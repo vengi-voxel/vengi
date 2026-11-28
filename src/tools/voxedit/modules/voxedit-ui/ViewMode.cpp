@@ -35,7 +35,8 @@ static const uint64_t s_viewModeFlags[] = {
 	COMMANDANDCONQUER_FLAGS, // RedAlert2
 	MINECRAFTSKIN_FLAGS,	 // MinecraftSkin
 	ACEOFSPADES_FLAGS,		 // AceOfSpades
-	MINIMAL_FLAGS			 // Minimal
+	MINIMAL_FLAGS,			 // Minimal
+	MINIMAL_FLAGS | VIEWMODE_FLAG_ALL_VIEWPORTS // Compact
 };
 static_assert(lengthof(s_viewModeFlags) == (int)ViewMode::Max, "Viewmode flags don't match existing viewmodes");
 
@@ -44,6 +45,14 @@ uint64_t viewModeFlags(ViewMode viewMode) {
 		return 0u;
 	}
 	return s_viewModeFlags[(int)viewMode];
+}
+
+ViewMode mobileViewMode(float width, float height, float displayScale) {
+	if (width > 0.0f && height > 0.0f && displayScale > 0.0f &&
+		(width < 600.0f * displayScale || height < 600.0f * displayScale)) {
+		return ViewMode::Compact;
+	}
+	return ViewMode::Default;
 }
 
 void applyViewModePanelCvars(ViewMode viewMode) {
@@ -89,6 +98,8 @@ const char *getViewModeString(ViewMode viewMode) {
 		return _("Ace Of Spades");
 	case ViewMode::Minimal:
 		return _("Minimal");
+	case ViewMode::Compact:
+		return _("Compact");
 	case ViewMode::Max:
 	case ViewMode::Default:
 		break;
