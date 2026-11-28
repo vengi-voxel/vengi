@@ -282,33 +282,62 @@ void IMGUIApp::loadFonts() {
 	io.Fonts->AddFontFromMemoryCompressedTTF(FontLucide_compressed_data, FontLucide_compressed_size, 0.0f,
 											&fontIconCfg);
 
+	core::String language = _languageVar ? _languageVar->strVal() : core::String::Empty;
+	if (language.empty()) {
+		language = _dictManager.getLanguage().str();
+	}
+
 	core::DynamicArray<io::FilesystemEntry> entities;
 	static const char *fontPatterns[] = {"*.ttf", "*.ttc", "*.otf"};
 	for (int i = 0; i < lengthof(fontPatterns); ++i) {
 		io::filesystem()->list("font", entities, fontPatterns[i]);
 	}
 	Log::debug("Found %i additional font files", (int)entities.size());
+	bool loadedAdditionalFont = false;
 	for (const io::FilesystemEntry &entry : entities) {
 		const core::String &name = io::filesystem()->filePath(entry.fullPath);
-		Log::debug("Load additional font from %s", name.c_str());
+		const ui::font::FontFileInfo fontInfo = ui::font::inspectFontFile(name, language);
+		if (!fontInfo.valid) {
+			Log::warn("Skipping invalid font file %s", name.c_str());
+			continue;
+		}
+#ifndef IMGUI_ENABLE_FREETYPE
+		if (!fontInfo.stbSupported) {
+			Log::warn("Skipping unsupported font %s (requires FreeType)", name.c_str());
+			continue;
+		}
+#endif
+		Log::debug("Load additional font from %s (face %d)", name.c_str(), fontInfo.fontIndex);
 		ImFontConfig fontCfg;
 		fontCfg.MergeMode = true;
+		fontCfg.FontNo = fontInfo.fontIndex;
+		fontCfg.Flags |= ImFontFlags_NoLoadError;
 		if (io.Fonts->AddFontFromFileTTF(name.c_str(), 0.0f, &fontCfg) == nullptr) {
 			Log::error("Failed to load font from %s", name.c_str());
+		} else {
+			loadedAdditionalFont = true;
 		}
 	}
 
-	if (entities.empty()) {
+	if (!loadedAdditionalFont) {
 		const core::DynamicArray<core::String> &systemFonts = ui::font::findSystemFonts();
-		core::String language = _languageVar ? _languageVar->strVal() : core::String::Empty;
-		if (language.empty()) {
-			language = _dictManager.getLanguage().str();
-		}
 		const core::DynamicArray<core::String> &fallbackFonts = ui::font::selectFallbackSystemFonts(systemFonts, language);
 		for (const core::String &fontPath : fallbackFonts) {
-			Log::debug("Load system font from %s", fontPath.c_str());
+			const ui::font::FontFileInfo fontInfo = ui::font::inspectFontFile(fontPath, language);
+			if (!fontInfo.valid) {
+				Log::debug("Skipping invalid system font %s", fontPath.c_str());
+				continue;
+			}
+#ifndef IMGUI_ENABLE_FREETYPE
+			if (!fontInfo.stbSupported) {
+				Log::debug("Skipping unsupported system font %s (requires FreeType)", fontPath.c_str());
+				continue;
+			}
+#endif
+			Log::debug("Load system font from %s (face %d)", fontPath.c_str(), fontInfo.fontIndex);
 			ImFontConfig fontCfg;
 			fontCfg.MergeMode = true;
+			fontCfg.FontNo = fontInfo.fontIndex;
 			fontCfg.Flags |= ImFontFlags_NoLoadError;
 			if (io.Fonts->AddFontFromFileTTF(fontPath.c_str(), 0.0f, &fontCfg) != nullptr) {
 				break; // one system font is enough

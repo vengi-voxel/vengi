@@ -57,7 +57,7 @@ core::DynamicArray<core::String> findSystemFonts() {
 		SDL_free(utf8Name);
 		if (core::string::endsWith(name, ".ttf", true) || core::string::endsWith(name, ".ttc", true) ||
 			core::string::endsWith(name, ".otf", true)) {
-			results.push_back(dir + "\\" + name);
+			results.push_back(core::string::path(dir, name));
 		}
 	} while (FindNextFileW(hFind, &fd));
 
