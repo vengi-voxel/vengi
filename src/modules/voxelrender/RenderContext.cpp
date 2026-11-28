@@ -68,8 +68,8 @@ static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::V
 }
 
 static bool multisamplingRequested(int requestedSamples) {
-	// Scene MSAA requires multisampled textures, which WebGL lacks.
-	return !core::isWebPlatform() && requestedSamples > 1;
+	// Scene MSAA requires multisampled textures. WebGL and the Android GLES 3.0 context lack them.
+	return !core::isWebPlatform() && !core::isAndroidPlatform() && requestedSamples > 1;
 }
 
 bool RenderContext::init(const math::Vec2i &size) {
