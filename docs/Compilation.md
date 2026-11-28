@@ -88,7 +88,9 @@ make android-logs    # logcat for SDL / VoxEdit
 make android-stop
 ```
 
-`make android BUILDTYPE=Release` matches the CI build. The APK is `android-project/app/build/outputs/apk/debug/app-debug.apk`. A connected device is used when one is already listed by adb; otherwise the script starts the `vengi-<abi>` AVD.
+`make android BUILDTYPE=Release` matches the CI build. The APK is `android-project/app/build/outputs/apk/debug/app-debug.apk`. A connected device is used when one is already listed by adb; otherwise the script starts the `vengi-tablet-<abi>` AVD with the Pixel Tablet hardware profile. Set `ANDROID_AVD` to select an existing AVD or set `ANDROID_AVD_DEVICE` together with a new AVD name to create one with a different hardware profile.
+
+For a touch smoke test, tap or drag with the mouse in the emulator window. Hold Ctrl (Command on macOS) for the emulator's two-finger pinch controls. You can also use `adb shell input touchscreen tap X Y` and `adb shell input touchscreen swipe X1 Y1 X2 Y2`. ADB accepts the `stylus` input source for basic pen contact. For pressure and eraser tests, inject stylus and eraser MotionEvents in the emulator or use a tablet with an active pen.
 
 `make android-tests` builds the gtest suites for the host CPU (`x86_64` or `arm64-v8a`), pushes each binary and its data files to `/data/local/tmp/vengi-tests` on the emulator, and runs them there. `GTEST_FILTER` is passed through to gtest. `ANDROID_TEST_TIMEOUT` is the per-suite limit in seconds (default 900). Results are written to `build/android-tests/android-test-results.txt`.
 

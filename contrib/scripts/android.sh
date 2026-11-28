@@ -42,7 +42,8 @@ Environment:
   ANDROID_ABI                       build default: arm64-v8a; run default: host ABI
   ANDROID_PLATFORM                  native API (default: android-24)
   BUILDTYPE                         Debug or Release native libs (default: Release)
-  ANDROID_AVD                       AVD name (default: vengi-<abi>)
+  ANDROID_AVD                       AVD name (default: vengi-tablet-<abi>)
+  ANDROID_AVD_DEVICE                Hardware profile for new AVDs (default: pixel_tablet)
   ANDROID_EMULATOR_HEADLESS=1       no emulator window
   ANDROID_LOGS_DUMP=1               logs: print the buffer and exit
 EOF
@@ -255,7 +256,7 @@ resolve_sysimage() {
 }
 
 avd_name() {
-	printf '%s\n' "${ANDROID_AVD:-vengi-$(host_abi)}"
+	printf '%s\n' "${ANDROID_AVD:-vengi-tablet-$(host_abi)}"
 }
 
 emulator_unit() {
@@ -276,14 +277,10 @@ setup_emulator() {
 		return 0
 	fi
 	echo "Creating AVD $avd ($image)"
-	if ! printf 'no\n' | "$avdmanager" create avd --force \
+	printf 'no\n' | "$avdmanager" create avd --force \
 		--name "$avd" \
 		--package "$image" \
-		--device pixel_6; then
-		printf 'no\n' | "$avdmanager" create avd --force \
-			--name "$avd" \
-			--package "$image"
-	fi
+		--device "${ANDROID_AVD_DEVICE:-pixel_tablet}"
 	local config="$HOME/.android/avd/${avd}.avd/config.ini"
 	if [ -f "$config" ]; then
 		grep -q '^hw.keyboard=' "$config" || echo 'hw.keyboard=yes' >> "$config"

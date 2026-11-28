@@ -15,6 +15,8 @@ int main(int argc, char *argv[]) {
 		timeProvider, filesystem, sceneRenderer, modifierRenderer);
 	const voxelcollection::CollectionManagerPtr &collectionMgr =
 		core::make_shared<voxelcollection::CollectionManager>(filesystem, texturePool);
-	VoxEdit app(filesystem, timeProvider, sceneMgr, collectionMgr, texturePool, sceneRenderer);
-	return app.startMainLoop(argc, argv);
+	// Thread stack sizes vary by platform. Keep the editor instance on the heap.
+	const core::SharedPtr<VoxEdit> app =
+		core::make_shared<VoxEdit>(filesystem, timeProvider, sceneMgr, collectionMgr, texturePool, sceneRenderer);
+	return app->startMainLoop(argc, argv);
 }
