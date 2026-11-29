@@ -37,7 +37,7 @@ protected:
 public:
 	static const io::FormatDescription &format() {
 		static io::FormatDescription f{"Godot Scene",
-									   "",
+									   "application/x-godot-scene",
 									   {"escn", "tscn"},
 									   {"[gd_"},
 									   VOX_FORMAT_FLAG_MESH | VOX_FORMAT_FLAG_ANIMATION | FORMAT_FLAG_SAVE};
