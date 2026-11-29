@@ -57,15 +57,15 @@ enum MaterialProperty : uint32_t {
  * @brief Each palette color can have a material assigned to it.
  */
 struct Material {
-	Material();
-	uint32_t mask = MaterialNone;
+	Material() = default;
+	uint32_t mask = (1u << MaterialRoughness) | (1u << MaterialIndexOfRefraction);
 	MaterialType type = MaterialType::Diffuse;
 	// make sure to keep the order of the properties and keep metal
 	// as first - see the name string array
 	float metal = 0.0f;
-	float roughness = 0.0f;
+	float roughness = 0.1f;
 	float specular = 0.0f;
-	float indexOfRefraction = 0.0f;
+	float indexOfRefraction = 1.3f;
 	float attenuation = 0.0f;
 	float flux = 0.0f;
 	float emit = 0.0f;

@@ -10,11 +10,6 @@
 
 namespace palette {
 
-Material::Material() {
-	setValue(MaterialRoughness, 0.1f);
-	setValue(MaterialIndexOfRefraction, 1.3f);
-}
-
 bool materialTypeFromName(const char *name, MaterialType &out) {
 	if (name == nullptr) {
 		return false;
@@ -92,7 +87,6 @@ void Material::setValue(MaterialProperty n, float value) {
 		return;
 	}
 	*(&metal + (n - 1)) = value;
-	Log::trace("Material: Set %s to %f", MaterialPropertyNames[n - 1], value);
 	if (value > 0.0f) {
 		mask |= (1 << n);
 	} else {
