@@ -4219,6 +4219,8 @@ void SceneManager::construct() {
 	core::Var::registerVar(voxEditShowGameMode);
 	const core::VarDef voxEditShowAssets(cfg::VoxEditShowAssets, true, N_("Assets"), N_("Show the asset panels"));
 	core::Var::registerVar(voxEditShowAssets);
+	const core::VarDef voxEditShowParticleEditor(cfg::VoxEditShowParticleEditor, false, N_("Particle Editor"), N_("Show the particle editor panel"));
+	core::Var::registerVar(voxEditShowParticleEditor);
 	const core::VarDef voxEditShowRender(cfg::VoxEditShowRender, true, N_("Render"), N_("Show the render panel"));
 	core::Var::registerVar(voxEditShowRender);
 	const core::VarDef voxEditShowAnimationSettings(cfg::VoxEditShowAnimationSettings, true, N_("Animation"), N_("Show the animation settings panel"));

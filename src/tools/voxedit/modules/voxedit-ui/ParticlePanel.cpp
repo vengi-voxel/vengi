@@ -2,9 +2,11 @@
  * @file
  */
 #include "ParticlePanel.h"
+#include "ScopedPanel.h"
 #include "color/Color.h"
 #include "core/ArrayLength.h"
 #include "core/StringUtil.h"
+#include "core/TraceScoped.h"
 #include "core/Var.h"
 #include "implot.h"
 #include "io/File.h"
@@ -871,6 +873,11 @@ void ParticlePanel::prepare() {
 }
 
 bool ParticlePanel::update(const char *id) {
+	core_trace_scoped(ParticlePanel);
+	static ui::ScopedPanel panel(cfg::VoxEditShowParticleEditor);
+	if (!panel.isOpen()) {
+		return false;
+	}
 	const core::String &title = makeTitle(ICON_LC_SPARKLES, _("Particle Editor"), id);
 	bool previewStarted = false;
 	_hovered = false;
