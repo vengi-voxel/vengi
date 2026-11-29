@@ -20,7 +20,7 @@ namespace voxelformat {
  * This format is our own format which stores a scene graph node hierarchy.
  *
  * It's a RIFF header based format. It stores one palette per model node.
- * Current file version: 9 (node opacity).
+ * Current file version: 10 (particle emitter nodes and sprites).
  *
  * @ingroup Formats
  */
@@ -40,6 +40,8 @@ private:
 
 	bool saveNodeProperties(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
 							io::WriteStream &stream);
+	bool saveNodeBlobs(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
+					   io::WriteStream &stream);
 	bool saveNodeData(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
 					  io::WriteStream &stream);
 	bool saveAnimation(const scenegraph::SceneGraphNode &node, const core::String &animation, io::WriteStream &stream);
@@ -57,6 +59,8 @@ private:
 
 	bool loadNodeProperties(scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, uint32_t version,
 							io::ReadStream &stream);
+	bool loadNodeBlob(scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, uint32_t version,
+					  io::ReadStream &stream);
 	bool loadNodeData(scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, uint32_t version,
 					  io::ZipReadStream &stream);
 	bool loadAnimation(scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, uint32_t version,

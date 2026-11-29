@@ -6,6 +6,7 @@
 
 #include "app/App.h"
 #include "math/Axis.h"
+#include "particle/ParticleRenderer.h"
 #include "render/ShapeRenderer.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphAnimation.h"
@@ -30,6 +31,7 @@ private:
 
 	voxel::MeshStatePtr _meshState;
 	voxelrender::SceneGraphRenderer _sceneGraphRenderer;
+	particle::ParticleRenderer _particleRenderer;
 	video::ShapeBuilder _shapeBuilder;
 	render::ShapeRenderer _shapeRenderer;
 
@@ -54,6 +56,8 @@ private:
 		/** @brief for add-node mode face highlight and preview. */
 		int32_t addNodeFace = -1;
 		int32_t addNodePreview = -1;
+		/** @brief for visualizing particle emitter nodes and directions. */
+		int32_t particleEmitters = -1;
 	} _indices;
 
 	AddNodePreview _addNodePreview;
@@ -63,12 +67,18 @@ private:
 		bool aabbDirty = true;
 		/** @brief Flag indicating if the skeletal bone visualization mesh needs to be rebuilt. */
 		bool boneDirty = true;
+		/** @brief Flag indicating if the particle emitter visualization mesh needs to be rebuilt. */
+		bool particleEmittersDirty = true;
 		/** @brief Caches the frame index for which the AABB mesh was last generated. */
 		scenegraph::FrameIndex lastAABBFrame = InvalidFrame;
 		/** @brief Caches the frame index for which the bone mesh was last generated. */
 		scenegraph::FrameIndex lastBoneFrame = InvalidFrame;
+		/** @brief Caches the frame index for which particle emitters were last generated. */
+		scenegraph::FrameIndex lastParticleEmittersFrame = InvalidFrame;
 		/** @brief Caches the active node ID used during the last AABB mesh generation to detect swaps. */
 		int lastAABBActiveNode = InvalidNodeId;
+		/** @brief Caches the active node ID used during the last particle emitter mesh generation. */
+		int lastParticleEmittersActiveNode = InvalidNodeId;
 		/** @brief Caches the hide inactive state to trigger AABB rebuilds when toggled. */
 		bool lastHideInactive = false;
 		/** @brief Caches the gray inactive state to trigger AABB/Bone rebuilds when toggled. */
@@ -78,6 +88,8 @@ private:
 
 	void doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frameIdx);
 	void doUpdateBoneMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frameIdx);
+	void doUpdateParticleEmitterMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,
+									 scenegraph::FrameIndex frameIdx);
 	void doUpdateSliceRegionMesh();
 	void doUpdateAddNodePreviewMesh();
 
@@ -99,6 +111,8 @@ public:
 	bool isVisible(const core::UUID &uuid, bool hideEmpty = true) const override;
 	void renderUI(voxelrender::RenderContext &renderContext, const video::Camera &camera) override;
 	void renderScene(voxelrender::RenderContext &renderContext, const video::Camera &camera) override;
+	void renderParticles(voxelrender::RenderContext &renderContext, const video::Camera &camera,
+						 const core::DynamicArray<particle::Particle> &particles) override;
 	const voxel::RawVolume *volumeForNode(const scenegraph::SceneGraphNode &node) override;
 	const voxel::Region &sliceRegion() const override;
 	RendererStats rendererStats() const override;

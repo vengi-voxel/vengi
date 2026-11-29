@@ -9,6 +9,7 @@
 #include "core/UUID.h"
 #include "core/collection/DynamicArray.h"
 #include "core/concurrent/Lock.h"
+#include "particle/Particle.h"
 #include "voxel/Region.h"
 
 namespace scenegraph {
@@ -96,6 +97,10 @@ public:
 	}
 
 	virtual void renderUI(voxelrender::RenderContext &renderContext, const video::Camera &camera) {
+	}
+
+	virtual void renderParticles(voxelrender::RenderContext &renderContext, const video::Camera &camera,
+								 const core::DynamicArray<particle::Particle> &particles) {
 	}
 
 	virtual void renderScene(voxelrender::RenderContext &renderContext, const video::Camera &camera) {

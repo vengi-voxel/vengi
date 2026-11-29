@@ -7,14 +7,17 @@
 #include "IMementoStateListener.h"
 #include "core/IComponent.h"
 #include "core/Optional.h"
+#include "core/SharedPtr.h"
 #include "core/String.h"
 #include "core/UUID.h"
+#include "core/collection/Buffer.h"
 #include "core/collection/RingBuffer.h"
 #include "core/concurrent/Lock.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
+#include "scenegraph/SceneGraphNodeBlob.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphNodeType.h"
 #include "voxel/Region.h"
@@ -357,6 +360,7 @@ struct MementoState {
 	 */
 	core::Optional<core::DynamicArray<core::String>> stringList;
 	core::Optional<scenegraph::IKConstraint> ikConstraint;
+	scenegraph::SceneGraphNodeBlobData blobData;
 
 	MementoState();
 	MementoState(const MementoState &other);

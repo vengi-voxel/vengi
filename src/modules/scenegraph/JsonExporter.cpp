@@ -3,11 +3,13 @@
  */
 
 #include "JsonExporter.h"
+#include "core/StringUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "core/Var.h"
 #include "palette/Material.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "voxel/ChunkMesh.h"
 #include "voxel/RawVolume.h"
 #include "voxel/SurfaceExtractor.h"
@@ -119,6 +121,22 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 			stream.writeStringFormat(false, "\"nearplane\":%f,", cameraNode.nearPlane());
 			stream.writeStringFormat(false, "\"farplane\":%f,", cameraNode.farPlane());
 			stream.writeStringFormat(false, "\"mode\":\"%s\"", cameraNode.isOrthographic() ? "ortho" : "perspective");
+			stream.writeStringFormat(false, "}");
+		} else if (type == scenegraph::SceneGraphNodeType::ParticleEmitter) {
+			using Emitter = scenegraph::SceneGraphNodeParticleEmitter;
+			using Param = Emitter::Parameter;
+			const Emitter &emitter = scenegraph::toParticleEmitterNode(node);
+			const Emitter::Settings settings = emitter.settings();
+			stream.writeStringFormat(false, ",\"particle\":{");
+			stream.writeStringFormat(false, "\"sprite\":\"%s\",", core::string::escape(settings.sprite).c_str());
+			stream.writeStringFormat(false, "\"seed\":%i,", settings.seed);
+			stream.writeStringFormat(false, "\"direction\":[%f,%f,%f],", settings.direction.x, settings.direction.y,
+									 settings.direction.z);
+			stream.writeStringFormat(false, "\"count\":%f,", settings.value(Param::Count));
+			stream.writeStringFormat(false, "\"life\":%f,", settings.value(Param::Life));
+			stream.writeStringFormat(false, "\"shape\":%i,", (int)settings.value(Param::Shape));
+			stream.writeStringFormat(false, "\"auto\":%s,", settings.value(Param::Auto) == 1.0f ? "true" : "false");
+			stream.writeStringFormat(false, "\"rate\":%f", settings.value(Param::Rate));
 			stream.writeStringFormat(false, "}");
 		}
 		if (!node.properties().empty()) {

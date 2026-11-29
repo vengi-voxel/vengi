@@ -1,0 +1,77 @@
+/**
+ * @file
+ */
+
+#pragma once
+
+#include "Particle.h"
+#include "core/SharedPtr.h"
+#include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
+#include "core/collection/DynamicMap.h"
+#include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
+
+namespace particle {
+
+class ParticleSystem {
+private:
+	struct ParticleSpec {
+		scenegraph::SceneGraphNodeParticleEmitter::Settings settings;
+		image::ImagePtr sprite;
+	};
+	struct LiveParticle {
+		math::Vec3f position{0};
+		math::Vec3f velocity{0};
+		float age = 0.0f;
+		float life = 0.0f;
+		float size = 0.0f;
+		float rotation = 0.0f;
+		float spin = 0.0f;
+		float seed = 0.0f;
+		core::SharedPtr<ParticleSpec> spec;
+	};
+
+	const scenegraph::SceneGraph *_scene = nullptr;
+	scenegraph::FrameIndex _frame = 0;
+	core::DynamicMap<int, image::ImagePtr> _sprites;
+	core::DynamicArray<LiveParticle> _live;
+	core::DynamicMap<int, double> _automatic;
+	core::DynamicArray<Particle> _particles;
+	core::String _error;
+	double _accumulator = 0;
+	int64_t _seed = 1;
+
+	float nextRandom();
+	image::ImagePtr sprite(int nodeId, const core::String &name, const scenegraph::SceneGraphNodeBlobData &data);
+	bool burst(const scenegraph::SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
+			   const math::Vec3f &direction, bool allowLayers = true, int nodeId = InvalidNodeId,
+			   const scenegraph::SceneGraphNodeBlobData &blobData = {});
+	bool emitNode(int nodeId);
+	void simulate(float dt);
+
+public:
+	static constexpr double FixedTimeStep = 1.0 / 60.0;
+	static image::ImagePtr loadSprite(const core::String &name, const scenegraph::BlobData &bytes);
+
+	bool start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame = 0);
+	void stop();
+	bool emit(int nodeId);
+	bool update(double seconds);
+	void setSceneFrame(scenegraph::FrameIndex frame) {
+		_frame = frame;
+	}
+
+	bool running() const {
+		return _scene != nullptr;
+	}
+	const core::String &error() const {
+		return _error;
+	}
+	const core::DynamicArray<Particle> &particles() const {
+		return _particles;
+	}
+};
+
+} // namespace particle

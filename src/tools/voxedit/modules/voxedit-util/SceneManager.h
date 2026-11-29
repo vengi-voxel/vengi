@@ -18,6 +18,7 @@
 #include "io/Filesystem.h"
 #include "io/FormatDescription.h"
 #include "modifier/SceneModifiedFlags.h"
+#include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeValueCache.h"
 #include "scenegraph/SceneGraph.h"
 #include "voxedit-util/network/Client.h"
@@ -135,6 +136,11 @@ protected:
 	};
 
 	scenegraph::SceneGraph _sceneGraph;
+	particle::ParticleSystem _particlePreview;
+	int _particlePreviewNode = InvalidNodeId;
+	scenegraph::FrameIndex _particlePreviewStart = 0;
+	int _particlePreviewTicks = 0;
+	double _particlePreviewFps = 0;
 	voxelrender::CameraMovement *_camMovement = nullptr;
 	memento::MementoHandler *_mementoHandler = nullptr;
 	voxel::ClipboardData _copy;
@@ -501,6 +507,16 @@ public:
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
 	bool update(double nowSeconds);
+	bool startParticlePreview(const core::UUID &emitter);
+	void stopParticlePreview();
+	bool hasParticlePreview() const {
+		return _particlePreviewNode != InvalidNodeId;
+	}
+	scenegraph::FrameIndex particlePreviewEndFrame(double fps) const;
+	void updateParticlePreview(double fps);
+	particle::ParticleSystem &particlePreview() {
+		return _particlePreview;
+	}
 	void shutdown() override;
 
 	/**
@@ -911,6 +927,8 @@ public:
 	bool nodeMove(const core::UUID &sourceNodeUUID, const core::UUID &targetNodeUUID, scenegraph::NodeMoveFlag flags);
 	bool nodeSetProperty(const core::UUID &nodeUUID, const core::String &key, const core::String &value);
 	bool nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties);
+	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
+							   const scenegraph::SceneGraphNodeBlobData &blobData = {});
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
@@ -995,7 +1013,7 @@ public:
 	 */
 	void nodeRemoveUnusedColors(const core::UUID &nodeUUID, bool reindexPalette = false);
 	/** Resolve captured brush edits before a conflicting editor mutation. */
-	void beforeSceneMutation();
+	void beforeSceneMutation(bool keepParticlePreview = false);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

@@ -27,7 +27,7 @@ protected:
 	bool saveNode(const core::Map<int, int> &meshIdxNodeMap, const scenegraph::SceneGraph &sceneGraph,
 				  const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream, const ChunkMeshes &meshes,
 				  int &subResourceId, WriterStage stage, const math::Vec3f &scale,
-				  const core::Map<int, core::String> &paths) const;
+				  const core::Map<int, core::String> &paths, const core::Map<int, bool> &particleSprites) const;
 
 	bool saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const scenegraph::SceneGraph &sceneGraph,
 					const ChunkMeshes &meshes, const core::String &filename, const io::ArchivePtr &archive,

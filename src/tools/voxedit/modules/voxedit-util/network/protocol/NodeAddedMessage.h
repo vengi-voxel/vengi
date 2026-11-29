@@ -29,6 +29,7 @@ private:
 	uint32_t _compressedSize = 0;
 	uint8_t *_compressedData = nullptr;
 	voxel::Region _region;
+	scenegraph::SceneGraphNodeBlobData _blobData;
 
 public:
 	NodeAddedMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_ADDED) {
@@ -68,6 +69,9 @@ public:
 			if (!serializeVolume(state.data.buffer(), state.data.size())) {
 				return;
 			}
+		}
+		if (!serializeNodeBlobs(state.blobData)) {
+			return;
 		}
 		if (!serializeKeyFrames(state.keyFrames)) {
 			return;
@@ -120,6 +124,10 @@ public:
 				return;
 			}
 		}
+		if (!deserializeNodeBlobs(in, _blobData)) {
+			Log::error("Failed to deserialize node blobs for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
+			return;
+		}
 		if (!deserializeKeyFrames(in, _keyFrames)) {
 			Log::error("Failed to deserialize key frames for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
 			return;
@@ -168,6 +176,10 @@ public:
 				return;
 			}
 		}
+		if (!serializeNodeBlobs(_blobData)) {
+			Log::error("Failed to serialize node blobs in NodeAddedMessage::writeBack");
+			return;
+		}
 		if (!serializeKeyFrames(_keyFrames)) {
 			Log::error("Failed to serialize key frames in NodeAddedMessage::writeBack");
 			return;
@@ -209,6 +221,9 @@ public:
 	}
 	const voxel::Region &region() const {
 		return _region;
+	}
+	const scenegraph::SceneGraphNodeBlobData &blobData() const {
+		return _blobData;
 	}
 };
 

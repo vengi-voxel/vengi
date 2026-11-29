@@ -18,6 +18,7 @@
 | `isGroup()` | Check if the node is a group node. |
 | `isLocked()` | Check if the node is locked. |
 | `isModel()` | Check if the node is a model node. |
+| `isParticleEmitter()` | Check if the node is a particle emitter node. |
 | `isPoint()` | Check if the node is a point node. |
 | `isReference()` | Check if the node is a model reference node. |
 | `isVisible()` | Check if the node is visible. |
@@ -200,6 +201,16 @@ Check if the node is a model node.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if this is a model node. |
+
+### isParticleEmitter
+
+Check if the node is a particle emitter node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a particle emitter node. |
 
 ### isPoint
 

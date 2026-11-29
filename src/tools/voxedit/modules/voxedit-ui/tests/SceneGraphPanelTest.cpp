@@ -124,6 +124,18 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->Yield();
 		const int pointsAfter = sceneGraph.size(scenegraph::SceneGraphNodeType::Point);
 		IM_CHECK_EQ(pointsAfter, pointsBefore + 1);
+
+		const int parentId = sceneGraph.activeNode();
+		const size_t emittersBefore = sceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter);
+		contextMenuForNode(_sceneMgr, ctx, parentId, "Add new particle emitter node");
+		ctx->Yield(2);
+		IM_CHECK_EQ(sceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter), emittersBefore + 1);
+		const scenegraph::SceneGraphNode &emitter = sceneGraph.node(sceneGraph.activeNode());
+		IM_CHECK(emitter.isParticleEmitterNode());
+		IM_CHECK(sceneGraph.parentNode(emitter)->id() == parentId);
+		_sceneMgr->undo();
+		IM_CHECK_EQ(sceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter), emittersBefore);
+
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "context menu merge visible locked")->TestFunc = [=](ImGuiTestContext *ctx) {

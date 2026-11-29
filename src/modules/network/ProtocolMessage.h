@@ -5,6 +5,7 @@
 
 #include "MessageStream.h"
 #include "core/Assert.h"
+#include "core/FourCC.h"
 #include "core/Log.h"
 #include "io/BufferedReadWriteStream.h"
 #include "palette/NormalPalette.h"
@@ -462,6 +463,86 @@ protected:
 				compressedData = nullptr;
 				compressedSize = 0;
 				return false;
+			}
+		}
+		return true;
+	}
+
+	bool serializeNodeBlobs(const scenegraph::SceneGraphNodeBlobData &blobData) {
+		ScopedProtocolMessageSerialization s(this, "NodeBlobs");
+		const uint16_t count = (blobData && !blobData->empty()) ? 1u : 0u;
+		if (!writeUInt16(count)) {
+			Log::error("Failed to write node blob count");
+			return false;
+		}
+		if (count > 0) {
+			const uint32_t size = (uint32_t)blobData->size();
+			if (size > scenegraph::SceneGraphNode::MaxBlobBytes) {
+				Log::error("Node blob exceeds max byte limit (%u)", size);
+				return false;
+			}
+			if (!writeUInt32(FourCC('S', 'P', 'R', 'T')) || !writeUInt32(size) ||
+				write(blobData->data(), size) != (int)size) {
+				Log::error("Failed to write SPRT node blob");
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static bool deserializeNodeBlobs(MessageStream &in, scenegraph::SceneGraphNodeBlobData &blobData) {
+		ScopedProtocolStreamDeserialization s(in, "NodeBlobs");
+		blobData.release();
+		uint16_t count = 0;
+		if (in.readUInt16(count) == -1) {
+			Log::error("Failed to read node blob count");
+			return false;
+		}
+		if (count > 64) {
+			Log::error("Node blob count %u exceeds limit", count);
+			return false;
+		}
+		for (uint16_t i = 0; i < count; ++i) {
+			uint32_t subType = 0;
+			uint32_t size = 0;
+			if (in.readUInt32(subType) == -1 || in.readUInt32(size) == -1) {
+				Log::error("Failed to read node blob header");
+				return false;
+			}
+			if (subType == FourCC('S', 'P', 'R', 'T')) {
+				if (size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
+					Log::error("Sprite data size %u exceeds limits", size);
+					return false;
+				}
+				scenegraph::BlobData buf(size);
+				size_t offset = 0;
+				while (offset < size) {
+					const int read = in.read(buf.data() + offset, size - offset);
+					if (read <= 0) {
+						Log::error("Failed to read sprite data bytes");
+						return false;
+					}
+					offset += (size_t)read;
+				}
+				blobData = core::make_shared<scenegraph::BlobData>(core::move(buf));
+			} else {
+				constexpr uint32_t MaxUnknownBlobBytes = 64u * 1024u * 1024u;
+				if (size > MaxUnknownBlobBytes) {
+					Log::error("Unknown node blob subType 0x%08x size %u exceeds limit", subType, size);
+					return false;
+				}
+				Log::warn("Skipping unknown network node blob subType 0x%08x (%u bytes)", subType, size);
+				uint8_t scratch[4096];
+				size_t remaining = size;
+				while (remaining > 0) {
+					const size_t chunk = remaining < sizeof(scratch) ? remaining : sizeof(scratch);
+					const int read = in.read(scratch, chunk);
+					if (read <= 0) {
+						Log::error("Failed to skip unknown node blob subType 0x%08x", subType);
+						return false;
+					}
+					remaining -= (size_t)read;
+				}
 			}
 		}
 		return true;

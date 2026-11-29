@@ -35,6 +35,7 @@ SceneGraphNode::SceneGraphNode(SceneGraphNode &&move) noexcept {
 	_palette = core::move(move._palette);
 	_normalPalette = core::move(move._normalPalette);
 	_ikConstraint = core::move(move._ikConstraint);
+	_blobData = core::move(move._blobData);
 	_color = move._color;
 	_opacity = move._opacity;
 	_parent = move._parent;
@@ -74,6 +75,7 @@ SceneGraphNode &SceneGraphNode::operator=(SceneGraphNode &&move) noexcept {
 	_palette = core::move(move._palette);
 	_normalPalette = core::move(move._normalPalette);
 	_ikConstraint = core::move(move._ikConstraint);
+	_blobData = core::move(move._blobData);
 	_color = move._color;
 	_opacity = move._opacity;
 	_parent = move._parent;
@@ -429,6 +431,10 @@ bool SceneGraphNode::isGroupNode() const {
 
 bool SceneGraphNode::isPointNode() const {
 	return _type == SceneGraphNodeType::Point;
+}
+
+bool SceneGraphNode::isParticleEmitterNode() const {
+	return _type == SceneGraphNodeType::ParticleEmitter;
 }
 
 bool SceneGraphNode::isRootNode() const {
@@ -965,6 +971,20 @@ core::DynamicArray<ColorHistogramEntry> SceneGraphNode::colorHistogram(bool incl
 		result.emplace_back(core::move(entry));
 	}
 	return result;
+}
+
+bool SceneGraphNode::setBlobData(const void *bytes, size_t size) {
+	if (size == 0) {
+		clearBlobData();
+		return true;
+	}
+	if (bytes == nullptr || size > MaxBlobBytes) {
+		return false;
+	}
+	BlobData buf(size);
+	core_memcpy(buf.data(), bytes, size);
+	_blobData = core::make_shared<BlobData>(core::move(buf));
+	return true;
 }
 
 } // namespace scenegraph

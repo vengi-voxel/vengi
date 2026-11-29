@@ -16,7 +16,6 @@
 #include "palette/tests/TestHelper.h"
 #include "scenegraph/CollisionNode.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneUtil.h"
 #include "scenegraph/tests/TestHelper.h"

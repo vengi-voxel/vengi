@@ -247,6 +247,7 @@ void KeyBindingHandler::saveKeybindings(int version) {
 # * game (only available in game mode)
 # * editing (model, scene and game)
 # * scenegizmo / editgizmo (while the gizmo is hovered)
+# * particle (while the Particle Editor is hovered)
 # * prefix with ! for exclusive match (e.g. !scene is only pure scene, not scene+game)
 #
 # mouse related buttons

@@ -5,12 +5,18 @@
 #include "voxelformat/private/vengi/VENGIFormat.h"
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
+#include "core/FourCC.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
+#include "io/StreamArchive.h"
+#include "io/ZipReadStream.h"
+#include "io/ZipWriteStream.h"
+#include "voxelformat/VolumeFormat.h"
 #include "palette/Palette.h"
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "util/VarUtil.h"
 #include "voxel/ChunkMesh.h"
 #include "voxel/Mesh.h"
@@ -27,6 +33,128 @@
 namespace voxelformat {
 
 class VENGIFormatTest : public AbstractFormatTest {};
+
+TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefinition) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("Smoke emitter");
+	emitter.setCount(24.0f);
+	emitter.setSprite("sprites/smoke.png");
+	emitter.transform().setLocalTranslation(math::Vec3f(2, 3, 4));
+	const core::UUID uuid = emitter.uuid();
+	const uint8_t spriteBytes[] = {0, 1, 0, 255, 42, 0};
+	ASSERT_TRUE(emitter.setBlobData(spriteBytes, sizeof(spriteBytes)));
+	scene.emplace(core::move(emitter));
+	scene.updateTransforms();
+	io::BufferedReadWriteStream stream;
+	VENGIFormat format;
+	ASSERT_TRUE(format.saveGroups(scene, "emitter.vengi", io::openStreamArchive((io::SeekableWriteStream *)&stream), {}));
+	stream.seek(sizeof(uint32_t));
+	{
+		io::ZipReadStream payload(stream, stream.size());
+		uint32_t version = 0;
+		ASSERT_NE(-1, payload.readUInt32(version));
+		EXPECT_EQ(10u, version);
+	}
+	stream.seek(0);
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("emitter.vengi", io::openStreamArchive((io::SeekableReadStream *)&stream), loaded, {}));
+	EXPECT_EQ(0u, loaded.size(scenegraph::SceneGraphNodeType::Group));
+	const scenegraph::SceneGraphNode *node = loaded.findNodeByUUID(uuid);
+	ASSERT_NE(nullptr, node);
+	EXPECT_TRUE(node->isParticleEmitterNode());
+	EXPECT_FALSE(node->isPointNode());
+	const scenegraph::SceneGraphNodeParticleEmitter &loadedEmitter = scenegraph::toParticleEmitterNode(*node);
+	EXPECT_FLOAT_EQ(24.0f, loadedEmitter.count());
+	EXPECT_EQ("sprites/smoke.png", loadedEmitter.sprite());
+	EXPECT_EQ(math::Vec3f(2, 3, 4), node->transform().localTranslation());
+	ASSERT_TRUE(loadedEmitter.hasBlobData());
+	const scenegraph::SceneGraphNodeBlobData &loadedBlob = loadedEmitter.blobData();
+	ASSERT_EQ(sizeof(spriteBytes), loadedBlob->size());
+	EXPECT_EQ(0, core_memcmp(spriteBytes, loadedBlob->data(), sizeof(spriteBytes)));
+
+	stream.seek(0);
+	io::FileDescription description;
+	description.set("emitter.vengi");
+	scenegraph::SceneGraph generic;
+	ASSERT_TRUE(loadFormat(description, io::openStreamArchive((io::SeekableReadStream *)&stream), generic, {}));
+	EXPECT_EQ(1u, generic.size(scenegraph::SceneGraphNodeType::ParticleEmitter));
+
+	io::BufferedReadWriteStream truncated;
+	stream.seek(0);
+	const int64_t halfSize = stream.size() / 2;
+	core::Buffer<uint8_t> raw(halfSize);
+	ASSERT_EQ((int)halfSize, stream.read(raw.data(), raw.size()));
+	ASSERT_EQ((int)halfSize, truncated.write(raw.data(), raw.size()));
+	truncated.seek(0);
+	scenegraph::SceneGraph bad;
+	EXPECT_FALSE(
+		format.loadGroups("truncated.vengi", io::openStreamArchive((io::SeekableReadStream *)&truncated), bad, {}));
+}
+
+TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("BlobEmitter");
+	const uint8_t spriteBytes[] = {9, 8, 7};
+	ASSERT_TRUE(emitter.setBlobData(spriteBytes, sizeof(spriteBytes)));
+	const core::UUID uuid = emitter.uuid();
+	scene.emplace(core::move(emitter));
+
+	io::BufferedReadWriteStream saved;
+	VENGIFormat format;
+	ASSERT_TRUE(format.saveGroups(scene, "blob.vengi", io::openStreamArchive((io::SeekableWriteStream *)&saved), {}));
+	saved.seek(sizeof(uint32_t));
+	io::ZipReadStream unzip(saved, saved.size());
+	io::BufferedReadWriteStream unzipBuf;
+	uint8_t tmp[256];
+	while (!unzip.eos()) {
+		const int r = unzip.read(tmp, sizeof(tmp));
+		ASSERT_GE(r, 0);
+		if (r == 0) {
+			break;
+		}
+		ASSERT_EQ(r, unzipBuf.write(tmp, r));
+	}
+	const uint8_t *raw = unzipBuf.getBuffer();
+	const size_t rawSize = (size_t)unzipBuf.size();
+
+	// Insert an unknown BLOB chunk right before the emitter node's BLOB ('SPRT') chunk.
+	const uint32_t blobMagic = FourCC('B', 'L', 'O', 'B');
+	size_t insertPos = rawSize;
+	for (size_t i = 0; i + sizeof(blobMagic) <= rawSize; ++i) {
+		uint32_t val = 0;
+		core_memcpy(&val, &raw[i], sizeof(val));
+		if (val == blobMagic) {
+			insertPos = i;
+			break;
+		}
+	}
+	ASSERT_LT(insertPos, rawSize);
+
+	io::BufferedReadWriteStream patched;
+	ASSERT_TRUE(patched.writeUInt32(FourCC('V', 'E', 'N', 'G')));
+	{
+		io::ZipWriteStream zip(patched, 4);
+		ASSERT_EQ((int)insertPos, zip.write(raw, insertPos));
+		ASSERT_TRUE(zip.writeUInt32(FourCC('B', 'L', 'O', 'B')));
+		ASSERT_TRUE(zip.writeUInt32(FourCC('T', 'E', 'S', 'T')));
+		const uint8_t unknownBytes[] = {1, 2, 3, 4, 5};
+		ASSERT_TRUE(zip.writeUInt32(sizeof(unknownBytes)));
+		ASSERT_EQ((int)sizeof(unknownBytes), zip.write(unknownBytes, sizeof(unknownBytes)));
+		ASSERT_EQ((int)(rawSize - insertPos), zip.write(raw + insertPos, rawSize - insertPos));
+		ASSERT_TRUE(zip.flush());
+	}
+	patched.seek(0);
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("blob.vengi", io::openStreamArchive((io::SeekableReadStream *)&patched), loaded, {}));
+	const scenegraph::SceneGraphNode *loadedNode = loaded.findNodeByUUID(uuid);
+	ASSERT_NE(nullptr, loadedNode);
+	ASSERT_TRUE(loadedNode->hasBlobData());
+	ASSERT_EQ(sizeof(spriteBytes), loadedNode->blobData()->size());
+	EXPECT_EQ(0, core_memcmp(spriteBytes, loadedNode->blobData()->data(), sizeof(spriteBytes)));
+}
 
 TEST_F(VENGIFormatTest, testSaveReportsFlushFailure) {
 	class FailingStream : public io::BufferedReadWriteStream {

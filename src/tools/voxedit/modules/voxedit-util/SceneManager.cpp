@@ -52,6 +52,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "scenegraph/SceneUtil.h"
@@ -96,16 +97,18 @@
 #include "Config.h"
 #include "CommandCompleter.h"
 #include "math/Quatf.h"
-#include "math/QuatOps.h"
 #include "math/Mat4f.h"
 #include "math/Mat3f.h"
 #include "math/Vec4f.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include "math/Mat4Ops.h"
-#include "math/Scalar.h"
 
 namespace voxedit {
+
+namespace {
+constexpr double ParticlePreviewDuration = 10.0;
+}
 
 struct LSystemRuntime {
 	voxelgenerator::lsystem::LSystemConfig config;
@@ -1893,6 +1896,10 @@ bool SceneManager::mementoProperties(const memento::MementoState& s) {
 	if (scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(s.nodeUUID)) {
 		node->properties().clear();
 		node->addProperties(s.properties);
+		node->setBlobData(s.blobData);
+		if (node->isParticleEmitterNode()) {
+			_particlePreview.stop();
+		}
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		return true;
 	}
@@ -2026,6 +2033,9 @@ bool SceneManager::mementoStateToNode(const memento::MementoState &s) {
 	_sceneGraph.setAllKeyFramesForNode(newNode, s.keyFrames);
 	newNode.properties().clear();
 	newNode.addProperties(s.properties);
+	if (s.blobData) {
+		newNode.setBlobData(s.blobData);
+	}
 	newNode.setPivot(s.pivot);
 	newNode.setName(s.name);
 	// Bind the reference after restoring the remaining node state.
@@ -2129,7 +2139,10 @@ bool SceneManager::mementoStateExecute(const memento::MementoState &s, bool isRe
 	return true;
 }
 
-void SceneManager::beforeSceneMutation() {
+void SceneManager::beforeSceneMutation(bool keepParticlePreview) {
+	if (!keepParticlePreview) {
+		stopParticlePreview();
+	}
 	if (!_modifier || _resolvingEdit) {
 		return;
 	}
@@ -3497,8 +3510,7 @@ void SceneManager::onNewNodeAdded(int newNodeId, bool isChildren) {
 			if (!isChildren) {
 				nodeActivate(newNodeId);
 			}
-		} else if (!isChildren && (type == scenegraph::SceneGraphNodeType::Point ||
-								   type == scenegraph::SceneGraphNodeType::Camera)) {
+		} else if (!isChildren && (node->isPointNode() || node->isParticleEmitterNode() || node->isCameraNode())) {
 			nodeActivate(newNodeId);
 		}
 	}
@@ -3545,19 +3557,23 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 	command::executeCommands("animate 0");
 
 	const size_t nodesAdded = _sceneGraph.size();
+	const bool hasParticleEmitters = !_sceneGraph.empty(scenegraph::SceneGraphNodeType::ParticleEmitter);
 	if (nodesAdded == 0) {
 		const int modelSize = 128;
-		if (_sceneGraph.empty(scenegraph::SceneGraphNodeType::Point)) {
+		if (_sceneGraph.empty(scenegraph::SceneGraphNodeType::Point) && !hasParticleEmitters) {
 			Log::warn("Failed to load any model volumes");
 			const voxel::Region &region = voxel::Region::fromSize(modelSize);
 			newScene(true, "", region);
 			return false;
 		} else {
-			// only found points, let's create a new model node to please the editor
+			// only found points or particle emitters, let's create a new model node to please the editor
 			addModelChild("", modelSize, modelSize, modelSize);
 		}
 	}
 	resetSceneState();
+	if (nodesAdded == 0 && hasParticleEmitters) {
+		nodeActivate((*_sceneGraph.begin(scenegraph::SceneGraphNodeType::ParticleEmitter)).id());
+	}
 	return true;
 }
 
@@ -4023,6 +4039,11 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		renderContext.beginFrame();
 	}
 	renderContext.frame = _currentFrameIdx;
+	const bool particlePreview = hasParticlePreview();
+	const auto previousMode = renderContext.renderMode;
+	if (particlePreview) {
+		renderContext.renderMode = voxelrender::RenderMode::Scene;
+	}
 	renderContext.sceneGraph = renderContext.isEditMode() ? &_modifier->renderSceneGraph() : &_sceneGraph;
 
 	const bool renderScene = (renderMask & RenderScene) != 0u;
@@ -4035,6 +4056,9 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		// Bloom the volume before overlays so grid, cursor, and gizmos stay unbloomed.
 		renderContext.resolveMultisampling();
 	}
+	if (renderScene) {
+		_sceneRenderer->renderParticles(renderContext, camera, _particlePreview.particles());
+	}
 	renderContext.applyBloom();
 	renderContext.beginOverlays();
 
@@ -4042,7 +4066,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels) {
 		_modifier->renderGridPlane(camera);
 	}
-	if (renderUI) {
+	if (renderUI && !particlePreview) {
 		_sceneRenderer->setAddNodePreview(*_addNodePreview);
 		_sceneRenderer->renderUI(renderContext, camera);
 		if (renderContext.isEditMode()) {
@@ -4056,6 +4080,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		core_trace_scoped(RenderContextEndFrame);
 		renderContext.endFrame();
 	}
+	renderContext.renderMode = previousMode;
 }
 
 int SceneManager::toNodeId(const command::CommandArgs& args, int defaultVal, const core::String &name) const {
@@ -6399,6 +6424,74 @@ void SceneManager::setPlaybackSpeed(float speed) {
 	_player.setSpeed(speed);
 }
 
+bool SceneManager::startParticlePreview(const core::UUID &emitter) {
+	stopParticlePreview();
+	const scenegraph::SceneGraphNode *node = _sceneGraph.findNodeByUUID(emitter);
+	if (!node || !node->isParticleEmitterNode() || isLoading() || isLocked() ||
+		_luaApi->scriptStillRunning() || _sceneJobFuture.valid()) {
+		return false;
+	}
+	if (!_particlePreview.start(_sceneGraph, _currentFrameIdx) || !_particlePreview.emit(node->id()) ||
+		!_particlePreview.update(particle::ParticleSystem::FixedTimeStep)) {
+		return false;
+	}
+	_particlePreviewNode = node->id();
+	_particlePreviewStart = _currentFrameIdx;
+	_particlePreviewTicks = 1;
+	_particlePreviewFps = 0;
+	return true;
+}
+
+void SceneManager::stopParticlePreview() {
+	if (hasParticlePreview()) {
+		_particlePreview.stop();
+		_particlePreviewNode = InvalidNodeId;
+	}
+}
+
+scenegraph::FrameIndex SceneManager::particlePreviewEndFrame(double fps) const {
+	if (!hasParticlePreview() || fps <= 0.0) {
+		return 0;
+	}
+	const int64_t endFrame = (int64_t)_particlePreviewStart + (int64_t)ceil(ParticlePreviewDuration * fps);
+	return (scenegraph::FrameIndex)core_min((int64_t)INT32_MAX, endFrame);
+}
+
+void SceneManager::updateParticlePreview(double fps) {
+	if (!hasParticlePreview() || fps <= 0.0) {
+		return;
+	}
+	const double seconds = ((double)_currentFrameIdx - _particlePreviewStart) / fps;
+	if (seconds < 0 || _currentFrameIdx > particlePreviewEndFrame(fps)) {
+		if (_particlePreview.running()) {
+			_particlePreview.stop();
+		}
+		return;
+	}
+	constexpr double step = particle::ParticleSystem::FixedTimeStep;
+	const int ticks = 1 + (int)(core_min(seconds, ParticlePreviewDuration) / step + 1e-9);
+	if (!_particlePreview.running() || ticks < _particlePreviewTicks ||
+		(_particlePreviewFps > 0 && fps != _particlePreviewFps)) {
+		if (!_particlePreview.start(_sceneGraph, _particlePreviewStart) ||
+			!_particlePreview.emit(_particlePreviewNode)) {
+			stopParticlePreview();
+			return;
+		}
+		_particlePreviewTicks = 0;
+	}
+	_particlePreviewFps = fps;
+	while (_particlePreviewTicks < ticks) {
+		const int animationOffset = (int)(_particlePreviewTicks * step * fps + 1e-9);
+		const scenegraph::FrameIndex offset = core_min(animationOffset, _currentFrameIdx - _particlePreviewStart);
+		_particlePreview.setSceneFrame(_particlePreviewStart + offset);
+		if (!_particlePreview.update(step)) {
+			stopParticlePreview();
+			return;
+		}
+		++_particlePreviewTicks;
+	}
+}
+
 bool SceneManager::update(double nowSeconds) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
@@ -6507,6 +6600,7 @@ bool SceneManager::update(double nowSeconds) {
 }
 
 void SceneManager::shutdown() {
+	stopParticlePreview();
 	if (_initialized > 0) {
 		--_initialized;
 	}
@@ -7422,12 +7516,18 @@ bool SceneManager::nodeMove(const core::UUID &sourceNodeUUID, const core::UUID &
 }
 
 bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const core::String &value) {
-	beforeSceneMutation();
+	const scenegraph::SceneGraphNode *target = sceneGraphNode(nodeId);
+	const bool particle = target && target->isParticleEmitterNode();
+	beforeSceneMutation(particle);
 	if (isLocked()) {
 		return false;
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->setProperty(key, value)) {
+			if (particle) {
+				// Keep the preview timeline and rebuild the simulation at its current frame.
+				_particlePreview.stop();
+			}
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 			markDirty();
 			return true;
@@ -7444,7 +7544,9 @@ bool SceneManager::nodeSetProperty(const core::UUID &nodeUUID, const core::Strin
 }
 
 bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties) {
-	beforeSceneMutation();
+	const scenegraph::SceneGraphNode *target = sceneGraphNodeByUUID(nodeUUID);
+	const bool particle = target && target->isParticleEmitterNode();
+	beforeSceneMutation(particle);
 	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
 	if (!node || isLocked()) {
 		return false;
@@ -7453,6 +7555,32 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 	for (const auto *entry : properties) {
 		changed |= node->setProperty(entry->key, entry->value);
 	}
+	if (changed) {
+		if (particle) {
+			// Keep the preview timeline and rebuild the simulation at its current frame.
+			_particlePreview.stop();
+		}
+		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+		markDirty();
+	}
+	return true;
+}
+
+bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
+										 const scenegraph::SceneGraphNodeBlobData &blobData) {
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || !node->isParticleEmitterNode()) {
+		return false;
+	}
+	beforeSceneMutation(true);
+	node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || !node->isParticleEmitterNode() || isLocked()) {
+		return false;
+	}
+	scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*node);
+	const bool changed = emitter.setSprite(sprite) || emitter.blobData() != blobData;
+	emitter.setBlobData(blobData);
+	_particlePreview.stop();
 	if (changed) {
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();
@@ -7562,7 +7690,7 @@ bool SceneManager::nodeRemoveChildrenByType(scenegraph::SceneGraphNode &node, sc
 }
 
 bool SceneManager::nodeRename(scenegraph::SceneGraphNode &node, const core::String &name) {
-	beforeSceneMutation();
+	beforeSceneMutation(node.isParticleEmitterNode());
 	if (node.name() == name) {
 		return true;
 	}

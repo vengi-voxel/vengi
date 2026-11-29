@@ -503,7 +503,7 @@ math::Mat4f SceneGraph::worldMatrix(const scenegraph::SceneGraphNode &node, scen
 		core_assert(region.isValid());
 		const scenegraph::FrameTransform &transform = transformForFrame(node, frameIdx);
 		mat = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
-	} else if (node.isPointNode() || node.isCameraNode()) {
+	} else if (node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode()) {
 		mat = transformForFrame(node, frameIdx).worldMatrix();
 	}
 	return mat;
@@ -873,7 +873,7 @@ voxel::Region SceneGraph::sceneRegion(const SceneGraphNode &node, FrameIndex fra
 		return sceneRegion(frameIdx, false);
 	} else if (node.isAnyModelNode()) {
 		return toRegion(sceneOBB(node, frameIdx));
-	} else if (node.isPointNode() || node.isCameraNode()) {
+	} else if (node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode()) {
 		const math::Vec3i p(math::floor(transformForFrame(node, frameIdx).worldTranslation()));
 		return voxel::Region(p, p);
 	}

@@ -57,7 +57,7 @@ private:
 	void timelineEntry(scenegraph::FrameIndex currentFrame, core::Buffer<Selection> &selectionBuffer,
 					   core::Buffer<scenegraph::FrameIndex> &selectedFrames,
 					   scenegraph::SceneGraphNode &node);
-	void sequencer(scenegraph::FrameIndex &currentFrame);
+	void sequencer(scenegraph::FrameIndex &currentFrame, scenegraph::FrameIndex maxFrame);
 	void recordMovedKeyFrames();
 
 public:

@@ -12,7 +12,7 @@ A VENGI file consists of the following main sections:
 
 1. **Magic Number**: A 4-byte identifier `VENG`.
 2. **Zip data**: zlib header (0x78, 0xDA)
-    * **Version**: A 4-byte version number. The current supported version is `9`.
+    * **Version**: A 4-byte version number. The current supported version is `10`.
     * **Scene Graph Data**: Contains information about the scene graph nodes.
 
 ## Node Structure
@@ -21,6 +21,7 @@ Nodes are composed of data chunks that each start with a FourCC code.
 
 * `NODE`: Indicates the beginning of a scene graph node.
     * `PROP`: Contains properties of a node (only present if there are properties).
+    * `BLOB`: Length-prefixed binary node chunk with a FourCC `SubType` (only present if a blob is attached, since version 10; unknown `SubType` values are skipped by `Size`).
     * `DATA`: Contains voxel data of a node (only if type is `Model`).
     * `PALC`: Contains palette colors (only present if PALI is not).
     * `PALN`: Contains palette normals
@@ -68,6 +69,7 @@ Node types are:
 * `Group`
 * `Camera`
 * `Point`
+* `ParticleEmitter` (since version 10)
 
 Each node has the FourCC `ENDN` at its end
 
@@ -183,3 +185,14 @@ Inverse kinematics constraints are stored in the `IKCO` chunk (since version 7):
     * **Center X**: 4-byte float
     * **Center Y**: 4-byte float
     * **Radius**: 4-byte float
+
+#### Node Binary Blobs
+
+Optional binary node payloads are stored in `BLOB` chunks on the owning node (since version 10):
+
+> Note: Unknown `SubType` tags are skipped by advancing `Size` bytes so new binary node payloads can be added without breaking older readers of version 10.
+
+* **FourCC**: `BLOB`
+* **SubType**: 4-byte FourCC tag (`SPRT` for raw PNG sprite bytes on `ParticleEmitter` nodes)
+* **Size**: 4-byte unsigned integer
+* **Data**: Raw `Size` bytes

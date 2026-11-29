@@ -11,6 +11,7 @@
 #include "core/concurrent/Thread.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneUtil.h"
 #include "ui/Style.h"
 #include "voxedit-util/AddNodePreview.h"
@@ -86,6 +87,7 @@ SceneRenderer::RendererStats SceneRenderer::rendererStats() const {
 }
 
 void SceneRenderer::shutdown() {
+	_particleRenderer.shutdown();
 	_sceneGraphRenderer.shutdown();
 	// don't free the volumes here, they belong to the scene graph
 	(void)_meshState->shutdown();
@@ -98,6 +100,7 @@ void SceneRenderer::shutdown() {
 	_indices.bone = -1;
 	_indices.addNodeFace = -1;
 	_indices.addNodePreview = -1;
+	_indices.particleEmitters = -1;
 	_addNodePreview.reset();
 }
 
@@ -242,6 +245,83 @@ void SceneRenderer::doUpdateBoneMesh(bool sceneMode, const scenegraph::SceneGrap
 	_cache.lastBoneFrame = frameIdx;
 }
 
+void SceneRenderer::doUpdateParticleEmitterMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,
+												scenegraph::FrameIndex frameIdx) {
+	if (!sceneMode) {
+		return;
+	}
+	const int activeNodeId = sceneGraph.activeNode();
+	if (!_cache.particleEmittersDirty && frameIdx == _cache.lastParticleEmittersFrame &&
+		activeNodeId == _cache.lastParticleEmittersActiveNode) {
+		return;
+	}
+	core_trace_scoped(UpdateParticleEmitterMesh);
+	_shapeBuilder.clear();
+	_shapeBuilder.setPrimitive(video::Primitive::Lines);
+
+	const bool hideInactive = _hideInactive->boolVal();
+	const core::UUID &activeNodeUUID = sceneGraph.activeNodeUUID();
+	for (auto it = sceneGraph.begin(scenegraph::SceneGraphNodeType::ParticleEmitter); it != sceneGraph.end(); ++it) {
+		const scenegraph::SceneGraphNode &node = *it;
+		if (!node.visible()) {
+			continue;
+		}
+		const bool isActive = node.uuid() == activeNodeUUID;
+		if (hideInactive && !isActive) {
+			continue;
+		}
+		_shapeBuilder.setColor(isActive ? style::color(style::ColorActiveNode)
+										: style::color(style::ColorInactiveNode));
+		const math::Mat4f matrix = sceneGraph.transformForFrame(node, frameIdx).worldMatrix();
+		const math::Vec3f pos(matrix[3]);
+		constexpr float Radius = 1.0f;
+		const math::Vec3f px(pos.x + Radius, pos.y, pos.z);
+		const math::Vec3f nx(pos.x - Radius, pos.y, pos.z);
+		const math::Vec3f py(pos.x, pos.y + Radius, pos.z);
+		const math::Vec3f ny(pos.x, pos.y - Radius, pos.z);
+		const math::Vec3f pz(pos.x, pos.y, pos.z + Radius);
+		const math::Vec3f nz(pos.x, pos.y, pos.z - Radius);
+		_shapeBuilder.line(nx, px);
+		_shapeBuilder.line(ny, py);
+		_shapeBuilder.line(nz, pz);
+		_shapeBuilder.line(py, px);
+		_shapeBuilder.line(py, nx);
+		_shapeBuilder.line(py, pz);
+		_shapeBuilder.line(py, nz);
+		_shapeBuilder.line(ny, px);
+		_shapeBuilder.line(ny, nx);
+		_shapeBuilder.line(ny, pz);
+		_shapeBuilder.line(ny, nz);
+		_shapeBuilder.line(px, pz);
+		_shapeBuilder.line(pz, nx);
+		_shapeBuilder.line(nx, nz);
+		_shapeBuilder.line(nz, px);
+
+		math::Vec3f dir(matrix * math::Vec4f(scenegraph::toParticleEmitterNode(node).direction(), 0.0f));
+		const float dirLen = math::length(dir);
+		dir = (math::isfinite(dirLen) && dirLen > 0.0001f) ? (dir / dirLen) : math::Vec3f(0.0f, 1.0f, 0.0f);
+		const math::Vec3f refUp =
+			math::abs(dir.y) > 0.99f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
+		const math::Vec3f side = math::normalize(math::cross(dir, refUp));
+		const math::Vec3f tip = pos + dir * 3.0f;
+		_shapeBuilder.line(pos, tip);
+		_shapeBuilder.line(tip, tip - dir * 0.6f + side * 0.4f);
+		_shapeBuilder.line(tip, tip - dir * 0.6f - side * 0.4f);
+	}
+
+	if (_shapeBuilder.getVertices().empty()) {
+		if (_indices.particleEmitters >= 0) {
+			_shapeRenderer.deleteMesh(_indices.particleEmitters);
+			_indices.particleEmitters = -1;
+		}
+	} else {
+		_shapeRenderer.createOrUpdate(_indices.particleEmitters, _shapeBuilder);
+	}
+	_cache.particleEmittersDirty = false;
+	_cache.lastParticleEmittersFrame = frameIdx;
+	_cache.lastParticleEmittersActiveNode = activeNodeId;
+}
+
 const voxel::RawVolume *SceneRenderer::volumeForNode(const scenegraph::SceneGraphNode &node) {
 	int idx = _sceneGraphRenderer.getVolumeIdx(node);
 	const voxel::RawVolume *v = _meshState->volume(idx);
@@ -292,6 +372,7 @@ void SceneRenderer::handleCommandBuffer() {
 			_sceneGraphRenderer.nodeRemove(_meshState, uuid);
 			_cache.aabbDirty = true;
 			_cache.boneDirty = true;
+			_cache.particleEmittersDirty = true;
 			break;
 		}
 		case CommandType::UnhideNode: {
@@ -300,17 +381,20 @@ void SceneRenderer::handleCommandBuffer() {
 			if (idx >= 0) {
 				_meshState->hide(idx, false);
 			}
+			_cache.particleEmittersDirty = true;
 			break;
 		}
 		case CommandType::Clear: {
 			_sceneGraphRenderer.clear(_meshState);
 			_cache.aabbDirty = true;
 			_cache.boneDirty = true;
+			_cache.particleEmittersDirty = true;
 			break;
 		}
 		case CommandType::MarkDirty: {
 			_cache.aabbDirty = true;
 			_cache.boneDirty = true;
+			_cache.particleEmittersDirty = true;
 			break;
 		}
 
@@ -403,6 +487,22 @@ void SceneRenderer::doUpdateAddNodePreviewMesh() {
 	_cache.lastAddNodePreview = _addNodePreview;
 }
 
+void SceneRenderer::renderParticles(voxelrender::RenderContext &renderContext, const video::Camera &camera,
+									const core::DynamicArray<particle::Particle> &particles) {
+	if (particles.empty()) {
+		if (_particleRenderer.stats().visible > 0) {
+			_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer());
+		}
+		return;
+	}
+	if (!_particleRenderer.init()) {
+		return;
+	}
+	if (_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer())) {
+		renderContext.sceneHasGlow |= _particleRenderer.stats().visible > 0;
+	}
+}
+
 void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const video::Camera &camera) {
 	core_trace_scoped(RenderScene);
 	checkMainThread();
@@ -437,6 +537,7 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 
 	doUpdateAABBMesh(renderContext.isSceneMode(), *renderContext.sceneGraph, renderContext.frame);
 	doUpdateBoneMesh(renderContext.isSceneMode(), *renderContext.sceneGraph, renderContext.frame);
+	doUpdateParticleEmitterMesh(renderContext.isSceneMode(), *renderContext.sceneGraph, renderContext.frame);
 
 	// TODO: PERF: add dirty state checks here by comparing the old with the current value with values in struct Cache
 	doUpdateSliceRegionMesh();
@@ -449,6 +550,9 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 		const bool showAabb = _showAABB->boolVal() || _addNodePreview.active;
 		if (showAabb) {
 			_shapeRenderer.render(_indices.aabb, camera);
+		}
+		if (_indices.particleEmitters >= 0) {
+			_shapeRenderer.render(_indices.particleEmitters, camera);
 		}
 		if (_addNodePreview.active && _addNodePreview.previewValid) {
 			video::ScopedState depthDepthTest(video::State::DepthTest, false);

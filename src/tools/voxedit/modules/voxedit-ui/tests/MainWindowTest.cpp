@@ -30,6 +30,7 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	_cameraPanel.registerUITests(engine, TITLE_CAMERA);
 	_slicePanel.registerUITests(engine, TITLE_SLICES);
 	_gameModePanel.registerUITests(engine, TITLE_GAMEMODE);
+	_particlePanel.registerUITests(engine, TITLE_PARTICLES);
 	_helpPanel.registerUITests(engine, TITLE_HELP);
 	_lsystemPanel.registerUITests(engine, TITLE_LSYSTEMPANEL);
 	_mementoPanel.registerUITests(engine, TITLE_MEMENTO);

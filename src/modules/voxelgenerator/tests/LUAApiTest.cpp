@@ -1736,4 +1736,22 @@ TEST_F(LUAApiTest, testScriptsJsonToStream) {
 	g.shutdown();
 }
 
+TEST_F(LUAApiTest, testParticleEmitterNode) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main()
+			local emitter = g_scenegraph.new('fx', true, 'ParticleEmitter')
+			assert(emitter:isParticleEmitter(), 'expected particle emitter node')
+			local found = false
+			for _, id in ipairs(g_scenegraph.nodeIds()) do
+				if id == emitter:id() then
+					found = true
+				end
+			end
+			assert(found, 'particle emitter missing from nodeIds')
+		end
+	)");
+	EXPECT_EQ(1u, graph.size(scenegraph::SceneGraphNodeType::ParticleEmitter));
+}
+
 } // namespace voxelgenerator

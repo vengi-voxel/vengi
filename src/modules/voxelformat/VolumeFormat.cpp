@@ -475,7 +475,8 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	}
 	ctx.setProgress(1.0f);
 	const int models = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Model);
-	const int points = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Point);
+	const int points = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Point) +
+		(int)newSceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter);
 	if (models == 0 && points == 0) {
 		Log::error("Failed to load model file %s. Scene graph "
 				   "doesn't contain models.",

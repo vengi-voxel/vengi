@@ -1640,7 +1640,8 @@ bool MeshFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core
 	}
 	bool state;
 	writeRange.setProgress(0.0f);
-	if (nonEmptyMeshes.empty() && sceneGraph.empty(scenegraph::SceneGraphNodeType::Point)) {
+	if (nonEmptyMeshes.empty() && sceneGraph.empty(scenegraph::SceneGraphNodeType::Point) &&
+		sceneGraph.empty(scenegraph::SceneGraphNodeType::ParticleEmitter)) {
 		Log::warn("Empty scene can't get saved as mesh");
 		state = false;
 	} else {

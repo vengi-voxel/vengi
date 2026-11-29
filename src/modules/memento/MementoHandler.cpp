@@ -41,14 +41,16 @@ MementoState::MementoState(const MementoState &other)
 	: type(other.type), data(other.data), parentUUID(other.parentUUID), nodeUUID(other.nodeUUID),
 	  referenceUUID(other.referenceUUID), nodeType(other.nodeType), keyFrames(other.keyFrames),
 	  properties(other.properties), name(other.name), pivot(other.pivot), palette(other.palette),
-	  normalPalette(other.normalPalette), stringList(other.stringList), ikConstraint(other.ikConstraint) {
+	  normalPalette(other.normalPalette), stringList(other.stringList), ikConstraint(other.ikConstraint),
+	  blobData(other.blobData) {
 }
 
 MementoState::MementoState(MementoType _type, const MementoState &other)
 	: type(_type), data(other.data), parentUUID(other.parentUUID), nodeUUID(other.nodeUUID),
 	  referenceUUID(other.referenceUUID), nodeType(other.nodeType), keyFrames(other.keyFrames),
 	  properties(other.properties), name(other.name), pivot(other.pivot), palette(other.palette),
-	  normalPalette(other.normalPalette), stringList(other.stringList), ikConstraint(other.ikConstraint) {
+	  normalPalette(other.normalPalette), stringList(other.stringList), ikConstraint(other.ikConstraint),
+	  blobData(other.blobData) {
 }
 
 MementoState::MementoState(MementoState &&other) noexcept {
@@ -66,6 +68,7 @@ MementoState::MementoState(MementoState &&other) noexcept {
 	normalPalette = core::move(other.normalPalette);
 	stringList = core::move(other.stringList);
 	ikConstraint = core::move(other.ikConstraint);
+	blobData = core::move(other.blobData);
 }
 
 MementoState &MementoState::operator=(MementoState &&other) noexcept {
@@ -86,6 +89,7 @@ MementoState &MementoState::operator=(MementoState &&other) noexcept {
 	normalPalette = core::move(other.normalPalette);
 	stringList = core::move(other.stringList);
 	ikConstraint = core::move(other.ikConstraint);
+	blobData = core::move(other.blobData);
 	return *this;
 }
 
@@ -107,6 +111,7 @@ MementoState &MementoState::operator=(const MementoState &other) {
 	normalPalette = other.normalPalette;
 	stringList = other.stringList;
 	ikConstraint = other.ikConstraint;
+	blobData = other.blobData;
 	return *this;
 }
 
@@ -660,6 +665,7 @@ void MementoHandler::undoNodeProperties(MementoState &s) {
 			const MementoState &prevS = group.states[stateIdx - 1];
 			if (prevS.nodeUUID == s.nodeUUID) {
 				s.properties = prevS.properties;
+				s.blobData = prevS.blobData;
 				return;
 			}
 		}
@@ -959,6 +965,9 @@ MementoState MementoHandler::createNodeState(const scenegraph::SceneGraphNode &n
 					   scenegraph::SceneGraphNodeProperties(node.properties()));
 	if (node.hasIKConstraint()) {
 		state.ikConstraint.setValue(*node.ikConstraint());
+	}
+	if (node.hasBlobData()) {
+		state.blobData = node.blobData();
 	}
 	return state;
 }

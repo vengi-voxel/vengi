@@ -931,7 +931,7 @@ bool Viewport::wantGizmo() const {
 	const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 	if (sceneGraph.hasNode(sceneGraph.activeNode())) {
 		const scenegraph::SceneGraphNode &node = sceneGraph.node(sceneGraph.activeNode());
-		if (node.isPointNode() || node.isCameraNode()) {
+		if (node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode()) {
 			return true;
 		}
 	}
@@ -1094,7 +1094,7 @@ bool Viewport::runGizmo(const video::Camera &camera) {
 	}
 	const bool sceneMode = isSceneMode();
 	scenegraph::SceneGraphNode &node = sceneGraph.node(activeNode);
-	const bool transformNode = node.isPointNode() || node.isCameraNode();
+	const bool transformNode = node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode();
 	if (!sceneMode && !node.isModelNode() && !transformNode) {
 		reset();
 		return false;

@@ -22,6 +22,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -505,6 +506,7 @@ static MeshMaterialPtr loadGodotMaterial(GodotResources &resources, const GodotD
 	}
 	if (p.has("metadata/vengi_type")) {
 		const int typeId = (int)p.get("metadata/vengi_type").number();
+		// TODO: FORMAT: use MaterialTypeNames - and not the numbers - as they might change
 		if (typeId >= 0 && typeId <= (int)palette::MaterialType::Media) {
 			result->material.type = (palette::MaterialType)typeId;
 		}
@@ -1288,6 +1290,8 @@ bool GodotSceneFormat::voxelizeGroups(const core::String &filename, const io::Ar
 			scenegraph::SceneGraphNodeType nodeType = scenegraph::SceneGraphNodeType::Group;
 			if (type == "Camera3D")
 				nodeType = scenegraph::SceneGraphNodeType::Camera;
+			else if (type == "GPUParticles3D" || type == "CPUParticles3D")
+				nodeType = scenegraph::SceneGraphNodeType::ParticleEmitter;
 			else if (type == "Marker3D")
 				nodeType = scenegraph::SceneGraphNodeType::Point;
 			if (root && nodeType == scenegraph::SceneGraphNodeType::Group) {
@@ -1321,8 +1325,23 @@ bool GodotSceneFormat::voxelizeGroups(const core::String &filename, const io::Ar
 				camera.setPerspective();
 		}
 		for (size_t i = 0; i < p.keys.size(); ++i) {
-			if (core::string::startsWith(p.keys[i], "metadata/"))
+			if (core::string::startsWith(p.keys[i], "metadata/vengi_particle_"))
+				node.setProperty("particle." + p.keys[i].substr(24), p.values[i].text);
+			else if (core::string::startsWith(p.keys[i], "metadata/"))
 				node.setProperty(p.keys[i].substr(9), p.values[i].text);
+		}
+		if (node.isParticleEmitterNode()) {
+			scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(node);
+			if (!emitter.hasParameter(scenegraph::SceneGraphNodeParticleEmitter::Parameter::Count)) {
+				if (p.has("amount"))
+					emitter.setCount((float)(int)p.get("amount").number(1.0));
+				if (p.has("lifetime"))
+					emitter.setLife((float)p.get("lifetime").number(1.0));
+				if (p.has("one_shot"))
+					emitter.setAutoEmit(p.get("one_shot").text != "true");
+				if (p.has("seed"))
+					emitter.setSeed((int)p.get("seed").number(1.0));
+			}
 		}
 		if (p.has("top_level"))
 			node.setProperty(GodotTopLevel, p.get("top_level").text == "true");
@@ -1384,11 +1403,11 @@ static core::String createColor(const color::RGBA &color) {
 }
 
 static bool saveGodotSun(const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream) {
-	const float energy =
-		node.property(scenegraph::PropSunIntensity).empty() ? 1.0f : node.propertyf(scenegraph::PropSunIntensity);
+	const float energy = node.property(scenegraph::PropSunIntensity).empty() ? 1.0f : node.propertyf(scenegraph::PropSunIntensity);
 	const float area = node.propertyf(scenegraph::PropSunArea);
-	if (!math::isfinite(energy) || energy < 0.0f || !math::isfinite(area) || area < 0.0f)
+	if (!math::isfinite(energy) || energy < 0.0f || !math::isfinite(area) || area < 0.0f) {
 		return false;
+	}
 	const core::String &hex = node.property(scenegraph::PropSunColor);
 	const color::RGBA c = hex.empty() ? color::RGBA(255, 255, 255, 255) : color::fromHex(hex.c_str());
 	return stream.writeStringFormat(
@@ -1399,8 +1418,7 @@ static bool saveGodotSun(const scenegraph::SceneGraphNode &node, io::SeekableWri
 }
 
 // https://docs.godotengine.org/de/4.x/classes/class_standardmaterial3d.html
-static bool saveMaterial(const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream, int &subResourceId,
-						 bool textured) {
+static bool saveMaterial(const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream, int &subResourceId, bool textured) {
 	const palette::Palette &palette = node.palette();
 	for (size_t i = 0; i < palette.size(); ++i) {
 		wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"StandardMaterial3D\" id=\"mat_%i\"]\n",
@@ -1448,18 +1466,142 @@ static bool saveMaterial(const scenegraph::SceneGraphNode &node, io::SeekableWri
 	return true;
 }
 
-static bool writePackedBytes(io::SeekableWriteStream &stream, const char *name,
-							 const io::BufferedReadWriteStream &buffer) {
+static bool writePackedBytes(io::SeekableWriteStream &stream, const char *name, const io::BufferedReadWriteStream &buffer) {
 	wrapBool(stream.writeStringFormat(false, "\t\"%s\": PackedByteArray(", name))
-	for (int64_t i = 0; i < buffer.size(); ++i)
+	for (int64_t i = 0; i < buffer.size(); ++i) {
 		wrapBool(stream.writeStringFormat(false, "%s%u", i ? ", " : "", buffer.getBuffer()[i]))
+	}
 	return stream.writeString("),\n", false);
+}
+
+static bool saveGodotParticleSubResources(const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream,
+										  const math::Vec3f &scale, bool hasSprite) {
+	using Param = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+	const scenegraph::SceneGraphNodeParticleEmitter::Settings settings =
+		scenegraph::toParticleEmitterNode(node).settings();
+	float uniformScale = (math::abs(scale.x) + math::abs(scale.y) + math::abs(scale.z)) / 3.0f;
+	if (uniformScale <= 0.0f) {
+		uniformScale = 1.0f;
+	}
+	const int id = node.id();
+	const float midTime = math::clamp(settings.value(Param::MidTime), 0.05f, 0.95f);
+
+	wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"Gradient\" id=\"particle_grad_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false, "offsets = PackedFloat32Array(0, %.9g, 1)\n", midTime))
+	wrapBool(stream.writeStringFormat(
+		false, "colors = PackedColorArray(%.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g)\n\n",
+		settings.value(Param::Red), settings.value(Param::Green), settings.value(Param::Blue),
+		settings.value(Param::Alpha), settings.value(Param::RedMid), settings.value(Param::GreenMid),
+		settings.value(Param::BlueMid), settings.value(Param::AlphaMid), settings.value(Param::RedEnd),
+		settings.value(Param::GreenEnd), settings.value(Param::BlueEnd), settings.value(Param::AlphaEnd)))
+
+	wrapBool(stream.writeStringFormat(
+		false, "[sub_resource type=\"GradientTexture1D\" id=\"particle_grad_tex_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false, "gradient = SubResource(\"particle_grad_%i\")\nuse_hdr = true\n\n", id))
+
+	const float s0 = math::max(0.0f, settings.value(Param::SizeStart));
+	const float s1 = math::max(0.0f, settings.value(Param::SizeMid));
+	const float s2 = math::max(0.0f, settings.value(Param::SizeEnd));
+	const float maxCurve = math::max(0.001f, math::max(s0, math::max(s1, s2)));
+	wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"Curve\" id=\"particle_curve_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(
+		false,
+		"_data = [Vector2(0, %.9g), 0.0, 0.0, 0, 1, Vector2(%.9g, %.9g), 0.0, 0.0, 1, 1, Vector2(1, %.9g), 0.0, 0.0, "
+		"1, 0]\npoint_count = 3\n\n",
+		s0 / maxCurve, midTime, s1 / maxCurve, s2 / maxCurve))
+
+	wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"CurveTexture\" id=\"particle_curve_tex_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false, "curve = SubResource(\"particle_curve_%i\")\n\n", id))
+
+	wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"ParticleProcessMaterial\" id=\"particle_mat_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false, "lifetime_randomness = %.9g\n",
+									  math::clamp(settings.value(Param::LifeVariation), 0.0f, 1.0f)))
+
+	const int dist = math::clamp((int)settings.value(Param::Distribution), 0, 3);
+	const float radius = math::max(0.0f, settings.value(Param::Radius) * uniformScale);
+	if (dist == 1) {
+		wrapBool(stream.writeStringFormat(false, "emission_shape = 1\nemission_sphere_radius = %.9g\n", radius))
+	} else if (dist == 2) {
+		wrapBool(stream.writeStringFormat(
+			false, "emission_shape = 3\nemission_box_extents = Vector3(%.9g, %.9g, %.9g)\n", radius, radius, radius))
+	} else if (dist == 3) {
+		wrapBool(stream.writeStringFormat(
+			false,
+			"emission_shape = 6\nemission_ring_axis = Vector3(0, 1, 0)\nemission_ring_height = 0.0\n"
+			"emission_ring_radius = %.9g\nemission_ring_inner_radius = 0.0\n",
+			radius))
+	} else {
+		wrapBool(stream.writeString("emission_shape = 0\n", false))
+	}
+	math::Vec3f dir = settings.direction;
+	const float dirLen = math::length(dir);
+	dir = (math::isfinite(dirLen) && dirLen > 0.00001f) ? (dir / dirLen) : math::Vec3f(0.0f, 1.0f, 0.0f);
+	const float speed = math::max(0.0f, settings.value(Param::Speed));
+	const float speedVar = math::clamp(settings.value(Param::SpeedVariation), 0.0f, 1.0f);
+	const float drag = math::max(0.0f, settings.value(Param::Drag));
+	const float spinDeg = math::degrees(settings.value(Param::Spin));
+	const int shape = math::clamp((int)settings.value(Param::Shape), 0, 4);
+	const float baseSize = math::max(0.01f, settings.value(Param::Size));
+	wrapBool(stream.writeStringFormat(false, "direction = Vector3(%.9g, %.9g, %.9g)\n", dir.x, dir.y, dir.z))
+	wrapBool(stream.writeStringFormat(false, "spread = %.9g\n",
+									  math::clamp(settings.value(Param::Spread) * 0.5f, 0.0f, 180.0f)))
+	wrapBool(stream.writeStringFormat(false, "initial_velocity_min = %.9g\ninitial_velocity_max = %.9g\n",
+									  speed * (1.0f - speedVar) * uniformScale, speed * uniformScale))
+	wrapBool(stream.writeStringFormat(false, "gravity = Vector3(0, %.9g, 0)\n",
+									  -settings.value(Param::Gravity) * uniformScale))
+	wrapBool(stream.writeStringFormat(false, "damping_min = %.9g\ndamping_max = %.9g\n", drag, drag))
+	wrapBool(stream.writeStringFormat(false, "angular_velocity_min = %.9g\nangular_velocity_max = %.9g\n", -spinDeg,
+									  spinDeg))
+	if (shape == 2) {
+		wrapBool(stream.writeString("particle_flag_align_y = true\n", false))
+	} else {
+		wrapBool(stream.writeString("angle_max = 360.0\n", false))
+	}
+	wrapBool(stream.writeStringFormat(false, "scale_min = %.9g\nscale_max = %.9g\n",
+									  baseSize * 0.65f * maxCurve * uniformScale, baseSize * maxCurve * uniformScale))
+	wrapBool(stream.writeStringFormat(false, "scale_curve = SubResource(\"particle_curve_tex_%i\")\n", id))
+	wrapBool(stream.writeStringFormat(false, "color_ramp = SubResource(\"particle_grad_tex_%i\")\n\n", id))
+
+	static const int GodotBlendModes[] = {0, 1, 0, 3, 2};
+	const int blend = math::clamp((int)settings.value(Param::Blend), 0, 4);
+	wrapBool(
+		stream.writeStringFormat(false, "[sub_resource type=\"StandardMaterial3D\" id=\"particle_draw_mat_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false, "transparency = %i\nblend_mode = %i\nshading_mode = 0\n",
+									  blend == 2 ? 0 : 1, GodotBlendModes[blend]))
+	wrapBool(stream.writeString("vertex_color_use_as_albedo = true\n", false))
+	if (hasSprite) {
+		wrapBool(stream.writeStringFormat(false, "albedo_texture = ExtResource(\"particle_sprite_%i\")\n", id))
+	}
+	if (shape == 2) {
+		wrapBool(stream.writeString("cull_mode = 2\n", false))
+	} else {
+		wrapBool(stream.writeString("billboard_mode = 3\nbillboard_keep_scale = true\nparticles_anim_h_frames = 1\n"
+									"particles_anim_v_frames = 1\nparticles_anim_loop = false\n",
+									false))
+	}
+	if (settings.value(Param::Softness) > 0.0f) {
+		wrapBool(stream.writeStringFormat(false, "proximity_fade_enabled = true\nproximity_fade_distance = %.9g\n",
+										  settings.value(Param::Softness) * uniformScale))
+	}
+	if (settings.value(Param::Emission) > 0.0f) {
+		wrapBool(stream.writeStringFormat(
+			false, "emission_enabled = true\nemission = Color(1, 1, 1, 1)\nemission_energy_multiplier = %.9g\n",
+			settings.value(Param::Emission)))
+	}
+	wrapBool(stream.writeString("\n", false))
+
+	wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"QuadMesh\" id=\"particle_mesh_%i\"]\n", id))
+	wrapBool(stream.writeStringFormat(false,
+									  "material = SubResource(\"particle_draw_mat_%i\")\nsize = Vector2(%.9g, 1)\n\n",
+									  id, math::clamp(settings.value(Param::Aspect), 0.05f, 20.0f)))
+	return true;
 }
 
 bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const scenegraph::SceneGraph &sceneGraph,
 								const scenegraph::SceneGraphNode &node, io::SeekableWriteStream &stream,
 								const ChunkMeshes &meshes, int &subResourceId, WriterStage stage,
-								const math::Vec3f &scale, const core::Map<int, core::String> &paths) const {
+								const math::Vec3f &scale, const core::Map<int, core::String> &paths,
+								const core::Map<int, bool> &particleSprites) const {
 	if (stopExecution()) {
 		return false;
 	}
@@ -1483,11 +1625,9 @@ bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const
 				return false;
 			}
 
-			Log::debug("Exporting model %s (%i) (%i meshes total)", meshExt.name.c_str(), node.id(),
-					   (int)meshIdxNodeMap.size());
+			Log::debug("Exporting model %s (%i) (%i meshes total)", meshExt.name.c_str(), node.id(), (int)meshIdxNodeMap.size());
 			wrapBool(stream.writeStringFormat(false, "[sub_resource type=\"ArrayMesh\" id=\"%i\"]\n", node.id()))
-			wrapBool(
-				stream.writeStringFormat(false, "resource_name = \"%s\"\n", core::string::escape(node.name()).c_str()))
+			wrapBool(stream.writeStringFormat(false, "resource_name = \"%s\"\n", core::string::escape(node.name()).c_str()))
 
 			int surfaceIdx = 0;
 			const palette::Palette &palette = node.palette();
@@ -1567,6 +1707,12 @@ bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const
 			wrapBool(stream.writeString("\n", false))
 
 			++subResourceId;
+		} else if (node.isParticleEmitterNode()) {
+			const bool hasSprite = particleSprites.hasKey(node.id());
+			if (!saveGodotParticleSubResources(node, stream, scale, hasSprite)) {
+				Log::error("Could not save particle emitter %s", node.name().c_str());
+				return false;
+			}
 		}
 	} else if (stage == WriterStage::NODES) {
 		const auto pathEntry = paths.find(node.id());
@@ -1582,6 +1728,8 @@ bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const
 			type = "MeshInstance3D";
 		else if (node.isCameraNode())
 			type = "Camera3D";
+		else if (node.isParticleEmitterNode())
+			type = "GPUParticles3D";
 		else if (node.isPointNode())
 			type = "Marker3D";
 		else if (node.property(GodotNodeType) == "DirectionalLight3D")
@@ -1643,13 +1791,32 @@ bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const
 											  camera.isOrthographic() ? 1 : 0, camera.fieldOfView(), camera.nearPlane(),
 											  camera.farPlane()))
 		}
+		if (node.isParticleEmitterNode()) {
+			using Param = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+			const scenegraph::SceneGraphNodeParticleEmitter::Settings settings =
+				scenegraph::toParticleEmitterNode(node).settings();
+			const bool autoEmit = settings.value(Param::Auto) == 1.0f;
+			const int amount = math::max(1, (int)math::round(settings.value(Param::Count)));
+			const float lifetime = math::max(0.01f, settings.value(Param::Life));
+			wrapBool(stream.writeStringFormat(
+				false,
+				"emitting = true\namount = %i\nlifetime = %.9g\none_shot = %s\nexplosiveness = %.9g\n"
+				"use_fixed_seed = true\nseed = %i\nprocess_material = SubResource(\"particle_mat_%i\")\n"
+				"draw_pass_1 = SubResource(\"particle_mesh_%i\")\n",
+				amount, lifetime, autoEmit ? "false" : "true", autoEmit ? 0.0f : 1.0f, math::max(1, settings.seed),
+				node.id(), node.id()))
+		}
 		for (const auto &property : node.properties()) {
 			if (core::string::startsWith(property->key, GodotAnimationLength) ||
 				core::string::startsWith(property->key, GodotAnimationLoop) ||
 				property->key == "godot_animation_autoplay")
 				continue;
+			core::String metaKey = property->key;
+			if (core::string::startsWith(metaKey, "particle.")) {
+				metaKey = "vengi_particle_" + metaKey.substr(9);
+			}
 			wrapBool(stream.writeStringFormat(false, "\"metadata/%s\" = \"%s\"\n",
-											  core::string::escape(property->key).c_str(),
+											  core::string::escape(metaKey).c_str(),
 											  core::string::escape(property->value).c_str()))
 		}
 	}
@@ -1663,7 +1830,8 @@ bool GodotSceneFormat::saveNode(const core::Map<int, int> &meshIdxNodeMap, const
 		if (child->isRootNode()) {
 			return false;
 		}
-		if (!saveNode(meshIdxNodeMap, sceneGraph, *child, stream, meshes, subResourceId, stage, scale, paths)) {
+		if (!saveNode(meshIdxNodeMap, sceneGraph, *child, stream, meshes, subResourceId, stage, scale, paths,
+					  particleSprites)) {
 			Log::error("Failed to save node %s", child->name().c_str());
 			return false;
 		}
@@ -1854,6 +2022,7 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 	const auto libraries = godotAnimationLibraries(clips);
 	int steps = 1 + (int)clips.size() + (int)libraries.size();
 	core::Map<int, core::String> paths;
+	core::Map<int, bool> particleSprites;
 	core::StringMap<bool> usedPaths;
 	// Visit parents before children, assigning valid, unique sibling names.
 	core::DynamicArray<int> pending;
@@ -1865,6 +2034,13 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 		nativeSun |= n.property(GodotNodeType) == "DirectionalLight3D";
 		if (n.isAnyModelNode())
 			steps += (int)n.palette().size() + 1;
+		else if (n.isParticleEmitterNode()) {
+			steps += 7;
+			if (n.hasBlobData()) {
+				particleSprites.put(n.id(), true);
+				++steps;
+			}
+		}
 		for (const core::UUID &uuid : n.children()) {
 			const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(uuid);
 			if (!child)
@@ -1903,17 +2079,35 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 		wrapBool(stream->writeStringFormat(false, "[ext_resource type=\"Texture2D\" path=\"%s\" id=\"texture_%i\"]\n\n",
 										   core::string::escape(textureName).c_str(), mesh.nodeId))
 	}
+	for (const auto &entry : particleSprites) {
+		const scenegraph::SceneGraphNode &emitter = sceneGraph.node(entry->key);
+		const scenegraph::SceneGraphNodeBlobData &blobData = emitter.blobData();
+		if (!blobData || blobData->empty()) {
+			return false;
+		}
+		const core::String spriteName =
+			core::string::extractFilename(filename) + core::String::format("-particle-%i.png", entry->key);
+		core::ScopedPtr<io::SeekableWriteStream> spriteStream(
+			archive->writeStream(core::string::extractDir(filename) + spriteName));
+		if (!spriteStream ||
+			spriteStream->write(blobData->data(), blobData->size()) != (int)blobData->size())
+			return false;
+		wrapBool(stream->writeStringFormat(
+			false, "[ext_resource type=\"Texture2D\" path=\"%s\" id=\"particle_sprite_%i\"]\n\n",
+			core::string::escape(spriteName).c_str(), entry->key))
+	}
 
 	int subResourceId = 0;
 	const scenegraph::SceneGraphNode &node = sceneGraph.root();
 	if (!saveNode(meshIdxNodeMap, sceneGraph, node, *stream, meshes, subResourceId, WriterStage::SUB_RESOURCE, scale,
-				  paths)) {
+				  paths, particleSprites)) {
 		Log::error("Failed to save root node");
 		return false;
 	}
 	if (!saveGodotAnimations(sceneGraph, paths, clips, scale, *stream))
 		return false;
-	if (!saveNode(meshIdxNodeMap, sceneGraph, node, *stream, meshes, subResourceId, WriterStage::NODES, scale, paths)) {
+	if (!saveNode(meshIdxNodeMap, sceneGraph, node, *stream, meshes, subResourceId, WriterStage::NODES, scale, paths,
+				  particleSprites)) {
 		return false;
 	}
 	const scenegraph::SceneGraphNodeProperties &props = node.properties();

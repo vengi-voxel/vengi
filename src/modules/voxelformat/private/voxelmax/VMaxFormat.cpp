@@ -1765,7 +1765,7 @@ static bool writeVmaxPackage(const scenegraph::SceneGraph &graph, io::Archive &a
 		if (!node.isAnyModelNode()) {
 			json::Json group = vmaxNode(node, pid);
 			group.set(vmax::GroupName, node.name());
-			if (node.isCameraNode() || node.isPointNode()) {
+			if (node.isCameraNode() || node.isPointNode() || node.isParticleEmitterNode()) {
 				group.set(vmax::NodeType, node.isCameraNode() ? "camera" : "point");
 			}
 			groups.push(group);

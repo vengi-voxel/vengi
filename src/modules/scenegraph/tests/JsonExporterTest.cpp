@@ -6,6 +6,7 @@
 #include "app/tests/AbstractTest.h"
 #include "io/BufferedReadWriteStream.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "voxel/RawVolume.h"
 #include <gtest/gtest.h>
 
@@ -108,6 +109,26 @@ TEST_F(JsonExporterFlagsTest, testPaletteWithChildren) {
 	EXPECT_NE(json.find("\"children\""), std::string::npos);
 	EXPECT_NE(json.find("child"), std::string::npos);
 	EXPECT_EQ(json.find("\"volume\""), std::string::npos);
+}
+
+TEST_F(JsonExporterTest, testExportParticleEmitterNode) {
+	SceneGraph sceneGraph;
+	SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("emitter1");
+	emitter.setCount(17.0f);
+	emitter.setLife(1.5f);
+	emitter.setSeed(9);
+	emitter.setAutoEmit(true);
+	emitter.setRate(4.0f);
+	sceneGraph.emplace(core::move(emitter), 0);
+
+	io::BufferedReadWriteStream stream;
+	sceneGraphJson(sceneGraph, stream, JSONEXPORTER_NODEDETAILS | JSONEXPORTER_CHILDREN);
+	const core::String json((const char *)stream.getBuffer(), (size_t)stream.size());
+	EXPECT_TRUE(json.contains("\"particle\":{")) << json.c_str();
+	EXPECT_TRUE(json.contains("\"seed\":9")) << json.c_str();
+	EXPECT_TRUE(json.contains("\"auto\":true")) << json.c_str();
+	EXPECT_TRUE(json.contains("\"count\":17.0")) << json.c_str();
 }
 
 } // namespace scenegraph

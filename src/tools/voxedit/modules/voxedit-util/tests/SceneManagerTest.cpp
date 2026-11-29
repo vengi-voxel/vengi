@@ -24,6 +24,7 @@
 #include "math/OBB.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "scenegraph/SceneUtil.h"
@@ -3735,6 +3736,24 @@ TEST_F(SceneManagerTest, testNewPointBecomesActive) {
 	EXPECT_NEAR(world[3][0], 3.0f, 0.001f);
 	EXPECT_NEAR(world[3][1], 4.0f, 0.001f);
 	EXPECT_NEAR(world[3][2], 5.0f, 0.001f);
+}
+
+TEST_F(SceneManagerTest, testLoadParticleOnlySceneGraph) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("sparks_only");
+	emitter.setCount(14.0f);
+	const core::UUID emitterUUID = emitter.uuid();
+	ASSERT_NE(InvalidNodeId, scene.emplace(core::move(emitter)));
+
+	ASSERT_TRUE(_sceneMgr->loadSceneGraph(core::move(scene)));
+	const scenegraph::SceneGraph &loaded = _sceneMgr->sceneGraph();
+	EXPECT_EQ(1u, loaded.size(scenegraph::SceneGraphNodeType::ParticleEmitter));
+	const scenegraph::SceneGraphNode *loadedNode = loaded.findNodeByUUID(emitterUUID);
+	ASSERT_NE(nullptr, loadedNode);
+	EXPECT_TRUE(loadedNode->isParticleEmitterNode());
+	EXPECT_FLOAT_EQ(14.0f, scenegraph::toParticleEmitterNode(*loadedNode).count());
+	EXPECT_EQ(emitterUUID, _sceneMgr->activeNodeUUID());
 }
 
 } // namespace voxedit

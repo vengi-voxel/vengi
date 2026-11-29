@@ -4,6 +4,7 @@
 
 #include "voxedit-util/network/ProtocolMessageFactory.h"
 #include "app/tests/AbstractTest.h"
+#include "core/FourCC.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/UUID.h"
@@ -218,6 +219,18 @@ protected:
 		EXPECT_EQ(state.name, deserialized->name()) << messageName << ": Name mismatch";
 		EXPECT_EQ(state.nodeType, deserialized->nodeType()) << messageName << ": Node type mismatch";
 		EXPECT_VEC_NEAR(state.pivot, deserialized->pivot(), 0.001f) << messageName << ": Pivot mismatch";
+		if (state.nodeType == scenegraph::SceneGraphNodeType::ParticleEmitter) {
+			if (state.blobData) {
+				ASSERT_TRUE((bool)deserialized->blobData()) << messageName << ": Missing blob data";
+				EXPECT_EQ(state.blobData->size(), deserialized->blobData()->size())
+					<< messageName << ": Blob data size mismatch";
+				EXPECT_EQ(0, core_memcmp(state.blobData->data(), deserialized->blobData()->data(),
+										 state.blobData->size()))
+					<< messageName << ": Blob data content mismatch";
+			} else {
+				EXPECT_FALSE((bool)deserialized->blobData()) << messageName << ": Unexpected blob data";
+			}
+		}
 	}
 
 	void verifyMessageContent(const memento::MementoState &state, voxedit::NodeRemovedMessage *deserialized,
@@ -255,6 +268,16 @@ protected:
 			} else {
 				FAIL() << messageName << ": Failed to get property value for key: " << entry->key;
 			}
+		}
+		if (state.blobData) {
+			ASSERT_TRUE((bool)deserialized->blobData()) << messageName << ": Missing blob data";
+			EXPECT_EQ(state.blobData->size(), deserialized->blobData()->size())
+				<< messageName << ": Blob data size mismatch";
+			EXPECT_EQ(0, core_memcmp(state.blobData->data(), deserialized->blobData()->data(),
+									 state.blobData->size()))
+				<< messageName << ": Blob data content mismatch";
+		} else {
+			EXPECT_FALSE((bool)deserialized->blobData()) << messageName << ": Unexpected blob data";
 		}
 	}
 
@@ -366,6 +389,14 @@ TEST_F(ProtocolMessageFactoryTest, testNodeAddedMessage) {
 	testRoundTripSerializationWithState<voxedit::NodeAddedMessage>(state, "NodeAddedMessage");
 }
 
+TEST_F(ProtocolMessageFactoryTest, testNodeAddedMessageParticleEmitterWithSprite) {
+	memento::MementoState state = createTestMementoState();
+	state.nodeType = scenegraph::SceneGraphNodeType::ParticleEmitter;
+	const scenegraph::BlobData spriteBytes = {0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF, 0x2A, 0x00};
+	state.blobData = core::make_shared<scenegraph::BlobData>(spriteBytes);
+	testRoundTripSerializationWithState<voxedit::NodeAddedMessage>(state, "NodeAddedMessageParticleEmitter");
+}
+
 TEST_F(ProtocolMessageFactoryTest, testNodeRemovedMessage) {
 	memento::MementoState state = createTestMementoState();
 	testRoundTripSerializationWithState<voxedit::NodeRemovedMessage>(state, "NodeRemovedMessage");
@@ -384,6 +415,43 @@ TEST_F(ProtocolMessageFactoryTest, testNodeRenamedMessage) {
 TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessage) {
 	memento::MementoState state = createTestMementoState();
 	testRoundTripSerializationWithState<voxedit::NodePropertiesMessage>(state, "NodePropertiesMessage");
+}
+
+TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessageWithSprite) {
+	memento::MementoState state = createTestMementoState();
+	const scenegraph::BlobData spriteBytes = {0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x7F};
+	state.blobData = core::make_shared<scenegraph::BlobData>(spriteBytes);
+	testRoundTripSerializationWithState<voxedit::NodePropertiesMessage>(state, "NodePropertiesMessageWithSprite");
+}
+
+TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessageSkipsUnknownBlobSubType) {
+	const core::UUID nodeUUID(99);
+	network::MessageStream stream;
+	ASSERT_TRUE(stream.writeInt32(0));
+	ASSERT_TRUE(stream.writeUInt8(voxedit::PROTO_NODE_PROPERTIES));
+	ASSERT_TRUE(stream.writeUUID(nodeUUID));
+	ASSERT_TRUE(stream.writeUInt16(0)); // property count
+	ASSERT_TRUE(stream.writeUInt16(2)); // blob count
+	const uint8_t unknownBytes[] = {1, 2, 3, 4};
+	ASSERT_TRUE(stream.writeUInt32(FourCC('T', 'E', 'S', 'T')));
+	ASSERT_TRUE(stream.writeUInt32(sizeof(unknownBytes)));
+	ASSERT_EQ((int)sizeof(unknownBytes), stream.write(unknownBytes, sizeof(unknownBytes)));
+	const uint8_t spriteBytes[] = {0x89, 0x50, 0x4E};
+	ASSERT_TRUE(stream.writeUInt32(FourCC('S', 'P', 'R', 'T')));
+	ASSERT_TRUE(stream.writeUInt32(sizeof(spriteBytes)));
+	ASSERT_EQ((int)sizeof(spriteBytes), stream.write(spriteBytes, sizeof(spriteBytes)));
+	const int32_t payloadSize = (int32_t)(stream.size() - 5);
+	ASSERT_NE(-1, stream.seek(0));
+	ASSERT_TRUE(stream.writeInt32(payloadSize));
+
+	core::ScopedPtr<network::ProtocolMessage> msg(voxedit::ProtocolMessageFactory::create(stream));
+	ASSERT_NE(nullptr, msg);
+	ASSERT_EQ(voxedit::PROTO_NODE_PROPERTIES, msg->getId());
+	const voxedit::NodePropertiesMessage *propsMsg = (const voxedit::NodePropertiesMessage *)(const network::ProtocolMessage *)msg;
+	EXPECT_EQ(nodeUUID, propsMsg->nodeUUID());
+	ASSERT_TRUE((bool)propsMsg->blobData());
+	ASSERT_EQ(sizeof(spriteBytes), propsMsg->blobData()->size());
+	EXPECT_EQ(0, core_memcmp(spriteBytes, propsMsg->blobData()->data(), sizeof(spriteBytes)));
 }
 
 TEST_F(ProtocolMessageFactoryTest, testNodePaletteChangedMessage) {

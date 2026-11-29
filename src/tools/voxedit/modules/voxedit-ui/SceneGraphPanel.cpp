@@ -11,8 +11,10 @@
 #include "core/Optional.h"
 #include "core/StringUtil.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphNodeType.h"
 #include "voxel/RawVolume.h"
+#include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/ScopedPanel.h"
 #include "ui/Style.h"
@@ -127,6 +129,12 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 			pointNode.setTransform(keyFrameIdx, transform);
 			_sceneMgr->moveNodeToSceneGraph(pointNode, nodeId);
 		}
+		if (ImGui::IconMenuItem(ICON_LC_SPARKLES, _("Add new particle emitter node"))) {
+			scenegraph::SceneGraphNodeParticleEmitter emitter;
+			emitter.setName(_("Particle emitter"));
+			emitter.transform().setLocalTranslation(_sceneMgr->referencePosition());
+			_sceneMgr->moveNodeToSceneGraph(emitter, nodeId);
+		}
 		ImGui::EndPopup();
 	}
 }
@@ -144,6 +152,9 @@ bool SceneGraphPanel::isFiltered(const scenegraph::SceneGraphNode &node) const {
 			return true;
 		}
 		if (_filterType == scenegraph::SceneGraphNodeType::ModelReference && !node.isReferenceNode()) {
+			return true;
+		}
+		if (_filterType == scenegraph::SceneGraphNodeType::ParticleEmitter && !node.isParticleEmitterNode()) {
 			return true;
 		}
 		if (_filterType == scenegraph::SceneGraphNodeType::Point && !node.isPointNode()) {
@@ -420,7 +431,8 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 																  scenegraph::SceneGraphNodeType::Group,
 																  scenegraph::SceneGraphNodeType::Camera,
 																  scenegraph::SceneGraphNodeType::ModelReference,
-																  scenegraph::SceneGraphNodeType::Point};
+																  scenegraph::SceneGraphNodeType::Point,
+																  scenegraph::SceneGraphNodeType::ParticleEmitter};
 			const float modeMaxWidth = ImGui::CalcComboWidth(_(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]));
 			ImGui::SetNextItemWidth(modeMaxWidth);
 			if (ImGui::BeginCombo("##filtertype", _(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]))) {

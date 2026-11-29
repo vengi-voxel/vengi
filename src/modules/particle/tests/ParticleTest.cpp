@@ -1,0 +1,324 @@
+/**
+ * @file
+ */
+
+#include "particle/Particle.h"
+#include "app/tests/AbstractTest.h"
+#include "image/Image.h"
+#include "particle/ParticleRenderer.h"
+#include "render/ShapeRenderer.h"
+#include "video/Camera.h"
+#include "video/ScopedState.h"
+#include "video/tests/AbstractGLTest.h"
+#include "math/Vec3f.h"
+#include "math/Vec4f.h"
+#include "math/Vec2i.h"
+#include <math.h>
+
+namespace particle {
+
+class ParticleTest : public app::AbstractTest {};
+
+TEST_F(ParticleTest, AlphaSortsBackToFrontAndAdditiveUsesASeparateBatch) {
+	video::Camera camera;
+	camera.setSize(math::Vec2i(64));
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(100);
+	camera.setWorldPosition(math::Vec3f(0));
+	camera.lookAt(math::Vec3f(0, 0, -1));
+	camera.update(0);
+	core::DynamicArray<Particle> input;
+	core::DynamicArray<Particle> batch;
+	Particle p;
+	p.position.z = -5;
+	input.push_back(p);
+	p.position.z = -20;
+	input.push_back(p);
+	p.position.z = -30;
+	p.blend = Blend::Additive;
+	input.push_back(p);
+	p.position.z = 10;
+	input.push_back(p);
+	p.position.z = -10;
+	p.size = NAN;
+	input.push_back(p);
+	prepare(input, camera, batch);
+	ASSERT_EQ(3u, batch.size());
+	EXPECT_EQ(-20, batch[0].position.z);
+	EXPECT_EQ(-5, batch[1].position.z);
+	EXPECT_EQ(Blend::Additive, batch[2].blend);
+}
+
+TEST_F(ParticleTest, MixedCompositingModesKeepDepthOrderBeforeAdditiveParticles) {
+	video::Camera camera;
+	camera.setSize(math::Vec2i(64));
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(100);
+	camera.setWorldPosition(math::Vec3f(0));
+	camera.lookAt(math::Vec3f(0, 0, -1));
+	camera.update(0);
+	core::DynamicArray<Particle> input;
+	Particle p;
+	p.position.z = -5;
+	p.blend = Blend::Multiply;
+	input.push_back(p);
+	p.position.z = -20;
+	p.blend = Blend::Subtract;
+	input.push_back(p);
+	p.position.z = -10;
+	p.blend = Blend::Opaque;
+	input.push_back(p);
+	p.position.z = -30;
+	p.blend = Blend::Additive;
+	input.push_back(p);
+	p.blend = Blend::Max;
+	input.push_back(p);
+	p.blend = Blend::Alpha;
+	p.shape = (Shape)255;
+	input.push_back(p);
+	core::DynamicArray<Particle> batch;
+	prepare(input, camera, batch);
+	ASSERT_EQ(4u, batch.size());
+	EXPECT_EQ(Blend::Subtract, batch[0].blend);
+	EXPECT_EQ(Blend::Opaque, batch[1].blend);
+	EXPECT_EQ(Blend::Multiply, batch[2].blend);
+	EXPECT_EQ(Blend::Additive, batch[3].blend);
+}
+
+class ParticleShaderTest : public video::AbstractShaderTest {};
+
+TEST_F(ParticleTest, CoplanarCloudsKeepStableOrderAndRespectTheParticleLimit) {
+	video::Camera camera;
+	camera.setSize(math::Vec2i(64));
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(100);
+	camera.setWorldPosition(math::Vec3f(0, 0, 10));
+	camera.lookAt(math::Vec3f(0));
+	camera.update(0);
+	core::DynamicArray<Particle> input;
+	input.reserve(8300);
+	core::DynamicArray<Particle> batch;
+	for (size_t i = 0; i < input.capacity(); ++i) {
+		Particle p;
+		p.seed = (float)i;
+		p.blend = i % 2 ? Blend::Additive : Blend::Alpha;
+		input.push_back(p);
+	}
+	prepare(input, camera, batch);
+	ASSERT_EQ(8192u, batch.size());
+	for (size_t i = 0; i < 4096; ++i) {
+		EXPECT_EQ((float)(2 * i), batch[i].seed);
+		EXPECT_EQ((float)(2 * i + 1), batch[i + 4096].seed);
+	}
+}
+
+TEST_P(ParticleShaderTest, Compiles) {
+	shader::ParticleShader shader;
+	EXPECT_TRUE(shader.setup());
+	shader.shutdown();
+}
+
+VIDEO_SHADERTEST(ParticleShaderTest)
+
+class ParticleRendererTest : public video::AbstractGLTest {
+protected:
+	video::FrameBuffer _target;
+	ParticleRenderer _renderer;
+	video::Camera _camera;
+	math::Vec4f _previousClearColor{0.0f};
+	bool _initialized = false;
+
+	bool initRenderer(bool withEmission = false) {
+		_previousClearColor = video::currentClearColor();
+		video::FrameBufferConfig cfg;
+		cfg.dimension(math::Vec2i(64)).depthTexture(true).depthTextureFormat(video::TextureFormat::D32F);
+		if (withEmission) {
+			cfg.addTextureAttachment(video::createDefaultTextureConfig(), video::FrameBufferAttachment::Color0);
+			cfg.addTextureAttachment(video::createDefaultTextureConfig(), video::FrameBufferAttachment::Color1);
+		} else {
+			cfg.colorTexture(true);
+		}
+		if (!_target.init(cfg) || !_renderer.init()) {
+			return false;
+		}
+		_camera.setSize(math::Vec2i(64));
+		_camera.setNearPlane(0.1f);
+		_camera.setFarPlane(100);
+		_camera.setWorldPosition(math::Vec3f(0, 0, 10));
+		_camera.lookAt(math::Vec3f(0));
+		_camera.update(0);
+		_initialized = true;
+		return true;
+	}
+
+	void TearDown() override {
+		if (_initialized) {
+			video::clearColor(_previousClearColor);
+			_renderer.shutdown();
+			_target.shutdown();
+			_initialized = false;
+		}
+		video::AbstractGLTest::TearDown();
+	}
+};
+
+TEST_F(ParticleRendererTest, CustomSpritesPreserveCornersTransparencyAndSeparateTextures) {
+	ASSERT_TRUE(initRenderer());
+	uint8_t pixels[8 * 8 * 4];
+	for (size_t i = 0; i < lengthof(pixels); i += 4) {
+		pixels[i] = 0;
+		pixels[i + 1] = 255;
+		pixels[i + 2] = 0;
+		pixels[i + 3] = 255;
+	}
+	for (int y = 2; y < 6; ++y) {
+		for (int x = 2; x < 6; ++x) {
+			pixels[(y * 8 + x) * 4 + 3] = 0;
+		}
+	}
+	const image::ImagePtr image = image::createEmptyImage("custom shape");
+	ASSERT_TRUE(image->loadRGBA(pixels, 8, 8));
+	Particle p;
+	p.shape = Shape::Sprite;
+	p.sprite = image;
+	p.size = 2;
+	core::DynamicArray<Particle> particles;
+	particles.push_back(p);
+	video::clearColor(math::Vec4f(0));
+	_target.bind(true);
+	_target.unbind();
+	ASSERT_TRUE(_renderer.render(particles, _camera, _target, false, false));
+	image::ImagePtr result = _target.image("sprite corners");
+	ASSERT_TRUE(result);
+	EXPECT_GT(result->colorAt(20, 20).g, 100);
+	EXPECT_EQ(0, result->colorAt(32, 32).g);
+	const uint8_t red[] = {255, 0, 0, 255};
+	const image::ImagePtr redImage = image::createEmptyImage(image->name());
+	ASSERT_TRUE(redImage->loadRGBA(red, 1, 1));
+	p.position.x = -2;
+	p.size = 1;
+	particles.clear();
+	particles.push_back(p);
+	p.position.x = 2;
+	p.sprite = redImage;
+	particles.push_back(p);
+	_target.bind(true);
+	_target.unbind();
+	ASSERT_TRUE(_renderer.render(particles, _camera, _target, false, false));
+	EXPECT_EQ(2, _renderer.stats().draws);
+	result = _target.image("separate sprites");
+	ASSERT_TRUE(result);
+	EXPECT_GT(result->colorAt(48, 32).r, 100);
+	particles.clear();
+	ASSERT_TRUE(_renderer.render(particles, _camera, _target, false, false));
+	EXPECT_EQ(0, _renderer.stats().draws);
+}
+
+TEST_F(ParticleRendererTest, CompositingModesProduceExpectedFramebufferColors) {
+	ASSERT_TRUE(initRenderer());
+	const math::Vec3f expected[] = {
+		{.45f, .35f, .5f}, {.65f, .6f, .8f}, {.5f, .2f, .4f}, {.3f, .3f, .42f}, {.15f, .4f, .4f}};
+	static_assert(lengthof(expected) == (int)Blend::Max, "Cover every compositing mode");
+	for (int mode = 0; mode < lengthof(expected); ++mode) {
+		video::clearColor(math::Vec4f(.4f, .5f, .6f, 1));
+		_target.bind(true);
+		_target.unbind();
+		Particle p;
+		p.shape = Shape::Spark;
+		p.size = 2;
+		p.color = math::Vec4f(.5f, .2f, .4f, .5f);
+		// Opaque sprites use an alpha cutout, so use solid coverage for this mode.
+		if ((Blend)mode == Blend::Opaque) {
+			p.color.a = 1;
+		}
+		p.blend = (Blend)mode;
+		core::DynamicArray<Particle> particles;
+		particles.push_back(p);
+		ASSERT_TRUE(_renderer.render(particles, _camera, _target, false, false));
+		const image::ImagePtr result = _target.image("particle compositing");
+		ASSERT_TRUE(result);
+		const color::RGBA color = result->colorAt(32, 32);
+		EXPECT_NEAR(expected[mode].r * 255, color.r, 4) << mode;
+		EXPECT_NEAR(expected[mode].g * 255, color.g, 4) << mode;
+		EXPECT_NEAR(expected[mode].b * 255, color.b, 4) << mode;
+	}
+}
+
+TEST_F(ParticleRendererTest, MixedInstancedBatchesKeepSeparateColorsAndSkipEmptyDraws) {
+	ASSERT_TRUE(initRenderer());
+	core::DynamicArray<Particle> input;
+	Particle p;
+	p.shape = Shape::Spark;
+	p.position.x = -2;
+	p.size = 1;
+	p.color = math::Vec4f(1, 0, 0, 1);
+	input.push_back(p);
+	p.position.x = 2;
+	p.color = math::Vec4f(0, 1, 0, 1);
+	p.blend = Blend::Additive;
+	input.push_back(p);
+	video::clearColor(math::Vec4f(0));
+	_target.bind(true);
+	_target.unbind();
+	ASSERT_TRUE(_renderer.render(input, _camera, _target, false, false));
+	EXPECT_EQ(2, _renderer.stats().draws);
+	image::ImagePtr image = _target.image("mixed particles");
+	ASSERT_TRUE(image);
+	int red = 0, green = 0;
+	for (int y = 0; y < 64; ++y) {
+		for (int x = 0; x < 64; ++x) {
+			const color::RGBA color = image->colorAt(x, y);
+			if (color.r > 40 && color.g == 0) {
+				++red;
+			}
+			if (color.g > 40 && color.r == 0) {
+				++green;
+			}
+		}
+	}
+	EXPECT_GT(red, 0);
+	EXPECT_GT(green, 0);
+	input.clear();
+	ASSERT_TRUE(_renderer.render(input, _camera, _target, false, false));
+	EXPECT_EQ(0, _renderer.stats().draws);
+}
+
+TEST_F(ParticleRendererTest, RendersColorAndEmissionAndRespectsSceneDepth) {
+	ASSERT_TRUE(initRenderer(true));
+	core::DynamicArray<Particle> particles;
+	Particle p;
+	p.position = math::Vec3f(0);
+	p.color = math::Vec4f(1, 0, 0, 1);
+	p.size = 2;
+	p.shape = Shape::Spark;
+	p.emission = 1;
+	particles.push_back(p);
+	video::clearColor(math::Vec4f(0));
+	_target.bind(true);
+	ASSERT_TRUE(_renderer.render(particles, _camera, _target, true, true));
+	EXPECT_EQ(1, _renderer.stats().draws);
+	EXPECT_EQ(1u, _renderer.stats().visible);
+	_target.unbind();
+	image::ImagePtr color = _target.image("particle");
+	image::ImagePtr glow = _target.image("emission", video::FrameBufferAttachment::Color1);
+	ASSERT_TRUE(color && glow);
+	EXPECT_GT(color->colorAt(32, 32).r, 100);
+	EXPECT_GT(glow->colorAt(32, 32).r, 100);
+	_target.bind(true);
+	render::ShapeRenderer occluder;
+	ASSERT_TRUE(occluder.init());
+	video::ShapeBuilder builder;
+	builder.setColor(math::Vec4f(0, 0, 0, 1));
+	builder.cube(math::Vec3f(-4, -4, 1), math::Vec3f(4, 4, 3));
+	const int mesh = occluder.create(builder);
+	video::ScopedState depthTest(video::State::DepthTest, true);
+	video::ScopedState depthMask(video::State::DepthMask, true);
+	ASSERT_TRUE(occluder.render(mesh, _camera));
+	ASSERT_TRUE(_renderer.render(particles, _camera, _target));
+	_target.unbind();
+	color = _target.image("occluded");
+	EXPECT_EQ(0, color->colorAt(32, 32).r);
+	occluder.shutdown();
+}
+
+} // namespace particle

@@ -62,6 +62,9 @@ void NodeAddedHandler::execute(const network::ClientId &, NodeAddedMessage *mess
 	}
 	core::String animation = _sceneMgr->sceneGraph().activeAnimation();
 	newNode.setAllKeyFrames(message->keyFrames(), animation);
+	if (message->blobData()) {
+		newNode.setBlobData(message->blobData());
+	}
 	Client &client = _sceneMgr->client();
 	client.lockListener();
 	const int parentId = parentNode ? parentNode->id() : 0;

@@ -1,0 +1,281 @@
+/**
+ * @file
+ */
+
+#include "ParticleRenderer.h"
+#include "core/Log.h"
+#include "video/Camera.h"
+#include "video/Renderer.h"
+#include "video/ScopedBlendMode.h"
+#include "video/ScopedFrameBuffer.h"
+#include "video/ScopedState.h"
+#include "video/ScopedViewPort.h"
+#include "math/Vec2f.h"
+#include "math/Vec4f.h"
+#include "math/Vec2i.h"
+
+namespace particle {
+
+ParticleRenderer::ParticleRenderer() : _shader(shader::ParticleShader::getInstance()) {
+}
+
+bool ParticleRenderer::init() {
+	if (_initialized) {
+		return true;
+	}
+	if (!_shader.setup()) {
+		Log::error("Failed to setup particle shader");
+		return false;
+	}
+	alignas(16) shader::ParticleData::VertData vert{};
+	alignas(16) shader::ParticleData::FragData frag{};
+	if (!_uniforms.create(vert) || !_uniforms.create(frag)) {
+		Log::error("Failed to create particle uniforms");
+		shutdown();
+		_shader.shutdown();
+		return false;
+	}
+	_whiteTexture = video::createWhiteTexture("particle fallback");
+	if (!_whiteTexture) {
+		shutdown();
+		_shader.shutdown();
+		return false;
+	}
+	int corners;
+	_instanced = video::hasFeature(video::Feature::InstancedArrays);
+	if (_instanced) {
+		alignas(16) const math::Vec2f quad[] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+		alignas(16) const uint16_t indices[] = {0, 1, 2, 2, 3, 0};
+		corners = _buffer.create(quad, sizeof(quad));
+		_buffer.create(indices, sizeof(indices), video::BufferType::IndexBuffer);
+		_instances = _buffer.create();
+	} else {
+		_instances = corners = _buffer.create();
+	}
+	if (_instances < 0) {
+		shutdown();
+		_shader.shutdown();
+		return false;
+	}
+	_buffer.setMode(_instances, video::BufferMode::Stream);
+	video::Attribute corner = _shader.getCornerAttribute(corners, &Vertex::corner);
+	corner.stride = _instanced ? sizeof(math::Vec2f) : sizeof(Vertex);
+	corner.offset = 0;
+	if (!_buffer.addAttribute(corner)) {
+		shutdown();
+		_shader.shutdown();
+		return false;
+	}
+	video::Attribute attributes[] = {_shader.getCentersizeAttribute(_instances, &Instance::centerSize),
+									 _shader.getColorAttribute(_instances, &Instance::color),
+									 _shader.getStyleAttribute(_instances, &Instance::style),
+									 _shader.getEffectAttribute(_instances, &Instance::effect)};
+	for (video::Attribute &attribute : attributes) {
+		attribute.divisor = _instanced ? 1 : 0;
+		if (!_instanced) {
+			attribute.stride = sizeof(Vertex);
+			attribute.offset += offsetof(Vertex, instance);
+		}
+		if (!_buffer.addAttribute(attribute)) {
+			shutdown();
+			_shader.shutdown();
+			return false;
+		}
+	}
+	_initialized = true;
+	return true;
+}
+
+void ParticleRenderer::shutdown() {
+	_sprites.clear();
+	_activeSprites.clear();
+	_whiteTexture = nullptr;
+	_buffer.shutdown();
+	_depth.shutdown();
+	_uniforms.shutdown();
+	if (_initialized) {
+		_shader.shutdown();
+	}
+	_initialized = false;
+	_instances = -1;
+	_stats = {};
+}
+
+bool ParticleRenderer::bindSprite(const image::ImagePtr &image) {
+	for (const video::TexturePtr &texture : _activeSprites) {
+		if (texture->image() == image) {
+			return video::bindTexture(_shader.getBoundSpriteTexUnit(), texture);
+		}
+	}
+	if (_activeSprites.size() >= MaxSprites) {
+		return false;
+	}
+	video::TexturePtr texture;
+	for (const video::TexturePtr &cached : _sprites) {
+		if (cached->image() == image) {
+			texture = cached;
+			break;
+		}
+	}
+	if (!texture) {
+		texture = video::createTextureFromImage(image);
+		if (!texture) {
+			return false;
+		}
+	}
+	_activeSprites.push_back(texture);
+	return video::bindTexture(_shader.getBoundSpriteTexUnit(), texture);
+}
+
+bool ParticleRenderer::draw(size_t first, size_t count, Blend blend) {
+	if (count == 0) {
+		return true;
+	}
+	if (_batch[first].shape == Shape::Sprite && !bindSprite(_batch[first].sprite)) {
+		return false;
+	}
+	_upload.clear();
+	for (size_t i = first; i < first + count; ++i) {
+		const Particle &p = _batch[i];
+		Instance instance;
+		instance.centerSize = math::Vec4f(p.position, math::clamp(p.size, 0.01f, 256.0f));
+		instance.color = p.color;
+		float rotation;
+		if (p.shape == Shape::Spark) {
+			rotation = math::atan(math::dot(p.velocity, _up), math::dot(p.velocity, _right));
+		} else {
+			rotation = p.rotation;
+		}
+		instance.style = math::Vec4f(rotation, math::clamp(p.aspect, 0.05f, 20.0f), (int)p.shape, p.softness);
+		instance.effect = math::Vec4f(p.emission, p.age, p.seed, (int)blend);
+		_upload.push_back(instance);
+	}
+	video::BlendMode source = video::BlendMode::SourceAlpha;
+	video::BlendMode dest = video::BlendMode::OneMinusSourceAlpha;
+	video::BlendEquation equation = video::BlendEquation::Add;
+	switch (blend) {
+	case Blend::Alpha:
+		break;
+	case Blend::Additive:
+		dest = video::BlendMode::One;
+		break;
+	case Blend::Opaque:
+		source = video::BlendMode::One;
+		dest = video::BlendMode::Zero;
+		break;
+	case Blend::Multiply:
+		source = video::BlendMode::DestinationColor;
+		break;
+	case Blend::Subtract:
+		dest = video::BlendMode::One;
+		equation = video::BlendEquation::ReverseSubtract;
+		break;
+	case Blend::Max:
+		return false;
+	}
+	video::ScopedBlendMode blendMode(source, dest, equation);
+	video::bindVertexArray(video::InvalidId);
+	if (_instanced) {
+		_buffer.update(_instances, _upload.data(), _upload.size() * sizeof(Instance), true);
+		_buffer.bind();
+		video::drawElementsInstanced(video::Primitive::Triangles, 6, video::DataType::UnsignedShort, count);
+	} else {
+		_fallback.clear();
+		const math::Vec2f corners[] = {{-1, -1}, {1, -1}, {1, 1}, {1, 1}, {-1, 1}, {-1, -1}};
+		for (const Instance &instance : _upload) {
+			for (const math::Vec2f &corner : corners) {
+				_fallback.push_back(Vertex{corner, instance});
+			}
+		}
+		_buffer.update(_instances, _fallback.data(), _fallback.size() * sizeof(Vertex), true);
+		_buffer.bind();
+		video::drawArrays(video::Primitive::Triangles, _fallback.size());
+	}
+	_buffer.unbind();
+	++_stats.draws;
+	return true;
+}
+
+bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
+							  const video::FrameBuffer &target, bool glowAttachment, bool softIntersections) {
+	_stats = {};
+	_stats.submitted = particles.size();
+	_stats.instanced = _instanced;
+	prepare(particles, camera, _batch);
+	_stats.visible = _batch.size();
+	if (_batch.empty()) {
+		_sprites.clear();
+		return true;
+	}
+	if (!_initialized) {
+		return false;
+	}
+	const math::Vec2i dimensions = target.dimension();
+	const video::Id previous = video::currentFramebuffer();
+	if (softIntersections) {
+		if (_depth.dimension() != dimensions) {
+			_depth.shutdown();
+			video::FrameBufferConfig cfg;
+			cfg.dimension(dimensions)
+				.colorTexture(true)
+				.depthTexture(true)
+				.depthTextureFormat(video::TextureFormat::D32F);
+			if (!_depth.init(cfg)) {
+				Log::error("Failed to initialize depth framebuffer for soft intersections");
+				return false;
+			}
+		}
+		video::blitFramebuffer(target.handle(), _depth.handle(), video::ClearFlag::Depth, dimensions.x, dimensions.y);
+		video::bindFramebuffer(previous);
+	}
+	video::ScopedFrameBuffer framebuffer(target);
+	video::ScopedViewPort viewport(0, 0, dimensions.x, dimensions.y);
+	video::ScopedState depthTest(video::State::DepthTest, true);
+	video::ScopedState depthWrite(video::State::DepthMask, false);
+	video::ScopedState cull(video::State::CullFace, false);
+	const video::FrameBufferAttachment attachments[] = {video::FrameBufferAttachment::Color0,
+														video::FrameBufferAttachment::Color1};
+	video::drawBuffers(glowAttachment ? 2 : 1, attachments);
+	alignas(16) shader::ParticleData::VertData vert{};
+	vert.viewprojection = camera.viewProjectionMatrix();
+	vert.right = math::Vec4f(camera.right(), 0);
+	vert.up = math::Vec4f(camera.up(), 0);
+	_right = camera.right();
+	_up = camera.up();
+	alignas(16) shader::ParticleData::FragData frag{};
+	frag.inverseprojection = camera.inverseProjectionMatrix();
+	frag.viewport = math::Vec4f(1.0f / dimensions.x, 1.0f / dimensions.y, softIntersections ? 1 : 0,
+							  video::clipDepthZeroToOne() ? 1 : 0);
+	_uniforms.update(vert);
+	_uniforms.update(frag);
+	_shader.activate();
+	_shader.setVert(_uniforms.getVertUniformBuffer());
+	_shader.setFrag(_uniforms.getFragUniformBuffer());
+	video::bindTexture(_shader.getBoundSpriteTexUnit(), _whiteTexture);
+	if (softIntersections) {
+		video::bindTexture(_shader.getBoundDepthTexUnit(), _depth, video::FrameBufferAttachment::Depth);
+	} else {
+		video::bindTexture(_shader.getBoundDepthTexUnit(), _whiteTexture);
+	}
+	_activeSprites.clear();
+	bool rendered = true;
+	const auto spriteImage = [](const Particle &p) {
+		return p.shape == Shape::Sprite ? p.sprite.get() : nullptr;
+	};
+	for (size_t first = 0; first < _batch.size();) {
+		size_t end = first + 1;
+		const Blend blend = _batch[first].blend;
+		const image::Image *sprite = spriteImage(_batch[first]);
+		while (end < _batch.size() && _batch[end].blend == blend && spriteImage(_batch[end]) == sprite) {
+			++end;
+		}
+		rendered &= draw(first, end - first, blend);
+		first = end;
+	}
+	_shader.deactivate();
+	core::exchange(_sprites, _activeSprites);
+	_activeSprites.clear();
+	return rendered;
+}
+
+} // namespace particle

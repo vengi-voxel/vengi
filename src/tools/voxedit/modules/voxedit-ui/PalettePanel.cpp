@@ -331,6 +331,7 @@ void PalettePanel::addColor(ImVec2 &cursorPos, float startingPosX, float content
 	}
 
 	const bool usableColor = existingColor && color.a > 0;
+	const bool editable = node.isModelNode();
 	const ImGuiID id = ImGui::GetID((int)paletteColorIdx);
 	const ImRect bb(cursorPos, ImVec2(cursorPos.x + colorButtonSize, cursorPos.y + colorButtonSize));
 
@@ -343,7 +344,7 @@ void PalettePanel::addColor(ImVec2 &cursorPos, float startingPosX, float content
 
 	if (isMouseHovering || isActive || isPopupOpen) {
 		if (ImGui::ItemAdd(bb, id)) {
-			if (usableColor && ImGui::ButtonBehavior(bb, id, &hovered, &held)) {
+			if (usableColor && ImGui::ButtonBehavior(bb, id, &hovered, &held) && editable) {
 				if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl)) {
 					if (!_selectedIndices.remove(paletteColorIdx)) {
 						_selectedIndices.insert(paletteColorIdx);
@@ -375,24 +376,30 @@ void PalettePanel::addColor(ImVec2 &cursorPos, float startingPosX, float content
 					const ImVec2 rectMaxs(rectMins.x + size, rectMins.y + size);
 					ImGui::GetWindowDrawList()->AddRectFilled(rectMins, rectMaxs, ImGui::GetColorU32(color));
 					ImGui::SetCursorPosX(ImGui::GetCursorPosX() + size + 5);
-					if (dragAndDropSortColors()) {
-						ImGui::TextUnformatted(_("Release CTRL to change the voxel color"));
+					if (editable) {
+						if (dragAndDropSortColors()) {
+							ImGui::TextUnformatted(_("Release CTRL to change the voxel color"));
+						} else {
+							ImGui::TextUnformatted(_("Press CTRL to re-order"));
+						}
+						ImGui::SetDragDropPayload(voxelui::dragdrop::PaletteIndexPayload, &paletteColorIdx,
+												  sizeof(paletteColorIdx), ImGuiCond_Always);
 					} else {
-						ImGui::TextUnformatted(_("Press CTRL to re-order"));
+						ImGui::TextUnformatted(_("Drag to set a particle color."));
+						const ImVec4 rgba = color::fromRGBA(color);
+						ImGui::SetDragDropPayload(voxelui::dragdrop::RGBAPayload, &rgba, sizeof(rgba), ImGuiCond_Once);
 					}
 
-					ImGui::SetDragDropPayload(voxelui::dragdrop::PaletteIndexPayload, (const void *)&paletteColorIdx,
-											  sizeof(uint8_t), ImGuiCond_Always);
-					static_assert(sizeof(paletteColorIdx) == sizeof(uint8_t), "Unexpected palette index size");
 					ImGui::EndDragDropSource();
 				}
 			} else if (hovered) {
 				ImGui::TooltipTextUnformatted(_("Empty color slot"));
 			}
 
-			handleDragAndDrop(paletteColorIdx, node, palette);
-
-			handleContextMenu(paletteColorIdx, node, listener, palette);
+			if (editable) {
+				handleDragAndDrop(paletteColorIdx, node, palette);
+				handleContextMenu(paletteColorIdx, node, listener, palette);
+			}
 		}
 	}
 
@@ -403,16 +410,16 @@ void PalettePanel::addColor(ImVec2 &cursorPos, float startingPosX, float content
 		if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C)) {
 			_copiedColor = palette.color(paletteColorIdx);
 			_hasCopiedColor = true;
-		} else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V)) {
+		} else if (editable && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V)) {
 			pasteColor(paletteColorIdx, node, false);
 		}
-	} else if (existingColor && paletteColorIdx == sceneColorIdx) {
+	} else if (editable && existingColor && paletteColorIdx == sceneColorIdx) {
 		if (color.a > 0) {
 			drawList->AddRect(v1, v2, _yellowColor, 0.0f, 2.0f);
 		}
-	} else if (existingColor && paletteColorIdx == selectedColorIdx) {
+	} else if (editable && existingColor && paletteColorIdx == selectedColorIdx) {
 		drawList->AddRect(v1, v2, _darkRedColor, 0.0f, 4.0f);
-	} else if (existingColor && _selectedIndices.has(paletteColorIdx)) {
+	} else if (editable && existingColor && _selectedIndices.has(paletteColorIdx)) {
 		drawList->AddRect(v1, v2, _darkRedColor, 0.0f, 2.0f);
 	}
 
@@ -644,6 +651,8 @@ void PalettePanel::update(const char *id, command::CommandExecutionListener &lis
 	const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 	const int nodeId = sceneGraph.activeNode();
 	scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
+	const bool editable = node.isModelNode();
+	const bool particle = node.isParticleEmitterNode();
 	const ImVec2 available = ImGui::GetContentRegionAvail();
 	const float contentRegionHeight = available.y + ImGui::GetCursorPosY();
 	const float frameHeight = ImGui::GetFrameHeight();
@@ -655,15 +664,26 @@ void PalettePanel::update(const char *id, command::CommandExecutionListener &lis
 	_importPalette.clear();
 	{
 		ui::ScopedPanel::Scope scope =
-			panel.begin(makeTitle(ICON_LC_PALETTE, _("Palette"), id).c_str(), ImGuiWindowFlags_MenuBar);
+			panel.begin(makeTitle(ICON_LC_PALETTE, _("Palette"), id).c_str(), editable ? ImGuiWindowFlags_MenuBar : 0);
 		if (scope) {
-			_hasFocus = ImGui::IsWindowHovered();
+			_hasFocus = !particle && ImGui::IsWindowHovered();
 			_colorHovered = false;
 
-			if (node.isModelNode()) {
-				paletteMenuBar(node, listener);
+			if (editable || particle) {
+				if (editable) {
+					paletteMenuBar(node, listener);
+				}
 				const ImVec2 &pos = ImGui::GetCursorScreenPos();
-				palette::Palette &palette = node.palette();
+				const scenegraph::SceneGraphNode *paletteNode = &node;
+				while (paletteNode && !paletteNode->isAnyModelNode()) {
+					paletteNode = sceneGraph.parentNode(*paletteNode);
+				}
+				if (paletteNode && paletteNode->isReferenceNode()) {
+					const scenegraph::SceneGraphNode *refNode =
+						sceneGraph.findNodeByUUID(paletteNode->referenceUUID());
+					paletteNode = (refNode && refNode->isModelNode()) ? refNode : nullptr;
+				}
+				palette::Palette &palette = paletteNode ? paletteNode->palette() : sceneGraph.firstPalette();
 				const uint8_t sceneColorIdx = (uint8_t)sceneHoveredPaletteColorIdx;
 				const uint8_t selectedColorIdx = (uint8_t)selectedPaletteColorIdx;
 
@@ -701,16 +721,20 @@ void PalettePanel::update(const char *id, command::CommandExecutionListener &lis
 
 				drawList->Flags = backupFlags;
 
-				ImGui::Dummy(ImVec2(0, frameHeight));
-				ImGui::Text(_("Palette index: %i (scene voxel index %i)"), selectedPaletteColorIdx,
-							sceneHoveredPaletteColorIdx);
+				ImGui::Dummy(ImVec2(0, editable ? frameHeight : 0.0f));
+				if (editable) {
+					ImGui::Text(_("Palette index: %i (scene voxel index %i)"), selectedPaletteColorIdx,
+								sceneHoveredPaletteColorIdx);
 
-				createPopups(node);
-				closestColor(node, listener);
+					createPopups(node);
+					closestColor(node, listener);
+				}
 			}
 		}
 
-		if (core::getVar(cfg::VoxEditShowColorPicker)->boolVal()) {
+		if (particle) {
+			_colorPickerChange = false;
+		} else if (core::getVar(cfg::VoxEditShowColorPicker)->boolVal()) {
 			if (showColorPicker(selectedPaletteColorIdx, node, listener)) {
 				_colorPickerChange = true;
 			} else if (_colorPickerChange) {

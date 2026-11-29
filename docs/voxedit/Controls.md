@@ -16,7 +16,7 @@ You can also manually edit the `keybindings-x.cfg` file in your user settings di
 You can also change the bindings in the console by using the `bind` command.
 
 > Usage of the bind command: `bind <modifier+key> <command> <context>`.
-> `context` is one of `all`, `model`, `scene`, `game`, `editing`, `scenegizmo`, `editgizmo` (`editing` is scene+model+game; `scenegizmo`/`editgizmo` are active while the gizmo is hovered)
+> See [Contexts](#contexts) for the available values.
 
 To get a list of bindable commands, type the `cmdlist` command to the console and hit enter.
 
@@ -41,6 +41,9 @@ Press `f1` (or use **Help -> Command Palette**) to open a VS Code style command 
 | `editing`    | Available in model, scene and game mode                  |
 | `scenegizmo` | Scene mode while the transform gizmo is hovered          |
 | `editgizmo`  | Model mode while the transform/brush gizmo is hovered    |
+| `particle`   | While the pointer is over the Particle Editor            |
+
+In the Particle Editor, the `camera_reset` shortcut resets the preview camera. The default key is **4** in the Magicavoxel keymap and **,** in the other keymaps.
 
 You can also negate a context by prefixing it with `!`. For example `!scene` means available only when the current context is exactly scene (and not a combination). Use `!scenegizmo` for bindings that must match scene+gizmo exactly.
 

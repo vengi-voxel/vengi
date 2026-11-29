@@ -3,15 +3,19 @@
  */
 
 #include "voxelformat/private/mesh/GodotSceneFormat.h"
-#include "scenegraph/SceneGraph.h"
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
 #include "core/ScopedPtr.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
 #include "palette/Material.h"
 #include "palette/Palette.h"
 #include "scenegraph/FrameTransform.h"
+#include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "util/VarUtil.h"
 #include "voxelutil/VolumeVisitor.h"
 #include "voxel/RawVolume.h"
@@ -112,7 +116,7 @@ TEST_F(GodotSceneFormatTest, testProjectDisabled) {
 	util::ScopedVarChange project(cfg::VoxformatGodotProject, "false");
 	scenegraph::SceneGraph graph;
 	addModel(graph);
-	const auto archive = io::openMemoryArchive();
+	const io::ArchivePtr archive = io::openMemoryArchive();
 	GodotSceneFormat format;
 	ASSERT_TRUE(format.saveGroups(graph, "scene.tscn", archive, testSaveCtx));
 	EXPECT_FALSE(archive->exists("project.godot"));
@@ -416,7 +420,7 @@ TEST_F(GodotSceneFormatTest, testExportVengiAnimation) {
 	}
 	ASSERT_TRUE(graph.setAnimation(clip));
 	for (int nodeId : {groupId, markerId}) {
-		auto &node = graph.node(nodeId);
+		scenegraph::SceneGraphNode &node = graph.node(nodeId);
 		node.keyFrame(0).interpolation =
 			nodeId == markerId ? scenegraph::InterpolationType::Instant : scenegraph::InterpolationType::QuadEaseIn;
 		const auto first = node.transform(0);
@@ -429,15 +433,16 @@ TEST_F(GodotSceneFormatTest, testExportVengiAnimation) {
 	}
 	graph.updateTransforms();
 	GodotSceneFormat format;
-	const auto archive = io::openMemoryArchive();
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
 	ASSERT_TRUE(format.saveGroups(graph, "godot-vengi-animation.tscn", archive, testSaveCtx));
 	EXPECT_EQ(clip, graph.activeAnimation());
 	scenegraph::SceneGraph loaded;
 	ASSERT_TRUE(format.loadGroups("godot-vengi-animation.tscn", archive, loaded, testLoadCtx));
 	ASSERT_TRUE(loaded.setAnimation(clip));
 	loaded.updateTransforms();
-	for (const char *name : {"Rig", "Marker"})
+	for (const char *name : {"Rig", "Marker"}) {
 		compareAnimation(graph, loaded, name);
+	}
 }
 
 TEST_F(GodotSceneFormatTest, testExternalAnimationResources) {
@@ -463,7 +468,7 @@ TEST_F(GodotSceneFormatTest, testExternalAnimationResources) {
 	scenegraph::SceneGraph graph;
 	ASSERT_TRUE(format.loadGroups("scene.tscn", archive, graph, testLoadCtx));
 	ASSERT_TRUE(graph.hasAnimation("Ease"));
-	const auto *model = graph.findNodeByName("Model");
+	const scenegraph::SceneGraphNode *model = graph.findNodeByName("Model");
 	ASSERT_NE(nullptr, model);
 	EXPECT_FLOAT_EQ(2, model->keyFrames("Ease")[12].transform().localTranslation().x);
 	EXPECT_EQ(math::Vec3f(1), model->keyFrames("Ease")[12].transform().localScale());
@@ -483,7 +488,7 @@ TEST_F(GodotSceneFormatTest, testMalformedAnimationTracks) {
 		"1, 0, 0, 0, 0, 1, 1, 1, 1)\n",
 	};
 	for (const auto &track : tracks) {
-		const auto archive = io::openMemoryArchive();
+		const io::MemoryArchivePtr archive = io::openMemoryArchive();
 		ASSERT_TRUE(add(
 			archive, "bad.tscn",
 			"[gd_scene format=3]\n" "[sub_resource type=\"Animation\" id=\"anim\"]\n" + track +
@@ -502,7 +507,7 @@ TEST_F(GodotSceneFormatTest, testTransformNumericParsing) {
 	const char *numbers[] = {"1.25e+1", "nan"};
 	for (size_t i = 0; i < lengthof(numbers); ++i) {
 		SCOPED_TRACE(numbers[i]);
-		const auto archive = io::openMemoryArchive();
+		const io::MemoryArchivePtr archive = io::openMemoryArchive();
 		ASSERT_TRUE(add(archive, "numeric.tscn",
 						core::String("[gd_scene format=3]\n[node name=\"Root\" type=\"Node3D\"]\ntransform = "
 									 "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ") +
@@ -511,7 +516,7 @@ TEST_F(GodotSceneFormatTest, testTransformNumericParsing) {
 		scenegraph::SceneGraph graph;
 		if (i == 0) {
 			ASSERT_TRUE(format.loadGroups("numeric.tscn", archive, graph, testLoadCtx));
-			const auto *node = graph.findNodeByName("Root");
+			const scenegraph::SceneGraphNode *node = graph.findNodeByName("Root");
 			ASSERT_NE(nullptr, node);
 			EXPECT_FLOAT_EQ(12.5f, node->transform().localTranslation().x);
 		} else {
@@ -538,6 +543,138 @@ TEST_F(GodotSceneFormatTest, testRejectMalformedScenes) {
 		scenegraph::SceneGraph graph;
 		EXPECT_FALSE(format.loadGroups("bad.tscn", archive, graph, testLoadCtx)) << scene;
 	}
+}
+
+TEST_F(GodotSceneFormatTest, testParticleEmitterExportAndRoundTrip) {
+	using Emitter = scenegraph::SceneGraphNodeParticleEmitter;
+	using Param = Emitter::Parameter;
+	scenegraph::SceneGraph graph;
+	addModel(graph);
+
+	const uint8_t pixel[] = {255, 128, 64, 255};
+	io::BufferedReadWriteStream png;
+	ASSERT_TRUE(image::Image::writePNG(png, pixel, 1, 1, 4));
+
+	Emitter emitter;
+	emitter.setName("FlameEmitter");
+	ASSERT_TRUE(emitter.setBlobData(png.getBuffer(), png.size()));
+	emitter.transform(0).setLocalTranslation(math::Vec3f(1.0f, 2.0f, 3.0f));
+	Emitter::Settings settings;
+	ASSERT_TRUE(Emitter::builtinPresetSettings("explosion", settings));
+	settings.sprite = "sprites/spark.png";
+	settings.seed = 42;
+	settings.direction = math::Vec3f(0.0f, 1.0f, 0.0f);
+	settings.setValue(Param::Count, 16.0f);
+	settings.setValue(Param::Gravity, 9.8f);
+	settings.setValue(Param::Drag, 0.4f);
+	settings.setValue(Param::Spread, 90.0f);
+	settings.setValue(Param::Distribution, 1.0f);
+	settings.setValue(Param::Shape, 4.0f);
+	settings.setValue(Param::Auto, 1.0f);
+	emitter.addProperties(settings.properties());
+	const int emitterId = graph.emplace(core::move(emitter));
+	ASSERT_NE(InvalidNodeId, emitterId);
+	graph.updateTransforms();
+
+	const io::ArchivePtr archive = io::openMemoryArchive();
+	GodotSceneFormat format;
+	ASSERT_TRUE(format.saveGroups(graph, "particles/scene.tscn", archive, testSaveCtx));
+
+	const core::String spriteFile = core::String::format("particles/scene-particle-%i.png", emitterId);
+	EXPECT_TRUE(archive->exists(spriteFile));
+
+	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream("particles/scene.tscn"));
+	ASSERT_TRUE(stream);
+	core::String tscn;
+	ASSERT_TRUE(stream->readString((int)stream->size(), tscn));
+	EXPECT_NE(core::String::npos, tscn.find("[node name=\"FlameEmitter\" type=\"GPUParticles3D\" parent=\".\"]"));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"ParticleProcessMaterial\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"Gradient\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"GradientTexture1D\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"Curve\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"CurveTexture\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"StandardMaterial3D\""));
+	EXPECT_NE(core::String::npos, tscn.find("type=\"QuadMesh\""));
+	EXPECT_NE(core::String::npos, tscn.find("amount = 16"));
+	EXPECT_NE(core::String::npos, tscn.find("one_shot = false"));
+	EXPECT_NE(core::String::npos, tscn.find("use_fixed_seed = true"));
+	EXPECT_NE(core::String::npos, tscn.find("seed = 42"));
+	EXPECT_NE(core::String::npos, tscn.find("spread = 45"));
+	EXPECT_NE(core::String::npos, tscn.find("gravity = Vector3(0, -9.8"));
+	EXPECT_NE(core::String::npos, tscn.find("emission_shape = 1"));
+	EXPECT_NE(core::String::npos, tscn.find("damping_min = 0.4"));
+	EXPECT_NE(core::String::npos, tscn.find("process_material = SubResource("));
+	EXPECT_NE(core::String::npos, tscn.find("draw_pass_1 = SubResource("));
+	EXPECT_EQ(core::String::npos, tscn.find("metadata/particle."));
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("particles/scene.tscn", archive, loaded, testLoadCtx));
+	const scenegraph::SceneGraphNode *roundtrip = loaded.findNodeByName("FlameEmitter");
+	ASSERT_NE(nullptr, roundtrip);
+	EXPECT_TRUE(roundtrip->isParticleEmitterNode());
+	const Emitter &roundtripEmitter = scenegraph::toParticleEmitterNode(*roundtrip);
+	EXPECT_FLOAT_EQ(16.0f, roundtripEmitter.count());
+	EXPECT_EQ(42, roundtripEmitter.seed());
+}
+
+TEST_F(GodotSceneFormatTest, testImportNativeGodotGPUParticles3D) {
+	const auto archive = io::openMemoryArchive();
+	ASSERT_TRUE(add(
+		archive, "native_particles.tscn",
+		"[gd_scene format=3]\n"
+		"[sub_resource type=\"ParticleProcessMaterial\" id=\"mat_1\"]\n"
+		"gravity = Vector3(0, -9.8, 0)\n"
+		"[sub_resource type=\"QuadMesh\" id=\"mesh_1\"]\n"
+		"[node name=\"Root\" type=\"Node3D\"]\n"
+		"[node name=\"Burst\" type=\"GPUParticles3D\" parent=\".\"]\n"
+		"amount = 24\n"
+		"lifetime = 2.5\n"
+		"one_shot = true\n"
+		"seed = 77\n"
+		"process_material = SubResource(\"mat_1\")\n"
+		"draw_pass_1 = SubResource(\"mesh_1\")\n"));
+	GodotSceneFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.loadGroups("native_particles.tscn", archive, graph, testLoadCtx));
+	const scenegraph::SceneGraphNode *burst = graph.findNodeByName("Burst");
+	ASSERT_NE(nullptr, burst);
+	EXPECT_TRUE(burst->isParticleEmitterNode());
+	const scenegraph::SceneGraphNodeParticleEmitter &burstEmitter = scenegraph::toParticleEmitterNode(*burst);
+	EXPECT_FLOAT_EQ(24.0f, burstEmitter.count());
+	EXPECT_FLOAT_EQ(2.5f, burstEmitter.life());
+	EXPECT_FALSE(burstEmitter.autoEmit());
+	EXPECT_EQ(77, burstEmitter.seed());
+}
+
+TEST_F(GodotSceneFormatTest, testParticleOnlySceneExportAndRoundTrip) {
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("ParticleOnly");
+	emitter.setCount(18.0f);
+	emitter.setLife(1.25f);
+	emitter.setSeed(19);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(emitter)));
+	graph.updateTransforms();
+
+	const io::ArchivePtr archive = io::openMemoryArchive();
+	GodotSceneFormat format;
+	ASSERT_TRUE(format.saveGroups(graph, "particles_only/scene.tscn", archive, testSaveCtx));
+
+	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream("particles_only/scene.tscn"));
+	ASSERT_TRUE(stream);
+	core::String content;
+	ASSERT_TRUE(stream->readString((int)stream->size(), content));
+	EXPECT_TRUE(content.contains("type=\"GPUParticles3D\""));
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("particles_only/scene.tscn", archive, loaded, testLoadCtx));
+	const scenegraph::SceneGraphNode *node = loaded.findNodeByName("ParticleOnly");
+	ASSERT_NE(nullptr, node);
+	ASSERT_TRUE(node->isParticleEmitterNode());
+	const scenegraph::SceneGraphNodeParticleEmitter &loadedEmitter = scenegraph::toParticleEmitterNode(*node);
+	EXPECT_FLOAT_EQ(18.0f, loadedEmitter.count());
+	EXPECT_FLOAT_EQ(1.25f, loadedEmitter.life());
+	EXPECT_EQ(19, loadedEmitter.seed());
 }
 
 } // namespace voxelformat

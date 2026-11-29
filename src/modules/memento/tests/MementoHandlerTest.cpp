@@ -930,6 +930,66 @@ TEST_F(MementoHandlerTest, testAllAnimations) {
 	_sceneGraph.setAnimations(*stateRedo.stringList.value());
 }
 
+TEST_F(MementoHandlerTest, testParticleEmitterSpriteUndoRedo) {
+	scenegraph::SceneGraphNode emitter(scenegraph::SceneGraphNodeType::ParticleEmitter);
+	emitter.setName("SpriteEmitter");
+	const int emitterId = _sceneGraph.emplace(core::move(emitter));
+	ASSERT_NE(InvalidNodeId, emitterId);
+	scenegraph::SceneGraphNode &node = _sceneGraph.node(emitterId);
+
+	_mementoHandler.markInitialNodeState(_sceneGraph, node);
+	EXPECT_EQ(1, (int)_mementoHandler.stateSize());
+
+	const uint8_t bytes1[] = {1, 2, 3};
+	ASSERT_TRUE(node.setBlobData(bytes1, sizeof(bytes1)));
+	node.setProperty("particle.sprite", "a.png");
+	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
+	EXPECT_EQ(2, (int)_mementoHandler.stateSize());
+
+	const uint8_t bytes2[] = {4, 5, 6, 7};
+	ASSERT_TRUE(node.setBlobData(bytes2, sizeof(bytes2)));
+	node.setProperty("particle.sprite", "b.png");
+	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
+	EXPECT_EQ(3, (int)_mementoHandler.stateSize());
+
+	node.clearBlobData();
+	node.setProperty("particle.sprite", "");
+	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
+	EXPECT_EQ(4, (int)_mementoHandler.stateSize());
+
+	MementoState undoClear = firstState(_mementoHandler.undo());
+	EXPECT_EQ(MementoType::SceneNodeProperties, undoClear.type);
+	ASSERT_TRUE((bool)undoClear.blobData);
+	EXPECT_EQ(4u, undoClear.blobData->size());
+	core::String spriteName;
+	ASSERT_TRUE(undoClear.properties.get("particle.sprite", spriteName));
+	EXPECT_EQ("b.png", spriteName);
+
+	MementoState undoReplace = firstState(_mementoHandler.undo());
+	EXPECT_EQ(MementoType::SceneNodeProperties, undoReplace.type);
+	ASSERT_TRUE((bool)undoReplace.blobData);
+	EXPECT_EQ(3u, undoReplace.blobData->size());
+	ASSERT_TRUE(undoReplace.properties.get("particle.sprite", spriteName));
+	EXPECT_EQ("a.png", spriteName);
+
+	MementoState undoAdd = firstState(_mementoHandler.undo());
+	EXPECT_EQ(MementoType::SceneNodeProperties, undoAdd.type);
+	EXPECT_FALSE((bool)undoAdd.blobData);
+
+	MementoState redoAdd = firstState(_mementoHandler.redo());
+	EXPECT_EQ(MementoType::SceneNodeProperties, redoAdd.type);
+	ASSERT_TRUE((bool)redoAdd.blobData);
+	EXPECT_EQ(3u, redoAdd.blobData->size());
+
+	// Also verify node removal carries blobData for restore on undo
+	ASSERT_TRUE(node.setBlobData(bytes2, sizeof(bytes2)));
+	_mementoHandler.markNodeRemove(_sceneGraph, node);
+	MementoState undoRemove = firstState(_mementoHandler.undo());
+	EXPECT_EQ(MementoType::SceneNodeRemoved, undoRemove.type);
+	ASSERT_TRUE((bool)undoRemove.blobData);
+	EXPECT_EQ(4u, undoRemove.blobData->size());
+}
+
 TEST_F(MementoHandlerTest, testMarkModificationWithUndoRedoCycles) {
 	// Create volumes with different sizes and specific voxel patterns
 	core::SharedPtr<voxel::RawVolume> initialState = create(4);

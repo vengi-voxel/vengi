@@ -55,6 +55,9 @@ static void copy(const SceneGraphNode &node, SceneGraphNode &target, bool copyKe
 	if (node.hasNormalPalette()) {
 		target.setNormalPalette(node.normalPalette());
 	}
+	if (node.hasBlobData()) {
+		target.setBlobData(node.blobData());
+	}
 	if (node.type() == SceneGraphNodeType::Model) {
 		core_assert(node.volume() != nullptr);
 	} else if (node.type() == SceneGraphNodeType::ModelReference) {

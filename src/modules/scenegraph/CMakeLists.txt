@@ -14,7 +14,9 @@ set(SRCS
 	SceneGraphAnimation.h
 	SceneGraphKeyFrame.h
 	SceneGraphNode.h SceneGraphNode.cpp
+	SceneGraphNodeBlob.h
 	SceneGraphNodeCamera.h SceneGraphNodeCamera.cpp
+	SceneGraphNodeParticleEmitter.h SceneGraphNodeParticleEmitter.cpp
 	SceneGraphNodeProperties.h
 	SceneGraphNodeType.h
 	SceneGraphNodeValueCache.h
@@ -32,6 +34,7 @@ set(TEST_SRCS
 	tests/PhysicsTest.cpp
 	tests/SceneGraphTest.cpp
 	tests/SceneGraphImageTest.cpp
+	tests/SceneGraphNodeParticleEmitterTest.cpp
 	tests/SceneGraphBodyPartTest.cpp
 	tests/SceneGraphTransformTest.cpp
 	tests/SceneGraphNodeValueCacheTest.cpp

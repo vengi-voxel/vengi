@@ -123,7 +123,8 @@ MainWindow::MainWindow(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, const
 	  _palettePanel(app, _sceneMgr, paletteCache), _normalPalettePanel(app, _sceneMgr),
 	  _optionsPanel(app), _scriptBrowserPanel(app), _voxBoxBrowserPanel(app, _sceneMgr, texturePool),
 	  _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel, &_voxBoxBrowserPanel),
-	  _networkPanel(app, _sceneMgr), _gameModePanel(app, this, _sceneMgr), _statusBar(app, _sceneMgr),
+	  _networkPanel(app, _sceneMgr), _gameModePanel(app, this, _sceneMgr), _particlePanel(app, _sceneMgr),
+	  _statusBar(app, _sceneMgr),
 	  _scriptPanel(app, _sceneMgr, &_scriptBrowserPanel), _animationTimeline(app, _sceneMgr),
 	  _animationPanel(app, _sceneMgr), _cameraPanel(app, _sceneMgr), _slicePanel(app, _sceneMgr),
 	  _sceneDebugPanel(app, _sceneMgr, sceneRenderer, this), _sceneSettingsPanel(app, _sceneMgr), _helpPanel(this, app),
@@ -271,6 +272,7 @@ void MainWindow::shutdown() {
 	for (size_t i = 0; i < _viewports.size(); ++i) {
 		_viewports[i]->shutdown();
 	}
+	_particlePanel.shutdown();
 	_renderPanel.shutdown();
 	_lsystemPanel.shutdown();
 	_nodeInspectorPanel.shutdown();
@@ -395,6 +397,7 @@ void MainWindow::leftWidget() {
 
 void MainWindow::configureMainTopWidgetDock(ImGuiID dockId) {
 	ImGui::DockBuilderDockWindow(TITLE_RENDER, dockId);
+	ImGui::DockBuilderDockWindow(TITLE_PARTICLES, dockId);
 	for (int i = 0; i < cfg::MaxViewports; ++i) {
 		ImGui::DockBuilderDockWindow(Viewport::viewportId(i).c_str(), dockId);
 	}
@@ -417,7 +420,7 @@ void MainWindow::configureMainBottomWidgetDock(ImGuiID dockId) {
 	ImGui::DockBuilderDockWindow(UI_CONSOLE_WINDOW_TITLE, dockId);
 }
 
-void MainWindow::mainWidget(double nowSeconds) {
+void MainWindow::mainWidget(double nowSeconds, ImGuiID dockSpace) {
 	// main
 	Viewport *viewport = hoveredViewport();
 	if (viewport != nullptr) {
@@ -442,6 +445,15 @@ void MainWindow::mainWidget(double nowSeconds) {
 		active->renderHud();
 	}
 	_renderPanel.update(TITLE_RENDER, _sceneMgr->sceneGraph());
+	if (const ImGuiDockNode *dock = ImGui::DockBuilderGetCentralNode(dockSpace)) {
+		ImGui::SetNextWindowDockID(dock->ID, ImGuiCond_FirstUseEver);
+	}
+	const bool previewStarted = _particlePanel.update(TITLE_PARTICLES);
+	if (previewStarted) {
+		core::getVar(cfg::VoxEditShowAnimationTimeline)->setVal(true);
+		core::getVar(cfg::VoxEditAnimationPlaying)->setVal(true);
+		_animationTimeline.resetFrames();
+	}
 	_optionsPanel.update(TITLE_OPTIONS);
 	_scriptBrowserPanel.update(TITLE_SCRIPT_BROWSER, &listener);
 	_voxBoxBrowserPanel.update(TITLE_VOXBOX_BROWSER, &listener);
@@ -451,8 +463,18 @@ void MainWindow::mainWidget(double nowSeconds) {
 	_helpPanel.update(TITLE_HELP);
 	_modelAssetPanel.update(TITLE_ASSET_MODELS, listener);
 	_imageAssetPanel.update(TITLE_ASSET_IMAGES);
-	if (isSceneMode()) {
+	if (isSceneMode() || _sceneMgr->hasParticlePreview()) {
 		_animationTimeline.update(TITLE_ANIMATION_TIMELINE, _app->deltaFrameSeconds());
+	}
+	if (previewStarted && !_viewports.empty()) {
+		Viewport *previewViewport = _viewports.front();
+		for (Viewport *candidate : _viewports) {
+			if (candidate->isSceneMode()) {
+				previewViewport = candidate;
+				break;
+			}
+		}
+		ImGui::SetWindowFocus(Viewport::viewportId(previewViewport->id()).c_str());
 	}
 }
 
@@ -1247,7 +1269,7 @@ void MainWindow::update(double nowSeconds) {
 	ImGui::DockSpace(dockIdMain);
 
 	leftWidget();
-	mainWidget(nowSeconds);
+	mainWidget(nowSeconds, dockIdMain);
 	rightWidget();
 
 	registerPopups();

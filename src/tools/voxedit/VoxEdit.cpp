@@ -60,9 +60,10 @@ VoxEdit::VoxEdit(const io::FilesystemPtr &filesystem, const core::TimeProviderPt
 	// gizmo-hovered contexts (Context4 = gizmo); exclusive match via !scenegizmo / !editgizmo in bindings
 	core::registerBindingContext("scenegizmo", core::BindingContext::Context1 | core::BindingContext::Context4);
 	core::registerBindingContext("editgizmo", core::BindingContext::Context2 | core::BindingContext::Context4);
+	core::registerBindingContext("particle", core::BindingContext::Context5);
 	_allowRelativeMouseMode = true;
 	_iniVersion = 13;
-	_keybindingsVersion = 6;
+	_keybindingsVersion = 7;
 	_wantCrashLogs = true;
 
 	// see KeyBindings enum
@@ -395,8 +396,12 @@ app::AppState VoxEdit::onConstruct() {
 			if (_mainWindow == nullptr) {
 				return;
 			}
-			_mainWindow->resetCamera();
-		}).setHelp(_("Reset cameras in viewports"));
+			if (core::bindingContext() == core::BindingContext::Context5) {
+				_mainWindow->resetParticleCamera();
+			} else {
+				_mainWindow->resetCamera();
+			}
+		}).setHelp(_("Reset the camera in the viewport or Particle Editor"));
 
 	command::Command::registerCommand("camera_mode")
 		.addArg({"mode", command::ArgType::String, false, "", "Scene camera mode: free|top|bottom|left|right|front|back"})
@@ -630,6 +635,7 @@ void VoxEdit::loadKeymap(int keymap) {
 		_keybindingHandler.registerBinding("right_alt",              "+camera_pan",                "editing");
 	}
 
+	_keybindingHandler.registerBinding(keymap == KeyBindings::Magicavoxel ? "4" : ",", "camera_reset", "particle");
 	validateKeyBindings();
 }
 
@@ -637,7 +643,7 @@ void VoxEdit::validateKeyBindings() {
 	Super::validateKeyBindings();
 
 	// Context meanings are app-specific:
-	// Context1 = scene, Context2 = model, Context3 = game, Context4 = gizmo hovered
+	// Context1 = scene, Context2 = model, Context3 = game, Context4 = gizmo hovered, Context5 = particle editor
 	// editing = scene|model|game; scenegizmo = scene|gizmo; editgizmo = model|gizmo
 	// runtime may also be game|scene or game|model (with optional gizmo bit)
 	auto isSuitableForRuntime = [](core::BindingContext bindingCtx, core::BindingContext runtimeCtx) {
@@ -658,6 +664,7 @@ void VoxEdit::validateKeyBindings() {
 			core::BindingContext::Context1,
 			core::BindingContext::Context2,
 			core::BindingContext::Context3,
+			core::BindingContext::Context5,
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context2 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context4),
@@ -735,6 +742,17 @@ app::AppState VoxEdit::onInit() {
 		return app::AppState::InitFailure;
 	}
 
+	if (_keybindingHandler.bindings().empty() && _keybindingHandler.load(6)) {
+		// Preserve existing shortcuts and inherit the editing camera reset for the particle editor.
+		const core::BindingContext editing = core::parseBindingContext("editing");
+		for (const auto &binding : _keybindingHandler.bindings()) {
+			const util::CommandModifierPair &pair = binding.second;
+			if (pair.command == "camera_reset" && pair.context == editing) {
+				_keybindingHandler.registerBinding(pair.command, binding.first, pair.modifier,
+													core::BindingContext::Context5, pair.count);
+			}
+		}
+	}
 	if (_keybindingHandler.bindings().empty()) {
 		loadKeymap(_uiKeyMap->intVal());
 	} else {
@@ -858,6 +876,8 @@ app::AppState VoxEdit::onRunning() {
 	const voxedit::Viewport *viewport = renderHovered ? nullptr : _mainWindow->hoveredViewport();
 	if (renderHovered) {
 		core::setBindingContext(core::BindingContext::Context1);
+	} else if (_mainWindow->isParticlePanelHovered() && !ImGui::GetIO().WantTextInput) {
+		core::setBindingContext(core::BindingContext::Context5);
 	} else if (_mainWindow->isSlicePanelHovered()) {
 		core::setBindingContext(core::BindingContext::Context2);
 	} else if (viewport) {

@@ -276,11 +276,15 @@ msgid "Point"
 msgstr ""
 
 msgctxt "SceneGraphNodeType"
-msgid "None"
+msgid "ParticleEmitter"
 msgstr ""
 
 msgctxt "SceneGraphNodeType"
 msgid "Unknown"
+msgstr ""
+
+msgctxt "SceneGraphNodeType"
+msgid "None"
 msgstr ""
 
 msgctxt "SceneGraphNodeType"
@@ -2228,7 +2232,7 @@ msgid ""
 "Set camera zoom for repeatable framing, respecting configured zoom limits"
 msgstr ""
 
-msgid "Reset cameras in viewports"
+msgid "Reset the camera in the viewport or Particle Editor"
 msgstr ""
 
 msgid "Set the scene camera mode"
@@ -3532,6 +3536,433 @@ msgstr ""
 msgid "Palette index: %i (scene voxel index %i)"
 msgstr ""
 
+msgid "Load preset"
+msgstr ""
+
+msgid "Search presets"
+msgstr ""
+
+msgid "Apply a preset to the current particle."
+msgstr ""
+
+msgid "Wait for the active scene operation before applying changes."
+msgstr ""
+
+msgid "Could not save the particle module."
+msgstr ""
+
+msgid "Particle emitter"
+msgstr ""
+
+msgid "Give the particle a name before saving it as a preset."
+msgstr ""
+
+msgid "Choose a particle name that differs from the built-in presets."
+msgstr ""
+
+msgid "The particle name is too long to use as a preset."
+msgstr ""
+
+msgid "Preset saved in the native scene library."
+msgstr ""
+
+msgid "Number of particles spawned in each burst."
+msgstr ""
+
+msgid "Lifetime"
+msgstr ""
+
+msgid "Maximum lifetime of each particle in seconds."
+msgstr ""
+
+msgid "Lifetime variation"
+msgstr ""
+
+msgid ""
+"Maximum fraction by which random variation can shorten a particle's lifetime."
+msgstr ""
+
+msgid "Base size"
+msgstr ""
+
+msgid ""
+"Base particle size in scene units, before random variation and the lifetime "
+"curve."
+msgstr ""
+
+msgctxt "Particle distribution"
+msgid "Point"
+msgstr ""
+
+msgctxt "Particle distribution"
+msgid "Sphere"
+msgstr ""
+
+msgctxt "Particle distribution"
+msgid "Box"
+msgstr ""
+
+msgctxt "Particle distribution"
+msgid "Disc"
+msgstr ""
+
+msgid "Distribution"
+msgstr ""
+
+msgid "Choose the shape of the area where particles spawn."
+msgstr ""
+
+msgid "Size of the spawn area in scene units. Point distribution ignores it."
+msgstr ""
+
+msgid "Local direction"
+msgstr ""
+
+msgid "Emission direction relative to the emitter's local axes."
+msgstr ""
+
+msgid "Reuse the same seed to reproduce the random particle pattern."
+msgstr ""
+
+msgid "Emit automatically"
+msgstr ""
+
+msgid "Repeat bursts over time while the effect is playing."
+msgstr ""
+
+msgid "Bursts per second"
+msgstr ""
+
+msgid "Set the burst frequency when automatic emission is enabled."
+msgstr ""
+
+msgid "Explosion layers"
+msgstr ""
+
+msgid "Add built-in smoke, sparks, and a shockwave to each burst."
+msgstr ""
+
+msgid "Import or replace PNG"
+msgstr ""
+
+msgid "The particle emitter changed while choosing a sprite."
+msgstr ""
+
+msgid "Choose a PNG file up to 1 MiB."
+msgstr ""
+
+msgid "Could not embed the PNG."
+msgstr ""
+
+msgid "Embed a PNG in the scene and use it for the particle sprite."
+msgstr ""
+
+msgid "Export PNG"
+msgstr ""
+
+msgid "Could not export the embedded PNG."
+msgstr ""
+
+msgid "Save a copy of the embedded sprite as a PNG file."
+msgstr ""
+
+msgid "Remove PNG"
+msgstr ""
+
+msgid "Could not remove the embedded PNG."
+msgstr ""
+
+msgid "Remove the sprite from the scene's embedded resources."
+msgstr ""
+
+msgctxt "Shape"
+msgid "Flame"
+msgstr ""
+
+msgctxt "Shape"
+msgid "Smoke"
+msgstr ""
+
+msgctxt "Shape"
+msgid "Spark"
+msgstr ""
+
+msgctxt "Shape"
+msgid "Custom PNG sprite"
+msgstr ""
+
+msgctxt "Shape"
+msgid "Shockwave"
+msgstr ""
+
+msgid "Shape"
+msgstr ""
+
+msgid "Choose the shape or custom sprite drawn for each particle."
+msgstr ""
+
+msgid "Sprite image"
+msgstr ""
+
+msgid "Choose embedded PNG"
+msgstr ""
+
+msgid "Choose a PNG already embedded in the scene."
+msgstr ""
+
+msgctxt "Blend"
+msgid "Additive"
+msgstr ""
+
+msgctxt "Blend"
+msgid "Alpha"
+msgstr ""
+
+msgctxt "Blend"
+msgid "Opaque"
+msgstr ""
+
+msgctxt "Blend"
+msgid "Multiply"
+msgstr ""
+
+msgctxt "Blend"
+msgid "Subtract"
+msgstr ""
+
+msgid "Blend"
+msgstr ""
+
+msgid "Choose how particle colors combine with the scene behind them."
+msgstr ""
+
+msgid "Aspect"
+msgstr ""
+
+msgid "Ratio of particle width to height."
+msgstr ""
+
+msgid "Emission"
+msgstr ""
+
+msgid "Strength of the particle's contribution to bloom."
+msgstr ""
+
+msgid "Intersection softness"
+msgstr ""
+
+msgid ""
+"Distance over which a particle fades where it intersects scene geometry."
+msgstr ""
+
+msgid "Birth color"
+msgstr ""
+
+msgid ""
+"Color and opacity at spawn. Drop a swatch from the Palette panel to set them."
+msgstr ""
+
+msgid "Middle color"
+msgstr ""
+
+msgid ""
+"Color and opacity at Middle time. Drop a swatch from the Palette panel to "
+"set them."
+msgstr ""
+
+msgid "End color"
+msgstr ""
+
+msgid ""
+"Color and opacity at the end of life. Drop a swatch from the Palette panel "
+"to set them."
+msgstr ""
+
+msgid ""
+"RGB values above one contribute to bloom. Alpha and size follow editable "
+"lifetime curves."
+msgstr ""
+
+msgid "Middle time"
+msgstr ""
+
+msgid ""
+"Fraction of the particle's lifetime when it reaches the middle color, size, "
+"and opacity."
+msgstr ""
+
+msgid "Drag the points to set the size multiplier over the particle's life."
+msgstr ""
+
+msgid "Size over lifetime"
+msgstr ""
+
+msgid "Alpha over lifetime"
+msgstr ""
+
+msgid "Drag the points to set particle opacity over its life."
+msgstr ""
+
+msgid ""
+"The Lua module is embedded in the native scene. The editor uses a disposable "
+"copy while editing."
+msgstr ""
+
+msgid "Edit the Lua code that defines how the particle effect behaves."
+msgstr ""
+
+msgid "Save Lua module"
+msgstr ""
+
+msgid "Lua module saved in the scene."
+msgstr ""
+
+msgid "Validate the Lua code and save it in the scene."
+msgstr ""
+
+msgid "Restore built-in module"
+msgstr ""
+
+msgid "Load the built-in Lua code into the editor."
+msgstr ""
+
+msgid "New particle"
+msgstr ""
+
+msgid "Create a particle emitter in the scene."
+msgstr ""
+
+msgid "Save preset"
+msgstr ""
+
+msgid "Save the current settings as a preset using the particle name."
+msgstr ""
+
+msgid "Duplicate"
+msgstr ""
+
+msgid "Make a copy of the selected emitter."
+msgstr ""
+
+msgid "Scene preview"
+msgstr ""
+
+msgid "Preview in scene"
+msgstr ""
+
+msgid "Stop the effect and pause scene animation."
+msgstr ""
+
+msgid "Play the emitter in the scene viewport."
+msgstr ""
+
+msgid "Ground"
+msgstr ""
+
+msgid "Show the ground in the particle preview."
+msgstr ""
+
+msgid "Loop period"
+msgstr ""
+
+msgid "Set how often the preview restarts when Loop is on."
+msgstr ""
+
+msgid "Pause the particle preview."
+msgstr ""
+
+msgid "Resume the particle preview."
+msgstr ""
+
+msgid "Restart the particle preview from the beginning."
+msgstr ""
+
+msgid "Pause and advance the preview by one simulation step."
+msgstr ""
+
+msgid "Reset camera to the default angle and fit the current particles."
+msgstr ""
+
+msgid "Repeat the preview using the loop period in the Scene preview menu."
+msgstr ""
+
+msgid "Speed"
+msgstr ""
+
+msgid "Set how fast the particle preview plays."
+msgstr ""
+
+msgid "Timeline"
+msgstr ""
+
+msgid "Scrub to a point in the preview and pause there."
+msgstr ""
+
+msgid "Particle preview resize failed."
+msgstr ""
+
+msgid "Select a particle emitter or choose New particle in the File menu."
+msgstr ""
+
+msgid "Name used for the emitter in the scene and when saving a preset."
+msgstr ""
+
+msgid "Motion"
+msgstr ""
+
+msgid "Initial particle speed in scene units per second."
+msgstr ""
+
+msgid "Speed variation"
+msgstr ""
+
+msgid "Fraction of the initial speed that can vary randomly between particles."
+msgstr ""
+
+msgid "Cone angle"
+msgstr ""
+
+msgid ""
+"Angle in degrees over which particles spread around the emission direction."
+msgstr ""
+
+msgid ""
+"Vertical acceleration. Positive values pull down and negative values pull up."
+msgstr ""
+
+msgid "Drag"
+msgstr ""
+
+msgid "How quickly particles lose speed as they travel."
+msgstr ""
+
+msgid "Spin"
+msgstr ""
+
+msgid "Maximum rate at which each particle rotates, in radians per second."
+msgstr ""
+
+msgid "Appearance"
+msgstr ""
+
+msgid "Lifetime curves"
+msgstr ""
+
+msgid "Advanced Lua module"
+msgstr ""
+
+msgid "Wait for the active scene operation before starting the preview."
+msgstr ""
+
+msgid "Particle preview is running in the scene."
+msgstr ""
+
+msgid "Particle Editor"
+msgstr ""
+
+msgid "Particle preview initialization failed."
+msgstr ""
+
 msgid "Pixel art"
 msgstr ""
 
@@ -3745,9 +4176,6 @@ msgstr ""
 msgid "Unlock all"
 msgstr ""
 
-msgid "Duplicate"
-msgstr ""
-
 msgid "Bake transform"
 msgstr ""
 
@@ -3794,6 +4222,9 @@ msgid "Add new group"
 msgstr ""
 
 msgid "Add new point"
+msgstr ""
+
+msgid "Add new particle emitter node"
 msgstr ""
 
 msgid ""
@@ -4805,9 +5236,6 @@ msgid "Stroke"
 msgstr ""
 
 msgid "Drag shape"
-msgstr ""
-
-msgid "Shape"
 msgstr ""
 
 msgid "Hold and drag to draw with the selected shape."
@@ -5887,9 +6315,6 @@ msgid "Darken"
 msgstr ""
 
 msgid "Random"
-msgstr ""
-
-msgid "Blend"
 msgstr ""
 
 msgid "Blur"

@@ -215,7 +215,7 @@ static void fillDisplayNodes_r(const scenegraph::SceneGraph &sceneGraph, const s
 	}
 }
 
-void AnimationTimeline::sequencer(scenegraph::FrameIndex &currentFrame) {
+void AnimationTimeline::sequencer(scenegraph::FrameIndex &currentFrame, scenegraph::FrameIndex maxFrame) {
 	ImGuiNeoSequencerFlags flags = ImGuiNeoSequencerFlags_AlwaysShowHeader;
 	flags |= ImGuiNeoSequencerFlags_EnableSelection;
 	flags |= ImGuiNeoSequencerFlags_HideZoom;
@@ -228,13 +228,12 @@ void AnimationTimeline::sequencer(scenegraph::FrameIndex &currentFrame) {
 		_frameAll = true;
 	}
 	if (_frameAll) {
-		const int32_t lastFrame = _sceneMgr->sceneGraph().maxFrames();
 		_startFrame = 0;
-		_endFrame = lastFrame > 0 ? lastFrame + core_min(INT32_MAX - lastFrame, core_max(2, lastFrame / 10)) : 100;
+		_endFrame = maxFrame > 0 ? maxFrame + core_min(INT32_MAX - maxFrame, core_max(2, maxFrame / 10)) : 100;
 		_frameAll = false;
 	}
 	const scenegraph::FrameIndex frame = currentFrame;
-	if (ImGui::BeginNeoSequencer("sequencer", &currentFrame, &_startFrame, &_endFrame, {0, 0}, flags, _sceneMgr->sceneGraph().maxFrames())) {
+	if (ImGui::BeginNeoSequencer("sequencer", &currentFrame, &_startFrame, &_endFrame, {0, 0}, flags, maxFrame)) {
 		core::Buffer<Selection> selectionBuffer;
 		_lastKeyframeSelectionSize = 0;
 		if (_clearSelection) {
@@ -328,11 +327,12 @@ bool AnimationTimeline::update(const char *id, double deltaFrameSeconds) {
 	core_trace_scoped(AnimationTimeline);
 	static ui::ScopedPanel panel(cfg::VoxEditShowAnimationTimeline);
 	if (!panel.isOpen()) {
+		_sceneMgr->updateParticlePreview(_fps);
 		return false;
 	}
 	scenegraph::FrameIndex currentFrame = _sceneMgr->currentFrame();
 	const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
-	const scenegraph::FrameIndex maxFrame = sceneGraph.maxFrames();
+	const scenegraph::FrameIndex maxFrame = core_max(sceneGraph.maxFrames(), _sceneMgr->particlePreviewEndFrame(_fps));
 
 	if (_animationPlaying->boolVal()) {
 		_frameTimeSeconds += deltaFrameSeconds;
@@ -363,8 +363,9 @@ bool AnimationTimeline::update(const char *id, double deltaFrameSeconds) {
 	const core::String &title = makeTitle(ICON_LC_TABLE, _("Animation"), id);
 	if (ui::ScopedPanel::Scope scope = panel.begin(title.c_str())) {
 		header(currentFrame, maxFrame);
-		sequencer(currentFrame);
+		sequencer(currentFrame, maxFrame);
 	}
+	_sceneMgr->updateParticlePreview(_fps);
 	return true;
 }
 

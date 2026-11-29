@@ -205,7 +205,7 @@ Create a new node in the scene graph for model nodes the parameters differ.
 | `name` | `string` | The node name. |
 | `region` | [`region`](region.md) | The region for model nodes. |
 | `visible` | `boolean` | Whether the node is visible (optional, default true). |
-| `type` | `string` | Node type: 'Model', 'Group', 'Camera', 'Point'. Not given for model nodes which have the 2nd parameter as region. |
+| `type` | `string` | Node type: 'Model', 'Group', 'Camera', 'Point', 'ParticleEmitter'. Not given for model nodes which have the 2nd parameter as region. |
 
 **Returns:**
 

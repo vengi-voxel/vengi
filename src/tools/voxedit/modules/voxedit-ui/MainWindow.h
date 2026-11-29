@@ -20,6 +20,7 @@
 #include "voxedit-ui/CameraPanel.h"
 #include "voxedit-ui/SlicePanel.h"
 #include "voxedit-ui/GameModePanel.h"
+#include "voxedit-ui/ParticlePanel.h"
 #include "voxedit-ui/HelpPanel.h"
 #include "voxedit-ui/LSystemPanel.h"
 #include "voxedit-ui/MementoPanel.h"
@@ -110,6 +111,7 @@ private:
 	MenuBar _menuBar;
 	NetworkPanel _networkPanel;
 	GameModePanel _gameModePanel;
+	ParticlePanel _particlePanel;
 	StatusBar _statusBar;
 	ScriptPanel _scriptPanel;
 	AnimationTimeline _animationTimeline;
@@ -127,7 +129,7 @@ private:
 	bool initViewports();
 
 	void leftWidget();
-	void mainWidget(double nowSeconds);
+	void mainWidget(double nowSeconds, ImGuiID dockSpace);
 	void rightWidget();
 
 	void configureMainBottomWidgetDock(ImGuiID dockId);
@@ -195,6 +197,9 @@ public:
 
 	void toggleScene();
 	void resetCamera();
+	void resetParticleCamera() {
+		_particlePanel.resetCamera();
+	}
 	void setCameraMode(voxelrender::SceneCameraMode mode);
 	/** @brief Rebuild the default dock layout on the next frame (same as View/Reset layout). */
 	void requestResetDockLayout();
@@ -212,6 +217,9 @@ public:
 	Viewport *visibleViewport();
 	Viewport *activeViewport() const;
 	bool isRenderPanelHovered() const;
+	bool isParticlePanelHovered() const {
+		return _particlePanel.isHovered();
+	}
 	bool isSlicePanelHovered() const { return _slicePanel.isHovered(); }
 	bool isRenderPanelPreparing() const;
 	float renderPanelPrepProgress() const;

@@ -20,6 +20,10 @@ void NodePropertiesHandler::execute(const network::ClientId &, NodePropertiesMes
 		return;
 	}
 	node->properties() = message->properties();
+	node->setBlobData(message->blobData());
+	if (node->isParticleEmitterNode()) {
+		_sceneMgr->stopParticlePreview();
+	}
 }
 
 } // namespace voxedit

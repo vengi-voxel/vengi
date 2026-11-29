@@ -20,6 +20,7 @@
 #define TITLE_ASSET_IMAGES "###assetimages"
 #define TITLE_SCRIPT "###scriptpanel"
 #define TITLE_NETWORK "###networkpanel"
+#define TITLE_PARTICLES "###particleeditor"
 #define TITLE_GAMEMODE "###gamemodepanel"
 #define TITLE_SCENEGRAPH "###scenegraph"
 #define TITLE_RENDER "###renderpanel"

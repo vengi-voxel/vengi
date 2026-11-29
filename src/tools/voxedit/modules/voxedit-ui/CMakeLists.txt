@@ -10,6 +10,7 @@ set(SRCS
 	SlicePanel.h SlicePanel.cpp
 	DragAndDropPayload.h
 	GameModePanel.cpp GameModePanel.h
+	ParticlePanel.cpp ParticlePanel.h
 	Gizmo.h
 	HelpPanel.h HelpPanel.cpp
 	ViewMode.h
@@ -68,6 +69,7 @@ if (USE_IMGUITESTENGINE)
 		tests/CameraPanelTest.cpp
 		tests/SlicePanelTest.cpp
 		tests/GameModePanelTest.cpp
+		tests/ParticlePanelTest.cpp
 		tests/HelpPanelTest.cpp
 		tests/NodeInspectorPanelTest.cpp
 		tests/NodePropertiesPanelTest.cpp

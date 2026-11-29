@@ -3105,7 +3105,8 @@ static int luaVoxel_scenegraph_get_all_node_ids(lua_State *s) {
 	for (const auto &entry : sceneGraph->nodes()) {
 		if (!entry->second.isAnyModelNode() && entry->second.type() != scenegraph::SceneGraphNodeType::Point &&
 			entry->second.type() != scenegraph::SceneGraphNodeType::Group &&
-			entry->second.type() != scenegraph::SceneGraphNodeType::Camera) {
+			entry->second.type() != scenegraph::SceneGraphNodeType::Camera &&
+			entry->second.type() != scenegraph::SceneGraphNodeType::ParticleEmitter) {
 			continue;
 		}
 		lua_pushinteger(s, entry->key);
@@ -3307,6 +3308,12 @@ static int luaVoxel_scenegraphnode_is_point(lua_State* s) {
 static int luaVoxel_scenegraphnode_is_camera(lua_State* s) {
 	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Camera ? 1 : 0);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_particle_emitter(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
+	lua_pushboolean(s, node->node->isParticleEmitterNode() ? 1 : 0);
 	return 1;
 }
 
@@ -5978,7 +5985,7 @@ static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State* s) {
 			{"name": "name", "type": "string", "description": "The node name."},
 			{"name": "region", "type": "region", "description": "The region for model nodes."},
 			{"name": "visible", "type": "boolean", "description": "Whether the node is visible (optional, default true)."},
-			{"name": "type", "type": "string", "description": "Node type: 'Model', 'Group', 'Camera', 'Point'. Not given for model nodes which have the 2nd parameter as region."}
+			{"name": "type", "type": "string", "description": "Node type: 'Model', 'Group', 'Camera', 'Point', 'ParticleEmitter'. Not given for model nodes which have the 2nd parameter as region."}
 		],
 		"returns": [
 			{"type": "node", "description": "The newly created node."}
@@ -6261,6 +6268,18 @@ static int luaVoxel_scenegraphnode_is_camera_jsonhelp(lua_State* s) {
 		"parameters": [],
 		"returns": [
 			{"type": "boolean", "description": "True if this is a camera node."}
+		]})";
+	lua_pushstring(s, json);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp(lua_State *s) {
+	const char *json = R"({
+		"name": "isParticleEmitter",
+		"summary": "Check if the node is a particle emitter node.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "True if this is a particle emitter node."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -7096,6 +7115,8 @@ void luaVoxel_prepareState(lua_State* s) {
 		{"isReference", luaVoxel_scenegraphnode_is_modelref, luaVoxel_scenegraphnode_is_modelref_jsonhelp},
 		{"isPoint", luaVoxel_scenegraphnode_is_point, luaVoxel_scenegraphnode_is_point_jsonhelp},
 		{"isCamera", luaVoxel_scenegraphnode_is_camera, luaVoxel_scenegraphnode_is_camera_jsonhelp},
+		{"isParticleEmitter", luaVoxel_scenegraphnode_is_particle_emitter,
+		 luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp},
 		{"isGroup", luaVoxel_scenegraphnode_is_group, luaVoxel_scenegraphnode_is_group_jsonhelp},
 		{"palette", luaVoxel_scenegraphnode_palette, luaVoxel_scenegraphnode_palette_jsonhelp},
 		{"normalPalette", luaVoxel_scenegraphnode_normalpalette, luaVoxel_scenegraphnode_normalpalette_jsonhelp},

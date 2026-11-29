@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/Optional.h"
+#include "core/SharedPtr.h"
 #include "color/RGBA.h"
 #include "core/String.h"
 #include "core/UUID.h"
@@ -13,6 +14,7 @@
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNodeType.h"
+#include "scenegraph/SceneGraphNodeBlob.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/IKConstraint.h"
 #include "voxel/Region.h"
@@ -86,6 +88,7 @@ protected:
 	mutable core::Optional<palette::Palette> _palette;
 	mutable core::Optional<palette::NormalPalette> _normalPalette;
 	core::Optional<IKConstraint> _ikConstraint;
+	SceneGraphNodeBlobData _blobData;
 
 	/**
 	 * @brief Called in emplace() if a parent is given
@@ -114,6 +117,7 @@ public:
 	bool isGroupNode() const;
 	bool isRootNode() const;
 	bool isPointNode() const;
+	bool isParticleEmitterNode() const;
 
 	void fixErrors();
 	bool validate() const;
@@ -281,6 +285,13 @@ public:
 	bool isIKAnchor() const;
 	void setIkConstraint(const IKConstraint &constraint);
 	void removeIkConstraint();
+
+	static constexpr size_t MaxBlobBytes = 1024 * 1024;
+	const SceneGraphNodeBlobData &blobData() const;
+	bool hasBlobData() const;
+	void setBlobData(const SceneGraphNodeBlobData &data);
+	bool setBlobData(const void *bytes, size_t size);
+	void clearBlobData();
 	FrameIndex maxFrame() const;
 	KeyFrameIndex addKeyFrame(FrameIndex frameIdx);
 	bool hasKeyFrame(FrameIndex frameIdx) const;
@@ -361,6 +372,22 @@ inline void SceneGraphNode::setIkConstraint(const IKConstraint &constraint) {
 
 inline void SceneGraphNode::removeIkConstraint() {
 	_ikConstraint = core::Optional<IKConstraint>();
+}
+
+inline const SceneGraphNodeBlobData &SceneGraphNode::blobData() const {
+	return _blobData;
+}
+
+inline bool SceneGraphNode::hasBlobData() const {
+	return _blobData && !_blobData->empty();
+}
+
+inline void SceneGraphNode::setBlobData(const SceneGraphNodeBlobData &data) {
+	_blobData = data;
+}
+
+inline void SceneGraphNode::clearBlobData() {
+	_blobData.release();
 }
 
 inline bool SceneGraphNode::owns() const {
