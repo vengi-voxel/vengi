@@ -25,8 +25,8 @@ class Texture: public io::IOResource {
 private:
 	core::String _name;
 	Id _handle = video::InvalidId;
-	int _width;
-	int _height;
+	int _width = 0;
+	int _height = 0;
 	int _layerCount = 1;
 	TextureConfig _config;
 	mutable TextureUnit _boundUnit = TextureUnit::Zero;
@@ -45,6 +45,7 @@ public:
 	TextureType type() const;
 	TextureFormat format() const;
 	const TextureConfig& config() const;
+	const image::ImagePtr& image() const;
 	int layers() const;
 	int width();
 	int height();
@@ -78,6 +79,10 @@ inline int Texture::layers() const {
 
 inline const TextureConfig &Texture::config() const {
 	return _config;
+}
+
+inline const image::ImagePtr &Texture::image() const {
+	return _image;
 }
 
 inline TextureFormat Texture::format() const {
