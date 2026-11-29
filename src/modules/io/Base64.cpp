@@ -31,24 +31,107 @@ static CORE_FORCE_INLINE void encode0(const uint8_t src[3], uint8_t dst[4], core
 	}
 }
 
-static CORE_FORCE_INLINE bool decode0(uint8_t src[4], io::WriteStream &out, int bytes) {
-	uint8_t dest[3];
+static constexpr int8_t REV_LUT[256] = {
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,
+	52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
+	-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,
+	15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+	-1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,
+	41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+};
 
-	dest[0] = (src[0] << 2) + ((src[1] & 0x30) >> 4);
-	dest[1] = ((src[1] & 0xf) << 4) + ((src[2] & 0x3c) >> 2);
-	dest[2] = ((src[2] & 0x3) << 6) + src[3];
+static bool decodeBytes(io::WriteStream &stream, const uint8_t *data, size_t len) {
+	uint8_t outBuf[4096];
+	size_t outPos = 0;
+	uint8_t src[4];
+	int bytes = 0;
+	stream.reserve((int)((len / 4u) * 3u));
 
-	out.reserve(bytes);
-	for (int i = 0; i < bytes; ++i) {
-		if (!out.writeUInt8(dest[i])) {
+	size_t i = 0;
+	// Fast path: full 4-byte groups
+	while (i + 4u <= len) {
+		const int8_t a = REV_LUT[data[i]];
+		const int8_t b = REV_LUT[data[i + 1]];
+		const int8_t c = REV_LUT[data[i + 2]];
+		const int8_t d = REV_LUT[data[i + 3]];
+		if ((a | b | c | d) < 0) {
+			break;
+		}
+		if (outPos + 3u > sizeof(outBuf)) {
+			if (stream.write(outBuf, outPos) != (int)outPos) {
+				return false;
+			}
+			outPos = 0;
+		}
+		outBuf[outPos++] = (uint8_t)((a << 2) | (b >> 4));
+		outBuf[outPos++] = (uint8_t)(((b & 0x0f) << 4) | (c >> 2));
+		outBuf[outPos++] = (uint8_t)(((c & 0x03) << 6) | d);
+		i += 4u;
+	}
+
+	// Tail / padding / early terminator
+	for (; i < len; ++i) {
+		const uint8_t val = data[i];
+		if (val == '=') {
+			break;
+		}
+		const int8_t v = REV_LUT[val];
+		if (v < 0) {
+			break;
+		}
+		src[bytes++] = (uint8_t)v;
+		if (bytes == 4) {
+			if (outPos + 3u > sizeof(outBuf)) {
+				if (stream.write(outBuf, outPos) != (int)outPos) {
+					return false;
+				}
+				outPos = 0;
+			}
+			outBuf[outPos++] = (uint8_t)((src[0] << 2) | (src[1] >> 4));
+			outBuf[outPos++] = (uint8_t)(((src[1] & 0x0f) << 4) | (src[2] >> 2));
+			outBuf[outPos++] = (uint8_t)(((src[2] & 0x03) << 6) | src[3]);
+			bytes = 0;
+		}
+	}
+
+	if (bytes > 1) {
+		for (int j = bytes; j < 4; ++j) {
+			src[j] = 0;
+		}
+		if (outPos + 3u > sizeof(outBuf)) {
+			if (stream.write(outBuf, outPos) != (int)outPos) {
+				return false;
+			}
+			outPos = 0;
+		}
+		const int emit = bytes - 1;
+		if (emit >= 1) {
+			outBuf[outPos++] = (uint8_t)((src[0] << 2) | (src[1] >> 4));
+		}
+		if (emit >= 2) {
+			outBuf[outPos++] = (uint8_t)(((src[1] & 0x0f) << 4) | (src[2] >> 2));
+		}
+		if (emit >= 3) {
+			outBuf[outPos++] = (uint8_t)(((src[2] & 0x03) << 6) | src[3]);
+		}
+	}
+
+	if (outPos > 0) {
+		if (stream.write(outBuf, outPos) != (int)outPos) {
 			return false;
 		}
 	}
 	return true;
-}
-
-static CORE_FORCE_INLINE bool validbyte(const uint8_t c) {
-	return c == '+' || c == '/' || isalnum(c);
 }
 
 } // namespace _priv
@@ -86,50 +169,80 @@ core::String encode(io::ReadStream &stream) {
 }
 
 bool decode(io::WriteStream &stream, io::ReadStream &input) {
-	int bytes = 0;
+	uint8_t inBuf[4096];
+	uint8_t outBuf[3072];
+	size_t outPos = 0;
 	uint8_t src[4];
-	int REV_LUT[256];
-	for (int i = 0; i < lengthof(_priv::LUT); ++i) {
-		REV_LUT[(uint8_t)_priv::LUT[i]] = i;
-	}
+	int bytes = 0;
+	bool done = false;
 
-	while (!input.eos()) {
-		uint8_t val = 0;
-		if (input.readUInt8(val) != 0) {
+	while (!done && !input.eos()) {
+		const int n = input.read(inBuf, sizeof(inBuf));
+		if (n < 0) {
 			return false;
 		}
-		if (val == '=') {
+		if (n == 0) {
 			break;
 		}
-		if (!_priv::validbyte(val)) {
-			break;
+		for (int i = 0; i < n; ++i) {
+			const uint8_t val = inBuf[i];
+			if (val == '=') {
+				done = true;
+				break;
+			}
+			const int8_t v = _priv::REV_LUT[val];
+			if (v < 0) {
+				done = true;
+				break;
+			}
+			src[bytes++] = (uint8_t)v;
+			if (bytes == 4) {
+				if (outPos + 3u > sizeof(outBuf)) {
+					if (stream.write(outBuf, outPos) != (int)outPos) {
+						return false;
+					}
+					outPos = 0;
+				}
+				outBuf[outPos++] = (uint8_t)((src[0] << 2) | (src[1] >> 4));
+				outBuf[outPos++] = (uint8_t)(((src[1] & 0x0f) << 4) | (src[2] >> 2));
+				outBuf[outPos++] = (uint8_t)(((src[2] & 0x03) << 6) | src[3]);
+				bytes = 0;
+			}
 		}
-		src[bytes++] = REV_LUT[val];
-		if (bytes == 4) {
-			if (!_priv::decode0(src, stream, 3)) {
+	}
+
+	if (bytes > 1) {
+		for (int i = bytes; i < 4; ++i) {
+			src[i] = 0;
+		}
+		if (outPos + 3u > sizeof(outBuf)) {
+			if (stream.write(outBuf, outPos) != (int)outPos) {
 				return false;
 			}
-			bytes = 0;
+			outPos = 0;
+		}
+		const int emit = bytes - 1;
+		if (emit >= 1) {
+			outBuf[outPos++] = (uint8_t)((src[0] << 2) | (src[1] >> 4));
+		}
+		if (emit >= 2) {
+			outBuf[outPos++] = (uint8_t)(((src[1] & 0x0f) << 4) | (src[2] >> 2));
+		}
+		if (emit >= 3) {
+			outBuf[outPos++] = (uint8_t)(((src[2] & 0x03) << 6) | src[3]);
 		}
 	}
 
-	// handle remaining bytes
-	if (bytes) {
-		for (int i = bytes; i < 4; i++) {
-			src[i] = REV_LUT[0];
-		}
-
-		if (!_priv::decode0(src, stream, bytes - 1)) {
+	if (outPos > 0) {
+		if (stream.write(outBuf, outPos) != (int)outPos) {
 			return false;
 		}
 	}
-
 	return true;
 }
 
 bool decode(io::WriteStream &stream, const core::String &input) {
-	io::MemoryReadStream inputStream(input.c_str(), input.size());
-	return decode(stream, inputStream);
+	return _priv::decodeBytes(stream, (const uint8_t *)input.c_str(), input.size());
 }
 
 core::String base64urlToBase64(const core::String &input) {
@@ -153,15 +266,20 @@ core::String base64urlToBase64(const core::String &input) {
 }
 
 bool isValid(const core::String &text) {
-	if (text.size() % 4 != 0) {
+	const size_t len = text.size();
+	if (len % 4 != 0) {
 		return false;
 	}
-	for (size_t i = 0; i < text.size(); ++i) {
-		const char c = text[i];
-		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/') {
-			continue;
+	const uint8_t *s = (const uint8_t *)text.c_str();
+	size_t checkLen = len;
+	if (checkLen >= 1 && s[checkLen - 1] == '=') {
+		--checkLen;
+		if (checkLen >= 1 && s[checkLen - 1] == '=') {
+			--checkLen;
 		}
-		if (c != '=' || i + 2 < text.size() || (i + 1 < text.size() && text[i + 1] != '=')) {
+	}
+	for (size_t i = 0; i < checkLen; ++i) {
+		if (_priv::REV_LUT[s[i]] < 0) {
 			return false;
 		}
 	}
