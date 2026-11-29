@@ -69,6 +69,7 @@ jobs:
           uses: softprops/action-gh-release@v3
           with:
             files: linux-rpm.zip
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -114,6 +115,7 @@ jobs:
           uses: softprops/action-gh-release@v3
           with:
             files: linux-debian.zip
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     mac:
@@ -155,10 +157,11 @@ jobs:
             cd build
             cmake --build . --target package
             zip -r mac-dmg.zip *.dmg
-            zip -r mac-voxedit.zip voxedit/vengi-voxedit.app
-            zip -r mac-voxconvert.zip voxconvert/vengi-voxconvert.app io_vengi_voxconvert.zip
-            zip -r mac-palconvert.zip palconvert/vengi-palconvert.app
-            zip -r mac-thumbnailer.zip thumbnailer/vengi-thumbnailer.app
+            zip -ry mac-voxedit.zip voxedit/vengi-voxedit.app
+            zip -ry mac-voxconvert.zip voxconvert/vengi-voxconvert.app io_vengi_voxconvert.zip
+            zip -ry mac-palconvert.zip palconvert/vengi-palconvert.app
+            zip -ry mac-thumbnailer.zip thumbnailer/vengi-thumbnailer.app
+            cp io_vengi_voxconvert.zip blender-vengi.zip
 
         - name: Upload the dmg
           uses: actions/upload-artifact@v7
@@ -170,13 +173,15 @@ jobs:
           uses: actions/upload-artifact@v7
           with:
             name: mac-vengi-voxedit-app
-            path: build/voxedit/vengi-voxedit.app
+            path: build/mac-voxedit.zip
+            if-no-files-found: error
 
         - name: Upload the voxconvert app
           uses: actions/upload-artifact@v7
           with:
             name: mac-vengi-voxconvert-app
-            path: build/voxconvert/vengi-voxconvert.app
+            path: build/mac-voxconvert.zip
+            if-no-files-found: error
 
         - name: Upload the palconvert app
           uses: actions/upload-artifact@v7
@@ -194,7 +199,14 @@ jobs:
           if: startsWith(github.ref, 'refs/tags/')
           uses: softprops/action-gh-release@v3
           with:
-            files: build/*.zip
+            files: |
+              build/mac-dmg.zip
+              build/mac-voxedit.zip
+              build/mac-voxconvert.zip
+              build/mac-palconvert.zip
+              build/mac-thumbnailer.zip
+              build/blender-vengi.zip
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -301,12 +313,14 @@ jobs:
           with:
             name: linux-appimage-voxedit
             path: "*voxedit*.AppImage"
+            if-no-files-found: error
 
         - name: Upload the appimage release artifacts
           if: startsWith(github.ref, 'refs/tags/')
           uses: softprops/action-gh-release@v3
           with:
             files: linux-appimage-voxedit.zip
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -353,9 +367,9 @@ jobs:
         - name: Package
           run: |
             cd build/emscripten
-            zip -r voxedit.zip voxedit
-            zip -r voxconvert.zip voxconvert
-            zip -r palconvert.zip palconvert
+            zip -r emscripten-voxedit.zip voxedit
+            zip -r emscripten-voxconvert.zip voxconvert
+            zip -r emscripten-palconvert.zip palconvert
 
         - name: Upload the build artifacts voxedit
           uses: actions/upload-artifact@v7
@@ -379,7 +393,11 @@ jobs:
           if: startsWith(github.ref, 'refs/tags/')
           uses: softprops/action-gh-release@v3
           with:
-            files: build/emscripten/*.zip
+            files: |
+              build/emscripten/emscripten-voxedit.zip
+              build/emscripten/emscripten-voxconvert.zip
+              build/emscripten/emscripten-palconvert.zip
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -469,24 +487,25 @@ jobs:
             mkdir build
             cd build
             cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} -DUSE_SANITIZERS=${{ matrix.sanitizers }}
-            cmake --build .
+            cmake --build . --config ${{ matrix.buildType }}
 
         - name: Test
           run: |
             cd build
-            ctest -V -C Release .
+            ctest -V -C ${{ matrix.buildType }} .
 
         - name: Install
           run: |
             cd build
-            cmake --install . --component voxedit --prefix voxedit-install
-            cmake --install . --component thumbnailer --prefix thumbnailer-install
-            cmake --install . --component voxelthumb --prefix thumbnailer-install
-            cmake --install . --component palconvert --prefix palconvert-install
-            cmake --install . --component voxconvert --prefix voxconvert-install
-            cmake --install . --component voxconvertui --prefix voxconvert-install
-            cmake --install . --component voxconvertblender --prefix voxconvert-install
-            cpack
+            $configuration = '${{ matrix.buildType }}'
+            cmake --install . --config $configuration --component voxedit --prefix voxedit-install
+            cmake --install . --config $configuration --component thumbnailer --prefix thumbnailer-install
+            cmake --install . --config $configuration --component voxelthumb --prefix thumbnailer-install
+            cmake --install . --config $configuration --component palconvert --prefix palconvert-install
+            cmake --install . --config $configuration --component voxconvert --prefix voxconvert-install
+            cmake --install . --config $configuration --component voxconvertui --prefix voxconvert-install
+            cmake --install . --config $configuration --component voxconvertblender --prefix voxconvert-install
+            cpack -C $configuration
             Compress-Archive -Path vengi.msi -DestinationPath win-vengi-msi${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxedit-install -DestinationPath win-voxedit${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxconvert-install -DestinationPath win-voxconvert${{ matrix.artifactsPostfix }}.zip
@@ -497,7 +516,7 @@ jobs:
           uses: actions/upload-artifact@v7
           if: ${{ failure() }}
           with:
-            name: cpack-error-logs
+            name: cpack-error-logs${{ matrix.artifactsPostfix }}
             path: build/_CPack_Packages/Windows/*/*.log
 
         - name: Upload the vengi msi
@@ -511,6 +530,7 @@ jobs:
           with:
             name: win-voxedit${{ matrix.artifactsPostfix }}
             path: build/voxedit-install/
+            if-no-files-found: error
 
         - name: Upload the tests artifacts
           uses: actions/upload-artifact@v7
@@ -524,6 +544,7 @@ jobs:
           with:
             name: win-voxconvert${{ matrix.artifactsPostfix }}
             path: build/voxconvert-install/
+            if-no-files-found: error
 
         - name: Upload the palconvert artifacts
           uses: actions/upload-artifact@v7
@@ -541,7 +562,14 @@ jobs:
           if: startsWith(github.ref, 'refs/tags/')
           uses: softprops/action-gh-release@v3
           with:
-            files: build/*.zip
+            files: |
+              build/win-vengi-msi${{ matrix.artifactsPostfix }}.zip
+              build/win-voxedit${{ matrix.artifactsPostfix }}.zip
+              build/win-voxconvert${{ matrix.artifactsPostfix }}.zip
+              build/win-palconvert${{ matrix.artifactsPostfix }}.zip
+              build/win-thumbnailer${{ matrix.artifactsPostfix }}.zip
+              ${{ matrix.buildType == 'Release' && 'build/vengi-*.zip' || '' }}
+            fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -674,7 +702,7 @@ jobs:
           uses: actions/download-artifact@v8
           with:
             name: mac-vengi-voxedit-app
-            path: itch/voxedit/mac/vengi-voxedit.app
+            path: itch-downloads/macos
 
         - name: Download voxconvert Windows
           uses: actions/download-artifact@v8
@@ -686,14 +714,21 @@ jobs:
           uses: actions/download-artifact@v8
           with:
             name: mac-vengi-voxconvert-app
-            path: itch/voxconvert/mac/vengi-voxconvert.app
+            path: itch-downloads/macos
 
         - name: Prepare uploads
           run: |
+            unzip -q itch-downloads/macos/mac-voxedit.zip -d "$RUNNER_TEMP"
+            unzip -q itch-downloads/macos/mac-voxconvert.zip 'voxconvert/vengi-voxconvert.app/*' -d "$RUNNER_TEMP"
+            mkdir -p itch/voxedit/mac itch/voxconvert/mac
+            mv "$RUNNER_TEMP/voxedit/vengi-voxedit.app" itch/voxedit/mac/
+            mv "$RUNNER_TEMP/voxconvert/vengi-voxconvert.app" itch/voxconvert/mac/
             test -f itch/voxedit/windows/voxedit/vengi-voxedit.exe
             test -f itch/voxedit/mac/vengi-voxedit.app/Contents/Info.plist
+            test -x itch/voxedit/mac/vengi-voxedit.app/Contents/MacOS/vengi-voxedit
             test -f itch/voxconvert/windows/voxconvert/vengi-voxconvert.exe
             test -f itch/voxconvert/mac/vengi-voxconvert.app/Contents/Info.plist
+            test -x itch/voxconvert/mac/vengi-voxconvert.app/Contents/MacOS/vengi-voxconvert
             test -n "$(find itch/voxedit/linux -maxdepth 1 -name '*.AppImage' -print -quit)"
             chmod +x itch/voxedit/linux/*.AppImage
             cp contrib/installer/windows/voxconvert.itch.toml itch/voxconvert/windows/.itch.toml

@@ -57,6 +57,7 @@ cmake --build . --target voxeditserver
 cmake --build . --target voxeditmcp
 cmake --build . --target voxconvert
 cmake --build . --target voxconvertui
+cmake --build . --target blender-addon
 cmake --build . --target thumbnailer
 
 %install
@@ -103,6 +104,7 @@ rm -rf $RPM_BUILD_ROOT
 /usr/bin/vengi-thumbnailer
 /usr/share/thumbnailers/vengi-thumbnailer.thumbnailer
 /usr/share/man/man1/vengi-thumbnailer.*
+/usr/share/vengi-thumbnailer
 
 %changelog
 * Mon Jan 27 2025 Martin Gerhardy <martin.gerhardy@gmail.com>

@@ -15,6 +15,11 @@ if [ ! -x "$BINARY" ]; then
   exit 1
 fi
 
+echo "generate Bash completion"
+completion=$("$BINARY" --completion bash)
+bash -n <<< "$completion"
+grep -q '^_palconvert_completion()' <<< "$completion"
+
 echo "convert palette @DATA_DIR@/$FILE to png"
 cp -f @DATA_DIR@/$FILE @CMAKE_BINARY_DIR@
 $BINARY -f --input @CMAKE_BINARY_DIR@/$BASE_FILE --output palette.png
