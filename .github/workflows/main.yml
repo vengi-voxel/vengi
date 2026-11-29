@@ -13,15 +13,22 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      release_preflight:
+        description: Build packages and prepare itch payloads without publishing
+        type: boolean
+        default: false
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.release_preflight && '-preflight' || '' }}
     cancel-in-progress: true
 
 jobs:
     pkg-rockylinux:
         runs-on: ubuntu-latest
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        permissions:
+          contents: write
         container:
           image: rockylinux/rockylinux:10
 
@@ -65,7 +72,7 @@ jobs:
             path: vengi*.rpm
 
         - name: Upload the rockylinux release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: linux-rpm.zip
@@ -77,6 +84,8 @@ jobs:
         timeout-minutes: 45
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         runs-on: ubuntu-26.04
+        permissions:
+          contents: write
         steps:
         - uses: actions/checkout@v5
 
@@ -111,7 +120,7 @@ jobs:
             path: vengi*.deb
 
         - name: Upload the ubuntu release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: linux-debian.zip
@@ -121,6 +130,8 @@ jobs:
     mac:
         timeout-minutes: 60
         runs-on: macos-15
+        permissions:
+          contents: write
         steps:
         - uses: actions/checkout@v5
 
@@ -144,7 +155,7 @@ jobs:
           run: |
             mkdir build
             cd build
-            cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=On -DUSE_SANITIZERS=ON
+            cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=On -DUSE_SANITIZERS=ON -DUSE_BENCHMARKS=OFF
             cmake --build .
 
         - name: Test
@@ -196,7 +207,7 @@ jobs:
             path: build/thumbnailer/vengi-thumbnailer.app
 
         - name: Upload the mac release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: |
@@ -258,6 +269,8 @@ jobs:
     linux:
         timeout-minutes: 60
         runs-on: ubuntu-22.04
+        permissions:
+          contents: write
 
         steps:
         - uses: actions/checkout@v5
@@ -287,7 +300,7 @@ jobs:
           run: |
             mkdir build
             cd build
-            cmake .. -DCMAKE_BUILD_TYPE=Release -GNinja -DUSE_SANITIZERS=OFF -DUSE_LINK_TIME_OPTIMIZATION=OFF -DCMAKE_UNITY_BUILD=On -DCMAKE_DISABLE_PRECOMPILE_HEADERS=On
+            cmake .. -DCMAKE_BUILD_TYPE=Release -GNinja -DUSE_SANITIZERS=OFF -DUSE_LINK_TIME_OPTIMIZATION=OFF -DCMAKE_UNITY_BUILD=On -DCMAKE_DISABLE_PRECOMPILE_HEADERS=On -DUSE_BENCHMARKS=OFF
             cmake --build .
             cmake --install . --component voxedit --prefix install-voxedit/usr
 
@@ -316,7 +329,7 @@ jobs:
             if-no-files-found: error
 
         - name: Upload the appimage release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: linux-appimage-voxedit.zip
@@ -327,6 +340,8 @@ jobs:
     emscripten:
         timeout-minutes: 60
         runs-on: ubuntu-latest
+        permissions:
+          contents: write
 
         steps:
         - uses: actions/checkout@v5
@@ -390,7 +405,7 @@ jobs:
             path: build/emscripten/palconvert
 
         - name: Upload the release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: |
@@ -450,17 +465,23 @@ jobs:
             path: android-project/app/build/outputs/apk/debug/*.apk
 
     windows:
-        timeout-minutes: 45
+        timeout-minutes: ${{ matrix.timeoutMinutes }}
         runs-on: windows-2025
+        permissions:
+          contents: write
         strategy:
           fail-fast: false
           matrix:
             include:
               - buildType: Release
                 sanitizers: OFF
+                buildTests: 'OFF'
+                timeoutMinutes: 120
                 artifactsPostfix: ""
               - buildType: Debug
                 sanitizers: OFF
+                buildTests: 'ON'
+                timeoutMinutes: 45
                 artifactsPostfix: -debug
 
         steps:
@@ -486,26 +507,29 @@ jobs:
           run: |
             mkdir build
             cd build
-            cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} -DUSE_SANITIZERS=${{ matrix.sanitizers }}
+            cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} -DUSE_SANITIZERS=${{ matrix.sanitizers }} -DUNITTESTS=${{ matrix.buildTests }} -DVISUALTESTS=${{ matrix.buildTests }} -DUSE_BENCHMARKS=OFF
             cmake --build . --config ${{ matrix.buildType }}
 
         - name: Test
+          if: matrix.buildTests == 'ON'
           run: |
             cd build
-            ctest -V -C ${{ matrix.buildType }} .
+            ctest -V -C ${{ matrix.buildType }} --no-tests=error .
 
         - name: Install
           run: |
             cd build
             $configuration = '${{ matrix.buildType }}'
             cmake --install . --config $configuration --component voxedit --prefix voxedit-install
+            cmake --install . --config $configuration --component voxeditserver --prefix voxedit-install
+            cmake --install . --config $configuration --component voxeditmcp --prefix voxedit-install
             cmake --install . --config $configuration --component thumbnailer --prefix thumbnailer-install
             cmake --install . --config $configuration --component voxelthumb --prefix thumbnailer-install
             cmake --install . --config $configuration --component palconvert --prefix palconvert-install
             cmake --install . --config $configuration --component voxconvert --prefix voxconvert-install
             cmake --install . --config $configuration --component voxconvertui --prefix voxconvert-install
             cmake --install . --config $configuration --component voxconvertblender --prefix voxconvert-install
-            cpack -C $configuration
+            cpack -G WIX -C $configuration
             Compress-Archive -Path vengi.msi -DestinationPath win-vengi-msi${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxedit-install -DestinationPath win-voxedit${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxconvert-install -DestinationPath win-voxconvert${{ matrix.artifactsPostfix }}.zip
@@ -534,7 +558,7 @@ jobs:
 
         - name: Upload the tests artifacts
           uses: actions/upload-artifact@v7
-          if: ${{ failure() }}
+          if: failure() && matrix.buildTests == 'ON'
           with:
             name: windows-tests${{ matrix.artifactsPostfix }}
             path: build/tests-*/*
@@ -559,7 +583,7 @@ jobs:
             path: build/thumbnailer-install/
 
         - name: Upload the windows release artifacts
-          if: startsWith(github.ref, 'refs/tags/')
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           uses: softprops/action-gh-release@v3
           with:
             files: |
@@ -568,7 +592,6 @@ jobs:
               build/win-voxconvert${{ matrix.artifactsPostfix }}.zip
               build/win-palconvert${{ matrix.artifactsPostfix }}.zip
               build/win-thumbnailer${{ matrix.artifactsPostfix }}.zip
-              ${{ matrix.buildType == 'Release' && 'build/vengi-*.zip' || '' }}
             fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -627,7 +650,7 @@ jobs:
 
     pages:
         needs: emscripten
-        if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.release_preflight
         runs-on: ubuntu-latest
         permissions:
           contents: write
@@ -681,7 +704,7 @@ jobs:
     # and the itch app does not install the deb.
     publish-itch:
         needs: [linux, mac, windows]
-        if: success() && startsWith(github.ref, 'refs/tags/')
+        if: success() && (startsWith(github.ref, 'refs/tags/') || inputs.release_preflight)
         runs-on: ubuntu-latest
         steps:
         - uses: actions/checkout@v5
@@ -734,6 +757,7 @@ jobs:
             cp contrib/installer/windows/voxconvert.itch.toml itch/voxconvert/windows/.itch.toml
 
         - name: Install Butler
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           run: |
             curl --fail --location --retry 5 --retry-all-errors \
               -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
@@ -741,6 +765,7 @@ jobs:
             chmod +x butler
 
         - name: Push to itch.io
+          if: startsWith(github.ref, 'refs/tags/') && !inputs.release_preflight
           env:
             BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
             VERSION: ${{ github.ref_name }}
