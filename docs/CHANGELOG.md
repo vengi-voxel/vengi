@@ -8,6 +8,12 @@ See [the documentation](https://vengi-voxel.github.io/vengi/) for further detail
 
 Known [issues](https://github.com/vengi-voxel/vengi/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
+## 0.7.1 (2026-11-29)
+
+General:
+
+   - Fixed pipeline errors
+
 ## 0.7.0 (2026-11-29)
 
 General:
