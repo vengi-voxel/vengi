@@ -3,6 +3,7 @@
  */
 
 #include "io/Base64.h"
+#include "core/collection/Buffer.h"
 #include "core/tests/TestHelper.h"
 #include "io/Base64ReadStream.h"
 #include "io/Base64WriteStream.h"
@@ -183,6 +184,30 @@ TEST_F(Base64Test, testEmptyInput) {
 	uint8_t buf[1];
 	EXPECT_EQ(0, rs.read(buf, 1));
 	EXPECT_TRUE(rs.eos());
+}
+
+TEST_F(Base64Test, testDecodeLargePayloadAndPadding) {
+	for (size_t rawLen : {(size_t)1, (size_t)2, (size_t)3, (size_t)4097, (size_t)4098, (size_t)8193}) {
+		core::Buffer<uint8_t> raw;
+		raw.resize(rawLen);
+		for (size_t i = 0; i < rawLen; ++i) {
+			raw[i] = (uint8_t)((i * 131u + 17u) & 0xFFu);
+		}
+		io::MemoryReadStream encIn(raw.data(), raw.size());
+		const core::String encoded = io::Base64::encode(encIn);
+		ASSERT_TRUE(io::Base64::isValid(encoded)) << "len=" << rawLen;
+
+		io::BufferedReadWriteStream outStr(rawLen);
+		ASSERT_TRUE(io::Base64::decode(outStr, encoded));
+		ASSERT_EQ((int64_t)rawLen, outStr.size());
+		EXPECT_EQ(0, core_memcmp(raw.data(), outStr.getBuffer(), rawLen));
+
+		io::MemoryReadStream decIn(encoded.c_str(), encoded.size());
+		io::BufferedReadWriteStream outStream(rawLen);
+		ASSERT_TRUE(io::Base64::decode(outStream, decIn));
+		ASSERT_EQ((int64_t)rawLen, outStream.size());
+		EXPECT_EQ(0, core_memcmp(raw.data(), outStream.getBuffer(), rawLen));
+	}
 }
 
 } // namespace io
