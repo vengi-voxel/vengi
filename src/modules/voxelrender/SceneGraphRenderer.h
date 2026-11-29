@@ -133,6 +133,7 @@ public:
 	}
 
 	uint32_t indexCount(const core::UUID &uuid, voxel::MeshType type) const;
+	uint32_t lodIndexCount(const core::UUID &uuid, int lod) const;
 };
 
 } // namespace voxelrender

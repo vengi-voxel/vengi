@@ -92,6 +92,13 @@ protected:
 
 	core::Buffer<DrawInstanceData> _drawInstanceScratch;
 	core::Buffer<video::DrawElementsIndirectCommand> _indirectScratch;
+	struct LodDrawItem {
+		int idx;
+		int bufferIndex;
+		uint8_t lod;
+		video::Face cullFace;
+	};
+	core::Buffer<LodDrawItem> _lodDrawScratch;
 	video::ShaderStorageBuffer _drawInstanceSSBO;
 	video::Buffer _indirectDrawBuffer;
 	int32_t _indirectDrawBufferIdx = -1;
@@ -101,6 +108,7 @@ protected:
 
 	core::VarPtr _shadowMap;
 	core::VarPtr _cullNodes;
+	core::VarPtr _lod;
 	core::VarPtr _selectionTint;
 	core::VarPtr _gamma;
 	core::VarPtr _checkerboard;
@@ -130,6 +138,9 @@ protected:
 	CORE_NO_SANITIZE_ADDRESS bool updateBufferForVolume(const voxel::MeshStatePtr &meshState, int idx, voxel::MeshType type, UpdateBufferFlags flags = UpdateBufferFlags::All);
 	void deleteMesh(int idx, voxel::MeshType meshType);
 	void deleteMeshes(int idx);
+	void clearLodMeshes(int idx);
+	bool ensureLodMesh(const voxel::MeshStatePtr &meshState, int bufferIndex, int lod);
+	int resolveLod(const voxel::MeshStatePtr &meshState, int bufferIndex, int desiredLod);
 	void updateCulling(const voxel::MeshStatePtr &meshState, int idx, const video::Camera &camera);
 
 	bool initStateBuffers(bool normals);
@@ -152,7 +163,7 @@ protected:
 	 * Upload instance SSBO from @_drawInstanceScratch and issue one or multi-draw for
 	 * a run of volumes that share the same mesh buffer and mesh type.
 	 */
-	void submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount, int batchCount);
+	void submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount, int batchCount, int lod = 0);
 	void renderOpaque(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
 					  const core::Buffer<int> &sorted);
 	void renderShadowVolumes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
@@ -203,6 +214,7 @@ public:
 	void setSunAngle(const math::Vec3f &angle);
 
 	uint32_t indexCount(int idx, voxel::MeshType type) const;
+	uint32_t lodIndexCount(int idx, int lod) const;
 
 	void construct();
 

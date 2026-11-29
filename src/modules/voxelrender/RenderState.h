@@ -11,10 +11,12 @@
 namespace voxelrender {
 
 struct RenderState : public core::NonCopyable {
+	static constexpr int MaxLodLevels = 4; // 0 = full, 1 = 1/2x, 2 = 1/4x, 3 = 1/8x
+
 	RenderState() = default;
 	RenderState(RenderState &&other) noexcept
 		: _culled(other._culled), _empty(other._empty), _dirtyNormals(other._dirtyNormals),
-		  _normalPreviewBufferIndex(other._normalPreviewBufferIndex) {
+		  _normalPreviewBufferIndex(other._normalPreviewBufferIndex), _lodBuiltMask(other._lodBuiltMask) {
 		for (int i = 0; i < voxel::MeshType_Max; ++i) {
 			_vertexBufferIndex[i] = other._vertexBufferIndex[i];
 			_normalBufferIndex[i] = other._normalBufferIndex[i];
@@ -24,7 +26,17 @@ struct RenderState : public core::NonCopyable {
 			other._normalBufferIndex[i] = -1;
 			other._indexBufferIndex[i] = -1;
 		}
+		for (int i = 0; i < MaxLodLevels - 1; ++i) {
+			_lodVertexBufferIndex[i] = other._lodVertexBufferIndex[i];
+			_lodIndexBufferIndex[i] = other._lodIndexBufferIndex[i];
+			_lodIndexCount[i] = other._lodIndexCount[i];
+			_lodVertexBuffer[i] = core::move(other._lodVertexBuffer[i]);
+			other._lodVertexBufferIndex[i] = -1;
+			other._lodIndexBufferIndex[i] = -1;
+			other._lodIndexCount[i] = 0u;
+		}
 		other._normalPreviewBufferIndex = -1;
+		other._lodBuiltMask = 0u;
 	}
 	RenderState &operator=(RenderState &&other) noexcept {
 		if (this != &other) {
@@ -32,6 +44,7 @@ struct RenderState : public core::NonCopyable {
 			_empty = other._empty;
 			_dirtyNormals = other._dirtyNormals;
 			_normalPreviewBufferIndex = other._normalPreviewBufferIndex;
+			_lodBuiltMask = other._lodBuiltMask;
 			for (int i = 0; i < voxel::MeshType_Max; ++i) {
 				_vertexBufferIndex[i] = other._vertexBufferIndex[i];
 				_normalBufferIndex[i] = other._normalBufferIndex[i];
@@ -41,7 +54,17 @@ struct RenderState : public core::NonCopyable {
 				other._normalBufferIndex[i] = -1;
 				other._indexBufferIndex[i] = -1;
 			}
+			for (int i = 0; i < MaxLodLevels - 1; ++i) {
+				_lodVertexBufferIndex[i] = other._lodVertexBufferIndex[i];
+				_lodIndexBufferIndex[i] = other._lodIndexBufferIndex[i];
+				_lodIndexCount[i] = other._lodIndexCount[i];
+				_lodVertexBuffer[i] = core::move(other._lodVertexBuffer[i]);
+				other._lodVertexBufferIndex[i] = -1;
+				other._lodIndexBufferIndex[i] = -1;
+				other._lodIndexCount[i] = 0u;
+			}
 			other._normalPreviewBufferIndex = -1;
+			other._lodBuiltMask = 0u;
 		}
 		return *this;
 	}
@@ -54,8 +77,15 @@ struct RenderState : public core::NonCopyable {
 	int32_t _normalPreviewBufferIndex = -1;
 	int32_t _indexBufferIndex[voxel::MeshType_Max]{-1, -1};
 	video::Buffer _vertexBuffer[voxel::MeshType_Max];
+	int32_t _lodVertexBufferIndex[MaxLodLevels - 1]{-1, -1, -1};
+	int32_t _lodIndexBufferIndex[MaxLodLevels - 1]{-1, -1, -1};
+	uint32_t _lodIndexCount[MaxLodLevels - 1]{0u, 0u, 0u};
+	video::Buffer _lodVertexBuffer[MaxLodLevels - 1];
+	uint8_t _lodBuiltMask = 0u;
 
 	uint32_t indices(voxel::MeshType type) const;
+	uint32_t lodIndices(int lod) const;
+	video::Buffer &opaqueBuffer(int lod);
 
 	bool hasData() const;
 };

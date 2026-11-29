@@ -14,6 +14,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphUtil.h"
+#include "util/VarUtil.h"
 #include "video/Camera.h"
 #include "video/tests/AbstractGLTest.h"
 #include "voxel/MeshState.h"
@@ -228,7 +229,7 @@ TEST_F(SceneGraphRendererTest, BlackEmissionDoesNotTintTheSceneWhenBloomIsEnable
 
 TEST_F(SceneGraphRendererTest, SceneBackgroundDoesNotPolluteBloomAttachment) {
 	for (int samples : {0, 4}) {
-		core::getVar(cfg::ClientMultiSampleSamples)->setVal(samples);
+		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);
 		RenderContext context;
 		ASSERT_TRUE(context.init(math::Vec2i(32)));
 		video::clearColor(math::Vec4f(0.125f, 0.25f, 0.375f, 1));
@@ -523,9 +524,9 @@ TEST_F(SceneGraphRendererTest, testNewOpaqueSceneDropsPreviousTransparencyMesh) 
 }
 
 TEST_F(SceneGraphRendererTest, testVolumeThumbnailNotDarkenedByDefault) {
-	core::getVar(cfg::ClientShadowMap)->setVal(true);
-	core::getVar(cfg::ClientDebugShadow)->setVal(false);
-	core::getVar(cfg::ClientDebugShadowMapCascade)->setVal(false);
+	util::ScopedVarChange scopedShadowMap(cfg::ClientShadowMap, true);
+	util::ScopedVarChange scopedDebugShadow(cfg::ClientDebugShadow, false);
+	util::ScopedVarChange scopedShadowMapCascade(cfg::ClientDebugShadowMapCascade, false);
 
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
@@ -584,6 +585,122 @@ TEST_F(SceneGraphRendererTest, testVolumeThumbnailNotDarkenedByDefault) {
 	ASSERT_TRUE(backLitImg);
 
 	EXPECT_GT(avgBrightness(frontLitImg), avgBrightness(backLitImg) + 30.0);
+}
+
+TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOnUpdate) {
+	util::ScopedVarChange scopedLod(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	util::ScopedVarChange scopedShadowMap(cfg::ClientShadowMap, true);
+	util::ScopedVarChange scopedDebugShadow(cfg::ClientDebugShadow, false);
+	util::ScopedVarChange scopedShadowMapCascade(cfg::ClientDebugShadowMapCascade, false);
+	_renderer.setAmbientColor(math::Vec3f(0.8f));
+	_renderer.setDiffuseColor(math::Vec3f(0.4f));
+
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0, 0, 31, 31, 31));
+	palette::Palette palette;
+	palette.setColor(1, color::RGBA(60, 180, 90, 255));
+	palette.setColor(2, color::RGBA(200, 120, 40, 255));
+	model.setPalette(palette);
+	// 3D checkerboard generates high triangle count (>8192 indices) so LOD activates when scaled down.
+	for (int z = 0; z < 32; ++z) {
+		for (int y = 0; y < 32; ++y) {
+			for (int x = 0; x < 32; ++x) {
+				if (((x + y + z) & 1) == 0) {
+					const uint8_t colorIdx = (uint8_t)(((x ^ y ^ z) & 2) ? 2 : 1);
+					model.volume()->setVoxel(x, y, z, voxel::createVoxel(voxel::VoxelType::Generic, colorIdx));
+				}
+			}
+		}
+	}
+	model.transform().setLocalScale(math::Vec3f(0.15f));
+	const int id = scene.emplace(core::move(model));
+	ASSERT_NE(InvalidNodeId, id);
+	scene.updateTransforms();
+	const core::UUID uuid = scene.node(id).uuid();
+
+	RenderContext context;
+	ASSERT_TRUE(context.init({128, 128}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	context.onlyModels = true;
+
+	video::Camera camera;
+	camera.setSize({128, 128});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(500.0f);
+	camera.setWorldPosition({0.0f, 25.0f, 45.0f});
+	camera.lookAt({2.4f, 2.4f, 2.4f});
+	camera.update(0.0);
+
+	auto countVisible = [](const image::ImagePtr &img) {
+		int count = 0;
+		for (int y = 0; y < img->height(); ++y) {
+			for (int x = 0; x < img->width(); ++x) {
+				const color::RGBA c = img->colorAt(x, y);
+				if (c.r > 10 || c.g > 10 || c.b > 10) {
+					++count;
+				}
+			}
+		}
+		return count;
+	};
+
+	uint32_t baseIndices;
+	int noLodPixels;
+
+	{
+		util::ScopedVarChange scopedRenderLod(cfg::RenderLod, false);
+		video::clearColor({0, 0, 0, 1});
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		baseIndices = _renderer.indexCount(uuid, voxel::MeshType_Opaque);
+		ASSERT_GT(baseIndices, 8192u);
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 1));
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 2));
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 3));
+		const image::ImagePtr noLodImg = context.frameBuffer.image("no lod");
+		ASSERT_TRUE(noLodImg);
+		noLodPixels = countVisible(noLodImg);
+		EXPECT_GT(noLodPixels, 100);
+	}
+
+	{
+		util::ScopedVarChange scopedRenderLod(cfg::RenderLod, true);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		uint32_t builtLodIndices = 0u;
+		for (int lod = 1; lod < RenderState::MaxLodLevels; ++lod) {
+			const uint32_t c = _renderer.lodIndexCount(uuid, lod);
+			if (c > 0u) {
+				EXPECT_LT(c, baseIndices);
+				builtLodIndices = c;
+			}
+		}
+		EXPECT_GT(builtLodIndices, 0u);
+		const image::ImagePtr lodImg = context.frameBuffer.image("with lod");
+		ASSERT_TRUE(lodImg);
+		const int lodPixels = countVisible(lodImg);
+		EXPECT_GT(lodPixels, noLodPixels / 2);
+
+		// Updating the opaque mesh must invalidate cached LOD buffers.
+		scene.node(id).volume()->setVoxel(0, 0, 0, voxel::Voxel());
+		_renderer.scheduleRegionExtraction(_meshState, uuid, scene.node(id).region());
+	}
+
+	{
+		util::ScopedVarChange scopedRenderLod(cfg::RenderLod, false);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 1));
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 2));
+		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 3));
+	}
+
+	context.shutdown();
 }
 
 } // namespace voxelrender

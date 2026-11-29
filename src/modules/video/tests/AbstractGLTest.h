@@ -54,6 +54,8 @@ protected:
 		core::Var::registerVar(clientBloom);
 		const core::VarDef renderCullNodes(cfg::RenderCullNodes, true, "", "");
 		core::Var::registerVar(renderCullNodes);
+		const core::VarDef renderLod(cfg::RenderLod, true, "", "");
+		core::Var::registerVar(renderLod);
 		const core::VarDef renderOutline(cfg::RenderOutline, false, "", "");
 		core::Var::registerVar(renderOutline);
 		const core::VarDef renderSelectionTint(cfg::RenderSelectionTint, false, "", "");

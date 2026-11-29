@@ -661,6 +661,8 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(renderCheckerBoard);
 	const core::VarDef renderCullNodes(cfg::RenderCullNodes, true, N_("Cull nodes"), _("Activate culling for scene nodes"));
 	core::Var::registerVar(renderCullNodes);
+	const core::VarDef renderLod(cfg::RenderLod, true, N_("Level of detail"), _("Use screen-space voxel level of detail for distant or scaled models"));
+	core::Var::registerVar(renderLod);
 	const core::VarDef clientBloom(cfg::ClientBloom, true, N_("Bloom"), _("Activate bloom post processing"));
 	core::Var::registerVar(clientBloom);
 	// Must stay in sync with render::BloomRenderer::passes() / DOWNSAMPLE_PASSES (allocated FBO count).

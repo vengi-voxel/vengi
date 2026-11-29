@@ -56,6 +56,7 @@ constexpr const char *HttpConnectTimeoutAssets = "http_connecttimeout_assets";
 constexpr const char *HttpTimeoutAssets = "http_timeout_assets";
 
 constexpr const char *RenderCullNodes = "r_cullnodes";
+constexpr const char *RenderLod = "r_lod";
 constexpr const char *RenderOutline = "r_renderoutline";
 constexpr const char *RenderSelectionTint = "r_selectiontint";
 constexpr const char *RenderNormals = "r_normals";

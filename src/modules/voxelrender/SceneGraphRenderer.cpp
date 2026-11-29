@@ -150,6 +150,10 @@ uint32_t SceneGraphRenderer::indexCount(const core::UUID &uuid, voxel::MeshType 
 	return _volumeRenderer.indexCount(getVolumeIdx(uuid), type);
 }
 
+uint32_t SceneGraphRenderer::lodIndexCount(const core::UUID &uuid, int lod) const {
+	return _volumeRenderer.lodIndexCount(getVolumeIdx(uuid), lod);
+}
+
 bool SceneGraphRenderer::isVisible(const voxel::MeshStatePtr &meshState, const core::UUID &uuid, bool hideEmpty) const {
 	const int idx = getVolumeIdx(uuid);
 	if (idx < 0) {

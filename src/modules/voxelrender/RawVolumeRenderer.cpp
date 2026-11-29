@@ -9,6 +9,7 @@
 #include "app/App.h"
 #include "app/Async.h"
 #include "app/I18N.h"
+#include "core/Algorithm.h"
 #include "core/ArrayLength.h"
 #include "color/Color.h"
 #include "core/ConfigVar.h"
@@ -35,6 +36,7 @@
 #include "voxel/MeshState.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
+#include "voxel/SurfaceExtractor.h"
 #include "voxel/Voxel.h"
 #include "voxelutil/VolumeVisitor.h"
 #include "RenderUtil.h"
@@ -195,6 +197,7 @@ void RawVolumeRenderer::ensureSize(int idx) {
 bool RawVolumeRenderer::init(bool normals) {
 	_shadowMap = core::getVar(cfg::ClientShadowMap);
 	_cullNodes = core::getVar(cfg::RenderCullNodes);
+	_lod = core::getVar(cfg::RenderLod);
 	_selectionTint = core::getVar(cfg::RenderSelectionTint);
 	_gamma = core::getVar(cfg::ClientGamma);
 	_checkerboard = core::getVar(cfg::RenderCheckerBoard);
@@ -470,6 +473,9 @@ CORE_NO_SANITIZE_ADDRESS bool RawVolumeRenderer::updateBufferForVolume(const vox
 		buffer.update(state._normalBufferIndex[type], nullptr, 0);
 		buffer.update(state._indexBufferIndex[type], nullptr, 0);
 		state._dirtyNormals = true;
+		if (type == voxel::MeshType_Opaque) {
+			clearLodMeshes(bufferIndex);
+		}
 		return true;
 	}
 
@@ -517,6 +523,9 @@ CORE_NO_SANITIZE_ADDRESS bool RawVolumeRenderer::updateBufferForVolume(const vox
 		offset += vertexVector.size();
 	}
 	state._dirtyNormals = true;
+	if (type == voxel::MeshType_Opaque) {
+		clearLodMeshes(bufferIndex);
+	}
 
 	if (flags & UpdateBufferFlags::Vertices) {
 		Log::debug("update vertexbuffer: %i (type: %i)", idx, type);
@@ -583,6 +592,13 @@ uint32_t RawVolumeRenderer::indexCount(int idx, voxel::MeshType type) const {
 		return 0u;
 	}
 	return _state[idx].indices(type);
+}
+
+uint32_t RawVolumeRenderer::lodIndexCount(int idx, int lod) const {
+	if (idx < 0 || idx >= (int)_state.size()) {
+		return 0u;
+	}
+	return _state[idx].lodIndices(lod);
 }
 
 voxel::RawVolume *RawVolumeRenderer::resetVolume(const voxel::MeshStatePtr &meshState, int idx) {
@@ -815,15 +831,287 @@ void RawVolumeRenderer::bindDrawInstances(const DrawInstanceData *data, int coun
 	core_assert_always(_drawInstanceSSBO.bind(3));
 }
 
+CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueSliceRange(const voxel::Voxel *srcData, int32_t sw, int32_t sh,
+																int32_t sd, int64_t srcZStride, voxel::Voxel *dstData,
+																int32_t dw, int64_t dstZStride, int lod, int32_t lzStart,
+																int32_t lzEnd) {
+	const int step = 1 << lod;
+	for (int32_t lz = lzStart; lz < lzEnd; ++lz) {
+		const int32_t z0 = lz * step;
+		const int32_t z1 = core_min(z0 + step, sd);
+		voxel::Voxel *dstSlice = dstData + (int64_t)lz * dstZStride;
+		for (int32_t z = z0; z < z1; ++z) {
+			const voxel::Voxel *srcSlice = srcData + (int64_t)z * srcZStride;
+			for (int32_t y = 0; y < sh; ++y) {
+				const voxel::Voxel *srcRow = srcSlice + (int64_t)y * sw;
+				voxel::Voxel *dstRow = dstSlice + (int64_t)(y >> lod) * dw;
+				for (int32_t x = 0; x < sw; ++x) {
+					const voxel::Voxel &v = srcRow[x];
+					const voxel::VoxelType mat = v.getMaterial();
+					if (voxel::isBlocked(mat) && !voxel::isTransparent(mat)) {
+						dstRow[x >> lod].overwrite(v);
+					}
+				}
+			}
+		}
+	}
+}
+
+CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
+															int lod) {
+	const int step = 1 << lod;
+	const voxel::Region &srcRegion = srcVol.region();
+	const int32_t sw = srcRegion.getWidthInVoxels();
+	const int32_t sh = srcRegion.getHeightInVoxels();
+	const int32_t sd = srcRegion.getDepthInVoxels();
+	const int64_t srcZStride = srcRegion.stride();
+	const voxel::Voxel *srcData = srcVol.linearVoxels();
+
+	const voxel::Region &dstRegion = dstVol.region();
+	const int32_t dw = dstRegion.getWidthInVoxels();
+	const int32_t dh = dstRegion.getHeightInVoxels();
+	const int32_t dd = dstRegion.getDepthInVoxels();
+	const int64_t dstZStride = dstRegion.stride();
+	voxel::Voxel *dstData = dstVol.linearVoxels();
+
+	if (srcData == nullptr || dstData == nullptr) {
+		const math::Vec3i lower = srcRegion.getLowerCorner();
+		for (int32_t lz = 0; lz < dd; ++lz) {
+			const int32_t z0 = lz * step;
+			const int32_t z1 = core_min(z0 + step, sd);
+			for (int32_t ly = 0; ly < dh; ++ly) {
+				const int32_t y0 = ly * step;
+				const int32_t y1 = core_min(y0 + step, sh);
+				for (int32_t lx = 0; lx < dw; ++lx) {
+					const int32_t x0 = lx * step;
+					const int32_t x1 = core_min(x0 + step, sw);
+					bool found = false;
+					for (int32_t y = y1 - 1; y >= y0 && !found; --y) {
+						for (int32_t z = z0; z < z1 && !found; ++z) {
+							for (int32_t x = x0; x < x1; ++x) {
+								const voxel::Voxel &v = srcVol.voxel(lower.x + x, lower.y + y, lower.z + z);
+								if (voxel::isBlocked(v.getMaterial()) && !voxel::isTransparent(v.getMaterial())) {
+									dstVol.setVoxelOverwrite(lx, ly, lz, v);
+									found = true;
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return;
+	}
+
+	if (dd >= 8 && (int64_t)sw * sh * sd >= 65536) {
+		app::for_parallel(0, dd, [=](int start, int end) {
+			downsampleOpaqueSliceRange(srcData, sw, sh, sd, srcZStride, dstData, dw, dstZStride, lod, start, end);
+		});
+	} else {
+		downsampleOpaqueSliceRange(srcData, sw, sh, sd, srcZStride, dstData, dw, dstZStride, lod, 0, dd);
+	}
+}
+
+CORE_NO_SANITIZE_ADDRESS static void packLodMeshChunks(const core::DynamicArray<voxel::ChunkMesh> &chunks,
+													   const math::Vec3f &lowerF, const math::Vec3f &maxCornerF,
+													   float stepF, voxel::VoxelVertex *verticesBuf,
+													   voxel::IndexType *indicesBuf) {
+	voxel::VoxelVertex *vPos = verticesBuf;
+	voxel::IndexType *iPos = indicesBuf;
+	voxel::IndexType vOffset = 0;
+	for (const voxel::ChunkMesh &cm : chunks) {
+		const voxel::Mesh &m = cm.mesh[voxel::MeshType_Opaque];
+		const voxel::VertexArray &verts = m.getVertexVector();
+		const voxel::IndexArray &inds = m.getIndexVector();
+		for (size_t k = 0; k < verts.size(); ++k) {
+			voxel::VoxelVertex v = verts[k];
+			v.position = math::min(lowerF + v.position * stepF, maxCornerF);
+			*vPos++ = v;
+		}
+		for (size_t k = 0; k < inds.size(); ++k) {
+			*iPos++ = inds[k] + vOffset;
+		}
+		vOffset += (voxel::IndexType)verts.size();
+	}
+}
+
+void RawVolumeRenderer::clearLodMeshes(int idx) {
+	if (idx < 0 || idx >= (int)_state.size()) {
+		return;
+	}
+	RenderState &state = _state[idx];
+	if (state._lodBuiltMask == 0u) {
+		return;
+	}
+	for (int s = 0; s < RenderState::MaxLodLevels - 1; ++s) {
+		if (state._lodVertexBufferIndex[s] != -1) {
+			state._lodVertexBuffer[s].update(state._lodVertexBufferIndex[s], nullptr, 0);
+			state._lodVertexBuffer[s].update(state._lodIndexBufferIndex[s], nullptr, 0);
+		}
+		state._lodIndexCount[s] = 0u;
+	}
+	state._lodBuiltMask = 0u;
+}
+
+bool RawVolumeRenderer::ensureLodMesh(const voxel::MeshStatePtr &meshState, int bufferIndex, int lod) {
+	if (_hasNormals || lod < 1 || lod >= RenderState::MaxLodLevels) {
+		return false;
+	}
+	if (bufferIndex < 0 || bufferIndex >= (int)_state.size()) {
+		return false;
+	}
+	RenderState &state = _state[bufferIndex];
+	const int slot = lod - 1;
+	if ((state._lodBuiltMask & (1u << lod)) != 0u) {
+		return state._lodIndexCount[slot] > 0u;
+	}
+	state._lodBuiltMask |= (uint8_t)(1u << lod);
+	state._lodIndexCount[slot] = 0u;
+
+	const uint32_t baseIndices = state.indices(voxel::MeshType_Opaque);
+	if (baseIndices < 8192u) {
+		return false;
+	}
+	const voxel::RawVolume *srcVol = meshState->volume(bufferIndex);
+	if (srcVol == nullptr || !srcVol->valid()) {
+		return false;
+	}
+	const voxel::Region &srcRegion = srcVol->region();
+	const int step = 1 << lod;
+	const int32_t sw = srcRegion.getWidthInVoxels();
+	const int32_t sh = srcRegion.getHeightInVoxels();
+	const int32_t sd = srcRegion.getDepthInVoxels();
+	if (core_max(sw, core_max(sh, sd)) < step * 4) {
+		return false;
+	}
+
+	core_trace_scoped(BuildLodMesh);
+	const int32_t dw = (sw + step - 1) / step;
+	const int32_t dh = (sh + step - 1) / step;
+	const int32_t dd = (sd + step - 1) / step;
+	voxel::RawVolume lodVol(voxel::Region(0, 0, 0, dw - 1, dh - 1, dd - 1));
+	if (!lodVol.valid()) {
+		return false;
+	}
+	downsampleOpaqueVolume(*srcVol, lodVol, lod);
+
+	const palette::Palette &pal = meshState->palette(bufferIndex);
+	constexpr int32_t chunkStep = 62;
+	core::DynamicArray<voxel::Region> chunkRegions;
+	for (int32_t cz = 0; cz < dd; cz += chunkStep) {
+		const int32_t zMax = core_min(cz + chunkStep - 1, dd - 1);
+		for (int32_t cy = 0; cy < dh; cy += chunkStep) {
+			const int32_t yMax = core_min(cy + chunkStep - 1, dh - 1);
+			for (int32_t cx = 0; cx < dw; cx += chunkStep) {
+				const int32_t xMax = core_min(cx + chunkStep - 1, dw - 1);
+				const voxel::Region chunkRegion(cx, cy, cz, xMax, yMax, zMax);
+				if (!lodVol.isEmpty(chunkRegion)) {
+					chunkRegions.push_back(chunkRegion);
+				}
+			}
+		}
+	}
+	if (chunkRegions.empty()) {
+		return false;
+	}
+	core::DynamicArray<voxel::ChunkMesh> chunks;
+	chunks.reserve(chunkRegions.size());
+	for (size_t i = 0; i < chunkRegions.size(); ++i) {
+		chunks.emplace_back(1024, 1536, true);
+	}
+	auto extractRange = [&chunkRegions, &chunks, &lodVol, &pal](int start, int end) {
+		for (int i = start; i < end; ++i) {
+			const voxel::Region &chunkRegion = chunkRegions[i];
+			voxel::SurfaceExtractionContext ctx = voxel::createContext(
+				voxel::SurfaceExtractionType::Binary, &lodVol, chunkRegion, pal, chunks[i],
+				chunkRegion.getLowerCorner());
+			voxel::extractSurface(ctx);
+		}
+	};
+	if (chunkRegions.size() > 1) {
+		app::for_parallel(0, (int)chunkRegions.size(), extractRange);
+	} else {
+		extractRange(0, 1);
+	}
+	size_t totalVerts = 0;
+	size_t totalIndices = 0;
+	for (const voxel::ChunkMesh &cm : chunks) {
+		totalVerts += cm.mesh[voxel::MeshType_Opaque].getNoOfVertices();
+		totalIndices += cm.mesh[voxel::MeshType_Opaque].getNoOfIndices();
+	}
+
+	if (totalIndices == 0u || totalIndices >= baseIndices) {
+		return false;
+	}
+
+	const size_t verticesBufSize = totalVerts * sizeof(voxel::VoxelVertex);
+	const size_t indicesBufSize = totalIndices * sizeof(voxel::IndexType);
+	voxel::VoxelVertex *verticesBuf = (voxel::VoxelVertex *)ensureUploadScratch(_uploadVerticesScratch, verticesBufSize);
+	voxel::IndexType *indicesBuf = (voxel::IndexType *)ensureUploadScratch(_uploadIndicesScratch, indicesBufSize);
+	const math::Vec3f lowerF(srcRegion.getLowerCorner());
+	const math::Vec3f maxCornerF(srcRegion.getUpperCorner() + math::Vec3i(1));
+	packLodMeshChunks(chunks, lowerF, maxCornerF, (float)step, verticesBuf, indicesBuf);
+
+	if (state._lodVertexBufferIndex[slot] == -1) {
+		state._lodVertexBufferIndex[slot] = state._lodVertexBuffer[slot].create();
+		state._lodIndexBufferIndex[slot] = state._lodVertexBuffer[slot].create(nullptr, 0, video::BufferType::IndexBuffer);
+		if (state._lodVertexBufferIndex[slot] == -1 || state._lodIndexBufferIndex[slot] == -1) {
+			state._lodVertexBuffer[slot].shutdown();
+			state._lodVertexBufferIndex[slot] = -1;
+			state._lodIndexBufferIndex[slot] = -1;
+			return false;
+		}
+		state._lodVertexBuffer[slot].addAttribute(getPositionVertexAttribute(
+			state._lodVertexBufferIndex[slot], _voxelShader.getLocationPos(), _voxelShader.getComponentsPos()));
+		state._lodVertexBuffer[slot].addAttribute(getInfoVertexAttribute(
+			state._lodVertexBufferIndex[slot], _voxelShader.getLocationInfo(), _voxelShader.getComponentsInfo()));
+		state._lodVertexBuffer[slot].addAttribute(getInfo2VertexAttribute(
+			state._lodVertexBufferIndex[slot], _voxelShader.getLocationInfo2(), _voxelShader.getComponentsInfo2()));
+	}
+	video::bindVertexArray(video::InvalidId);
+	if (!state._lodVertexBuffer[slot].update(state._lodVertexBufferIndex[slot], verticesBuf, verticesBufSize) ||
+		!state._lodVertexBuffer[slot].update(state._lodIndexBufferIndex[slot], indicesBuf, indicesBufSize)) {
+		return false;
+	}
+	state._lodIndexCount[slot] = (uint32_t)totalIndices;
+	return true;
+}
+
+int RawVolumeRenderer::resolveLod(const voxel::MeshStatePtr &meshState, int bufferIndex, int desiredLod) {
+	if (desiredLod <= 0 || _hasNormals || (_lod && !_lod->boolVal())) {
+		return 0;
+	}
+	if (desiredLod >= RenderState::MaxLodLevels) {
+		desiredLod = RenderState::MaxLodLevels - 1;
+	}
+	for (int l = desiredLod; l >= 1; --l) {
+		if (ensureLodMesh(meshState, bufferIndex, l)) {
+			return l;
+		}
+	}
+	return 0;
+}
+
+static inline float computeVoxelWorldSize(const math::Mat4f &m) {
+	const float sx2 = m[0].x * m[0].x + m[0].y * m[0].y + m[0].z * m[0].z;
+	const float sy2 = m[1].x * m[1].x + m[1].y * m[1].y + m[1].z * m[1].z;
+	const float sz2 = m[2].x * m[2].x + m[2].y * m[2].y + m[2].z * m[2].z;
+	return math::sqrt(core_max(sx2, core_max(sy2, sz2)));
+}
+
 void RawVolumeRenderer::submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount,
-										int batchCount) {
+										int batchCount, int lod) {
 	core_trace_value_scoped(SubmitMultiDraw, batchCount);
 	core_assert(_useMultiDraw);
 	core_assert(batchCount > 0);
 	core_assert((int)_drawInstanceScratch.size() == batchCount);
 	bindDrawInstances(_drawInstanceScratch.data(), batchCount);
+	video::Buffer &vb = (meshType == voxel::MeshType_Opaque && lod > 0)
+							? _state[bufferIndex].opaqueBuffer(lod)
+							: _state[bufferIndex]._vertexBuffer[meshType];
 	if (batchCount == 1) {
-		_state[bufferIndex]._vertexBuffer[meshType].bind();
+		vb.bind();
 		video::drawElements<voxel::IndexType>(video::Primitive::Triangles, indexCount);
 		return;
 	}
@@ -843,7 +1131,7 @@ void RawVolumeRenderer::submitMultiDraw(int bufferIndex, voxel::MeshType meshTyp
 	}
 	const size_t bytes = (size_t)batchCount * sizeof(video::DrawElementsIndirectCommand);
 	core_assert_always(_indirectDrawBuffer.update(_indirectDrawBufferIdx, _indirectScratch.data(), bytes, true));
-	_state[bufferIndex]._vertexBuffer[meshType].bind();
+	vb.bind();
 	video::bindBuffer(video::BufferType::IndirectBuffer, _indirectDrawBuffer.bufferHandle(_indirectDrawBufferIdx));
 	video::multiDrawElementsIndirect(video::Primitive::Triangles, video::mapType<voxel::IndexType>(), nullptr,
 									 batchCount, 0);
@@ -859,6 +1147,62 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 	const video::PolygonMode mode = camera.polygonMode();
 	const video::Face oldCullFace = video::currentCullFace();
 	video::ScopedPolygonMode polygonMode(mode);
+
+	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
+	const math::Mat4f &proj = camera.projectionMatrix();
+	const float projScaleY = 0.5f * (float)camera.size().y * math::abs(proj[1][1]);
+	const bool ortho = camera.isOrthographic();
+	const math::Vec3f camPos = camera.worldPosition();
+
+	_lodDrawScratch.clear();
+	_lodDrawScratch.reserve(sorted.size());
+	for (int idx : sorted) {
+		const int bufferIndex = meshState->resolveIdx(idx);
+		int lod = 0;
+		if (useLod && _state[bufferIndex].indices(voxel::MeshType_Opaque) >= 8192u) {
+			const float voxelWorldSize = computeVoxelWorldSize(meshState->model(idx));
+			float pxPerVoxel = 1.0f;
+			if (ortho) {
+				pxPerVoxel = voxelWorldSize * projScaleY;
+			} else {
+				const math::Vec3f &mins = meshState->mins(idx);
+				const math::Vec3f &maxs = meshState->maxs(idx);
+				const math::Vec3f center = (mins + maxs) * 0.5f;
+				const float halfDiag = math::length((maxs - mins) * 0.5f);
+				const float dist = core_max(1.0f, math::length(center - camPos) - halfDiag);
+				pxPerVoxel = (voxelWorldSize * projScaleY) / dist;
+			}
+			int desired = 0;
+			if (pxPerVoxel < 0.20f) {
+				desired = 3;
+			} else if (pxPerVoxel < 0.40f) {
+				desired = 2;
+			} else if (pxPerVoxel < 0.80f) {
+				desired = 1;
+			}
+			if (desired > 0) {
+				lod = resolveLod(meshState, bufferIndex, desired);
+			}
+		}
+		_lodDrawScratch.push_back({idx, bufferIndex, (uint8_t)lod, meshState->cullFace(idx)});
+	}
+	if (useLod && _lodDrawScratch.size() > 1) {
+		auto sortFunc = [&meshState](const LodDrawItem &a, const LodDrawItem &b) {
+			const uint64_t pa = meshState->palette(a.bufferIndex).hash();
+			const uint64_t pb = meshState->palette(b.bufferIndex).hash();
+			if (pa != pb) {
+				return pa < pb;
+			}
+			if (a.bufferIndex != b.bufferIndex) {
+				return a.bufferIndex < b.bufferIndex;
+			}
+			if (a.lod != b.lod) {
+				return a.lod < b.lod;
+			}
+			return a.cullFace < b.cullFace;
+		};
+		core::sort(_lodDrawScratch.begin(), _lodDrawScratch.end(), sortFunc);
+	}
 
 	_voxelShaderVertData.viewprojection = camera.viewProjectionMatrix();
 	_voxelShaderVertData.vertrenderoutline = _renderOutline->intVal();
@@ -878,11 +1222,13 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 	uint64_t lastPaletteHash = _paletteHash;
 	uint32_t lastNormalsHash = _normalsPaletteHash;
 
-	core_trace_value_scoped(OpaqueDrawLoop, sorted.size());
+	core_trace_value_scoped(OpaqueDrawLoop, _lodDrawScratch.size());
 	if (!_useMultiDraw) {
-		for (int idx : sorted) {
-			const int bufferIndex = meshState->resolveIdx(idx);
-			const uint32_t indices = _state[bufferIndex].indices(voxel::MeshType_Opaque);
+		for (const LodDrawItem &item : _lodDrawScratch) {
+			const int idx = item.idx;
+			const int bufferIndex = item.bufferIndex;
+			const int lod = item.lod;
+			const uint32_t indices = _state[bufferIndex].lodIndices(lod);
 
 			updatePalette(meshState, bufferIndex);
 			const bool paletteChanged = lastPaletteHash != _paletteHash || lastNormalsHash != _normalsPaletteHash;
@@ -896,8 +1242,8 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 			_voxelShaderVertData.usedrawinstances = 0;
 			core_assert_always(uploadVertUniforms(paletteChanged));
 
-			video::cullFace(meshState->cullFace(idx));
-			_state[bufferIndex]._vertexBuffer[voxel::MeshType_Opaque].bind();
+			video::cullFace(item.cullFace);
+			_state[bufferIndex].opaqueBuffer(lod).bind();
 			video::drawElements<voxel::IndexType>(video::Primitive::Triangles, indices);
 		}
 		video::bindVertexArray(video::InvalidId);
@@ -905,25 +1251,26 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 		return;
 	}
 
-	const int n = (int)sorted.size();
+	const int n = (int)_lodDrawScratch.size();
 	int i = 0;
 	while (i < n) {
-		const int firstIdx = sorted[i];
-		const int bufferIndex = meshState->resolveIdx(firstIdx);
-		const uint32_t indexCount = _state[bufferIndex].indices(voxel::MeshType_Opaque);
-		const video::Face cullFace = meshState->cullFace(firstIdx);
+		const LodDrawItem &first = _lodDrawScratch[i];
+		const int firstIdx = first.idx;
+		const int bufferIndex = first.bufferIndex;
+		const int lod = first.lod;
+		const uint32_t indexCount = _state[bufferIndex].lodIndices(lod);
+		const video::Face cullFace = first.cullFace;
 		const uint64_t runPaletteHash = meshState->palette(bufferIndex).hash();
 		const uint32_t runNormalsHash = meshState->normalsPalette(bufferIndex).hash();
 
 		int j = i + 1;
 		for (; j < n; ++j) {
-			const int idx = sorted[j];
-			const int bi = meshState->resolveIdx(idx);
-			if (bi != bufferIndex || meshState->cullFace(idx) != cullFace) {
+			const LodDrawItem &it = _lodDrawScratch[j];
+			if (it.bufferIndex != bufferIndex || it.lod != lod || it.cullFace != cullFace) {
 				break;
 			}
-			if (meshState->palette(bi).hash() != runPaletteHash ||
-				meshState->normalsPalette(bi).hash() != runNormalsHash) {
+			if (meshState->palette(it.bufferIndex).hash() != runPaletteHash ||
+				meshState->normalsPalette(it.bufferIndex).hash() != runNormalsHash) {
 				break;
 			}
 		}
@@ -943,7 +1290,7 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 			_voxelShaderVertData.opacity = meshState->opacity(firstIdx);
 			_voxelShaderVertData.usedrawinstances = 0;
 			core_assert_always(uploadVertUniforms(paletteChanged));
-			_state[bufferIndex]._vertexBuffer[voxel::MeshType_Opaque].bind();
+			_state[bufferIndex].opaqueBuffer(lod).bind();
 			video::drawElements<voxel::IndexType>(video::Primitive::Triangles, indexCount);
 		} else {
 			_voxelShaderVertData.usedrawinstances = 1;
@@ -953,7 +1300,7 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 				_drawInstanceScratch.clear();
 				_drawInstanceScratch.reserve(batchCount);
 				for (int k = i; k < j; ++k) {
-					const int idx = sorted[k];
+					const int idx = _lodDrawScratch[k].idx;
 					DrawInstanceData inst;
 					inst.model = meshState->model(idx);
 					inst.gray = meshState->grayed(idx) ? 1 : 0;
@@ -963,7 +1310,7 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 					_drawInstanceScratch.push_back(inst);
 				}
 			}
-			submitMultiDraw(bufferIndex, voxel::MeshType_Opaque, indexCount, batchCount);
+			submitMultiDraw(bufferIndex, voxel::MeshType_Opaque, indexCount, batchCount, lod);
 		}
 		i = j;
 	}
@@ -978,6 +1325,57 @@ void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState
 	if (sorted.empty()) {
 		return;
 	}
+	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
+	const math::Vec2i shadowDim = _shadow.dimension();
+	const math::Vec3f row0(lightViewProjection[0][0], lightViewProjection[1][0], lightViewProjection[2][0]);
+	const math::Vec3f row1(lightViewProjection[0][1], lightViewProjection[1][1], lightViewProjection[2][1]);
+	const float texelsPerWorldUnit =
+		0.5f * (float)core_max(shadowDim.x, shadowDim.y) * core_max(math::length(row0), math::length(row1));
+
+	_lodDrawScratch.clear();
+	_lodDrawScratch.reserve(sorted.size());
+	for (int idx : sorted) {
+		const int bufferIndex = meshState->resolveIdx(idx);
+		int lod = 0;
+		if (useLod && texelsPerWorldUnit > 0.0f) {
+			const math::Vec3f &mins = meshState->mins(idx);
+			const math::Vec3f &maxs = meshState->maxs(idx);
+			if (math::length(maxs - mins) * texelsPerWorldUnit < 1.5f) {
+				continue;
+			}
+			if (_state[bufferIndex].indices(voxel::MeshType_Opaque) >= 8192u) {
+				const float texelsPerVoxel = computeVoxelWorldSize(meshState->model(idx)) * texelsPerWorldUnit;
+				int desired = 0;
+				if (texelsPerVoxel < 0.22f) {
+					desired = 3;
+				} else if (texelsPerVoxel < 0.45f) {
+					desired = 2;
+				} else if (texelsPerVoxel < 0.90f) {
+					desired = 1;
+				}
+				if (desired > 0) {
+					lod = resolveLod(meshState, bufferIndex, desired);
+				}
+			}
+		}
+		_lodDrawScratch.push_back({idx, bufferIndex, (uint8_t)lod, meshState->cullFace(idx)});
+	}
+	if (_lodDrawScratch.empty()) {
+		return;
+	}
+	if (useLod && _lodDrawScratch.size() > 1) {
+		auto sortFunc = [](const LodDrawItem &a, const LodDrawItem &b) {
+			if (a.cullFace != b.cullFace) {
+				return a.cullFace < b.cullFace;
+			}
+			if (a.bufferIndex != b.bufferIndex) {
+				return a.bufferIndex < b.bufferIndex;
+			}
+			return a.lod < b.lod;
+		};
+		core::sort(_lodDrawScratch.begin(), _lodDrawScratch.end(), sortFunc);
+	}
+
 	const bool instanced = _useMultiDraw && video::hasFeature(video::Feature::InstancedArrays);
 	alignas(16) shader::ShadowmapData::BlockData var{};
 	var.lightviewprojection = lightViewProjection;
@@ -985,13 +1383,13 @@ void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState
 	core_assert_always(_shadowMapShader.setBlock(_shadowMapUniformBlock.getBlockUniformBuffer()));
 	if (instanced) {
 		{
-			core_trace_value_scoped(ShadowUploadInstances, sorted.size());
+			core_trace_value_scoped(ShadowUploadInstances, _lodDrawScratch.size());
 			// Upload all cascade transforms once; each mesh run selects its range by offset.
 			_drawInstanceScratch.clear();
-			_drawInstanceScratch.reserve(sorted.size());
-			for (int idx : sorted) {
+			_drawInstanceScratch.reserve(_lodDrawScratch.size());
+			for (const LodDrawItem &item : _lodDrawScratch) {
 				DrawInstanceData instance{};
-				instance.model = meshState->model(idx);
+				instance.model = meshState->model(item.idx);
 				_drawInstanceScratch.push_back(instance);
 			}
 			bindDrawInstances(_drawInstanceScratch.data(), (int)_drawInstanceScratch.size());
@@ -999,16 +1397,15 @@ void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState
 		}
 		core_trace_scoped(ShadowBuildIndirect);
 		_indirectScratch.clear();
-		for (size_t i = 0; i < sorted.size();) {
-			const int idx = sorted[i];
-			const int bufferIndex = meshState->resolveIdx(idx);
+		for (size_t i = 0; i < _lodDrawScratch.size();) {
+			const LodDrawItem &first = _lodDrawScratch[i];
 			size_t end = i + 1;
-			while (end < sorted.size() && meshState->resolveIdx(sorted[end]) == bufferIndex &&
-				   meshState->cullFace(sorted[end]) == meshState->cullFace(idx)) {
+			while (end < _lodDrawScratch.size() && _lodDrawScratch[end].bufferIndex == first.bufferIndex &&
+				   _lodDrawScratch[end].lod == first.lod && _lodDrawScratch[end].cullFace == first.cullFace) {
 				++end;
 			}
 			video::DrawElementsIndirectCommand cmd{};
-			cmd.count = _state[bufferIndex].indices(voxel::MeshType_Opaque);
+			cmd.count = _state[first.bufferIndex].lodIndices(first.lod);
 			cmd.instanceCount = (uint32_t)(end - i);
 			cmd.baseInstance = (uint32_t)i;
 			_indirectScratch.push_back(cmd);
@@ -1019,25 +1416,26 @@ void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState
 			_indirectScratch.size() * sizeof(video::DrawElementsIndirectCommand), true));
 		video::bindBuffer(video::BufferType::IndirectBuffer, _indirectDrawBuffer.bufferHandle(_indirectDrawBufferIdx));
 	}
-	core_trace_value_scoped(ShadowDrawRuns, sorted.size());
+	core_trace_value_scoped(ShadowDrawRuns, _lodDrawScratch.size());
 	int commandIndex = 0;
 	const video::Face oldCullFace = video::currentCullFace();
-	for (size_t i = 0; i < sorted.size();) {
-		const int idx = sorted[i];
-		const int bufferIndex = meshState->resolveIdx(idx);
-		const uint32_t indices = _state[bufferIndex].indices(voxel::MeshType_Opaque);
-		const video::Face face = meshState->cullFace(idx);
+	for (size_t i = 0; i < _lodDrawScratch.size();) {
+		const LodDrawItem &first = _lodDrawScratch[i];
+		const int bufferIndex = first.bufferIndex;
+		const int lod = first.lod;
+		const uint32_t indices = _state[bufferIndex].lodIndices(lod);
+		const video::Face face = first.cullFace;
 		size_t end = i + 1;
 		if (instanced) {
-			while (end < sorted.size() && meshState->resolveIdx(sorted[end]) == bufferIndex &&
-				   meshState->cullFace(sorted[end]) == face) {
+			while (end < _lodDrawScratch.size() && _lodDrawScratch[end].bufferIndex == bufferIndex &&
+				   _lodDrawScratch[end].lod == lod && _lodDrawScratch[end].cullFace == face) {
 				++end;
 			}
 		} else {
-			var.model = meshState->model(idx);
+			var.model = meshState->model(first.idx);
 			core_assert_always(_shadowMapUniformBlock.update(var));
 		}
-		_state[bufferIndex]._vertexBuffer[voxel::MeshType_Opaque].bind();
+		_state[bufferIndex].opaqueBuffer(lod).bind();
 		video::cullFace(face);
 		if (instanced) {
 			video::multiDrawElementsIndirect(video::Primitive::Triangles, video::mapType<voxel::IndexType>(),
@@ -1507,6 +1905,9 @@ void RawVolumeRenderer::deleteMesh(int idx, voxel::MeshType meshType) {
 	}
 	vertexBuffer.update(state._indexBufferIndex[meshType], nullptr, 0);
 	core_assert(vertexBuffer.size(state._indexBufferIndex[meshType]) == 0);
+	if (meshType == voxel::MeshType_Opaque) {
+		clearLodMeshes(idx);
+	}
 
 	if (state._normalPreviewBufferIndex != -1) {
 		_shapeRenderer.deleteMesh(state._normalPreviewBufferIndex);
@@ -1523,6 +1924,13 @@ void RawVolumeRenderer::shutdownStateBuffers() {
 			state._normalBufferIndex[i] = -1;
 			state._indexBufferIndex[i] = -1;
 		}
+		for (int s = 0; s < RenderState::MaxLodLevels - 1; ++s) {
+			state._lodVertexBuffer[s].shutdown();
+			state._lodVertexBufferIndex[s] = -1;
+			state._lodIndexBufferIndex[s] = -1;
+			state._lodIndexCount[s] = 0u;
+		}
+		state._lodBuiltMask = 0u;
 		state._normalPreviewBufferIndex = -1;
 	}
 }
@@ -1563,6 +1971,7 @@ void RawVolumeRenderer::shutdown() {
 	_indirectDrawBufferIdx = -1;
 	_drawInstanceScratch.release();
 	_indirectScratch.release();
+	_lodDrawScratch.release();
 	_submitFrameIdx = 0;
 	_useMultiDraw = false;
 }
