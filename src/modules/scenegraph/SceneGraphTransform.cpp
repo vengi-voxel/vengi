@@ -18,6 +18,16 @@
 
 namespace scenegraph {
 
+static inline math::Mat4f composeTRS(const math::Vec3f &translation, const math::Quatf &orientation,
+									 const math::Vec3f &scale) {
+	math::Mat4f m = math::mat4_cast(orientation);
+	m[0] *= scale.x;
+	m[1] *= scale.y;
+	m[2] *= scale.z;
+	m[3] = math::Vec4f(translation, 1.0f);
+	return m;
+}
+
 SceneGraphTransform::SceneGraphTransform() {
 }
 
@@ -30,8 +40,8 @@ void SceneGraphTransform::setTransforms(const math::Vec3f &worldTranslation, con
 	_localTranslation = localTranslation;
 	_localOrientation = math::normalize(localOrientation);
 	_localScale = localScale;
-	_worldMat = math::translate(_worldTranslation) * math::mat4_cast(_worldOrientation) * math::scale(_worldScale);
-	_localMat = math::translate(_localTranslation) * math::mat4_cast(_localOrientation) * math::scale(_localScale);
+	_worldMat = composeTRS(_worldTranslation, _worldOrientation, _worldScale);
+	_localMat = composeTRS(_localTranslation, _localOrientation, _localScale);
 	_dirty = 0u;
 }
 
@@ -252,7 +262,7 @@ const math::Vec3f &SceneGraphTransform::worldScale() const {
 }
 
 const math::Mat4f SceneGraphTransform::calculateLocalMatrix() const {
-	return math::translate(_localTranslation) * math::mat4_cast(_localOrientation) * math::scale(math::Vec3f(_localScale));
+	return composeTRS(_localTranslation, _localOrientation, _localScale);
 }
 
 bool SceneGraphTransform::update(const SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx,
@@ -296,22 +306,34 @@ bool SceneGraphTransform::update(const SceneGraph &sceneGraph, SceneGraphNode &n
 
 	if (_dirty & DIRTY_LOCALVALUES) {
 		core_assert_msg((_dirty & DIRTY_WORLDVALUES) == 0u, "local and world were modified");
-		_localMat = math::translate(_localTranslation) * math::mat4_cast(_localOrientation) *
-							math::scale(math::Vec3f(_localScale));
+		_localMat = composeTRS(_localTranslation, _localOrientation, _localScale);
 		_dirty &= ~DIRTY_LOCALVALUES;
 
 		// update own world matrix
+		bool identityParent = false;
 		if (node.type() == SceneGraphNodeType::Root) {
 			_worldMat = _localMat;
+			identityParent = true;
 		} else {
 			const SceneGraphNode *parent = sceneGraph.parentNode(node);
 			core_assert_msg(parent != nullptr, "node %i (%s) doesn't have a root", node.id(),
 							node.name().c_str());
 			const KeyFrameIndex keyFrameIdx = parent->keyFrameForFrame(frameIdx);
-			const math::Mat4f parentWorldMat = parent->transform(keyFrameIdx).worldMatrix();
-			_worldMat = parentWorldMat * _localMat;
+			const math::Mat4f &parentWorldMat = parent->transform(keyFrameIdx).worldMatrix();
+			if (parentWorldMat == math::Mat4f::identity()) {
+				_worldMat = _localMat;
+				identityParent = true;
+			} else {
+				_worldMat = parentWorldMat * _localMat;
+			}
 		}
-		setWorldMatrix(_worldMat);
+		if (identityParent && _localScale.x > 0.0f && _localScale.y > 0.0f && _localScale.z > 0.0f) {
+			_worldTranslation = _localTranslation;
+			_worldOrientation = _localOrientation;
+			_worldScale = _localScale;
+		} else {
+			setWorldMatrix(_worldMat);
+		}
 		_dirty &= ~(DIRTY_WORLDVALUES | DIRTY_PARENT);
 		Log::debug("node %3i (%i): Local transform is dirty - new world values: t(%0.2f:%0.2f:%0.2f), "
 				   "r(%0.2f:%0.2f:%0.2f:%0.2f), s(%0.2f, %0.2f, %0.2f)",
@@ -347,15 +369,29 @@ bool SceneGraphTransform::update(const SceneGraph &sceneGraph, SceneGraphNode &n
 
 	if (_dirty & DIRTY_PARENT) {
 		// update own world matrix
-		if (node.type() != SceneGraphNodeType::Root) {
+		bool identityParent = node.type() == SceneGraphNodeType::Root;
+		if (!identityParent) {
 			const SceneGraphNode *parent = sceneGraph.parentNode(node);
 			core_assert_msg(parent != nullptr, "node %i (%s) doesn't have a root", node.id(),
 							node.name().c_str());
 			const KeyFrameIndex keyFrameIdx = parent->keyFrameForFrame(frameIdx);
-			const math::Mat4f parentWorldMat = parent->transform(keyFrameIdx).worldMatrix();
-			_worldMat = parentWorldMat * _localMat;
+			const math::Mat4f &parentWorldMat = parent->transform(keyFrameIdx).worldMatrix();
+			if (parentWorldMat == math::Mat4f::identity()) {
+				_worldMat = _localMat;
+				identityParent = true;
+			} else {
+				_worldMat = parentWorldMat * _localMat;
+			}
+		} else {
+			_worldMat = _localMat;
 		}
-		setWorldMatrix(_worldMat);
+		if (identityParent && _localScale.x > 0.0f && _localScale.y > 0.0f && _localScale.z > 0.0f) {
+			_worldTranslation = _localTranslation;
+			_worldOrientation = _localOrientation;
+			_worldScale = _localScale;
+		} else {
+			setWorldMatrix(_worldMat);
+		}
 		_dirty &= ~(DIRTY_WORLDVALUES | DIRTY_PARENT);
 		Log::debug("node %3i (%i): Parent transform is dirty - new world values: t(%0.2f:%0.2f:%0.2f), "
 				   "r(%0.2f:%0.2f:%0.2f:%0.2f), s(%0.2f, %0.2f, %0.2f)",

@@ -233,6 +233,11 @@ public:
 	 * parent transform changes - their local transform is adjusted instead.
 	 */
 	void updateTransforms(bool updateChildren);
+	/**
+	 * @brief Update transforms in the active animation for the specified node subtrees only.
+	 */
+	void updateNodeTransforms(const int *nodeIds, size_t count, bool updateChildren = true, bool runIK = true);
+	bool hasIKConstraints() const;
 	void markMaxFramesDirty();
 
 	/**

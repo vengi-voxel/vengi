@@ -1879,4 +1879,46 @@ TEST_F(SceneGraphTest, testPointWorldMatrix) {
 	EXPECT_EQ(region.getLowerCorner(), region.getUpperCorner());
 }
 
+TEST_F(SceneGraphTest, testUpdateNodeTransformsSubsetAndOrder) {
+	SceneGraph sceneGraph;
+	SceneGraphNode parent(SceneGraphNodeType::Group);
+	parent.setName("parent");
+	const int parentId = sceneGraph.emplace(core::move(parent));
+	ASSERT_NE(InvalidNodeId, parentId);
+
+	SceneGraphNode child(SceneGraphNodeType::Point);
+	child.setName("child");
+	const int childId = sceneGraph.emplace(core::move(child), parentId);
+	ASSERT_NE(InvalidNodeId, childId);
+
+	SceneGraphNode sibling(SceneGraphNodeType::Point);
+	sibling.setName("sibling");
+	const int siblingId = sceneGraph.emplace(core::move(sibling));
+	ASSERT_NE(InvalidNodeId, siblingId);
+
+	sceneGraph.updateTransforms();
+	EXPECT_FALSE(sceneGraph.hasIKConstraints());
+
+	// Modify child and parent, then pass child before parent to verify order independence.
+	sceneGraph.node(childId).transform().setLocalTranslation(math::Vec3f(1.0f, 2.0f, 3.0f));
+	sceneGraph.node(parentId).transform().setLocalTranslation(math::Vec3f(10.0f, 20.0f, 30.0f));
+	sceneGraph.node(siblingId).transform().setLocalTranslation(math::Vec3f(-5.0f, 0.0f, 7.0f));
+
+	const int dirtyIds[] = {childId, parentId, siblingId};
+	sceneGraph.updateNodeTransforms(dirtyIds, 3, true, false);
+
+	const math::Vec3f parentWorld = sceneGraph.node(parentId).transform().worldTranslation();
+	const math::Vec3f childWorld = sceneGraph.node(childId).transform().worldTranslation();
+	const math::Vec3f siblingWorld = sceneGraph.node(siblingId).transform().worldTranslation();
+	EXPECT_NEAR(10.0f, parentWorld.x, 0.001f);
+	EXPECT_NEAR(20.0f, parentWorld.y, 0.001f);
+	EXPECT_NEAR(30.0f, parentWorld.z, 0.001f);
+	EXPECT_NEAR(11.0f, childWorld.x, 0.001f);
+	EXPECT_NEAR(22.0f, childWorld.y, 0.001f);
+	EXPECT_NEAR(33.0f, childWorld.z, 0.001f);
+	EXPECT_NEAR(-5.0f, siblingWorld.x, 0.001f);
+	EXPECT_NEAR(0.0f, siblingWorld.y, 0.001f);
+	EXPECT_NEAR(7.0f, siblingWorld.z, 0.001f);
+}
+
 } // namespace scenegraph

@@ -765,6 +765,15 @@ bool SceneGraph::solveIK() {
 	return changed;
 }
 
+bool SceneGraph::hasIKConstraints() const {
+	for (const auto &entry : _nodes) {
+		if (entry->value.hasIKConstraint()) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void SceneGraph::updateTransforms() {
 	updateTransforms(true);
 }
@@ -777,9 +786,32 @@ void SceneGraph::updateTransforms(bool updateChildren) {
 		core_assert_always(setAnimation(animation));
 		clearCache |= updateTransforms_r(node(0), updateChildren);
 	}
-	core_assert_always(setAnimation(animId));
+	if (_activeAnimation != animId) {
+		core_assert_always(setAnimation(animId));
+	}
 	// Run the IK solver after all transforms are updated
 	clearCache |= solveIK();
+	if (clearCache) {
+		_frameWorldMatricesReady = false;
+		_frameWorldMatricesStatic = false;
+		core::ScopedLock scoped(_mutex);
+		_frameTransformCache.clear();
+	}
+}
+
+void SceneGraph::updateNodeTransforms(const int *nodeIds, size_t count, bool updateChildren, bool runIK) {
+	core_trace_scoped(UpdateNodeTransforms);
+	bool clearCache = false;
+	for (size_t i = 0; i < count; ++i) {
+		auto iter = _nodes.find(nodeIds[i]);
+		if (iter == _nodes.end()) {
+			continue;
+		}
+		clearCache |= updateTransforms_r(iter->value, updateChildren);
+	}
+	if (runIK) {
+		clearCache |= solveIK();
+	}
 	if (clearCache) {
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
