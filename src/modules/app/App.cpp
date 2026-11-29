@@ -1880,6 +1880,8 @@ AppState App::onCleanup() {
 }
 
 AppState App::onDestroy() {
+	// Help and shell completion can reach Destroy without Cleanup.
+	http::shutdown();
 	SDL_Quit();
 	return AppState::InvalidAppState;
 }
