@@ -186,6 +186,9 @@ public:
 	void flushPendingBrushChanges();
 	void setHighlightRegion(const voxel::Region &region, uint64_t renderRegionMillis);
 
+	void renderGridPlane(const video::Camera &camera, const math::Mat4f &model = math::Mat4f::identity()) {
+		_modifierRenderer->renderGridPlane(camera, model, _brushContext.gridResolution);
+	}
 	void render(voxelrender::RenderContext &renderContext, const video::Camera &camera, palette::Palette &activePalette,
 				const math::Mat4f &model = math::Mat4f(1.0f));
 

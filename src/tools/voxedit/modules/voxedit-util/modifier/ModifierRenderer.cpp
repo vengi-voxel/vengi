@@ -314,8 +314,6 @@ void ModifierRenderer::update(const ModifierRendererContext &ctx) {
 	_gridRenderer.setRenderAABB(_showAABB->boolVal());
 	_gridRenderer.setRenderGrid(_showGrid->boolVal());
 	_gridRenderer.setGridResolution(_gridResolution);
-	_gridRenderer.setPlaneGridSize(_planeSize->intVal());
-	_gridRenderer.setRenderPlane(_showPlane->boolVal());
 	if (_activeRegion.isValid()) {
 		_gridRenderer.update(scenegraph::toAABB(_activeRegion));
 	}
@@ -360,6 +358,19 @@ void ModifierRenderer::update(const ModifierRendererContext &ctx) {
 	}
 }
 
+void ModifierRenderer::renderGridPlane(const video::Camera &camera, const math::Mat4f &model,
+									   const math::Vec3i &resolution) {
+	if (!_showPlane->boolVal()) {
+		return;
+	}
+	video::ScopedState depthTest(video::State::DepthTest, true);
+	_gridRenderer.setColor(style::color(style::ColorGridBorder));
+	_gridRenderer.setRenderPlane(true);
+	_gridRenderer.setGridResolution(resolution);
+	_gridRenderer.setPlaneGridSize(_planeSize->intVal());
+	_gridRenderer.renderPlane(camera, model);
+}
+
 void ModifierRenderer::render(voxelrender::RenderContext &renderContext, const video::Camera &camera, const math::Mat4f &modelMatrix) {
 	_gridRenderer.setColor(style::color(style::ColorGridBorder));
 	video::ScopedState scopedDepth(video::State::DepthTest);
@@ -368,7 +379,7 @@ void ModifierRenderer::render(voxelrender::RenderContext &renderContext, const v
 		const video::ScopedState blend(video::State::Blend, true);
 		if (_activeRegion.isValid()) {
 			_gridRenderer.renderForwardArrow(camera);
-			_gridRenderer.renderPlane(camera);
+			renderGridPlane(camera, math::Mat4f::identity(), _gridResolution);
 			_gridRenderer.render(camera, scenegraph::toAABB(_activeRegion), modelMatrix);
 		}
 		if (_showLockedAxis->boolVal()) {

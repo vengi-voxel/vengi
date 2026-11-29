@@ -73,6 +73,7 @@ public:
 
 	void clearBrushVolumes() override;
 	void update(const ModifierRendererContext &ctx) override;
+	void renderGridPlane(const video::Camera &camera, const math::Mat4f &model, const math::Vec3i &resolution) override;
 	void render(voxelrender::RenderContext &renderContext, const video::Camera &camera, const math::Mat4f &modelMatrix) override;
 	void waitForPendingExtractions() override;
 };

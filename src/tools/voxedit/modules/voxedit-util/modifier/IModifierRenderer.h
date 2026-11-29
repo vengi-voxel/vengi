@@ -171,6 +171,8 @@ public:
 	 * @param camera The camera for rendering.
 	 * @param modelMatrix The model transformation matrix.
 	 */
+	virtual void renderGridPlane(const video::Camera &camera, const math::Mat4f &model, const math::Vec3i &resolution) {
+	}
 	virtual void render(voxelrender::RenderContext &renderContext, const video::Camera &camera, const math::Mat4f &modelMatrix) {
 	}
 };
