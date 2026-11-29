@@ -23,9 +23,87 @@
 namespace io {
 
 #if USE_LIBDEFLATE
+struct UninitializedByteBuffer {
+	uint8_t *dataPtr = nullptr;
+	size_t length = 0;
+	size_t capacity = 0;
+
+	~UninitializedByteBuffer() {
+		reset();
+	}
+
+	void reset() {
+		core_free(dataPtr);
+		dataPtr = nullptr;
+		length = 0;
+		capacity = 0;
+	}
+
+	bool allocUninitialized(size_t size) {
+		if (size == 0) {
+			reset();
+			return true;
+		}
+		if (capacity >= size && dataPtr != nullptr) {
+			length = size;
+			return true;
+		}
+		core_free(dataPtr);
+		dataPtr = (uint8_t *)core_malloc(size);
+		if (dataPtr == nullptr) {
+			length = 0;
+			capacity = 0;
+			return false;
+		}
+		length = size;
+		capacity = size;
+		return true;
+	}
+
+	bool growPreserve(size_t size) {
+		if (size <= capacity && dataPtr != nullptr) {
+			length = size;
+			return true;
+		}
+		uint8_t *next = (uint8_t *)core_realloc(dataPtr, size);
+		if (next == nullptr) {
+			return false;
+		}
+		dataPtr = next;
+		length = size;
+		capacity = size;
+		return true;
+	}
+
+	void setLengthAndTrim(size_t size) {
+		length = size;
+		if (size == 0) {
+			reset();
+			return;
+		}
+		if (capacity > size * 2 && capacity > 256u * 1024u) {
+			uint8_t *shrunk = (uint8_t *)core_realloc(dataPtr, size);
+			if (shrunk != nullptr) {
+				dataPtr = shrunk;
+				capacity = size;
+			}
+		}
+	}
+
+	uint8_t *data() {
+		return dataPtr;
+	}
+	const uint8_t *data() const {
+		return dataPtr;
+	}
+	size_t size() const {
+		return length;
+	}
+};
+
 struct ZipReadLibDeflateState {
 	libdeflate_decompressor *decompressor = nullptr;
-	core::Buffer<uint8_t> uncompressedData;
+	UninitializedByteBuffer uncompressedData;
 	size_t uncompressedPos = 0;
 	bool decompressed = false;
 	CompressionType type = CompressionType::Deflate;
@@ -245,13 +323,21 @@ int ZipReadStream::read(void *buf, size_t size) {
 	ZipReadLibDeflateState *state = (ZipReadLibDeflateState *)_stream;
 	if (!state->decompressed) {
 		state->decompressed = true;
-		core::Buffer<uint8_t> compressedData;
+		UninitializedByteBuffer fixedCompressed;
+		core::Buffer<uint8_t> streamedCompressed;
+		const uint8_t *compressedPtr = nullptr;
+		size_t compressedLen = 0;
 		if (state->compressedSize > 0) {
-			compressedData.resize(state->compressedSize);
-			if (_readStream.read(compressedData.data(), state->compressedSize) != state->compressedSize) {
+			if (!fixedCompressed.allocUninitialized((size_t)state->compressedSize)) {
 				_err = true;
 				return -1;
 			}
+			if (_readStream.read(fixedCompressed.data(), state->compressedSize) != state->compressedSize) {
+				_err = true;
+				return -1;
+			}
+			compressedPtr = fixedCompressed.data();
+			compressedLen = fixedCompressed.size();
 		} else if (state->compressedSize == -1) {
 			uint8_t readBuf[4096];
 			while (true) {
@@ -263,43 +349,58 @@ int ZipReadStream::read(void *buf, size_t size) {
 				if (read == 0) {
 					break;
 				}
-				const size_t newSize = compressedData.size() + read;
-				if (compressedData.capacity() < newSize) {
-					compressedData.reserve(core_max(compressedData.capacity() * 2, newSize));
+				const size_t newSize = streamedCompressed.size() + read;
+				if (streamedCompressed.capacity() < newSize) {
+					streamedCompressed.reserve(core_max(streamedCompressed.capacity() * 2, newSize));
 				}
-				compressedData.append(readBuf, read);
+				streamedCompressed.append(readBuf, read);
 			}
+			compressedPtr = streamedCompressed.data();
+			compressedLen = streamedCompressed.size();
 		} else {
 			_err = true;
 			return -1;
 		}
 
-		size_t outSize = _uncompressedSize > 0 ? _uncompressedSize : (compressedData.size() * 4);
-		if (outSize == 0) {
-			outSize = 1024 * 1024;
+		size_t outSize = 0;
+		if (_uncompressedSize > 0) {
+			outSize = (size_t)_uncompressedSize;
+		} else if (compressedLen == 0) {
+			outSize = 1024;
+		} else if (compressedLen <= 16u * 1024u * 1024u) {
+			outSize = core_min(core_max(compressedLen * 32u, (size_t)(64u * 1024u)), (size_t)(256u * 1024u * 1024u));
+		} else {
+			outSize = core_max(compressedLen * 4u, (size_t)(256u * 1024u * 1024u));
 		}
 
 		while (true) {
-			state->uncompressedData.resize(outSize);
+			if (!state->uncompressedData.allocUninitialized(outSize)) {
+				_err = true;
+				return -1;
+			}
 			size_t actualOutSize = 0;
 			libdeflate_result res;
 			if (state->type == CompressionType::Gzip) {
-				res = libdeflate_gzip_decompress(state->decompressor, compressedData.data(), compressedData.size(),
+				res = libdeflate_gzip_decompress(state->decompressor, compressedPtr, compressedLen,
 												 state->uncompressedData.data(), outSize, &actualOutSize);
 			} else if (state->type == CompressionType::Zlib) {
-				res = libdeflate_zlib_decompress(state->decompressor, compressedData.data(), compressedData.size(),
+				res = libdeflate_zlib_decompress(state->decompressor, compressedPtr, compressedLen,
 												 state->uncompressedData.data(), outSize, &actualOutSize);
 			} else {
-				res = libdeflate_deflate_decompress(state->decompressor, compressedData.data(), compressedData.size(),
+				res = libdeflate_deflate_decompress(state->decompressor, compressedPtr, compressedLen,
 													state->uncompressedData.data(), outSize, &actualOutSize);
 			}
 
 			if (res == LIBDEFLATE_SUCCESS) {
-				state->uncompressedData.resize(actualOutSize);
+				state->uncompressedData.setLengthAndTrim(actualOutSize);
 				_uncompressedSize = (int)actualOutSize;
 				_remaining = 0;
 				break;
 			} else if (res == LIBDEFLATE_INSUFFICIENT_SPACE) {
+				if (outSize > ((size_t)-1) / 2u) {
+					_err = true;
+					return -1;
+				}
 				outSize *= 2;
 			} else {
 				// libdeflate requires properly terminated streams (BFINAL bit set).
@@ -315,8 +416,8 @@ int ZipReadStream::read(void *buf, size_t size) {
 
 				mz_stream mzStream;
 				core_memset(&mzStream, 0, sizeof(mzStream));
-				mzStream.next_in = compressedData.data();
-				mzStream.avail_in = (unsigned int)compressedData.size();
+				mzStream.next_in = compressedPtr;
+				mzStream.avail_in = (unsigned int)compressedLen;
 
 				if (mz_inflateInit2(&mzStream, windowBits) != MZ_OK) {
 					_err = true;
@@ -325,7 +426,11 @@ int ZipReadStream::read(void *buf, size_t size) {
 				}
 
 				size_t bufSize = outSize;
-				state->uncompressedData.resize(bufSize);
+				if (!state->uncompressedData.allocUninitialized(bufSize)) {
+					mz_inflateEnd(&mzStream);
+					_err = true;
+					return -1;
+				}
 				mzStream.next_out = state->uncompressedData.data();
 				mzStream.avail_out = (unsigned int)bufSize;
 
@@ -345,14 +450,18 @@ int ZipReadStream::read(void *buf, size_t size) {
 					}
 					if (mzStream.avail_out == 0) {
 						bufSize *= 2;
-						state->uncompressedData.resize(bufSize);
+						if (!state->uncompressedData.growPreserve(bufSize)) {
+							mz_inflateEnd(&mzStream);
+							_err = true;
+							return -1;
+						}
 						mzStream.next_out = state->uncompressedData.data() + mzStream.total_out;
 						mzStream.avail_out = (unsigned int)(bufSize - mzStream.total_out);
 					}
 				}
 
 				mz_inflateEnd(&mzStream);
-				state->uncompressedData.resize(mzStream.total_out);
+				state->uncompressedData.setLengthAndTrim(mzStream.total_out);
 				_uncompressedSize = (int)mzStream.total_out;
 				_remaining = 0;
 				break;

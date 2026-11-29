@@ -244,4 +244,35 @@ TEST_F(ZipStreamTest, testMaybeZipStreamFalse) {
 	EXPECT_EQ(0u, stream.pos());
 }
 
+TEST_F(ZipStreamTest, testHighCompressionRatioStream) {
+	// Exercise >100x compression ratio (e.g. sparse voxel streams) with unknown uncompressed size.
+	const size_t payloadSize = 512u * 1024u;
+	core::Buffer<uint8_t> payload;
+	payload.resize(payloadSize);
+	for (size_t i = 0; i < payloadSize; ++i) {
+		payload[i] = (i % 4096u == 17u) ? (uint8_t)(i & 0xFFu) : 1u;
+	}
+	BufferedReadWriteStream compressed(4096);
+	{
+		ZipWriteStream w(compressed, 6);
+		ASSERT_EQ((int)payloadSize, w.write(payload.data(), payloadSize));
+		ASSERT_TRUE(w.flush());
+	}
+	const int compressedBytes = (int)compressed.size();
+	ASSERT_LT(compressedBytes * 32, (int)payloadSize);
+
+	compressed.seek(0);
+	ZipReadStream r(compressed, compressedBytes);
+	core::Buffer<uint8_t> decoded;
+	decoded.resize(payloadSize);
+	size_t total = 0;
+	while (!r.eos() && total < payloadSize) {
+		const int n = r.read(decoded.data() + total, payloadSize - total);
+		ASSERT_GT(n, 0);
+		total += (size_t)n;
+	}
+	ASSERT_EQ(payloadSize, total);
+	EXPECT_EQ(0, core_memcmp(payload.data(), decoded.data(), payloadSize));
+}
+
 } // namespace io
