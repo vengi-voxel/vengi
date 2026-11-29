@@ -14,6 +14,21 @@ namespace json {
 Json::Json() : _json(nullptr), _owned(false) {
 }
 
+Json::Json(double number) : _json(cJSON_CreateNumber(number)), _owned(true) {
+}
+
+Json::Json(int number) : _json(cJSON_CreateNumber(number)), _owned(true) {
+}
+
+Json::Json(bool boolean) : _json(cJSON_CreateBool(boolean)), _owned(true) {
+}
+
+Json::Json(const core::String &str) : _json(cJSON_CreateString(str.c_str())), _owned(true) {
+}
+
+Json::Json(const char *str) : _json(cJSON_CreateString(str)), _owned(true) {
+}
+
 Json::~Json() {
 	if (_owned && _json) {
 		cJSON_Delete(_json);

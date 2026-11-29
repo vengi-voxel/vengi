@@ -26,6 +26,11 @@ public:
 	Json();
 	~Json();
 	Json(const Json &other);
+	explicit Json(double number);
+	explicit Json(int number);
+	explicit Json(bool boolean);
+	explicit Json(const core::String &str);
+	explicit Json(const char *str);
 	Json(Json &&other) noexcept;
 	Json &operator=(const Json &other);
 	Json &operator=(Json &&other) noexcept;

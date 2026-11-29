@@ -2,7 +2,9 @@
  * @file
  * GPU fixture for the existing Google Benchmark application infrastructure.
  */
+
 #pragma once
+
 #include "app/benchmark/AbstractBenchmark.h"
 #include "core/ConfigVar.h"
 #include "core/Var.h"
