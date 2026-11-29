@@ -368,16 +368,16 @@ TEST_F(CameraTest, testRayHonorsOffsetEdgesAndRes) {
 }
 
 TEST_F(CameraTest, testRayRejectsInvalid) {
-	Camera camera = setup(math::Vec2f(800, 600), math::Vec3f(0, 0, 10), math::Vec3f(0), math::up());
-	math::Ray ray(math::Vec3f(1, 2, 3), math::Vec3f(0, 0, -1));
-	for (const math::Vec4f &view :
-		 {math::Vec4f(0, 0, 0, 10), math::Vec4f(0, 0, 10, -1), math::Vec4f(math::NotANumber, 0, 10, 10), math::Vec4f(0, 0, math::Infinity, 10)}) {
-		EXPECT_FALSE(camera.mouseRay(view, {1, 1}, ray));
+	Camera camera = setup(math::Vec2f(800.0f, 600.0f), math::Vec3f(0.0f, 0.0f, 10.0f), math::Vec3f(0), math::up());
+	math::Ray ray(math::Vec3f(1.0f, 2.0f, 3.0f), math::Vec3f(0.0f, 0.0f, -1.0f));
+	const math::Vec4f views[] {math::Vec4f(0.0f, 0.0f, 0.0f, 10.0f), math::Vec4f(0.0f, 0.0f, 10.0f, -1.0f), math::Vec4f(math::NotANumber, 0.0f, 10.0f, 10.0f), math::Vec4f(0.0f, 0.0f, math::Infinity, 10.0f)};
+	for (const math::Vec4f &view : views) {
+		EXPECT_FALSE(camera.mouseRay(view, {1.0f, 1.0f}, ray));
 	}
-	EXPECT_FALSE(camera.mouseRay({0, 0, 10, 10}, {math::NotANumber, 1}, ray));
-	EXPECT_FALSE(camera.mouseRay({0, 0, 10, 10}, {1, math::Infinity}, ray));
-	EXPECT_EQ(math::Vec3f(1, 2, 3), ray.origin);
-	EXPECT_EQ(math::Vec3f(0, 0, -1), ray.direction);
+	EXPECT_FALSE(camera.mouseRay({0.0f, 0.0f, 10.0f, 10.0f}, {math::NotANumber, 1.0f}, ray));
+	EXPECT_FALSE(camera.mouseRay({0.0f, 0.0f, 10.0f, 10.0f}, {1.0f, math::Infinity}, ray));
+	EXPECT_EQ(math::Vec3f(1.0f, 2.0f, 3.0f), ray.origin);
+	EXPECT_EQ(math::Vec3f(0.0f, 0.0f, -1.0f), ray.direction);
 }
 
 TEST_F(CameraTest, testMouseRay) {
