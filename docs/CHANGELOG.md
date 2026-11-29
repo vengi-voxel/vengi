@@ -12,6 +12,13 @@ Known [issues](https://github.com/vengi-voxel/vengi/issues?q=is%3Aissue+is%3Aope
 
 General:
 
+   - Added lod support to the volume renderer
+   - Performance optimizations
+
+VoxEdit:
+
+   - Added particle system and editor
+
 ## 0.7.1 (2026-11-29)
 
 General:
