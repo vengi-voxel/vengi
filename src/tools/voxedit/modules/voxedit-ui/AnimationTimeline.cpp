@@ -74,6 +74,7 @@ void AnimationTimeline::header(scenegraph::FrameIndex currentFrame, scenegraph::
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(ImGui::Size(5));
 	if (ImGui::InputDouble(_("FPS"), &_fps, 0.0, 0.0, "%.0f")) {
+		_fps = math::isfinite(_fps) ? math::clamp(_fps, 1.0, 240.0) : 22.0;
 		_frameTimeSeconds = 0.0;
 	}
 }
@@ -229,7 +230,7 @@ void AnimationTimeline::sequencer(scenegraph::FrameIndex &currentFrame) {
 	if (_frameAll) {
 		const int32_t lastFrame = _sceneMgr->sceneGraph().maxFrames();
 		_startFrame = 0;
-		_endFrame = lastFrame > 0 ? lastFrame + core_max(2, lastFrame / 10) : 100;
+		_endFrame = lastFrame > 0 ? lastFrame + core_min(INT32_MAX - lastFrame, core_max(2, lastFrame / 10)) : 100;
 		_frameAll = false;
 	}
 	const scenegraph::FrameIndex frame = currentFrame;
@@ -340,17 +341,18 @@ bool AnimationTimeline::update(const char *id, double deltaFrameSeconds) {
 		} else {
 			const double targetFrameDuration = 1.0 / _fps;
 			if (_frameTimeSeconds > targetFrameDuration) {
-				++currentFrame;
-				if (currentFrame > maxFrame) {
+				if (currentFrame >= maxFrame) {
 					if (_loop) {
 						currentFrame = 0;
 					} else {
 						currentFrame = maxFrame;
 						_animationPlaying->setVal(false);
 					}
+				} else {
+					++currentFrame;
 				}
+				_sceneMgr->setCurrentFrame(currentFrame);
 				if (_animationPlaying->boolVal()) {
-					_sceneMgr->setCurrentFrame(currentFrame);
 					_frameTimeSeconds -= targetFrameDuration;
 				} else {
 					_frameTimeSeconds = 0.0;
