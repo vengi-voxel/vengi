@@ -11,9 +11,12 @@ namespace core {
 size_t hashCharPtr::operator()(const char *p) const {
 	size_t result = 0;
 	const size_t prime = 31;
-	const size_t s = SDL_strlen(p);
-	for (size_t i = 0; i < s; ++i) {
-		result = SDL_tolower(p[i]) + (result * prime);
+	for (const char *s = p; *s != '\0'; ++s) {
+		int c = *s;
+		if (c >= 'A' && c <= 'Z') {
+			c += 'a' - 'A';
+		}
+		result = (size_t)c + (result * prime);
 	}
 	return result;
 }
