@@ -5,9 +5,15 @@ env:
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_itch:
+        description: Publish the verified v0.7.1 builds on itch.io
+        type: boolean
+        default: false
 
 jobs:
     windows:
+        if: ${{ !inputs.publish_itch }}
         timeout-minutes: 120
         runs-on: windows-2025
         strategy:
@@ -122,3 +128,87 @@ jobs:
               build/vengi-*.zip
             if-no-files-found: error
             compression-level: 0
+
+    publish-itch:
+        if: inputs.publish_itch
+        permissions:
+          actions: read
+          contents: read
+        runs-on: ubuntu-latest
+        steps:
+        - uses: actions/checkout@v5
+
+        - name: Download voxedit Linux
+          uses: actions/download-artifact@v8
+          with:
+            name: linux-appimage-voxedit
+            github-token: ${{ github.token }}
+            run-id: 46240006625
+            path: itch/voxedit/linux
+
+        - name: Download voxedit Windows
+          uses: actions/download-artifact@v8
+          with:
+            name: win-voxedit
+            github-token: ${{ github.token }}
+            run-id: 46258452478
+            path: itch/voxedit/windows
+
+        - name: Download voxedit macOS
+          uses: actions/download-artifact@v8
+          with:
+            name: mac-vengi-voxedit-app
+            github-token: ${{ github.token }}
+            run-id: 46240006625
+            path: itch-downloads/macos
+
+        - name: Download voxconvert Windows
+          uses: actions/download-artifact@v8
+          with:
+            name: win-voxconvert
+            github-token: ${{ github.token }}
+            run-id: 46258452478
+            path: itch/voxconvert/windows
+
+        - name: Download voxconvert macOS
+          uses: actions/download-artifact@v8
+          with:
+            name: mac-vengi-voxconvert-app
+            github-token: ${{ github.token }}
+            run-id: 46240006625
+            path: itch-downloads/macos
+
+        - name: Prepare uploads
+          run: |
+            unzip -q itch-downloads/macos/mac-voxedit.zip -d "$RUNNER_TEMP"
+            unzip -q itch-downloads/macos/mac-voxconvert.zip 'voxconvert/vengi-voxconvert.app/*' -d "$RUNNER_TEMP"
+            mkdir -p itch/voxedit/mac itch/voxconvert/mac
+            mv "$RUNNER_TEMP/voxedit/vengi-voxedit.app" itch/voxedit/mac/
+            mv "$RUNNER_TEMP/voxconvert/vengi-voxconvert.app" itch/voxconvert/mac/
+            test -f itch/voxedit/windows/voxedit/vengi-voxedit.exe
+            test -f itch/voxedit/mac/vengi-voxedit.app/Contents/Info.plist
+            test -x itch/voxedit/mac/vengi-voxedit.app/Contents/MacOS/vengi-voxedit
+            test -f itch/voxconvert/windows/voxconvert/vengi-voxconvert.exe
+            test -f itch/voxconvert/mac/vengi-voxconvert.app/Contents/Info.plist
+            test -x itch/voxconvert/mac/vengi-voxconvert.app/Contents/MacOS/vengi-voxconvert
+            test -n "$(find itch/voxedit/linux -maxdepth 1 -name '*.AppImage' -print -quit)"
+            chmod +x itch/voxedit/linux/*.AppImage
+            cp contrib/installer/windows/voxconvert.itch.toml itch/voxconvert/windows/.itch.toml
+
+        - name: Install Butler
+          run: |
+            curl --fail --location --retry 5 --retry-all-errors \
+              -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+            unzip butler.zip
+            chmod +x butler
+
+        - name: Push to itch.io
+          env:
+            BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+            VERSION: v0.7.1
+          run: |
+            ./butler push itch/voxedit/windows mgerhardy/vengi-voxel-editor:windows --userversion "$VERSION"
+            ./butler push itch/voxedit/linux   mgerhardy/vengi-voxel-editor:linux   --userversion "$VERSION"
+            ./butler push itch/voxedit/mac     mgerhardy/vengi-voxel-editor:mac     --userversion "$VERSION"
+            ./butler push itch/voxconvert/windows mgerhardy/voxel-voxconvert:windows --userversion "$VERSION"
+            ./butler push itch/voxconvert/mac     mgerhardy/voxel-voxconvert:mac     --userversion "$VERSION"
