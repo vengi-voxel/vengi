@@ -20,26 +20,7 @@ Texture::Texture(const TextureConfig& cfg, int width, int height, const core::St
 
 Texture::Texture(const image::ImagePtr &image) : _name(image->name()) {
 	_config.type(TextureType::Texture2D);
-	_width = image->width();
-	_height = image->height();
-	if (image->components() == 4) {
-		_config.format(TextureFormat::RGBA);
-	} else {
-		_config.format(TextureFormat::RGB);
-	}
-
-	if (image->isLoading()) {
-		_image = image;
-		_state = io::IOSTATE_LOADING;
-		_width = 1;
-		_height = 1;
-		_dummy = true;
-		const uint32_t empty = 0x00000000;
-		upload((const uint8_t *)&empty);
-	} else if (image->isLoaded()) {
-		upload(image->width(), image->height(), image->data());
-		_state = io::IOSTATE_LOADED;
-	}
+	upload(image);
 }
 
 Texture::~Texture() {
@@ -51,9 +32,14 @@ Texture::~Texture() {
 
 void Texture::shutdown() {
 	video::deleteTexture(_handle);
+	_image = image::ImagePtr();
 }
 
 void Texture::upload(const image::ImagePtr &image, int index) {
+	if (!image) {
+		return;
+	}
+	_image = image;
 	_width = image->width();
 	_height = image->height();
 	if (image->components() == 4) {
@@ -62,15 +48,15 @@ void Texture::upload(const image::ImagePtr &image, int index) {
 		_config.format(TextureFormat::RGB);
 	}
 	if (image->isLoading()) {
-		_image = image;
-		_state = io::IOSTATE_LOADING;
 		_width = 1;
 		_height = 1;
 		_dummy = true;
 		const uint32_t empty = 0x00000000;
-		upload((const uint8_t *)&empty);
+		upload((const uint8_t *)&empty, index);
+		_state = io::IOSTATE_LOADING;
 	} else if (image->isLoaded()) {
-		upload(image->width(), image->height(), image->data());
+		_dummy = false;
+		upload(image->width(), image->height(), image->data(), index);
 		_state = io::IOSTATE_LOADED;
 	}
 }
@@ -155,7 +141,6 @@ void Texture::validate() {
 		_config.format(TextureFormat::RGB);
 	}
 	upload(_image->width(), _image->height(), _image->data());
-	_image = image::ImagePtr();
 	_dummy = false;
 	_state = io::IOSTATE_LOADED;
 }
@@ -194,16 +179,11 @@ TexturePtr createTextureFromImage(const image::ImagePtr& image) {
 	}
 	TextureConfig cfg;
 	cfg.type(TextureType::Texture2D);
-	if (image->components() == 4) {
-		cfg.format(TextureFormat::RGBA);
-	} else {
-		cfg.format(TextureFormat::RGB);
-	}
 	// Use trilinear minification by default for loaded images to get smooth downsampled results
 	cfg.filterMag(TextureFilter::Linear);
 	cfg.filterMin(TextureFilter::LinearMipmapLinear);
 	const TexturePtr& t = core::make_shared<Texture>(cfg, image->width(), image->height(), image->name());
-	t->upload(image->data());
+	t->upload(image);
 	return t;
 }
 

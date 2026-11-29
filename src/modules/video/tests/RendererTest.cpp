@@ -4,6 +4,7 @@
 
 #include "app/tests/AbstractTest.h"
 #include "core/ConfigVar.h"
+#include "image/Image.h"
 #include "video/Shader.h"
 #include "video/Renderer.h"
 #include "video/TextureConfig.h"
@@ -87,6 +88,17 @@ TEST_F(RendererStreamingTest, testTextureWithOptionalSamplerParameters) {
 	const TexturePtr texture = createTexture(config, 8, 8);
 	ASSERT_TRUE(texture);
 	EXPECT_FALSE(checkError(false));
+}
+
+TEST_F(RendererStreamingTest, testCreateTextureFromImageRetainsImagePtr) {
+	const uint8_t pixel[] = {255, 0, 0, 255};
+	const image::ImagePtr image = image::createEmptyImage("retained-image");
+	ASSERT_TRUE(image->loadRGBA(pixel, 1, 1));
+	const TexturePtr texture = createTextureFromImage(image);
+	ASSERT_TRUE(texture);
+	EXPECT_EQ(image, texture->image());
+	texture->shutdown();
+	EXPECT_FALSE(texture->image());
 }
 
 TEST_F(RendererStreamingTest, testDynamicUploadsPreserveContentsWhenResizingAndOrphaning) {
