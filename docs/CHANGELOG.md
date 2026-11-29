@@ -8,6 +8,10 @@ See [the documentation](https://vengi-voxel.github.io/vengi/) for further detail
 
 Known [issues](https://github.com/vengi-voxel/vengi/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
+## 0.8.0 (2026-XX-XX)
+
+General:
+
 ## 0.7.1 (2026-11-29)
 
 General:
