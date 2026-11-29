@@ -32,7 +32,7 @@ jobs:
           run: |
             dnf install -y epel-release
             dnf config-manager --set-enabled crb
-            dnf install -y SDL3-devel freetype-devel libjpeg-devel binutils-devel make cmake gcc g++ libasan libubsan ninja-build libcurl-devel rpm-devel rpmdevtools rpm-build zip ccache
+            dnf install -y SDL3-devel freetype-devel libjpeg-devel binutils-devel make cmake gcc g++ libasan libubsan ninja-build libcurl-devel brotli-devel rpm-devel rpmdevtools rpm-build zip ccache
 
         - name: Configure ccache
           run: |
