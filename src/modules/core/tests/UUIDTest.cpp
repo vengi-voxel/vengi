@@ -55,4 +55,17 @@ TEST(UUIDTest, testTrivialCopyable) {
 	EXPECT_EQ(a, c);
 }
 
+TEST(UUIDTest, testParseCharPointer) {
+	const char *lower = "01234567-89ab-cdef-fedc-ba9876543210TRAILING";
+	UUID u;
+	ASSERT_TRUE(u.parse(lower, 36));
+	EXPECT_EQ("01234567-89AB-CDEF-FEDC-BA9876543210", u.str());
+	EXPECT_EQ(u, UUID(lower, 36));
+	EXPECT_FALSE(u.parse(nullptr, 36));
+	EXPECT_FALSE(u.isValid());
+	EXPECT_FALSE(u.parse(lower, 35));
+	EXPECT_FALSE(u.parse("01234567-89ab-cdef-fedc-ba987654321g", 36));
+	EXPECT_FALSE(u.parse("01234567X89ab-cdef-fedc-ba9876543210", 36));
+}
+
 } // namespace core

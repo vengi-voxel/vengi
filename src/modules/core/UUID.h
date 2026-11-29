@@ -16,6 +16,7 @@ private:
 public:
 	UUID() = default;
 	explicit UUID(const String &uuid);
+	UUID(const char *uuid, size_t len);
 	explicit CORE_FORCE_INLINE UUID(uint64_t id0, uint64_t id1) : _data{id0, id1} {
 	}
 	explicit CORE_FORCE_INLINE UUID(uint32_t id) : _data{id, 0} {
@@ -28,6 +29,7 @@ public:
 		return _data[1];
 	}
 
+	bool parse(const char *uuid, size_t len);
 	UUID &operator=(const String &uuid);
 
 	CORE_FORCE_INLINE bool operator==(const UUID &other) const {

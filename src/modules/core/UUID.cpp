@@ -7,61 +7,72 @@
 
 namespace core {
 
+static constexpr int8_t HexLookup[256] = {
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,-1,-1,-1,-1,-1,-1,
+	-1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+};
+
 UUID::UUID(const String &uuid) {
-	*this = uuid;
+	parse(uuid.c_str(), uuid.size());
 }
 
-UUID &UUID::operator=(const String &uuid) {
+UUID::UUID(const char *uuid, size_t len) {
+	parse(uuid, len);
+}
+
+bool UUID::parse(const char *uuid, size_t len) {
 	// parse a UUID string of form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 	_data[0] = 0;
 	_data[1] = 0;
-	if (uuid.size() != 36) {
-		return *this;
+	if (uuid == nullptr || len != 36) {
+		return false;
 	}
-	for (size_t i = 0; i < uuid.size(); ++i) {
-		const bool separator = i == 8 || i == 13 || i == 18 || i == 23;
-		if ((uuid[i] == '-') != separator)
-			return *this;
+	if (uuid[8] != '-' || uuid[13] != '-' || uuid[18] != '-' || uuid[23] != '-') {
+		return false;
 	}
-	auto hexToByte = [](char c) -> int {
-		if (c >= '0' && c <= '9')
-			return c - '0';
-		if (c >= 'a' && c <= 'f')
-			return 10 + (c - 'a');
-		if (c >= 'A' && c <= 'F')
-			return 10 + (c - 'A');
-		return -1;
-	};
-	uint8_t bytes[16] = {0};
-	int bi = 0;
-	for (size_t i = 0; i < uuid.size(); ++i) {
-		char c = uuid[i];
-		if (c == '-')
-			continue;
-		int hi = hexToByte(c);
-		++i;
-		if (i >= uuid.size())
-			return *this;
-		int lo = hexToByte(uuid[i]);
-		if (hi < 0 || lo < 0)
-			return *this;
-		if (bi >= 16)
-			return *this;
-		bytes[bi++] = (uint8_t)((hi << 4) | lo);
-	}
-	if (bi != 16)
-		return *this;
-	// fill data in platform independent way: treat as two uint64_t in big endian
 	uint64_t high = 0;
 	uint64_t low = 0;
-	for (int i = 0; i < 8; ++i) {
-		high = (high << 8) | bytes[i];
+	for (int i = 0; i < 18; ++i) {
+		if (i == 8 || i == 13) {
+			continue;
+		}
+		const int8_t nibble = HexLookup[(uint8_t)uuid[i]];
+		if (nibble < 0) {
+			return false;
+		}
+		high = (high << 4) | (uint64_t)nibble;
 	}
-	for (int i = 8; i < 16; ++i) {
-		low = (low << 8) | bytes[i];
+	for (int i = 19; i < 36; ++i) {
+		if (i == 23) {
+			continue;
+		}
+		const int8_t nibble = HexLookup[(uint8_t)uuid[i]];
+		if (nibble < 0) {
+			return false;
+		}
+		low = (low << 4) | (uint64_t)nibble;
 	}
 	_data[0] = high;
 	_data[1] = low;
+	return true;
+}
+
+UUID &UUID::operator=(const String &uuid) {
+	parse(uuid.c_str(), uuid.size());
 	return *this;
 }
 
@@ -69,30 +80,26 @@ String UUID::str() const {
 	if (!isValid()) {
 		return "";
 	}
-	// convert _data to bytes then to hex with dashes
-	uint8_t bytes[16];
-	uint64_t high = _data[0];
-	uint64_t low = _data[1];
-	for (int i = 7; i >= 0; --i) {
-		bytes[i] = (uint8_t)(high & 0xFF);
-		high >>= 8;
-	}
-	for (int i = 15; i >= 8; --i) {
-		bytes[i] = (uint8_t)(low & 0xFF);
-		low >>= 8;
-	}
-	static const char *hex = "0123456789ABCDEF";
+	static const char hex[17] = "0123456789ABCDEF";
 	char buf[37];
+	const uint64_t high = _data[0];
+	const uint64_t low = _data[1];
 	int p = 0;
-	for (int i = 0; i < 16; ++i) {
-		if (i == 4 || i == 6 || i == 8 || i == 10) {
+	for (int shift = 60; shift >= 0; shift -= 4) {
+		if (p == 8 || p == 13) {
 			buf[p++] = '-';
 		}
-		buf[p++] = hex[(bytes[i] >> 4) & 0xF];
-		buf[p++] = hex[bytes[i] & 0xF];
+		buf[p++] = hex[(high >> shift) & 0xFU];
 	}
-	buf[p] = '\0';
-	return buf;
+	buf[p++] = '-';
+	for (int shift = 60; shift >= 0; shift -= 4) {
+		if (p == 23) {
+			buf[p++] = '-';
+		}
+		buf[p++] = hex[(low >> shift) & 0xFU];
+	}
+	buf[36] = '\0';
+	return String(buf, 36);
 }
 
 // https://www.ietf.org/rfc/rfc4122.txt
