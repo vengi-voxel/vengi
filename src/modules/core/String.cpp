@@ -20,8 +20,13 @@ size_t StringHash::operator()(const core::String &p) const {
 	size_t result = 0;
 	const size_t prime = 31;
 	const size_t s = p.size();
+	const char *str = p.c_str();
 	for (size_t i = 0; i < s; ++i) {
-		result = SDL_tolower(p[i]) + (result * prime);
+		int c = str[i];
+		if (c >= 'A' && c <= 'Z') {
+			c += 'a' - 'A';
+		}
+		result = (size_t)c + (result * prime);
 	}
 	return result;
 }
