@@ -7,6 +7,7 @@
 | `clear()` | Clear all voxels in the volume (set to air). |
 | `containsPoint(x, y, z)` | Check if a point is inside the volume's region bounds (inclusive). |
 | `crop()` | Crop the volume to remove empty space around the voxels. |
+| `downsampleOpaque(lod)` | Downsample opaque (non-transparent) voxels of the volume by a power-of-two factor (1 << lod). |
 | `erasePlane(x, y, z, face, groundColor, thickness)` | Erase connected voxels on a plane starting from a position. |
 | `extrudePlane(x, y, z, face, groundColor, newColor, thickness)` | Extrude a plane of connected voxels from a position. |
 | `fill(color, overwrite)` | Fill the entire volume with the specified color index. |
@@ -79,6 +80,16 @@ Check if a point is inside the volume's region bounds (inclusive).
 ### crop
 
 Crop the volume to remove empty space around the voxels.
+
+### downsampleOpaque
+
+Downsample opaque (non-transparent) voxels of the volume by a power-of-two factor (1 << lod).
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `lod` | `integer` | Level of detail shift (step = 1 << lod, valid range 0..30, optional, default: 1). |
 
 ### erasePlane
 

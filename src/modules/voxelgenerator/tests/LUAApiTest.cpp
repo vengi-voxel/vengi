@@ -1434,6 +1434,37 @@ TEST_F(LUAApiTest, testVolumeScaleDown) {
 	run(sceneGraph, script);
 }
 
+TEST_F(LUAApiTest, testVolumeDownsampleOpaque) {
+	const core::String script = R"lua(
+		function main(node, region, color)
+			local pal = node:palette()
+			pal:setColor(1, 255, 0, 0, 255)
+			pal:setColor(2, 0, 255, 0, 128)
+			local volume = node:volume()
+			volume:clear()
+			volume:setVoxel(2, 4, 6, 1)
+			volume:setVoxel(6, 6, 6, 2)
+			volume:downsampleOpaque()
+			local r1 = volume:region()
+			local s1 = r1:size()
+			assert(s1.x == 4 and s1.y == 4 and s1.z == 4, "expected 4x4x4 region after lod 1")
+			assert(volume:voxel(1, 2, 3) == 1, "expected opaque voxel at (1, 2, 3)")
+			assert(volume:voxel(3, 3, 3) == -1, "expected transparent voxel to be skipped")
+			volume:downsampleOpaque(2)
+			local r2 = volume:region()
+			local s2 = r2:size()
+			assert(s2.x == 1 and s2.y == 1 and s2.z == 1, "expected 1x1x1 region after lod 2")
+			assert(volume:voxel(0, 0, 0) == 1, "expected opaque voxel at (0, 0, 0)")
+			local okNeg = pcall(function() volume:downsampleOpaque(-1) end)
+			assert(not okNeg, "negative lod must fail")
+			local okLarge = pcall(function() volume:downsampleOpaque(31) end)
+			assert(not okLarge, "lod >= 31 must fail")
+		end
+	)lua";
+	scenegraph::SceneGraph sceneGraph;
+	run(sceneGraph, script);
+}
+
 TEST_F(LUAApiTest, testVolumeScale) {
 	const core::String script = R"(
 		function main(node, region, color)

@@ -1151,6 +1151,36 @@ static int luaVoxel_volumewrapper_scaleDown(lua_State *s) {
 	return 0;
 }
 
+static int luaVoxel_volumewrapper_downsampleOpaque(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
+	const int lod = (int)luaL_optinteger(s, 2, 1);
+	if (lod < 0 || lod >= 31) {
+		return clua_error(s, "Invalid lod level %i (expected 0..30)", lod);
+	}
+	const voxel::RawVolume *srcVolume = volume->volume();
+	if (srcVolume == nullptr || !srcVolume->valid()) {
+		return clua_error(s, "Invalid volume");
+	}
+	const int step = 1 << lod;
+	const math::Vec3i &srcDims = srcVolume->region().getDimensionsInVoxels();
+	const int32_t dw = (int32_t)(((int64_t)srcDims.x + step - 1) / step);
+	const int32_t dh = (int32_t)(((int64_t)srcDims.y + step - 1) / step);
+	const int32_t dd = (int32_t)(((int64_t)srcDims.z + step - 1) / step);
+	const voxel::Region destRegion(0, 0, 0, dw - 1, dh - 1, dd - 1);
+	if (!app::App::getInstance()->hasEnoughMemory(voxel::RawVolume::size(destRegion))) {
+		return clua_error(s, "Not enough memory to downsample volume");
+	}
+	voxel::RawVolume *destVolume = new voxel::RawVolume(destRegion);
+	if (!destVolume->valid()) {
+		delete destVolume;
+		return clua_error(s, "Failed to allocate destination volume");
+	}
+	voxelutil::downsampleOpaqueVolume(*srcVolume, *destVolume, lod);
+	volume->setVolume(destVolume);
+	volume->update();
+	return 0;
+}
+
 static int luaVoxel_volumewrapper_scaleVolume(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const float sx = (float)luaL_checknumber(s, 2);
@@ -4463,6 +4493,17 @@ static int luaVoxel_volumewrapper_scaleDown_jsonhelp(lua_State* s) {
 	return 1;
 }
 
+static int luaVoxel_volumewrapper_downsampleOpaque_jsonhelp(lua_State* s) {
+	const char *json = R"json({
+		"name": "downsampleOpaque",
+		"summary": "Downsample opaque (non-transparent) voxels of the volume by a power-of-two factor (1 << lod).",
+		"parameters": [
+			{"name": "lod", "type": "integer", "description": "Level of detail shift (step = 1 << lod, valid range 0..30, optional, default: 1).", "optional": true}
+		]})json";
+	lua_pushstring(s, json);
+	return 1;
+}
+
 static int luaVoxel_volumewrapper_scaleVolume_jsonhelp(lua_State* s) {
 	const char *json = R"json({
 		"name": "scale",
@@ -7006,6 +7047,7 @@ void luaVoxel_prepareState(lua_State* s) {
 		{"rotateDegrees", luaVoxel_volumewrapper_rotateVolumeDegrees, luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp},
 		{"scaleUp", luaVoxel_volumewrapper_scaleUp, luaVoxel_volumewrapper_scaleUp_jsonhelp},
 		{"scaleDown", luaVoxel_volumewrapper_scaleDown, luaVoxel_volumewrapper_scaleDown_jsonhelp},
+		{"downsampleOpaque", luaVoxel_volumewrapper_downsampleOpaque, luaVoxel_volumewrapper_downsampleOpaque_jsonhelp},
 		{"scale", luaVoxel_volumewrapper_scaleVolume, luaVoxel_volumewrapper_scaleVolume_jsonhelp},
 		{"remapToPalette", luaVoxel_volumewrapper_remapToPalette, luaVoxel_volumewrapper_remapToPalette_jsonhelp},
 		{"fillPlane", luaVoxel_volumewrapper_fillPlane, luaVoxel_volumewrapper_fillPlane_jsonhelp},
