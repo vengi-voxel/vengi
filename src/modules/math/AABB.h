@@ -20,14 +20,14 @@ public:
 	AABB(const typename Vec3Of<TYPE>::Type& mins, const typename Vec3Of<TYPE>::Type& maxs);
 	AABB(TYPE minsX, TYPE minsY, TYPE minsZ, TYPE maxsX, TYPE maxsY, TYPE maxsZ);
 
-	static AABB<TYPE> construct(const typename Vec3Of<TYPE>::Type* vertices, size_t size) {
+	static AABB<TYPE> construct(const typename Vec3Of<TYPE>::Type* vertices, int size) {
 		static constexpr TYPE max = (std::numeric_limits<TYPE>::max)();
 		static constexpr TYPE min = (std::numeric_limits<TYPE>::min)();
 
 		typename Vec3Of<TYPE>::Type mins(max);
 		typename Vec3Of<TYPE>::Type maxs(min);
 
-		for (size_t i = 0u; i < size; ++i) {
+		for (int i = 0u; i < size; ++i) {
 			const typename Vec3Of<TYPE>::Type& v = vertices[i];
 			if (v.x > maxs.x) {
 				maxs.x = v.x;
