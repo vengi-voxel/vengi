@@ -671,7 +671,7 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(clientBloomPasses);
 	const core::VarDef clientDebugShadow(cfg::ClientDebugShadow, false, N_("Debug shadows"), _("Activate shadow debug rendering"));
 	core::Var::registerVar(clientDebugShadow);
-	const core::VarDef clientShadowMapSize(cfg::ClientShadowMapSize, 4096, N_("Shadow map size"), _("The size of the shadow map"));
+	const core::VarDef clientShadowMapSize(cfg::ClientShadowMapSize, 1024, N_("Shadow map size"), _("The size of the shadow map"));
 	core::Var::registerVar(clientShadowMapSize);
 	const core::VarDef clientDebugShadowMapCascade(cfg::ClientDebugShadowMapCascade, false, N_("Debug cascades"), _("Activate cascade shadow map debug rendering"));
 	core::Var::registerVar(clientDebugShadowMapCascade);

@@ -115,4 +115,102 @@ namespace voxelutil {
 	return destVolume;
 }
 
+CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueSliceRange(const voxel::Voxel *srcData, int32_t sw, int32_t maxW,
+																int32_t maxH, int32_t sd, int64_t srcZStride,
+																voxel::Voxel *dstData, int32_t dw, int64_t dstZStride,
+																int lod, int32_t lzStart, int32_t lzEnd) {
+	const int step = 1 << lod;
+	for (int32_t lz = lzStart; lz < lzEnd; ++lz) {
+		const int64_t z0 = (int64_t)lz * step;
+		const int32_t z1 = (int32_t)core_min(z0 + step, (int64_t)sd);
+		voxel::Voxel *dstSlice = dstData + (int64_t)lz * dstZStride;
+		for (int32_t z = (int32_t)z0; z < z1; ++z) {
+			const voxel::Voxel *srcSlice = srcData + (int64_t)z * srcZStride;
+			for (int32_t y = 0; y < maxH; ++y) {
+				const voxel::Voxel *srcRow = srcSlice + (int64_t)y * sw;
+				voxel::Voxel *dstRow = dstSlice + (int64_t)(y >> lod) * dw;
+				for (int32_t x = 0; x < maxW; ++x) {
+					const voxel::Voxel &v = srcRow[x];
+					const voxel::VoxelType mat = v.getMaterial();
+					if (voxel::isBlocked(mat) && !voxel::isTransparent(mat)) {
+						dstRow[x >> lod].overwrite(v);
+					}
+				}
+			}
+		}
+	}
+}
+
+CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
+													 int lod) {
+	if (!srcVol.valid() || !dstVol.valid() || lod < 0 || lod >= 31) {
+		return;
+	}
+	core_trace_scoped(DownsampleOpaqueVolume);
+
+	const int step = 1 << lod;
+	const voxel::Region &srcRegion = srcVol.region();
+	const int32_t sw = srcRegion.getWidthInVoxels();
+	const int32_t sh = srcRegion.getHeightInVoxels();
+	const int32_t sd = srcRegion.getDepthInVoxels();
+	const int64_t srcZStride = srcRegion.stride();
+	const voxel::Voxel *srcData = srcVol.linearVoxels();
+
+	const voxel::Region &dstRegion = dstVol.region();
+	const int32_t dw = dstRegion.getWidthInVoxels();
+	const int32_t dh = dstRegion.getHeightInVoxels();
+	const int32_t dd = dstRegion.getDepthInVoxels();
+	const int64_t dstZStride = dstRegion.stride();
+	voxel::Voxel *dstData = dstVol.linearVoxels();
+
+	const int32_t lxMax = (int32_t)core_min((int64_t)dw, ((int64_t)sw + step - 1) / step);
+	const int32_t lyMax = (int32_t)core_min((int64_t)dh, ((int64_t)sh + step - 1) / step);
+	const int32_t lzMax = (int32_t)core_min((int64_t)dd, ((int64_t)sd + step - 1) / step);
+	if (lxMax <= 0 || lyMax <= 0 || lzMax <= 0) {
+		return;
+	}
+
+	if (srcData == nullptr || dstData == nullptr) {
+		const math::Vec3i srcLower = srcRegion.getLowerCorner();
+		const math::Vec3i dstLower = dstRegion.getLowerCorner();
+		for (int32_t lz = 0; lz < lzMax; ++lz) {
+			const int64_t z0 = (int64_t)lz * step;
+			const int32_t z1 = (int32_t)core_min(z0 + step, (int64_t)sd);
+			for (int32_t ly = 0; ly < lyMax; ++ly) {
+				const int64_t y0 = (int64_t)ly * step;
+				const int32_t y1 = (int32_t)core_min(y0 + step, (int64_t)sh);
+				for (int32_t lx = 0; lx < lxMax; ++lx) {
+					const int64_t x0 = (int64_t)lx * step;
+					const int32_t x1 = (int32_t)core_min(x0 + step, (int64_t)sw);
+					bool found = false;
+					for (int32_t y = y1 - 1; y >= (int32_t)y0 && !found; --y) {
+						for (int32_t z = (int32_t)z0; z < z1 && !found; ++z) {
+							for (int32_t x = (int32_t)x0; x < x1; ++x) {
+								const voxel::Voxel &v = srcVol.voxel(srcLower.x + x, srcLower.y + y, srcLower.z + z);
+								if (voxel::isBlocked(v.getMaterial()) && !voxel::isTransparent(v.getMaterial())) {
+									dstVol.setVoxelOverwrite(dstLower.x + lx, dstLower.y + ly, dstLower.z + lz, v);
+									found = true;
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return;
+	}
+
+	const int32_t maxW = (int32_t)core_min((int64_t)sw, (int64_t)dw * step);
+	const int32_t maxH = (int32_t)core_min((int64_t)sh, (int64_t)dh * step);
+	if (lzMax >= 8 && (int64_t)sw * sh * sd >= 65536) {
+		app::for_parallel(0, lzMax, [=](int start, int end) {
+			downsampleOpaqueSliceRange(srcData, sw, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, start,
+									   end);
+		});
+	} else {
+		downsampleOpaqueSliceRange(srcData, sw, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, 0, lzMax);
+	}
+}
+
 } // namespace voxelutil

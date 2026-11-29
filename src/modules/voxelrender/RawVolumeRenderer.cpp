@@ -38,6 +38,7 @@
 #include "voxel/Region.h"
 #include "voxel/SurfaceExtractor.h"
 #include "voxel/Voxel.h"
+#include "voxelutil/VolumeRescaler.h"
 #include "voxelutil/VolumeVisitor.h"
 #include "RenderUtil.h"
 #include "math/Mat4f.h"
@@ -831,88 +832,6 @@ void RawVolumeRenderer::bindDrawInstances(const DrawInstanceData *data, int coun
 	core_assert_always(_drawInstanceSSBO.bind(3));
 }
 
-CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueSliceRange(const voxel::Voxel *srcData, int32_t sw, int32_t sh,
-																int32_t sd, int64_t srcZStride, voxel::Voxel *dstData,
-																int32_t dw, int64_t dstZStride, int lod, int32_t lzStart,
-																int32_t lzEnd) {
-	const int step = 1 << lod;
-	for (int32_t lz = lzStart; lz < lzEnd; ++lz) {
-		const int32_t z0 = lz * step;
-		const int32_t z1 = core_min(z0 + step, sd);
-		voxel::Voxel *dstSlice = dstData + (int64_t)lz * dstZStride;
-		for (int32_t z = z0; z < z1; ++z) {
-			const voxel::Voxel *srcSlice = srcData + (int64_t)z * srcZStride;
-			for (int32_t y = 0; y < sh; ++y) {
-				const voxel::Voxel *srcRow = srcSlice + (int64_t)y * sw;
-				voxel::Voxel *dstRow = dstSlice + (int64_t)(y >> lod) * dw;
-				for (int32_t x = 0; x < sw; ++x) {
-					const voxel::Voxel &v = srcRow[x];
-					const voxel::VoxelType mat = v.getMaterial();
-					if (voxel::isBlocked(mat) && !voxel::isTransparent(mat)) {
-						dstRow[x >> lod].overwrite(v);
-					}
-				}
-			}
-		}
-	}
-}
-
-CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
-															int lod) {
-	const int step = 1 << lod;
-	const voxel::Region &srcRegion = srcVol.region();
-	const int32_t sw = srcRegion.getWidthInVoxels();
-	const int32_t sh = srcRegion.getHeightInVoxels();
-	const int32_t sd = srcRegion.getDepthInVoxels();
-	const int64_t srcZStride = srcRegion.stride();
-	const voxel::Voxel *srcData = srcVol.linearVoxels();
-
-	const voxel::Region &dstRegion = dstVol.region();
-	const int32_t dw = dstRegion.getWidthInVoxels();
-	const int32_t dh = dstRegion.getHeightInVoxels();
-	const int32_t dd = dstRegion.getDepthInVoxels();
-	const int64_t dstZStride = dstRegion.stride();
-	voxel::Voxel *dstData = dstVol.linearVoxels();
-
-	if (srcData == nullptr || dstData == nullptr) {
-		const math::Vec3i lower = srcRegion.getLowerCorner();
-		for (int32_t lz = 0; lz < dd; ++lz) {
-			const int32_t z0 = lz * step;
-			const int32_t z1 = core_min(z0 + step, sd);
-			for (int32_t ly = 0; ly < dh; ++ly) {
-				const int32_t y0 = ly * step;
-				const int32_t y1 = core_min(y0 + step, sh);
-				for (int32_t lx = 0; lx < dw; ++lx) {
-					const int32_t x0 = lx * step;
-					const int32_t x1 = core_min(x0 + step, sw);
-					bool found = false;
-					for (int32_t y = y1 - 1; y >= y0 && !found; --y) {
-						for (int32_t z = z0; z < z1 && !found; ++z) {
-							for (int32_t x = x0; x < x1; ++x) {
-								const voxel::Voxel &v = srcVol.voxel(lower.x + x, lower.y + y, lower.z + z);
-								if (voxel::isBlocked(v.getMaterial()) && !voxel::isTransparent(v.getMaterial())) {
-									dstVol.setVoxelOverwrite(lx, ly, lz, v);
-									found = true;
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		return;
-	}
-
-	if (dd >= 8 && (int64_t)sw * sh * sd >= 65536) {
-		app::for_parallel(0, dd, [=](int start, int end) {
-			downsampleOpaqueSliceRange(srcData, sw, sh, sd, srcZStride, dstData, dw, dstZStride, lod, start, end);
-		});
-	} else {
-		downsampleOpaqueSliceRange(srcData, sw, sh, sd, srcZStride, dstData, dw, dstZStride, lod, 0, dd);
-	}
-}
-
 CORE_NO_SANITIZE_ADDRESS static void packLodMeshChunks(const core::DynamicArray<voxel::ChunkMesh> &chunks,
 													   const math::Vec3f &lowerF, const math::Vec3f &maxCornerF,
 													   float stepF, voxel::VoxelVertex *verticesBuf,
@@ -994,7 +913,7 @@ bool RawVolumeRenderer::ensureLodMesh(const voxel::MeshStatePtr &meshState, int 
 	if (!lodVol.valid()) {
 		return false;
 	}
-	downsampleOpaqueVolume(*srcVol, lodVol, lod);
+	voxelutil::downsampleOpaqueVolume(*srcVol, lodVol, lod);
 
 	const palette::Palette &pal = meshState->palette(bufferIndex);
 	constexpr int32_t chunkStep = 62;

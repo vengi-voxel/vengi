@@ -4,6 +4,7 @@
 #pragma once
 
 #include "app/ForParallel.h"
+#include "core/Common.h"
 #include "core/TraceScoped.h"
 #include "core/ProgressScope.h"
 #include "palette/Palette.h"
@@ -239,5 +240,15 @@ void scaleDown(const SourceVolume &sourceVolume, const palette::Palette &palette
 [[nodiscard]] voxel::RawVolume *scaleVolume(const voxel::RawVolume *srcVolume, const math::Vec3f &scale,
 											const math::Vec3f &normalizedPivot = math::Vec3f(0.0f),
 											voxel::VoxelSampling sampling = voxel::VoxelSampling::Nearest);
+
+/**
+ * @brief Downsamples solid, non-transparent (opaque) voxels from @p srcVol into @p dstVol
+ *        by a power-of-two factor (@c 1 << @p lod).
+ * @param[in] srcVol The source volume
+ * @param[out] dstVol The destination volume
+ * @param[in] lod Level of detail shift (step = 1 << lod). Must be in [0, 30].
+ */
+CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
+													 int lod);
 
 } // namespace voxelutil

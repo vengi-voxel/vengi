@@ -368,4 +368,128 @@ TEST_F(VolumeRescalerTest, testScaleVolumeThinWallPreserved) {
 	EXPECT_GE(wallThickness, 3) << "Thin wall should be at least 3 voxels thick after 3x scale";
 }
 
+TEST_F(VolumeRescalerTest, testDownsampleOpaqueVolumeBasic) {
+	voxel::RawVolume src({-4, 11});
+	const voxel::Voxel v1 = voxel::createVoxel(voxel::VoxelType::Generic, 5);
+	const voxel::Voxel v2 = voxel::createVoxel(voxel::VoxelType::Generic, 12);
+	const voxel::Voxel t1 = voxel::createVoxel(voxel::VoxelType::Transparent, 3);
+	const voxel::Voxel t2 = voxel::createVoxel(voxel::VoxelType::Transparent, 9);
+
+	src.setVoxel(-4, -4, -4, v1); // rel (0, 0, 0)
+	src.setVoxel(-3, -4, -4, t2); // rel (1, 0, 0) - transparent in same cell must not overwrite v1
+	src.setVoxel(-1, 2, 7, v2);	  // rel (3, 6, 11)
+	src.setVoxel(10, 10, 10, t1); // rel (14, 14, 14) - transparent must be skipped
+
+	{
+		voxel::RawVolume dst({0, 7});
+		voxelutil::downsampleOpaqueVolume(src, dst, 1);
+		EXPECT_EQ(2, voxelutil::countVoxels(dst));
+		EXPECT_EQ(v1, dst.voxel(0, 0, 0));
+		EXPECT_EQ(v2, dst.voxel(1, 3, 5));
+		EXPECT_TRUE(voxel::isAir(dst.voxel(7, 7, 7).getMaterial()));
+	}
+	{
+		voxel::RawVolume dst({0, 3});
+		voxelutil::downsampleOpaqueVolume(src, dst, 2);
+		EXPECT_EQ(2, voxelutil::countVoxels(dst));
+		EXPECT_EQ(v1, dst.voxel(0, 0, 0));
+		EXPECT_EQ(v2, dst.voxel(0, 1, 2));
+		EXPECT_TRUE(voxel::isAir(dst.voxel(3, 3, 3).getMaterial()));
+	}
+	{
+		voxel::RawVolume dst({0, 1});
+		voxelutil::downsampleOpaqueVolume(src, dst, 3);
+		EXPECT_EQ(2, voxelutil::countVoxels(dst));
+		EXPECT_EQ(v1, dst.voxel(0, 0, 0));
+		EXPECT_EQ(v2, dst.voxel(0, 0, 1));
+		EXPECT_TRUE(voxel::isAir(dst.voxel(1, 1, 1).getMaterial()));
+	}
+
+	// Odd dimensions: partial trailing block at index 4 maps to cell 2 at LOD 1
+	voxel::RawVolume oddSrc({0, 4});
+	oddSrc.setVoxel(4, 4, 4, v1);
+	oddSrc.setVoxel(0, 0, 0, t1);
+	voxel::RawVolume oddDst({0, 2});
+	voxelutil::downsampleOpaqueVolume(oddSrc, oddDst, 1);
+	EXPECT_EQ(1, voxelutil::countVoxels(oddDst));
+	EXPECT_EQ(v1, oddDst.voxel(2, 2, 2));
+	EXPECT_TRUE(voxel::isAir(oddDst.voxel(0, 0, 0).getMaterial()));
+}
+
+TEST_F(VolumeRescalerTest, testDownsampleOpaqueVolumeParallelPath) {
+	voxel::RawVolume src({0, 63});
+	const voxel::Voxel v1 = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	const voxel::Voxel v2 = voxel::createVoxel(voxel::VoxelType::Generic, 2);
+	const voxel::Voxel v3 = voxel::createVoxel(voxel::VoxelType::Generic, 3);
+	const voxel::Voxel t1 = voxel::createVoxel(voxel::VoxelType::Transparent, 4);
+
+	src.setVoxel(0, 0, 0, v1);
+	src.setVoxel(3, 5, 7, v2);
+	src.setVoxel(63, 63, 63, v3);
+	src.setVoxel(10, 10, 10, t1);
+
+	voxel::RawVolume dst({0, 31});
+	voxelutil::downsampleOpaqueVolume(src, dst, 1);
+	EXPECT_EQ(3, voxelutil::countVoxels(dst));
+	EXPECT_EQ(v1, dst.voxel(0, 0, 0));
+	EXPECT_EQ(v2, dst.voxel(1, 2, 3));
+	EXPECT_EQ(v3, dst.voxel(31, 31, 31));
+	EXPECT_TRUE(voxel::isAir(dst.voxel(5, 5, 5).getMaterial()));
+}
+
+TEST_F(VolumeRescalerTest, testDownsampleOpaqueVolumeSparseAndDstOffset) {
+	struct ScopedChunkThreshold {
+		int prev;
+		explicit ScopedChunkThreshold(int next) : prev(voxel::RawVolume::chunkedStorageThreshold()) {
+			voxel::RawVolume::setChunkedStorageThreshold(next);
+		}
+		~ScopedChunkThreshold() {
+			voxel::RawVolume::setChunkedStorageThreshold(prev);
+		}
+	} scopedThreshold(16);
+
+	voxel::RawVolume src({-8, 15});
+	ASSERT_TRUE(src.isSparse());
+	ASSERT_EQ(nullptr, src.linearVoxels());
+
+	const voxel::Voxel v1 = voxel::createVoxel(voxel::VoxelType::Generic, 7);
+	const voxel::Voxel v2 = voxel::createVoxel(voxel::VoxelType::Generic, 19);
+	const voxel::Voxel t1 = voxel::createVoxel(voxel::VoxelType::Transparent, 8);
+
+	src.setVoxel(-8, -8, -8, v1); // rel (0, 0, 0) -> (0, 0, 0)
+	src.setVoxel(-7, -8, -8, t1); // rel (1, 0, 0) -> same cell, transparent skipped
+	src.setVoxel(-4, -4, -4, t1); // rel (4, 4, 4) -> (1, 1, 1), transparent skipped
+	src.setVoxel(15, 7, -1, v2);  // rel (23, 15, 7) -> (5, 3, 1)
+
+	voxel::RawVolume dst(voxel::Region(10, 20, 30, 15, 25, 35));
+	voxelutil::downsampleOpaqueVolume(src, dst, 2);
+	EXPECT_EQ(2, voxelutil::countVoxels(dst));
+	EXPECT_EQ(v1, dst.voxel(10, 20, 30));
+	EXPECT_EQ(v2, dst.voxel(15, 23, 31));
+	EXPECT_TRUE(voxel::isAir(dst.voxel(11, 21, 31).getMaterial()));
+}
+
+TEST_F(VolumeRescalerTest, testDownsampleOpaqueVolumeEdgeCases) {
+	voxel::RawVolume src({0, 7});
+	const voxel::Voxel v1 = voxel::createVoxel(voxel::VoxelType::Generic, 4);
+	const voxel::Voxel v2 = voxel::createVoxel(voxel::VoxelType::Generic, 5);
+	src.setVoxel(1, 1, 1, v1);
+	src.setVoxel(7, 7, 7, v2);
+
+	{
+		voxel::RawVolume dst({0, 3});
+		voxelutil::downsampleOpaqueVolume(src, dst, -1);
+		EXPECT_EQ(0, voxelutil::countVoxels(dst));
+		voxelutil::downsampleOpaqueVolume(src, dst, 31);
+		EXPECT_EQ(0, voxelutil::countVoxels(dst));
+	}
+	{
+		// Smaller dst than ceil(srcDim / step) should safely downsample the overlapping prefix
+		voxel::RawVolume smallDst({0, 1});
+		voxelutil::downsampleOpaqueVolume(src, smallDst, 1);
+		EXPECT_EQ(1, voxelutil::countVoxels(smallDst));
+		EXPECT_EQ(v1, smallDst.voxel(0, 0, 0));
+	}
+}
+
 } // namespace voxelutil
