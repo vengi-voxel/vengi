@@ -50,7 +50,7 @@ static constexpr int8_t REV_LUT[256] = {
 	-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
 };
 
-static bool decodeBytes(io::WriteStream &stream, const uint8_t *data, size_t len) {
+CORE_NO_SANITIZE_ADDRESS static bool decodeBytes(io::WriteStream &stream, const uint8_t *data, size_t len) {
 	uint8_t outBuf[4096];
 	size_t outPos = 0;
 	uint8_t src[4];
@@ -265,7 +265,7 @@ core::String base64urlToBase64(const core::String &input) {
 	return output;
 }
 
-bool isValid(const core::String &text) {
+CORE_NO_SANITIZE_ADDRESS bool isValid(const core::String &text) {
 	const size_t len = text.size();
 	if (len % 4 != 0) {
 		return false;

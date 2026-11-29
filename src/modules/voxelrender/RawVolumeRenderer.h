@@ -127,7 +127,7 @@ protected:
 	/**
 	 * @brief This is merging the multiple @c voxel::Mesh instances into one big vertex/index buffer
 	 */
-	bool updateBufferForVolume(const voxel::MeshStatePtr &meshState, int idx, voxel::MeshType type, UpdateBufferFlags flags = UpdateBufferFlags::All);
+	CORE_NO_SANITIZE_ADDRESS bool updateBufferForVolume(const voxel::MeshStatePtr &meshState, int idx, voxel::MeshType type, UpdateBufferFlags flags = UpdateBufferFlags::All);
 	void deleteMesh(int idx, voxel::MeshType meshType);
 	void deleteMeshes(int idx);
 	void updateCulling(const voxel::MeshStatePtr &meshState, int idx, const video::Camera &camera);

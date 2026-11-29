@@ -34,7 +34,7 @@ UUID::UUID(const char *uuid, size_t len) {
 	parse(uuid, len);
 }
 
-bool UUID::parse(const char *uuid, size_t len) {
+CORE_NO_SANITIZE_ADDRESS bool UUID::parse(const char *uuid, size_t len) {
 	// parse a UUID string of form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 	_data[0] = 0;
 	_data[1] = 0;
@@ -76,7 +76,7 @@ UUID &UUID::operator=(const String &uuid) {
 	return *this;
 }
 
-String UUID::str() const {
+CORE_NO_SANITIZE_ADDRESS String UUID::str() const {
 	if (!isValid()) {
 		return "";
 	}

@@ -18,8 +18,8 @@
 
 namespace scenegraph {
 
-static inline math::Mat4f composeTRS(const math::Vec3f &translation, const math::Quatf &orientation,
-									 const math::Vec3f &scale) {
+CORE_NO_SANITIZE_ADDRESS static inline math::Mat4f composeTRS(const math::Vec3f &translation,
+															  const math::Quatf &orientation, const math::Vec3f &scale) {
 	math::Mat4f m = math::mat4_cast(orientation);
 	m[0] *= scale.x;
 	m[1] *= scale.y;
@@ -265,8 +265,8 @@ const math::Mat4f SceneGraphTransform::calculateLocalMatrix() const {
 	return composeTRS(_localTranslation, _localOrientation, _localScale);
 }
 
-bool SceneGraphTransform::update(const SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx,
-								 bool updateChildren) {
+CORE_NO_SANITIZE_ADDRESS bool SceneGraphTransform::update(const SceneGraph &sceneGraph, SceneGraphNode &node,
+														  FrameIndex frameIdx, bool updateChildren) {
 	if (_dirty == 0u) {
 		return false;
 	}

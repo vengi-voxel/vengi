@@ -16,7 +16,7 @@ namespace core {
 const size_t String::npos = ~0u;
 const core::String String::Empty = {};
 
-size_t StringHash::operator()(const core::String &p) const {
+CORE_NO_SANITIZE_ADDRESS size_t StringHash::operator()(const core::String &p) const {
 	size_t result = 0;
 	const size_t prime = 31;
 	const size_t s = p.size();

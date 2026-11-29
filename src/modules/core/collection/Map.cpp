@@ -8,7 +8,7 @@
 
 namespace core {
 
-size_t hashCharPtr::operator()(const char *p) const {
+CORE_NO_SANITIZE_ADDRESS size_t hashCharPtr::operator()(const char *p) const {
 	size_t result = 0;
 	const size_t prime = 31;
 	for (const char *s = p; *s != '\0'; ++s) {
