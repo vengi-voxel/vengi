@@ -658,6 +658,9 @@ msgstr ""
 msgid "Reset visibility###ResetVisibility"
 msgstr ""
 
+msgid "Reset sizing###ResetSizing"
+msgstr ""
+
 msgid "(Main menu bar)"
 msgstr ""
 
@@ -2129,6 +2132,14 @@ msgid ""
 "Print mcp.json for MCP clients using the current network settings and quit"
 msgstr ""
 
+msgid "Draw with one finger"
+msgstr ""
+
+msgid ""
+"In Edit Mode, drag one finger to use the brush and two fingers to move or "
+"zoom the camera"
+msgstr ""
+
 msgid "Pen pressure controls radius"
 msgstr ""
 
@@ -2156,7 +2167,7 @@ msgstr ""
 msgid "Emulate pen"
 msgstr ""
 
-msgid "Treat the primary pointer as a pen and map speed to pressure"
+msgid "Map mouse movement speed to pressure in Edit Mode"
 msgstr ""
 
 msgid "Save the current viewport as screenshot"
@@ -2169,6 +2180,12 @@ msgid "Toggle locked mouse look (FPS-style camera rotation)"
 msgstr ""
 
 msgid "Save the current scene to the given file"
+msgstr ""
+
+msgid "Save the scene as a Vengi project"
+msgstr ""
+
+msgid "Export a copy of the current scene"
 msgstr ""
 
 msgid "Save the selection from the current active model node"
@@ -2774,6 +2791,9 @@ msgstr ""
 msgid "Save as"
 msgstr ""
 
+msgid "Export"
+msgstr ""
+
 msgid "Save selection"
 msgstr ""
 
@@ -3202,9 +3222,6 @@ msgstr ""
 msgid "Slab6"
 msgstr ""
 
-msgid "Export"
-msgstr ""
-
 msgid "Auto normals"
 msgstr ""
 
@@ -3309,7 +3326,7 @@ msgstr ""
 msgid "Layout"
 msgstr ""
 
-msgid "Pen"
+msgid "Touch and Pen"
 msgstr ""
 
 msgid "Viewport"
@@ -4172,6 +4189,9 @@ msgid "Ace Of Spades"
 msgstr ""
 
 msgid "Minimal"
+msgstr ""
+
+msgid "Compact"
 msgstr ""
 
 msgid "Default"
