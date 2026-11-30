@@ -7442,6 +7442,23 @@ bool SceneManager::nodeSetProperty(const core::UUID &nodeUUID, const core::Strin
 	return false;
 }
 
+bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties) {
+	beforeSceneMutation();
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || isLocked()) {
+		return false;
+	}
+	bool changed = false;
+	for (const auto *entry : properties) {
+		changed |= node->setProperty(entry->key, entry->value);
+	}
+	if (changed) {
+		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+		markDirty();
+	}
+	return true;
+}
+
 bool SceneManager::nodeRemoveProperty(int nodeId, const core::String &key) {
 	beforeSceneMutation();
 	if (isLocked()) {

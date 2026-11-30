@@ -910,6 +910,7 @@ public:
 	bool nodeAllAddKeyFrames(scenegraph::FrameIndex frameIdx);
 	bool nodeMove(const core::UUID &sourceNodeUUID, const core::UUID &targetNodeUUID, scenegraph::NodeMoveFlag flags);
 	bool nodeSetProperty(const core::UUID &nodeUUID, const core::String &key, const core::String &value);
+	bool nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties);
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
