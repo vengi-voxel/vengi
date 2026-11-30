@@ -5,6 +5,7 @@
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
 #include "core/ScopedPtr.h"
+#include "core/collection/StringSet.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
 #include "io/ZipArchive.h"
@@ -556,6 +557,96 @@ TEST_F(ThreeMFFormatTest, testOmitTransparent) {
 			EXPECT_EQ(1, voxelutil::countVoxels(*node->volume()));
 		}
 	}
+}
+
+TEST_F(ThreeMFFormatTest, testTargetColorsExport) {
+	util::ScopedVarChange targetColors(cfg::VoxformatTargetColors, "4");
+	util::ScopedVarChange omitTransparent(cfg::Voxformat3MFOmitTransparent, "true");
+	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+
+	palette::Palette pal;
+	pal.setSize(11);
+	pal.setColor(0, color::RGBA(0, 0, 0, 0));
+	pal.setColor(1, color::RGBA(255, 0, 0, 255));
+	pal.setColor(2, color::RGBA(0, 255, 0, 255));
+	pal.setColor(3, color::RGBA(0, 0, 255, 255));
+	pal.setColor(4, color::RGBA(255, 255, 0, 255));
+	pal.setColor(5, color::RGBA(255, 0, 255, 255));
+	pal.setColor(6, color::RGBA(0, 255, 255, 255));
+	pal.setColor(7, color::RGBA(255, 128, 0, 255));
+	pal.setColor(8, color::RGBA(128, 0, 255, 255));
+	pal.setColor(9, color::RGBA(200, 200, 200, 128));
+	pal.setColor(10, color::RGBA(10, 20, 30, 100));
+
+	voxel::RawVolume volA(voxel::Region(0, 0, 0, 4, 0, 0));
+	ASSERT_TRUE(volA.setVoxel(0, 0, 0, voxel::createVoxel(pal, 1)));
+	ASSERT_TRUE(volA.setVoxel(1, 0, 0, voxel::createVoxel(pal, 2)));
+	ASSERT_TRUE(volA.setVoxel(2, 0, 0, voxel::createVoxel(pal, 3)));
+	ASSERT_TRUE(volA.setVoxel(3, 0, 0, voxel::createVoxel(pal, 4)));
+	ASSERT_TRUE(volA.setVoxel(4, 0, 0, voxel::createVoxel(pal, 9)));
+
+	voxel::RawVolume volB(voxel::Region(0, 0, 0, 3, 0, 0));
+	ASSERT_TRUE(volB.setVoxel(0, 0, 0, voxel::createVoxel(pal, 5)));
+	ASSERT_TRUE(volB.setVoxel(1, 0, 0, voxel::createVoxel(pal, 6)));
+	ASSERT_TRUE(volB.setVoxel(2, 0, 0, voxel::createVoxel(pal, 7)));
+	ASSERT_TRUE(volB.setVoxel(3, 0, 0, voxel::createVoxel(pal, 8)));
+
+	voxel::RawVolume volGlass(voxel::Region(0, 0, 0, 0, 0, 0));
+	ASSERT_TRUE(volGlass.setVoxel(0, 0, 0, voxel::createVoxel(pal, 10)));
+
+	scenegraph::SceneGraph sceneGraph;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("a");
+		node.setPalette(pal);
+		node.setUnownedVolume(&volA);
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("b");
+		node.setPalette(pal);
+		node.setUnownedVolume(&volB);
+		node.transform(0).setLocalTranslation(math::Vec3f(0.0f, 3.0f, 0.0f));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("glass");
+		node.setPalette(pal);
+		node.setUnownedVolume(&volGlass);
+		node.transform(0).setLocalTranslation(math::Vec3f(0.0f, 6.0f, 0.0f));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	sceneGraph.updateTransforms();
+
+	ThreeMFFormat format;
+	const io::ArchivePtr archive = helper_archive();
+	ASSERT_TRUE(format.save(sceneGraph, "quantized4.3mf", archive, testSaveCtx));
+
+	core::StringSet exportedColors;
+	{
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("quantized4.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+		EXPECT_EQ(nullptr, strstr(xml.c_str(), "name=\"glass\"")) << xml.c_str();
+		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<m:color color=\"")) != nullptr; cursor += 16) {
+			const char *end = strchr(cursor + 16, '"');
+			ASSERT_NE(nullptr, end);
+			const core::String hex(cursor + 16, (size_t)(end - (cursor + 16)));
+			EXPECT_EQ(9u, hex.size()) << hex.c_str();
+			EXPECT_EQ("ff", hex.substr(7, 2)) << hex.c_str();
+			exportedColors.insert(hex);
+		}
+	}
+	EXPECT_GT(exportedColors.size(), 0u);
+	EXPECT_LE(exportedColors.size(), 4u);
 }
 
 } // namespace voxelformat

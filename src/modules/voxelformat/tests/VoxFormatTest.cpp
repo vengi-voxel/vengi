@@ -696,4 +696,57 @@ TEST_F(VoxFormatTest, testTeardownTDCZCustomChunk) {
 	EXPECT_EQ(1, voxelutil::countVoxels(*node->volume()));
 }
 
+TEST_F(VoxFormatTest, testTargetColorsExport) {
+	util::ScopedVarChange targetColors(cfg::VoxformatTargetColors, "4");
+	palette::Palette pal;
+	pal.setSize(9);
+	pal.setColor(0, color::RGBA(0, 0, 0, 0));
+	pal.setColor(1, color::RGBA(255, 0, 0, 255));
+	pal.setColor(2, color::RGBA(0, 255, 0, 255));
+	pal.setColor(3, color::RGBA(0, 0, 255, 255));
+	pal.setColor(4, color::RGBA(255, 255, 0, 255));
+	pal.setColor(5, color::RGBA(255, 0, 255, 255));
+	pal.setColor(6, color::RGBA(0, 255, 255, 255));
+	pal.setColor(7, color::RGBA(255, 128, 0, 255));
+	pal.setColor(8, color::RGBA(128, 0, 255, 255));
+
+	voxel::RawVolume vol(voxel::Region(0, 0, 0, 7, 0, 0));
+	for (int x = 0; x < 8; ++x) {
+		ASSERT_TRUE(vol.setVoxel(x, 0, 0, voxel::createVoxel(pal, x + 1)));
+	}
+	scenegraph::SceneGraph sceneGraph;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("colors");
+		node.setPalette(pal);
+		node.setUnownedVolume(&vol);
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	sceneGraph.updateTransforms();
+
+	VoxFormat format;
+	const io::ArchivePtr archive = helper_archive();
+	ASSERT_TRUE(format.save(sceneGraph, "quantized4.vox", archive, testSaveCtx));
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.load("quantized4.vox", archive, loaded, testLoadCtx));
+	const scenegraph::SceneGraphNode *node = loaded.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	ASSERT_NE(nullptr, node->volume());
+	EXPECT_EQ(8, voxelutil::countVoxels(*node->volume()));
+
+	bool used[palette::PaletteMaxColors] = {};
+	voxelutil::visitVolume(*node->volume(), [&used](int, int, int, const voxel::Voxel &voxel) {
+		used[voxel.getColor()] = true;
+	});
+	int usedCount = 0;
+	for (int i = 0; i < palette::PaletteMaxColors; ++i) {
+		if (used[i]) {
+			++usedCount;
+		}
+	}
+	EXPECT_GT(usedCount, 0);
+	EXPECT_LE(usedCount, 4);
+}
+
 } // namespace voxelformat

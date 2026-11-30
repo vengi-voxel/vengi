@@ -76,8 +76,8 @@ bool FormatConfig::init() {
 		N_("The RGB color flatten factor for importing color and mesh formats"), core::CV_NOPERSIST);
 	core::registerVar(voxformatRGBFlattenFactor);
 	const core::VarDef voxformatTargetColors(
-		cfg::VoxformatTargetColors, 0, 0, 256, N_("Target"),
-		N_("Target number of colors after voxelization (0 = no limit, otherwise quantize to this amount)"),
+		cfg::VoxformatTargetColors, 0, 0, 256, N_("Target colors"),
+		N_("Target number of colors for palettes on import and export (0 = no limit, otherwise quantize to this amount)"),
 		core::CV_NOPERSIST);
 	core::registerVar(voxformatTargetColors);
 	const core::VarDef voxformatSaveVisibleOnly(cfg::VoxformatSaveVisibleOnly, false, N_("Save visible only"),
@@ -450,6 +450,7 @@ static const FormatVarMeta g_formatCVars[] = {
 	{cfg::VoxformatEmptyPaletteIndex, FormatCVarFlag_Save, {&VENGIFormat::format()}, {}},
 	{cfg::VoxformatMerge, FormatCVarFlag_Save | FormatCVarFlag_All, {}, {}},
 	{cfg::VoxformatSaveVisibleOnly, FormatCVarFlag_Save | FormatCVarFlag_All, {}, {}},
+	{cfg::VoxformatTargetColors, FormatCVarFlag_Load | FormatCVarFlag_Save | FormatCVarFlag_All, {}, {}},
 	{cfg::VoxformatVoxelSize, FormatCVarFlag_Load | FormatCVarFlag_Mesh | FormatCVarFlag_Primary, {}, {}},
 	{cfg::VoxformatScale, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatScaleX, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {}, {}},
@@ -489,7 +490,6 @@ static const FormatVarMeta g_formatCVars[] = {
 	{cfg::VoxelCropOnLoad, FormatCVarFlag_Load | FormatCVarFlag_All, {}, {}},
 	{cfg::CoreColorReduction, FormatCVarFlag_Load | FormatCVarFlag_Mesh | FormatCVarFlag_RGB | FormatCVarFlag_Primary, {}, {}},
 	{cfg::VoxformatRGBFlattenFactor, FormatCVarFlag_Load | FormatCVarFlag_Mesh | FormatCVarFlag_RGB, {}, {}},
-	{cfg::VoxformatTargetColors, FormatCVarFlag_Load | FormatCVarFlag_Mesh | FormatCVarFlag_RGB, {}, {}},
 	{cfg::VoxelCreatePalette, FormatCVarFlag_Load | FormatCVarFlag_All, {}, {}},
 	{cfg::VoxelPalette, FormatCVarFlag_Load | FormatCVarFlag_All | FormatCVarFlag_Primary, {}, {}},
 };

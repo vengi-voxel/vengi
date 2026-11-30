@@ -273,4 +273,29 @@ TEST_F(FormatConfigTest, testImageSaveTypeAllowsThumbnail) {
 	EXPECT_EQ(3, saveType->intMaxValue());
 }
 
+TEST_F(FormatConfigTest, testTargetColorsOption) {
+	const core::VarPtr &targetColors = core::getVar(cfg::VoxformatTargetColors);
+	ASSERT_TRUE(targetColors);
+	EXPECT_EQ(0, targetColors->intVal());
+
+	const FormatVarMeta *meta = FormatConfig::findVarMeta(cfg::VoxformatTargetColors);
+	ASSERT_NE(meta, nullptr);
+	EXPECT_NE(0u, meta->flags & FormatCVarFlag_Load);
+	EXPECT_NE(0u, meta->flags & FormatCVarFlag_Save);
+	EXPECT_NE(0u, meta->flags & FormatCVarFlag_All);
+	EXPECT_TRUE(FormatConfig::appliesTo(*meta, true, ThreeMFFormat::format()));
+	EXPECT_TRUE(FormatConfig::appliesTo(*meta, true, VoxFormat::format()));
+	EXPECT_TRUE(FormatConfig::appliesTo(*meta, true, OBJFormat::format()));
+	EXPECT_TRUE(FormatConfig::appliesTo(*meta, false, ThreeMFFormat::format()));
+
+	io::BufferedReadWriteStream stream;
+	FormatConfig::writeConfigJson(stream, targetColors);
+	ASSERT_TRUE(stream.writeUInt8(0));
+	const char *json = (const char *)stream.getBuffer();
+	ASSERT_NE(json, nullptr);
+	EXPECT_NE(strstr(json, "\"save\": true"), nullptr);
+	EXPECT_NE(strstr(json, "\"load\": true"), nullptr);
+	EXPECT_NE(strstr(json, "\"all\": true"), nullptr);
+}
+
 } // namespace voxelformat

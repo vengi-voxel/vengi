@@ -364,6 +364,10 @@ app::AppState VoxConvert::onInit() {
 	if (!paletteVar->strVal().empty()) {
 		Log::info("* palette:           - %s", paletteVar->strVal().c_str());
 	}
+	const int targetColors = core::getVar(cfg::VoxformatTargetColors)->intVal();
+	if (targetColors > 0) {
+		Log::info("* target colors:     - %i", targetColors);
+	}
 	Log::info("* input files:       - %s", infilesstr.c_str());
 	if (!outfilesstr.empty()) {
 		Log::info("* output files:      - %s", outfilesstr.c_str());
@@ -723,7 +727,16 @@ app::AppState VoxConvert::onInit() {
 		if (_exportPalette || (!io::isA(outfile, voxelformat::voxelSave()) && io::isA(outfile, palette::palettes()))) {
 			// if the given format is a palette only format (some voxel formats might have the same
 			// extension - so we check that here)
-			const palette::Palette &palette = sceneGraph.mergePalettes(false);
+			palette::Palette palette;
+			const int exportTargetColors = core::getVar(cfg::VoxformatTargetColors)->intVal();
+			if (exportTargetColors > 0 && exportTargetColors < palette::PaletteMaxColors) {
+				palette = voxelformat::Format::createQuantizedPalette(sceneGraph, exportTargetColors);
+				if (palette.colorCount() == 0) {
+					palette = sceneGraph.mergePalettes(false);
+				}
+			} else {
+				palette = sceneGraph.mergePalettes(false);
+			}
 			if (!palette.save(outfile.c_str())) {
 				Log::error("Failed to save palette to %s", outfile.c_str());
 				return app::AppState::InitFailure;

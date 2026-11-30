@@ -123,8 +123,19 @@ static constexpr int MaxRegionSize = 256;
  * @ingroup Formats
  */
 class Format {
+private:
+	bool saveGroupsQuantized(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
+							 const io::ArchivePtr &archive, const SaveContext &ctx);
+
 protected:
 	uint8_t _flattenFactor;
+	/**
+	 * @brief A format can override this to reserve a palette slot for empty voxels.
+	 * @return @c -1 if no palette index is reserved, otherwise @c [0,palette::PaletteMaxColors).
+	 */
+	virtual int emptyPaletteIndex() const {
+		return -1;
+	}
 	/**
 	 * @brief If you have to split the volumes in the scene graph because the format only supports a certain size, you
 	 * can return the max size here. If the returned value is not a valid volume size (<= 0) the value is ignored.
@@ -276,6 +287,13 @@ public:
 	 */
 	virtual bool save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
 					  const io::ArchivePtr &archive, const SaveContext &ctx);
+	/**
+	 * @brief Collect used solid voxel colors across all model nodes and quantize them to @p targetColors.
+	 * @return A palette with at most @p targetColors colors (plus an optional reserved empty slot), or an empty
+	 * palette if no solid voxels were found.
+	 */
+	static palette::Palette createQuantizedPalette(const scenegraph::SceneGraph &sceneGraph, int targetColors,
+												   int emptyIdx = -1);
 };
 
 /**
@@ -309,7 +327,7 @@ protected:
 	 * @return A palette index of @c -1 means that the format doesn't support this feature. Otherwise an index between
 	 * @c [0,palette::PaletteMaxColors] must be used
 	 */
-	virtual int emptyPaletteIndex() const;
+	int emptyPaletteIndex() const override;
 	bool loadGroups(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
 					const LoadContext &ctx) override final;
 
@@ -342,7 +360,7 @@ class RGBASinglePaletteFormat : public RGBAFormat {
 private:
 	using Super = RGBAFormat;
 protected:
-	virtual int emptyPaletteIndex() const;
+	int emptyPaletteIndex() const override;
 
 public:
 	bool save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename, const io::ArchivePtr &archive,

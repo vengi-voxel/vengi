@@ -1031,8 +1031,8 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	return writeAll(*model, "</build>\n</model>\n");
 }
 
-bool ThreeMFFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
-							   const io::ArchivePtr &archive, const SaveContext &ctx) {
+bool ThreeMFFormat::save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
+						 const io::ArchivePtr &archive, const SaveContext &ctx) {
 	const_cast<scenegraph::SceneGraph &>(sceneGraph).updateTransforms();
 	if (core::getVar(cfg::Voxformat3MFOmitTransparent)->boolVal()) {
 		bool hasTransparent = false;
@@ -1072,10 +1072,10 @@ bool ThreeMFFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const c
 				});
 			}
 			filtered.updateTransforms();
-			return MeshFormat::saveGroups(filtered, filename, archive, ctx);
+			return MeshFormat::save(filtered, filename, archive, ctx);
 		}
 	}
-	return MeshFormat::saveGroups(sceneGraph, filename, archive, ctx);
+	return MeshFormat::save(sceneGraph, filename, archive, ctx);
 }
 
 bool ThreeMFFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::SceneGraph &sceneGraph,

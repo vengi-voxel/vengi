@@ -13,6 +13,7 @@
 #include "core/ScopedPtr.h"
 #include "core/StringUtil.h"
 #include "core/Var.h"
+#include "core/collection/Set.h"
 #include "image/Image.h"
 #include "io/Archive.h"
 #include "palette/ColorPalette.h"
@@ -246,6 +247,90 @@ bool Format::supportsReferences() const {
 	return false;
 }
 
+palette::Palette Format::createQuantizedPalette(const scenegraph::SceneGraph &sceneGraph, int targetColors,
+												int emptyIdx) {
+	palette::ColorPalette usedColors;
+	core::Set<uint32_t, 521> seen;
+	for (auto iter = sceneGraph.beginModel(); iter != sceneGraph.end(); ++iter) {
+		const scenegraph::SceneGraphNode &node = *iter;
+		const voxel::RawVolume *volume = node.volume();
+		if (volume == nullptr) {
+			continue;
+		}
+		const palette::Palette &pal = node.palette();
+		bool used[palette::PaletteMaxColors] = {};
+		voxelutil::visitVolume(*volume, [&used](int, int, int, const voxel::Voxel &voxel) {
+			used[voxel.getColor()] = true;
+		});
+		for (int i = 0; i < pal.colorCount() && i < palette::PaletteMaxColors; ++i) {
+			if (!used[i]) {
+				continue;
+			}
+			const color::RGBA rgba = pal.color(i);
+			if (rgba.a == 0 || !seen.insert(rgba.rgba)) {
+				continue;
+			}
+			usedColors.add(rgba, pal.colorName(i), pal.material(i));
+		}
+	}
+	if (usedColors.size() == 0) {
+		return palette::Palette();
+	}
+	palette::Palette quantized = palette::toPaletteQuantized(usedColors, targetColors);
+	if (emptyIdx >= 0 && emptyIdx < palette::PaletteMaxColors && emptyIdx < quantized.colorCount() &&
+		quantized.colorCount() < palette::PaletteMaxColors) {
+		quantized.changeSize(1);
+		for (int i = quantized.colorCount() - 1; i > emptyIdx; --i) {
+			quantized.setColor(i, quantized.color(i - 1));
+			quantized.setMaterial(i, quantized.material(i - 1));
+			quantized.setColorName(i, quantized.colorName(i - 1));
+		}
+		quantized.setColor(emptyIdx, color::RGBA(0, 0, 0, 0));
+		quantized.setMaterial(emptyIdx, palette::Material{});
+		quantized.setColorName(emptyIdx, "");
+	}
+	quantized.markDirty();
+	return quantized;
+}
+
+bool Format::saveGroupsQuantized(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
+								 const io::ArchivePtr &archive, const SaveContext &ctx) {
+	const int targetColors = core::getVar(cfg::VoxformatTargetColors)->intVal();
+	if (targetColors <= 0 || targetColors >= palette::PaletteMaxColors) {
+		return saveGroups(sceneGraph, filename, archive, ctx);
+	}
+
+	const int emptyIdx = emptyPaletteIndex();
+	const palette::Palette quantized = createQuantizedPalette(sceneGraph, targetColors, emptyIdx);
+	if (quantized.colorCount() == 0) {
+		return saveGroups(sceneGraph, filename, archive, ctx);
+	}
+
+	scenegraph::SceneGraph quantizedGraph;
+	scenegraph::copySceneGraph(quantizedGraph, sceneGraph, 0, true);
+	for (auto iter = quantizedGraph.beginModel(); iter != quantizedGraph.end(); ++iter) {
+		scenegraph::SceneGraphNode &node = *iter;
+		voxel::RawVolume *volume = node.volume();
+		if (volume == nullptr) {
+			continue;
+		}
+		const palette::Palette &oldPalette = node.palette();
+		uint8_t remap[palette::PaletteMaxColors] = {};
+		for (int i = 0; i < oldPalette.colorCount() && i < palette::PaletteMaxColors; ++i) {
+			const int match = quantized.getClosestMatch(oldPalette.color(i), emptyIdx);
+			remap[i] = match != palette::PaletteColorNotFound ? (uint8_t)match : 0;
+		}
+		voxelutil::visitVolume(*volume, [volume, &quantized, &remap](int x, int y, int z, const voxel::Voxel &voxel) {
+			const uint8_t newIdx = remap[voxel.getColor()];
+			volume->setVoxel(x, y, z,
+							 voxel::createVoxel(quantized, newIdx, voxel.getNormal(), voxel.getFlags(), voxel.getBoneIdx()));
+		});
+		node.setPalette(quantized);
+	}
+	quantizedGraph.updateTransforms();
+	return saveGroups(quantizedGraph, filename, archive, ctx);
+}
+
 bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename, const io::ArchivePtr &archive,
 				  const SaveContext &ctx) {
 	const math::Vec3i cropsize = cropSize();
@@ -300,7 +385,7 @@ bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &
 		mergedNode.setPalette(palette);
 		mergedNode.setNormalPalette(normalPalette);
 		mergedSceneGraph.emplace(core::move(mergedNode));
-		return saveGroups(mergedSceneGraph, filename, archive, ctx);
+		return saveGroupsQuantized(mergedSceneGraph, filename, archive, ctx);
 	}
 
 	if (needsSplit) {
@@ -308,7 +393,7 @@ bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &
 		scenegraph::SceneGraph newSceneGraph;
 		scenegraph::copyNode(sceneGraph.root(), newSceneGraph.node(newSceneGraph.root().id()), false);
 		scenegraph::splitVolumes(sceneGraph, newSceneGraph, false, false, saveVisibleOnly, maxsize);
-		return saveGroups(newSceneGraph, filename, archive, ctx);
+		return saveGroupsQuantized(newSceneGraph, filename, archive, ctx);
 	}
 
 	if (saveVisibleOnly) {
@@ -324,17 +409,17 @@ bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &
 		for (int nodeId : nodes) {
 			newSceneGraph.removeNode(nodeId, false);
 		}
-		return saveGroups(newSceneGraph, filename, archive, ctx);
+		return saveGroupsQuantized(newSceneGraph, filename, archive, ctx);
 	}
 
 	if (!supportsReferences() && sceneGraph.size(scenegraph::SceneGraphNodeType::ModelReference) > 0) {
 		Log::debug("Resolve model references before saving as the target format doesn't support them");
 		scenegraph::SceneGraph resolvedSceneGraph;
 		scenegraph::copySceneGraphResolveReferences(resolvedSceneGraph, sceneGraph, 0, false);
-		return saveGroups(resolvedSceneGraph, filename, archive, ctx);
+		return saveGroupsQuantized(resolvedSceneGraph, filename, archive, ctx);
 	}
 
-	return saveGroups(sceneGraph, filename, archive, ctx);
+	return saveGroupsQuantized(sceneGraph, filename, archive, ctx);
 }
 
 bool Format::load(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
