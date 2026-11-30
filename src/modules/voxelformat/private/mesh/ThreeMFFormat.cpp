@@ -18,11 +18,15 @@
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphUtil.h"
 #include "tinyxml2.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include "voxelutil/VolumeVisitor.h"
 #include "math/CoordinateSystemUtil.h"
+#include "math/Mat3f.h"
 #include "math/Mat3x4f.h"
+#include "math/Mat4Ops.h"
 #include "math/Quatf.h"
 #include <stdio.h>
 
@@ -94,26 +98,28 @@ bool parseFloats(const char *text, float *out, int n) {
 	return true;
 }
 
-// 3MF writes a row-major 3x4: m00 m01 m02 m10 m11 m12 m20 m21 m22 tx ty tz.
+// 3MF writes a row-major 4x3 row-vector affine matrix: m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32.
+// A point [x y z 1] * M transforms as:
+//   x' = x*m00 + y*m10 + z*m20 + m30
+//   y' = x*m01 + y*m11 + z*m21 + m31
+//   z' = x*m02 + y*m12 + z*m22 + m32
 bool parseMatrix(const char *text, math::Mat3x4f &out) {
 	float v[12];
 	if (!parseFloats(text, v, 12)) {
 		return false;
 	}
-	out = math::Mat3x4f(math::Vec4f(v[0], v[3], v[6], v[9]), math::Vec4f(v[1], v[4], v[7], v[10]),
-						math::Vec4f(v[2], v[5], v[8], v[11]));
+	out = math::Mat3x4f(math::Vec4f(v[0], v[1], v[2], v[9]), math::Vec4f(v[3], v[4], v[5], v[10]),
+						math::Vec4f(v[6], v[7], v[8], v[11]));
 	return true;
 }
 
-bool rotIdentity(const math::Mat3x4f &m) {
-	const math::Mat3x4f id = math::Mat3x4f::identity();
-	for (int i = 0; i < 3; ++i) {
-		if (math::abs(m[i].x - id[i].x) > 0.0001f || math::abs(m[i].y - id[i].y) > 0.0001f ||
-			math::abs(m[i].z - id[i].z) > 0.0001f) {
-			return false;
-		}
-	}
-	return true;
+math::Mat4f toMat4(const math::Mat3x4f &m) {
+	return math::Mat4f(math::Vec4f(m[0].x, m[0].y, m[0].z, 0.0f), math::Vec4f(m[1].x, m[1].y, m[1].z, 0.0f),
+					   math::Vec4f(m[2].x, m[2].y, m[2].z, 0.0f), math::Vec4f(m[0].w, m[1].w, m[2].w, 1.0f));
+}
+
+bool isIdentityMat4(const math::Mat4f &m) {
+	return math::equal(m, math::Mat4f::identity(), 0.0001f);
 }
 
 bool diagonalVolume(const math::Mat3x4f &m) {
@@ -546,15 +552,18 @@ bool loadVolume(const io::ArchivePtr &zip, const Model3MF &model, const VolumeCo
 	node.setName(name.empty() ? "3mf" : name);
 	node.setPalette(palette);
 	node.setVolume(volume);
-	node.transform(0).setLocalTranslation(from3mf(math::Vec3f(itemTransform[0].w, itemTransform[1].w, itemTransform[2].w)));
-	if (!rotIdentity(itemTransform)) {
-		Log::warn("3MF volumetric import keeps the stack axis-aligned and drops item rotation");
+	const math::Mat4f vengiMat = math::convertCoordinateSystem(math::CoordinateSystem::ThreeMF,
+															   math::CoordinateSystem::Vengi, toMat4(itemTransform));
+	if (!isIdentityMat4(vengiMat)) {
+		node.transform(0).setLocalMatrix(vengiMat);
 	}
 	return sceneGraph.emplace(core::move(node)) != InvalidNodeId;
 }
 
 bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3x4f &transform, Mesh &mesh) {
 	const int n = (int)object.vertices.size();
+	const bool flipWinding = math::determinant(toMat4(transform)) < 0.0f;
+	const int order[3] = {0, flipWinding ? 2 : 1, flipWinding ? 1 : 2};
 	for (const Tri &tri : object.tris) {
 		if (tri.v[0] < 0 || tri.v[1] < 0 || tri.v[2] < 0 || tri.v[0] >= n || tri.v[1] >= n || tri.v[2] >= n) {
 			Log::error("3MF triangle index out of range");
@@ -566,7 +575,7 @@ bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3
 		const int base = (int)mesh.vertices.size();
 		for (int i = 0; i < 3; ++i) {
 			MeshVertex vertex;
-			vertex.pos = from3mf(math::transform(transform, object.vertices[tri.v[i]]));
+			vertex.pos = from3mf(math::transform(transform, object.vertices[tri.v[order[i]]]));
 			vertex.color = color;
 			mesh.vertices.push_back(vertex);
 			mesh.indices.push_back(base + i);
@@ -615,11 +624,13 @@ bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const 
 					const float xs[2] = {corner.x, extent.x};
 					const float ys[2] = {corner.y, extent.y};
 					const float zs[2] = {corner.z, extent.z};
+					const math::Mat4f vengiMat = math::convertCoordinateSystem(
+						math::CoordinateSystem::ThreeMF, math::CoordinateSystem::Vengi, toMat4(transform));
 					for (int xi = 0; xi < 2; ++xi) {
 						for (int yi = 0; yi < 2; ++yi) {
 							for (int zi = 0; zi < 2; ++zi) {
 								MeshVertex vertex;
-								vertex.pos = math::Vec3f(xs[xi], ys[yi], zs[zi]);
+								vertex.pos = math::Vec3f(vengiMat * math::Vec4f(xs[xi], ys[yi], zs[zi], 1.0f));
 								mesh.vertices.push_back(vertex);
 							}
 						}
@@ -645,19 +656,6 @@ bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const 
 	}
 	stack.pop();
 	return ok;
-}
-
-bool rigidLocal(const scenegraph::SceneGraphTransform &transform, const math::Vec3f &pivot) {
-	if (pivot.x != 0.0f || pivot.y != 0.0f || pivot.z != 0.0f) {
-		return false;
-	}
-	const math::Vec3f &sc = transform.worldScale();
-	if (math::abs(sc.x - 1.0f) > 0.0001f || math::abs(sc.y - 1.0f) > 0.0001f || math::abs(sc.z - 1.0f) > 0.0001f) {
-		return false;
-	}
-	const math::Quatf q = transform.worldOrientation();
-	return math::abs(q.x) < 0.0001f && math::abs(q.y) < 0.0001f && math::abs(q.z) < 0.0001f &&
-		   math::abs(q.w - 1.0f) < 0.0001f;
 }
 
 struct ExportedObject {
@@ -708,7 +706,6 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	core::DynamicArray<ExportedObject> objects;
 	objects.reserve(meshes.size());
 	int nextId = 1;
-	bool warnedPose = false;
 	for (int meshIndex = 0; meshIndex < (int)meshes.size(); ++meshIndex) {
 		if (stop != nullptr && stop()) {
 			return false;
@@ -753,10 +750,6 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				object.functionId = nextId++;
 				object.volumeId = nextId++;
 				object.folder = core::String::format("3D/volumetric/color%i", (int)objects.size());
-				if (!rigidLocal(node.transform(0), meshExt.pivot) && !warnedPose) {
-					Log::warn("3MF volumetric data stays in local voxel space; rotation, scale and pivot are not baked");
-					warnedPose = true;
-				}
 				for (int y = 0; y < object.dim.y; ++y) {
 					if (stop != nullptr && stop()) {
 						return false;
@@ -868,7 +861,10 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		}
 		const ChunkMeshExt &meshExt = meshes[object.meshIndex];
 		const scenegraph::SceneGraphNode &node = sceneGraph.node(meshExt.nodeId);
-		const scenegraph::SceneGraphTransform &transform = node.transform(0);
+		const math::Vec3f lowerOffset = sceneGraph.resolveRegion(node).getLowerCornerf();
+		const math::Mat4f worldMat =
+			sceneGraph.transformForFrame(node, 0).calculateWorldMatrix(meshExt.pivot, meshExt.size);
+		const bool flipWinding = !object.volumetric && meshExt.applyTransform && math::determinant(worldMat) < 0.0f;
 		const palette::Palette &palette = sceneGraph.resolvePalette(node);
 		if (object.volumetric) {
 			const float sx = math::abs(scale.x) < 0.0000001f ? 1.0f : scale.x;
@@ -947,9 +943,9 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			}
 			const voxel::VertexArray &vertices = mesh->getVertexVector();
 			for (const voxel::VoxelVertex &vertex : vertices) {
-				math::Vec3f pos = vertex.position;
+				math::Vec3f pos = vertex.position + lowerOffset;
 				if (!object.volumetric && meshExt.applyTransform) {
-					pos = transform.apply(pos, meshExt.pivot * meshExt.size);
+					pos = math::Vec3f(worldMat * math::Vec4f(pos, 1.0f));
 				}
 				pos = to3mf(pos, scale);
 				if (!model->writeStringFormat(false, "<vertex x=\"%.6f\" y=\"%.6f\" z=\"%.6f\"/>\n", pos.x, pos.y, pos.z)) {
@@ -974,8 +970,8 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			}
 			for (size_t i = 0; i < indices.size(); i += 3) {
 				const int i0 = base + (int)indices[i];
-				const int i1 = base + (int)indices[i + 1];
-				const int i2 = base + (int)indices[i + 2];
+				const int i1 = base + (int)indices[i + (flipWinding ? 2 : 1)];
+				const int i2 = base + (int)indices[i + (flipWinding ? 1 : 2)];
 				if (!model->writeStringFormat(false, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", i0, i1, i2)) {
 					return false;
 				}
@@ -1002,26 +998,84 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	for (const ExportedObject &object : objects) {
 		const ChunkMeshExt &meshExt = meshes[object.meshIndex];
 		const scenegraph::SceneGraphNode &node = sceneGraph.node(meshExt.nodeId);
-		math::Vec3f translation(0.0f);
 		// Mesh vertices are already baked with pivot and world transform. Only the volumetric
-		// path keeps local voxels, so the build item has to carry the origin there.
+		// path keeps local voxels, so the build item carries the full world transform there.
 		if (object.volumetric && meshExt.applyTransform) {
-			const math::Vec3f origin = node.transform(0).apply(math::Vec3f(0.0f), meshExt.pivot * meshExt.size);
-			translation = to3mf(origin, scale);
-		}
-		const bool moved = math::abs(translation.x) > 0.0001f || math::abs(translation.y) > 0.0001f ||
-						   math::abs(translation.z) > 0.0001f;
-		if (moved) {
-			if (!model->writeStringFormat(false,
-										  "<item objectid=\"%i\" transform=\"1 0 0 0 1 0 0 0 1 %.6f %.6f %.6f\"/>\n",
-										  object.objectId, translation.x, translation.y, translation.z)) {
-				return false;
+			const math::Mat4f vengiMat =
+				sceneGraph.transformForFrame(node, 0).calculateWorldMatrix(meshExt.pivot, meshExt.size);
+			math::Mat4f scaledMat = vengiMat;
+			const math::Vec3f safeScale(math::abs(scale.x) < 0.0000001f ? 1.0f : scale.x,
+										math::abs(scale.y) < 0.0000001f ? 1.0f : scale.y,
+										math::abs(scale.z) < 0.0000001f ? 1.0f : scale.z);
+			if (!math::all(math::epsilonEqual(safeScale, math::Vec3f(1.0f), 0.0001f))) {
+				scaledMat = math::scale(safeScale) * vengiMat * math::scale(math::Vec3f(1.0f) / safeScale);
 			}
-		} else if (!model->writeStringFormat(false, "<item objectid=\"%i\"/>\n", object.objectId)) {
+			const math::Mat4f itemMat3mf = math::convertCoordinateSystem(math::CoordinateSystem::Vengi,
+																		 math::CoordinateSystem::ThreeMF, scaledMat);
+			if (!isIdentityMat4(itemMat3mf)) {
+				if (!model->writeStringFormat(
+						false,
+						"<item objectid=\"%i\" transform=\"%.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\"/>\n",
+						object.objectId, itemMat3mf[0][0], itemMat3mf[0][1], itemMat3mf[0][2], itemMat3mf[1][0],
+						itemMat3mf[1][1], itemMat3mf[1][2], itemMat3mf[2][0], itemMat3mf[2][1], itemMat3mf[2][2],
+						itemMat3mf[3][0], itemMat3mf[3][1], itemMat3mf[3][2])) {
+					return false;
+				}
+				continue;
+			}
+		}
+		if (!model->writeStringFormat(false, "<item objectid=\"%i\"/>\n", object.objectId)) {
 			return false;
 		}
 	}
 	return writeAll(*model, "</build>\n</model>\n");
+}
+
+bool ThreeMFFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
+							   const io::ArchivePtr &archive, const SaveContext &ctx) {
+	const_cast<scenegraph::SceneGraph &>(sceneGraph).updateTransforms();
+	if (core::getVar(cfg::Voxformat3MFOmitTransparent)->boolVal()) {
+		bool hasTransparent = false;
+		for (auto iter = sceneGraph.beginModel(); iter != sceneGraph.end(); ++iter) {
+			const scenegraph::SceneGraphNode &node = *iter;
+			const voxel::RawVolume *volume = node.volume();
+			if (volume == nullptr) {
+				continue;
+			}
+			const palette::Palette &palette = node.palette();
+			voxelutil::visitVolume(*volume, [&](int, int, int, const voxel::Voxel &voxel) {
+				if (hasTransparent) {
+					return;
+				}
+				if (voxel::isTransparent(voxel.getMaterial()) || palette.color(voxel.getColor()).a < 255) {
+					hasTransparent = true;
+				}
+			});
+			if (hasTransparent) {
+				break;
+			}
+		}
+		if (hasTransparent) {
+			scenegraph::SceneGraph filtered;
+			scenegraph::copySceneGraph(filtered, sceneGraph, 0, true);
+			for (auto iter = filtered.beginModel(); iter != filtered.end(); ++iter) {
+				scenegraph::SceneGraphNode &node = *iter;
+				voxel::RawVolume *volume = node.volume();
+				if (volume == nullptr) {
+					continue;
+				}
+				const palette::Palette &palette = node.palette();
+				voxelutil::visitVolume(*volume, [volume, &palette](int x, int y, int z, const voxel::Voxel &voxel) {
+					if (voxel::isTransparent(voxel.getMaterial()) || palette.color(voxel.getColor()).a < 255) {
+						volume->setVoxel(x, y, z, voxel::Voxel());
+					}
+				});
+			}
+			filtered.updateTransforms();
+			return MeshFormat::saveGroups(filtered, filename, archive, ctx);
+		}
+	}
+	return MeshFormat::saveGroups(sceneGraph, filename, archive, ctx);
 }
 
 bool ThreeMFFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::SceneGraph &sceneGraph,
@@ -1033,6 +1087,7 @@ bool ThreeMFFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::Sc
 		Log::error("No meshes to write as 3MF");
 		return false;
 	}
+	const_cast<scenegraph::SceneGraph &>(sceneGraph).updateTransforms();
 	const bool volumetric = core::getVar(cfg::Voxformat3MFVolumetric)->boolVal();
 	const auto stop = []() { return stopExecution(); };
 	io::BufferedReadWriteStream blob;

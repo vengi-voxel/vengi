@@ -235,6 +235,10 @@ bool FormatConfig::init() {
 		N_("Embed the 3MF volumetric extension as a PNG slice stack so interior voxel colors are kept. The printable mesh is still written."),
 		core::CV_NOPERSIST);
 	core::registerVar(voxformat3MFVolumetric);
+	const core::VarDef voxformat3MFOmitTransparent(
+		cfg::Voxformat3MFOmitTransparent, false, N_("Omit transparent voxels"),
+		N_("Skip transparent voxels when exporting to 3MF"), core::CV_NOPERSIST);
+	core::registerVar(voxformat3MFOmitTransparent);
 	const core::VarDef voxformatWithMaterials(cfg::VoxformatWithMaterials, true, N_("Export materials"),
 											  N_("Try to export material properties if the formats support it"),
 											  core::CV_NOPERSIST);
@@ -431,6 +435,7 @@ static const FormatVarMeta g_formatCVars[] = {
 	{cfg::VoxformatGLTF_KHR_materials_specular, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {&GLTFFormat::format()}, {}},
 	{cfg::VoxformatGodotProject, FormatCVarFlag_Save, {&GodotSceneFormat::format()}, {}},
 	{cfg::Voxformat3MFVolumetric, FormatCVarFlag_Save, {&ThreeMFFormat::format()}, {}},
+	{cfg::Voxformat3MFOmitTransparent, FormatCVarFlag_Save, {&ThreeMFFormat::format()}, {}},
 	{cfg::VoxformatWithMaterials, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatMeshMode, FormatCVarFlag_Save | FormatCVarFlag_Mesh | FormatCVarFlag_Primary, {}, {g_meshModeTitles[0], g_meshModeTitles[1], g_meshModeTitles[2], g_meshModeTitles[3], g_meshModeTitles[4]}},
 	{cfg::VoxformatBinvoxVersion, FormatCVarFlag_Save, {&BinVoxFormat::format()}, {nullptr, N_("Binvox 1 (white)"), N_("Binvox 2 (multi colors)"), N_("Binvox 3 (unofficial)")}},

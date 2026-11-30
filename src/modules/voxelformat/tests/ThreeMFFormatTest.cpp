@@ -8,6 +8,7 @@
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
 #include "io/ZipArchive.h"
+#include "math/QuatOps.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -16,6 +17,7 @@
 #include "voxel/Voxel.h"
 #include "voxelformat/private/mesh/ThreeMFFormat.h"
 #include "voxelformat/private/qubicle/QBFormat.h"
+#include "voxelformat/tests/TestHelper.h"
 #include "voxelutil/VolumeVisitor.h"
 
 namespace voxelformat {
@@ -36,7 +38,7 @@ TEST_F(ThreeMFFormatTest, testLoadSaveRGB) {
 	testLoadSaveAndLoadSceneGraph("rgb.qb", src, "rgb.3mf", target, flags, 0.014f);
 }
 
-TEST_F(ThreeMFFormatTest, DISABLED_testPivotIsBakedOnce) {
+TEST_F(ThreeMFFormatTest, testPivotIsBakedOnce) {
 	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
 	palette::Palette palette;
 	palette.magicaVoxel();
@@ -74,9 +76,9 @@ TEST_F(ThreeMFFormatTest, DISABLED_testPivotIsBakedOnce) {
 
 	float minX = 1.0e10f;
 	float maxX = -1.0e10f;
-	for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "x=\"")) != nullptr; cursor += 3) {
+	for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<vertex x=\"")) != nullptr; cursor += 11) {
 		float x = 0.0f;
-		ASSERT_EQ(1, sscanf(cursor, "x=\"%f\"", &x));
+		ASSERT_EQ(1, sscanf(cursor, "<vertex x=\"%f\"", &x));
 		minX = core_min(minX, x);
 		maxX = core_max(maxX, x);
 	}
@@ -224,6 +226,336 @@ TEST_F(ThreeMFFormatTest, testImportUnitCube) {
 	EXPECT_LE(dim.x, 3);
 	EXPECT_LE(dim.y, 3);
 	EXPECT_LE(dim.z, 3);
+}
+
+static io::MemoryArchivePtr make3MFPackage(const char *filename, const char *modelXml) {
+	const char *rels =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n"
+		"<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n"
+		"</Relationships>\n";
+	const char *types =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n"
+		"<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n"
+		"<Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n"
+		"</Types>\n";
+
+	io::BufferedReadWriteStream blob;
+	{
+		io::ZipArchive zip;
+		if (!zip.init(&blob)) {
+			return {};
+		}
+		{
+			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("[Content_Types].xml"));
+			if (!stream || !stream->writeString(types, false)) {
+				return {};
+			}
+		}
+		{
+			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("_rels/.rels"));
+			if (!stream || !stream->writeString(rels, false)) {
+				return {};
+			}
+		}
+		{
+			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("3D/3dmodel.model"));
+			if (!stream || !stream->writeString(modelXml, false)) {
+				return {};
+			}
+		}
+		zip.shutdown();
+	}
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
+	if (!archive->add(filename, blob.getBuffer(), (size_t)blob.size())) {
+		return {};
+	}
+	return archive;
+}
+
+TEST_F(ThreeMFFormatTest, testImportTransformMatrixAndComponent) {
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	// Object 1 is [0,1]^3 in 3MF coords.
+	// Object 2 transforms Object 1 by +90 deg around Z and translates +10 in X:
+	//   [x y z 1] * [0 1 0; -1 0 0; 0 0 1; 10 0 0] = [-y + 10, x, z], giving [9,10] x [0,1] x [0,1].
+	// Build item translates by (0, 5, 0) in 3MF coords -> [9,10] x [5,6] x [0,1].
+	// In Vengi coords (x, z, -y): [9,10] x [0,1] x [-6,-5].
+	const char *model =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n"
+		"<resources>"
+		"<object id=\"1\" type=\"model\" name=\"box\"><mesh><vertices>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"1\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"1\" z=\"1\"/><vertex x=\"0\" y=\"1\" z=\"1\"/>\n"
+		"</vertices><triangles>\n"
+		"<triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"3\" v3=\"2\"/>\n"
+		"<triangle v1=\"4\" v2=\"5\" v3=\"6\"/><triangle v1=\"4\" v2=\"6\" v3=\"7\"/>\n"
+		"<triangle v1=\"0\" v2=\"1\" v3=\"5\"/><triangle v1=\"0\" v2=\"5\" v3=\"4\"/>\n"
+		"<triangle v1=\"3\" v2=\"7\" v3=\"6\"/><triangle v1=\"3\" v2=\"6\" v3=\"2\"/>\n"
+		"<triangle v1=\"0\" v2=\"4\" v3=\"7\"/><triangle v1=\"0\" v2=\"7\" v3=\"3\"/>\n"
+		"<triangle v1=\"1\" v2=\"2\" v3=\"6\"/><triangle v1=\"1\" v2=\"6\" v3=\"5\"/>\n"
+		"</triangles></mesh></object>"
+		"<object id=\"2\" type=\"model\" name=\"comp\"><components>\n"
+		"<component objectid=\"1\" transform=\"0 1 0 -1 0 0 0 0 1 10 0 0\"/>\n"
+		"</components></object>"
+		"</resources><build><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 0 5 0\"/></build></model>\n";
+
+	const io::MemoryArchivePtr archive = make3MFPackage("comp.3mf", model);
+	ASSERT_TRUE(archive);
+	ThreeMFFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("comp.3mf", archive, graph, testLoadCtx));
+	graph.updateTransforms();
+
+	math::Vec3f mins(0.0f), maxs(0.0f);
+	ASSERT_TRUE(voxel::occupiedWorldAABB(graph, mins, maxs));
+	EXPECT_GE(mins.x, 8.5f);
+	EXPECT_LE(maxs.x, 10.5f);
+	EXPECT_GE(mins.y, -0.5f);
+	EXPECT_LE(maxs.y, 1.5f);
+	EXPECT_GE(mins.z, -6.5f);
+	EXPECT_LE(maxs.z, -4.5f);
+}
+
+TEST_F(ThreeMFFormatTest, testNonZeroLowerCornerAndParentTransform) {
+	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	palette::Palette palette;
+	palette.magicaVoxel();
+
+	// 2x2x2 region with non-zero lower corner (2, 4, 6) and integer pivot offset (1, 1, 1).
+	voxel::RawVolume original(voxel::Region(2, 4, 6, 3, 5, 7));
+	ASSERT_TRUE(original.setVoxel(2, 4, 6, voxel::createVoxel(palette, 1)));
+	ASSERT_TRUE(original.setVoxel(3, 5, 7, voxel::createVoxel(palette, 2)));
+
+	scenegraph::SceneGraph sceneGraph;
+	int groupId = InvalidNodeId;
+	{
+		scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+		group.setName("parent");
+		group.transform(0).setLocalTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+		group.transform(0).setLocalOrientation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 1.0f, 0.0f)));
+		groupId = sceneGraph.emplace(core::move(group));
+		ASSERT_NE(InvalidNodeId, groupId);
+	}
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("child");
+		node.setPalette(palette);
+		node.setUnownedVolume(&original);
+		node.setPivot(math::Vec3f(0.5f));
+		node.transform(0).setLocalTranslation(math::Vec3f(0.0f, 5.0f, 0.0f));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node), groupId));
+	}
+	sceneGraph.updateTransforms();
+
+	ThreeMFFormat format;
+	const io::ArchivePtr archive = helper_archive();
+	ASSERT_TRUE(format.save(sceneGraph, "hierarchy.3mf", archive, testSaveCtx));
+
+	{
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("hierarchy.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+
+		math::Vec3f vMin(1.0e10f), vMax(-1.0e10f);
+		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<vertex ")) != nullptr; cursor += 8) {
+			float x = 0.0f, y = 0.0f, z = 0.0f;
+			ASSERT_EQ(3, sscanf(cursor, "<vertex x=\"%f\" y=\"%f\" z=\"%f\"", &x, &y, &z));
+			vMin = math::min(vMin, math::Vec3f(x, y, z));
+			vMax = math::max(vMax, math::Vec3f(x, y, z));
+		}
+		// Voxel cubes [2,4]x[4,6]x[6,8] - pivot(1,1,1) + child(0,5,0) = [1,3]x[8,10]x[5,7]
+		// Rotated +90 deg Y -> [5,7]x[8,10]x[-3,-1], + parent(10,0,0) -> Vengi [15,17]x[8,10]x[-3,-1]
+		// Converted to 3MF (x, -z, y) -> [15,17]x[1,3]x[8,10]
+		EXPECT_NEAR(15.0f, vMin.x, 0.01f);
+		EXPECT_NEAR(1.0f, vMin.y, 0.01f);
+		EXPECT_NEAR(8.0f, vMin.z, 0.01f);
+		EXPECT_NEAR(17.0f, vMax.x, 0.01f);
+		EXPECT_NEAR(3.0f, vMax.y, 0.01f);
+		EXPECT_NEAR(10.0f, vMax.z, 0.01f);
+	}
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.load("hierarchy.3mf", archive, loaded, testLoadCtx));
+	loaded.updateTransforms();
+	math::Vec3f mins(0.0f), maxs(0.0f);
+	ASSERT_TRUE(voxel::occupiedWorldAABB(loaded, mins, maxs));
+	EXPECT_GE(mins.x, 14.5f);
+	EXPECT_LE(maxs.x, 17.5f);
+	EXPECT_GE(mins.y, 7.5f);
+	EXPECT_LE(maxs.y, 10.5f);
+	EXPECT_GE(mins.z, -3.5f);
+	EXPECT_LE(maxs.z, -0.5f);
+
+	// Also verify aquarium-style side wall: non-zero region mins (1, 1, 21), pivot 0.5, local translation (15, 9, 0.5)
+	voxel::RawVolume wall(voxel::Region(1, 1, 21, 30, 18, 21));
+	ASSERT_TRUE(wall.setVoxel(1, 1, 21, voxel::createVoxel(palette, 1)));
+	ASSERT_TRUE(wall.setVoxel(30, 18, 21, voxel::createVoxel(palette, 1)));
+	scenegraph::SceneGraph wallGraph;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("side3");
+		node.setPalette(palette);
+		node.setUnownedVolume(&wall);
+		node.setPivot(math::Vec3f(0.5f));
+		node.transform(0).setLocalTranslation(math::Vec3f(15.0f, 9.0f, 0.5f));
+		ASSERT_NE(InvalidNodeId, wallGraph.emplace(core::move(node)));
+	}
+	wallGraph.updateTransforms();
+	ASSERT_TRUE(format.save(wallGraph, "wall.3mf", archive, testSaveCtx));
+	{
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("wall.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+		math::Vec3f vMin(1.0e10f), vMax(-1.0e10f);
+		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<vertex ")) != nullptr; cursor += 8) {
+			float x = 0.0f, y = 0.0f, z = 0.0f;
+			ASSERT_EQ(3, sscanf(cursor, "<vertex x=\"%f\" y=\"%f\" z=\"%f\"", &x, &y, &z));
+			vMin = math::min(vMin, math::Vec3f(x, y, z));
+			vMax = math::max(vMax, math::Vec3f(x, y, z));
+		}
+		// Vengi world [1..31, 1..19, 21..22] -> 3MF [1..31, -22..-21, 1..19]
+		EXPECT_NEAR(1.0f, vMin.x, 0.01f);
+		EXPECT_NEAR(-22.0f, vMin.y, 0.01f);
+		EXPECT_NEAR(1.0f, vMin.z, 0.01f);
+		EXPECT_NEAR(31.0f, vMax.x, 0.01f);
+		EXPECT_NEAR(-21.0f, vMax.y, 0.01f);
+		EXPECT_NEAR(19.0f, vMax.z, 0.01f);
+	}
+}
+
+TEST_F(ThreeMFFormatTest, testVolumetricTransformRoundtrip) {
+	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "true");
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	palette::Palette palette;
+	palette.magicaVoxel();
+
+	voxel::RawVolume original(voxel::Region(2, 4, 6, 3, 5, 7));
+	ASSERT_TRUE(original.setVoxel(2, 4, 6, voxel::createVoxel(palette, 1)));
+	ASSERT_TRUE(original.setVoxel(3, 5, 7, voxel::createVoxel(palette, 2)));
+
+	scenegraph::SceneGraph sceneGraph;
+	int groupId = InvalidNodeId;
+	{
+		scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+		group.setName("parent");
+		group.transform(0).setLocalTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+		group.transform(0).setLocalOrientation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 1.0f, 0.0f)));
+		groupId = sceneGraph.emplace(core::move(group));
+		ASSERT_NE(InvalidNodeId, groupId);
+	}
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("child");
+		node.setPalette(palette);
+		node.setUnownedVolume(&original);
+		node.setPivot(math::Vec3f(0.5f));
+		node.transform(0).setLocalTranslation(math::Vec3f(0.0f, 5.0f, 0.0f));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node), groupId));
+	}
+	sceneGraph.updateTransforms();
+
+	ThreeMFFormat format;
+	const io::ArchivePtr archive = helper_archive();
+	ASSERT_TRUE(format.save(sceneGraph, "vol_hierarchy.3mf", archive, testSaveCtx));
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.load("vol_hierarchy.3mf", archive, loaded, testLoadCtx));
+	loaded.updateTransforms();
+	voxel::occupiedWorldComparator(sceneGraph, loaded, false);
+}
+
+TEST_F(ThreeMFFormatTest, testOmitTransparent) {
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	palette::Palette palette;
+	palette.setSize(4);
+	palette.setColor(0, color::RGBA(0, 0, 0, 0));
+	palette.setColor(1, color::RGBA(255, 0, 0, 255));
+	palette.setColor(2, color::RGBA(0, 255, 0, 128));
+	palette.setColor(3, color::RGBA(0, 0, 255, 100));
+
+	voxel::RawVolume mixedVol(voxel::Region(0, 0, 0, 1, 0, 0));
+	ASSERT_TRUE(mixedVol.setVoxel(0, 0, 0, voxel::createVoxel(palette, 1)));
+	ASSERT_TRUE(mixedVol.setVoxel(1, 0, 0, voxel::createVoxel(palette, 2)));
+
+	voxel::RawVolume glassVol(voxel::Region(0, 0, 0, 0, 0, 0));
+	ASSERT_TRUE(glassVol.setVoxel(0, 0, 0, voxel::createVoxel(palette, 3)));
+
+	scenegraph::SceneGraph sceneGraph;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("mixed");
+		node.setPalette(palette);
+		node.setUnownedVolume(&mixedVol);
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("glass");
+		node.setPalette(palette);
+		node.setUnownedVolume(&glassVol);
+		node.transform(0).setLocalTranslation(math::Vec3f(4.0f, 0.0f, 0.0f));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	sceneGraph.updateTransforms();
+
+	ThreeMFFormat format;
+	const io::ArchivePtr archive = helper_archive();
+
+	for (const char *volStr : {"false", "true"}) {
+		SCOPED_TRACE(volStr);
+		util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, volStr);
+		{
+			util::ScopedVarChange omit(cfg::Voxformat3MFOmitTransparent, "false");
+			ASSERT_TRUE(format.save(sceneGraph, "keep_trans.3mf", archive, testSaveCtx));
+			scenegraph::SceneGraph loaded;
+			ASSERT_TRUE(format.load("keep_trans.3mf", archive, loaded, testLoadCtx));
+			EXPECT_EQ(2u, loaded.size(scenegraph::SceneGraphNodeType::Model));
+			int totalVoxels = 0;
+			for (auto iter = loaded.beginModel(); iter != loaded.end(); ++iter) {
+				totalVoxels += voxelutil::countVoxels(*(*iter).volume());
+			}
+			EXPECT_EQ(3, totalVoxels);
+		}
+		{
+			util::ScopedVarChange omit(cfg::Voxformat3MFOmitTransparent, "true");
+			ASSERT_TRUE(format.save(sceneGraph, "omit_trans.3mf", archive, testSaveCtx));
+
+			{
+				core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("omit_trans.3mf"));
+				ASSERT_TRUE(file);
+				const io::ArchivePtr zip = io::openZipArchive(file);
+				ASSERT_TRUE(zip);
+				core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+				ASSERT_TRUE(model);
+				core::String xml;
+				ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+				EXPECT_EQ(nullptr, strstr(xml.c_str(), "name=\"glass\"")) << xml.c_str();
+				EXPECT_EQ(nullptr, strstr(xml.c_str(), "#00ff00")) << xml.c_str();
+				EXPECT_EQ(nullptr, strstr(xml.c_str(), "#0000ff")) << xml.c_str();
+			}
+
+			scenegraph::SceneGraph loaded;
+			ASSERT_TRUE(format.load("omit_trans.3mf", archive, loaded, testLoadCtx));
+			EXPECT_EQ(1u, loaded.size(scenegraph::SceneGraphNodeType::Model));
+			const scenegraph::SceneGraphNode *node = loaded.firstModelNode();
+			ASSERT_NE(nullptr, node);
+			EXPECT_EQ("mixed", node->name());
+			EXPECT_EQ(1, voxelutil::countVoxels(*node->volume()));
+		}
+	}
 }
 
 } // namespace voxelformat

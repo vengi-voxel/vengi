@@ -139,6 +139,7 @@ Some of these settings are only for voxel format, others are only for the mesh f
 | `voxformat_meshmode`          | Export mesh mode: 0 = cubes, 1 = marching cubes, 2 = binary mesher, 3 = greedy texture, 4 = dual contouring | 0/1/2/3/4      |
 | `voxel_texture_dedupe`        | Reuse identical color patches in the greedy texture atlas                                | true/false   |
 | `voxformat_3mfvolumetric`     | Embed the 3MF volumetric extension (PNG slice stack) so interior voxels are stored. The mesh is still written for slicers. | true/false   |
+| `voxformat_3mfomittransparent` | Skip transparent voxels when exporting to 3MF                                            | true/false   |
 | `voxformat_ambientocclusion`  | Don't export extra quads for ambient occlusion voxels                                    | true/false   |
 | `voxformat_binvoxversion`     | Save in version 1, 2 or the unofficial version 3                                         | 1/2/3        |
 | `voxformat_colorasfloat`      | Export the vertex colors as float or - if set to false - as byte values (GLTF/Unreal)    | true/false   |
