@@ -236,7 +236,7 @@ void ScenePreview::renderFrame(double deltaSeconds) {
 }
 
 const video::FrameBuffer &ScenePreview::displayFrameBuffer() const {
-	return _renderContext.enableMultisampling ? _renderContext.resolveFrameBuffer : _renderContext.frameBuffer;
+	return _renderContext.displayFrameBuffer();
 }
 
 void ScenePreview::render(double deltaSeconds, const math::Vec2i &pixelSize) {

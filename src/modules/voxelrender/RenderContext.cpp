@@ -36,6 +36,14 @@ bool RenderContext::hasOit() const {
 	return oitFrameBuffer.handle() != video::InvalidId;
 }
 
+video::FrameBuffer &RenderContext::displayFrameBuffer() {
+	return enableMultisampling ? resolveFrameBuffer : frameBuffer;
+}
+
+const video::FrameBuffer &RenderContext::displayFrameBuffer() const {
+	return enableMultisampling ? resolveFrameBuffer : frameBuffer;
+}
+
 static void addDepthBuffer(video::FrameBufferConfig &cfg) {
 	cfg.depthBufferFormat(video::TextureFormat::D32F);
 	cfg.stencilBuffer(false);
@@ -300,7 +308,7 @@ void RenderContext::applyBloom() {
 	if (!enableBloom || !sceneHasGlow) {
 		return;
 	}
-	video::FrameBuffer &display = enableMultisampling ? resolveFrameBuffer : frameBuffer;
+	video::FrameBuffer &display = displayFrameBuffer();
 	const video::TexturePtr &color0 = display.texture(video::FrameBufferAttachment::Color0);
 	const video::TexturePtr &color1 = display.texture(video::FrameBufferAttachment::Color1);
 	if (!color0 || !color1) {

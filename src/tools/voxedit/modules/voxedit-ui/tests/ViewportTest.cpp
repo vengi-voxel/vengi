@@ -351,8 +351,7 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		ctx->Yield(5);
 		IM_CHECK(app::runOnMainThread(
 			[this, images]() {
-				video::FrameBuffer &display =
-					_renderContext.enableMultisampling ? _renderContext.resolveFrameBuffer : _renderContext.frameBuffer;
+				video::FrameBuffer &display = _renderContext.displayFrameBuffer();
 				images->withoutGrid = display.image("without grid");
 			},
 			false));
@@ -361,8 +360,7 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		ctx->Yield(5);
 		IM_CHECK(app::runOnMainThread(
 			[this, images]() {
-				video::FrameBuffer &display =
-					_renderContext.enableMultisampling ? _renderContext.resolveFrameBuffer : _renderContext.frameBuffer;
+				video::FrameBuffer &display = _renderContext.displayFrameBuffer();
 				images->withGrid = display.image("with grid");
 			},
 			false));

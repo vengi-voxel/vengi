@@ -88,7 +88,7 @@ static image::ImagePtr volumeThumbnail(const voxel::MeshStatePtr &meshState, Ren
 	renderContext.resolveMultisampling();
 	renderContext.applyBloom();
 	renderContext.frameBuffer.unbind();
-	video::FrameBuffer &display = renderContext.enableMultisampling ? renderContext.resolveFrameBuffer : renderContext.frameBuffer;
+	video::FrameBuffer &display = renderContext.displayFrameBuffer();
 	return display.image("thumbnail", video::FrameBufferAttachment::Color0);
 }
 

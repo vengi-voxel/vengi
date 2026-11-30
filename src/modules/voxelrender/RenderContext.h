@@ -48,6 +48,8 @@ struct RenderContext : public core::NonCopyable {
 	bool showCameras() const;
 	bool applyTransforms() const;
 	bool hasOit() const;
+	video::FrameBuffer &displayFrameBuffer();
+	const video::FrameBuffer &displayFrameBuffer() const;
 
 	bool init(const math::Vec2i &size);
 	void shutdown();

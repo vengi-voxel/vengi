@@ -211,7 +211,7 @@ TEST_F(SceneGraphRendererTest, BlackEmissionDoesNotTintTheSceneWhenBloomIsEnable
 		context.applyBloom();
 		context.beginOverlays();
 		context.endFrame();
-		const auto &display = context.enableMultisampling ? context.resolveFrameBuffer : context.frameBuffer;
+		const auto &display = context.displayFrameBuffer();
 		const auto image = display.image("bloom");
 		ASSERT_TRUE(image);
 		for (int y : {0, 32, 63}) {
@@ -236,7 +236,7 @@ TEST_F(SceneGraphRendererTest, SceneBackgroundDoesNotPolluteBloomAttachment) {
 		context.resolveMultisampling();
 		context.beginOverlays();
 		context.endFrame();
-		const auto &display = context.enableMultisampling ? context.resolveFrameBuffer : context.frameBuffer;
+		const auto &display = context.displayFrameBuffer();
 		const auto glow = display.image("glow", video::FrameBufferAttachment::Color1);
 		const auto scene = display.image("scene");
 		ASSERT_TRUE(glow && scene);

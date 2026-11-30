@@ -325,9 +325,7 @@ void Viewport::renderViewportImage(const math::Vec2i &contentSize) {
 	core_trace_scoped(ViewportImage);
 
 	// Choose the correct framebuffer based on multisampling
-	video::FrameBuffer &displayFrameBuffer = _renderContext.enableMultisampling ?
-											  _renderContext.resolveFrameBuffer :
-											  _renderContext.frameBuffer;
+	video::FrameBuffer &displayFrameBuffer = _renderContext.displayFrameBuffer();
 
 	// use the uv coords here to take a potential fb flip into account
 	const math::Vec4f &uv = displayFrameBuffer.uv();
@@ -778,8 +776,7 @@ image::ImagePtr Viewport::renderToImage(const char *imageName) {
 	_renderContext.enableBloom = bloomVar != nullptr && bloomVar->boolVal();
 	_sceneMgr->render(_renderContext, _modifierRenderContext, camera(), SceneManager::RenderScene);
 	_renderContext.enableBloom = prevBloom;
-	video::FrameBuffer &display = _renderContext.enableMultisampling ? _renderContext.resolveFrameBuffer
-																	: _renderContext.frameBuffer;
+	video::FrameBuffer &display = _renderContext.displayFrameBuffer();
 	return display.image(imageName, video::FrameBufferAttachment::Color0);
 }
 
