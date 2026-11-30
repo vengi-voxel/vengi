@@ -7429,6 +7429,7 @@ bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const co
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->setProperty(key, value)) {
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+			markDirty();
 			return true;
 		}
 	}
@@ -7526,7 +7527,6 @@ bool SceneManager::nodeRemoveIKConstraint(const core::UUID &nodeUUID) {
 }
 
 bool SceneManager::nodeRename(int nodeId, const core::String &name) {
-	beforeSceneMutation();
 	if (isLocked()) {
 		return false;
 	}
