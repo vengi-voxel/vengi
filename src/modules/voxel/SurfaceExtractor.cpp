@@ -73,7 +73,9 @@ void extractSurface(voxel::SurfaceExtractionContext &ctx) {
 			const auto &regions = getBinaryMesherRegions(ctx.region);
 			for (const voxel::Region &r : regions) {
 				Log::debug("extract region %s", r.toString().c_str());
-				voxel::extractBinaryGreedyMesh(ctx.volume, r.getLowerCorner(), &ctx.mesh, ctx.translate + r.getLowerCorner(), ctx.ambientOcclusion, ctx.preserveVoxelNormals);
+				voxel::extractBinaryGreedyMesh(ctx.volume, r.getLowerCorner(), &ctx.mesh,
+											   ctx.translate + r.getLowerCorner() - ctx.region.getLowerCorner(),
+											   ctx.ambientOcclusion, ctx.preserveVoxelNormals);
 			}
 			ctx.mesh.setOffset(ctx.region.getLowerCorner());
 		} else {

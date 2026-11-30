@@ -1364,4 +1364,47 @@ TEST_F(SurfaceExtractorTest, testBinaryNoDuplicateTrianglesInSingleExtraction) {
 	EXPECT_EQ(0, countDuplicateTriangles(mesh.mesh[1])) << "Binary extractor transparent mesh should not produce duplicate triangles";
 }
 
+TEST_F(SurfaceExtractorTest, testBinaryLargeRegionNonZeroOriginMatchesSmallRegion) {
+	const Region smallRegion(10, 20, 30, 29, 39, 49);
+	RawVolume smallVol(smallRegion);
+	ASSERT_TRUE(smallVol.setVoxel(10, 20, 30, createVoxel(VoxelType::Generic, 1)));
+	ASSERT_TRUE(smallVol.setVoxel(20, 30, 40, createVoxel(VoxelType::Generic, 2)));
+
+	ChunkMesh smallMesh;
+	SurfaceExtractionContext smallCtx = buildBinaryContext(&smallVol, smallRegion, smallMesh, math::Vec3i(0), false);
+	extractSurface(smallCtx);
+	ASSERT_FALSE(smallMesh.mesh[0].isEmpty());
+
+	const Region largeRegion(10, 20, 30, 89, 99, 109);
+	RawVolume largeVol(largeRegion);
+	ASSERT_TRUE(largeVol.setVoxel(10, 20, 30, createVoxel(VoxelType::Generic, 1)));
+	ASSERT_TRUE(largeVol.setVoxel(20, 30, 40, createVoxel(VoxelType::Generic, 2)));
+
+	ChunkMesh largeMesh;
+	SurfaceExtractionContext largeCtx = buildBinaryContext(&largeVol, largeRegion, largeMesh, math::Vec3i(0), false);
+	extractSurface(largeCtx);
+	ASSERT_FALSE(largeMesh.mesh[0].isEmpty());
+
+	EXPECT_EQ(smallRegion.getLowerCorner(), smallMesh.mesh[0].getOffset());
+	EXPECT_EQ(largeRegion.getLowerCorner(), largeMesh.mesh[0].getOffset());
+
+	auto boundsOf = [](const Mesh &mesh, math::Vec3f &mins, math::Vec3f &maxs) {
+		const VertexArray &verts = mesh.getVertexVector();
+		mins = verts[0].position;
+		maxs = verts[0].position;
+		for (const VoxelVertex &v : verts) {
+			mins = math::min(mins, v.position);
+			maxs = math::max(maxs, v.position);
+		}
+	};
+	math::Vec3f smallMins, smallMaxs, largeMins, largeMaxs;
+	boundsOf(smallMesh.mesh[0], smallMins, smallMaxs);
+	boundsOf(largeMesh.mesh[0], largeMins, largeMaxs);
+	EXPECT_EQ(smallMins, largeMins);
+	EXPECT_EQ(smallMaxs, largeMaxs);
+	EXPECT_FLOAT_EQ(0.0f, largeMins.x);
+	EXPECT_FLOAT_EQ(0.0f, largeMins.y);
+	EXPECT_FLOAT_EQ(0.0f, largeMins.z);
+}
+
 } // namespace voxel
