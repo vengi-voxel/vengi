@@ -5,6 +5,8 @@
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
 #include "core/ScopedPtr.h"
+#include "core/collection/DynamicArray.h"
+#include "core/collection/Map.h"
 #include "core/collection/StringSet.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
@@ -523,7 +525,8 @@ TEST_F(ThreeMFFormatTest, testOmitTransparent) {
 			ASSERT_TRUE(format.save(sceneGraph, "keep_trans.3mf", archive, testSaveCtx));
 			scenegraph::SceneGraph loaded;
 			ASSERT_TRUE(format.load("keep_trans.3mf", archive, loaded, testLoadCtx));
-			EXPECT_EQ(2u, loaded.size(scenegraph::SceneGraphNodeType::Model));
+			const size_t expectedModels = !strcmp(volStr, "true") ? 2u : 3u;
+			EXPECT_EQ(expectedModels, loaded.size(scenegraph::SceneGraphNodeType::Model));
 			int totalVoxels = 0;
 			for (auto iter = loaded.beginModel(); iter != loaded.end(); ++iter) {
 				totalVoxels += voxelutil::countVoxels(*(*iter).volume());
@@ -647,6 +650,321 @@ TEST_F(ThreeMFFormatTest, testTargetColorsExport) {
 	}
 	EXPECT_GT(exportedColors.size(), 0u);
 	EXPECT_LE(exportedColors.size(), 4u);
+}
+
+namespace {
+
+struct TestEdgeHash {
+	size_t operator()(uint64_t k) const {
+		return (size_t)((k ^ (k >> 32)) * 2654435761ull);
+	}
+};
+
+} // namespace
+
+TEST_F(ThreeMFFormatTest, testWatertightExport) {
+	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "true");
+	palette::Palette pal;
+	pal.magicaVoxel();
+
+	// Build a stepped, multi-color shape whose coplanar faces produce greedy-meshed T-junctions
+	voxel::RawVolume original(voxel::Region(0, 0, 0, 3, 2, 2));
+	for (int z = 0; z < 2; ++z) {
+		for (int y = 0; y < 3; ++y) {
+			for (int x = 0; x < 4; ++x) {
+				ASSERT_TRUE(original.setVoxel(x, y, z, voxel::createVoxel(pal, 1)));
+			}
+		}
+	}
+	for (int y = 0; y < 2; ++y) {
+		for (int x = 1; x < 3; ++x) {
+			ASSERT_TRUE(original.setVoxel(x, y, 2, voxel::createVoxel(pal, 2)));
+		}
+	}
+	ASSERT_TRUE(original.setVoxel(0, 1, 1, voxel::createVoxel(pal, 3)));
+
+	scenegraph::SceneGraph sceneGraph;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName("stepped");
+		node.setPalette(pal);
+		node.setUnownedVolume(&original);
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	sceneGraph.updateTransforms();
+
+	ThreeMFFormat format;
+	const io::ArchivePtr archive = helper_archive();
+	ASSERT_TRUE(format.save(sceneGraph, "watertight.3mf", archive, testSaveCtx));
+
+	{
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("watertight.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+
+		core::StringSet uniqueVerts;
+		int vertexCount = 0;
+		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<vertex ")) != nullptr; cursor += 8) {
+			const char *end = strchr(cursor, '>');
+			ASSERT_NE(nullptr, end);
+			const core::String tag(cursor, (size_t)(end - cursor));
+			EXPECT_TRUE(uniqueVerts.insert(tag)) << "Duplicate vertex found: " << tag.c_str();
+			++vertexCount;
+		}
+		EXPECT_GT(vertexCount, 0);
+
+		core::Map<uint64_t, int, 1031, TestEdgeHash> directedEdges(4096);
+		int triCount = 0;
+		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<triangle ")) != nullptr; cursor += 10) {
+			int v1 = -1, v2 = -1, v3 = -1;
+			ASSERT_EQ(3, sscanf(cursor, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", &v1, &v2, &v3));
+			EXPECT_GE(v1, 0);
+			EXPECT_LT(v1, vertexCount);
+			EXPECT_GE(v2, 0);
+			EXPECT_LT(v2, vertexCount);
+			EXPECT_GE(v3, 0);
+			EXPECT_LT(v3, vertexCount);
+			EXPECT_NE(v1, v2);
+			EXPECT_NE(v2, v3);
+			EXPECT_NE(v3, v1);
+			const uint64_t edges[3] = {
+				((uint64_t)(uint32_t)v1 << 32) | (uint64_t)(uint32_t)v2,
+				((uint64_t)(uint32_t)v2 << 32) | (uint64_t)(uint32_t)v3,
+				((uint64_t)(uint32_t)v3 << 32) | (uint64_t)(uint32_t)v1
+			};
+			for (int e = 0; e < 3; ++e) {
+				auto it = directedEdges.find(edges[e]);
+				directedEdges.put(edges[e], it != directedEdges.end() ? it->value + 1 : 1);
+			}
+			++triCount;
+		}
+		EXPECT_GT(triCount, 0);
+		int openEdges = 0;
+		for (auto it = directedEdges.begin(); it != directedEdges.end(); ++it) {
+			const uint64_t u = it->key >> 32;
+			const uint64_t v = it->key & 0xffffffffull;
+			const uint64_t rev = (v << 32) | u;
+			auto revIt = directedEdges.find(rev);
+			const int revCount = revIt != directedEdges.end() ? revIt->value : 0;
+			if (it->value != revCount) {
+				++openEdges;
+			}
+		}
+		EXPECT_EQ(0, openEdges) << "Mesh has open boundary edges (likely unwelded vertices or T-junctions)";
+	}
+
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.load("watertight.3mf", archive, loaded, testLoadCtx));
+	const scenegraph::SceneGraphNode *node = loaded.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	ASSERT_NE(nullptr, node->volume());
+	EXPECT_EQ(voxelutil::countVoxels(original), voxelutil::countVoxels(*node->volume()));
+}
+
+namespace {
+
+void checkObjectManifold(const char *objBegin, const char *objEnd) {
+	int vertexCount = 0;
+	for (const char *c = objBegin; (c = strstr(c, "<vertex ")) != nullptr && c < objEnd; c += 8) {
+		++vertexCount;
+	}
+	EXPECT_GT(vertexCount, 0);
+
+	core::Map<uint64_t, int, 1031, TestEdgeHash> directedEdges(4096);
+	core::Map<uint64_t, int, 1031, TestEdgeHash> undirEdges(4096);
+	core::StringSet triKeys;
+	for (const char *c = objBegin; (c = strstr(c, "<triangle ")) != nullptr && c < objEnd; c += 10) {
+		int v1 = -1, v2 = -1, v3 = -1;
+		ASSERT_EQ(3, sscanf(c, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", &v1, &v2, &v3));
+		EXPECT_GE(v1, 0);
+		EXPECT_LT(v1, vertexCount);
+		EXPECT_GE(v2, 0);
+		EXPECT_LT(v2, vertexCount);
+		EXPECT_GE(v3, 0);
+		EXPECT_LT(v3, vertexCount);
+		int sv[3] = {v1, v2, v3};
+		if (sv[0] > sv[1]) {
+			core::exchange(sv[0], sv[1]);
+		}
+		if (sv[1] > sv[2]) {
+			core::exchange(sv[1], sv[2]);
+		}
+		if (sv[0] > sv[1]) {
+			core::exchange(sv[0], sv[1]);
+		}
+		const core::String triKey = core::String::format("%i:%i:%i", sv[0], sv[1], sv[2]);
+		EXPECT_TRUE(triKeys.insert(triKey)) << "Coincident triangle: " << triKey.c_str();
+
+		const int pair[3][2] = {{v1, v2}, {v2, v3}, {v3, v1}};
+		for (int e = 0; e < 3; ++e) {
+			const uint64_t dk = ((uint64_t)(uint32_t)pair[e][0] << 32) | (uint64_t)(uint32_t)pair[e][1];
+			auto dit = directedEdges.find(dk);
+			directedEdges.put(dk, dit != directedEdges.end() ? dit->value + 1 : 1);
+
+			const int lo = pair[e][0] < pair[e][1] ? pair[e][0] : pair[e][1];
+			const int hi = pair[e][0] < pair[e][1] ? pair[e][1] : pair[e][0];
+			const uint64_t uk = ((uint64_t)(uint32_t)lo << 32) | (uint64_t)(uint32_t)hi;
+			auto uit = undirEdges.find(uk);
+			undirEdges.put(uk, uit != undirEdges.end() ? uit->value + 1 : 1);
+		}
+	}
+
+	int openEdges = 0;
+	for (auto it = directedEdges.begin(); it != directedEdges.end(); ++it) {
+		const uint64_t u = it->key >> 32;
+		const uint64_t v = it->key & 0xffffffffull;
+		const uint64_t rev = (v << 32) | u;
+		auto revIt = directedEdges.find(rev);
+		const int revCount = revIt != directedEdges.end() ? revIt->value : 0;
+		if (it->value != revCount) {
+			++openEdges;
+		}
+	}
+	EXPECT_EQ(0, openEdges);
+
+	int nonManifoldUndir = 0;
+	for (auto it = undirEdges.begin(); it != undirEdges.end(); ++it) {
+		if (it->value != 2) {
+			++nonManifoldUndir;
+		}
+	}
+	EXPECT_EQ(0, nonManifoldUndir);
+}
+
+} // namespace
+
+TEST_F(ThreeMFFormatTest, testManifoldPinchAndMixedTransparency) {
+	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
+	util::ScopedVarChange omitTransparent(cfg::Voxformat3MFOmitTransparent, "false");
+
+	// Part 1: diagonal edge pinch + corner pinch + adjacent transparent voxel
+	{
+		palette::Palette pal;
+		pal.setSize(3);
+		pal.setColor(0, color::RGBA(0, 0, 0, 0));
+		pal.setColor(1, color::RGBA(255, 80, 40, 255));
+		pal.setColor(2, color::RGBA(80, 180, 255, 100));
+
+		voxel::RawVolume vol(voxel::Region(0, 0, 0, 2, 2, 1));
+		ASSERT_TRUE(vol.setVoxel(0, 0, 0, voxel::createVoxel(pal, 1)));
+		ASSERT_TRUE(vol.setVoxel(1, 1, 0, voxel::createVoxel(pal, 1)));
+		ASSERT_TRUE(vol.setVoxel(2, 2, 1, voxel::createVoxel(pal, 1)));
+		ASSERT_TRUE(vol.setVoxel(1, 0, 0, voxel::createVoxel(pal, 2)));
+
+		scenegraph::SceneGraph sceneGraph;
+		{
+			scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+			node.setName("mixed");
+			node.setPalette(pal);
+			node.setUnownedVolume(&vol);
+			ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+		}
+		sceneGraph.updateTransforms();
+
+		ThreeMFFormat format;
+		const io::ArchivePtr archive = helper_archive();
+		ASSERT_TRUE(format.save(sceneGraph, "pinch.3mf", archive, testSaveCtx));
+
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("pinch.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+
+		EXPECT_NE(nullptr, strstr(xml.c_str(), "name=\"mixed\"")) << xml.c_str();
+		EXPECT_NE(nullptr, strstr(xml.c_str(), "name=\"mixed_transparent\"")) << xml.c_str();
+
+		int objCount = 0;
+		for (const char *obj = xml.c_str(); (obj = strstr(obj, "<object ")) != nullptr; obj += 8) {
+			const char *objEnd = strstr(obj, "</object>");
+			ASSERT_NE(nullptr, objEnd);
+			checkObjectManifold(obj, objEnd);
+			++objCount;
+		}
+		EXPECT_EQ(2, objCount);
+	}
+
+	// Part 2: quantizing mixed opaque + transparent scene to 4 colors preserves opacity separation
+	{
+		util::ScopedVarChange targetColors(cfg::VoxformatTargetColors, "4");
+		palette::Palette pal;
+		pal.setSize(9);
+		pal.setColor(0, color::RGBA(0, 0, 0, 0));
+		pal.setColor(1, color::RGBA(255, 0, 0, 255));
+		pal.setColor(2, color::RGBA(0, 255, 0, 255));
+		pal.setColor(3, color::RGBA(0, 0, 255, 255));
+		pal.setColor(4, color::RGBA(255, 255, 0, 255));
+		pal.setColor(5, color::RGBA(255, 0, 255, 255));
+		pal.setColor(6, color::RGBA(128, 64, 32, 255));
+		pal.setColor(7, color::RGBA(200, 230, 255, 30));
+		pal.setColor(8, color::RGBA(180, 220, 240, 80));
+
+		voxel::RawVolume vol(voxel::Region(0, 0, 0, 7, 0, 0));
+		for (int x = 0; x < 8; ++x) {
+			ASSERT_TRUE(vol.setVoxel(x, 0, 0, voxel::createVoxel(pal, x + 1)));
+		}
+
+		scenegraph::SceneGraph sceneGraph;
+		{
+			scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+			node.setName("opaque_and_glass");
+			node.setPalette(pal);
+			node.setUnownedVolume(&vol);
+			ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+		}
+		sceneGraph.updateTransforms();
+
+		ThreeMFFormat format;
+		const io::ArchivePtr archive = helper_archive();
+		ASSERT_TRUE(format.save(sceneGraph, "mixed4.3mf", archive, testSaveCtx));
+
+		core::ScopedPtr<io::SeekableReadStream> file(archive->readStream("mixed4.3mf"));
+		ASSERT_TRUE(file);
+		const io::ArchivePtr zip = io::openZipArchive(file);
+		ASSERT_TRUE(zip);
+		core::ScopedPtr<io::SeekableReadStream> model(zip->readStream("3D/3dmodel.model"));
+		ASSERT_TRUE(model);
+		core::String xml;
+		ASSERT_TRUE(model->readString((int)model->size(), xml, false));
+
+		EXPECT_NE(nullptr, strstr(xml.c_str(), "name=\"opaque_and_glass\"")) << xml.c_str();
+		EXPECT_NE(nullptr, strstr(xml.c_str(), "name=\"opaque_and_glass_transparent\"")) << xml.c_str();
+
+		core::StringSet allColors;
+		for (const char *cg = xml.c_str(); (cg = strstr(cg, "<m:colorgroup ")) != nullptr; cg += 14) {
+			const char *cgEnd = strstr(cg, "</m:colorgroup>");
+			ASSERT_NE(nullptr, cgEnd);
+			int cgId = 0;
+			ASSERT_EQ(1, sscanf(cg, "<m:colorgroup id=\"%i\"", &cgId));
+			const core::String refAttr = core::String::format("pid=\"%i\"", cgId);
+			const char *objRef = strstr(xml.c_str(), refAttr.c_str());
+			const bool isTransObj =
+				objRef != nullptr && strstr(xml.c_str(), "name=\"opaque_and_glass_transparent\"") < objRef;
+			for (const char *mc = cg; (mc = strstr(mc, "<m:color color=\"")) != nullptr && mc < cgEnd; mc += 16) {
+				const char *q = strchr(mc + 16, '"');
+				ASSERT_NE(nullptr, q);
+				const core::String hex(mc + 16, (size_t)(q - (mc + 16)));
+				ASSERT_EQ(9u, hex.size());
+				if (isTransObj) {
+					EXPECT_NE("ff", hex.substr(7, 2)) << hex.c_str();
+				} else {
+					EXPECT_EQ("ff", hex.substr(7, 2)) << hex.c_str();
+				}
+				allColors.insert(hex);
+			}
+		}
+		EXPECT_GT(allColors.size(), 0u);
+		EXPECT_LE(allColors.size(), 4u);
+	}
 }
 
 } // namespace voxelformat

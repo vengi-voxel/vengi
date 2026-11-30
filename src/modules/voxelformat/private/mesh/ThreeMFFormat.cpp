@@ -28,6 +28,7 @@
 #include "math/Mat3x4f.h"
 #include "math/Mat4Ops.h"
 #include "math/Quatf.h"
+#include "math/Scalar.h"
 #include <stdio.h>
 
 namespace voxelformat {
@@ -660,12 +661,14 @@ bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const 
 
 struct ExportedObject {
 	int meshIndex = 0;
+	int meshPart = -1;
 	bool volumetric = false;
 	int imageId = 0;
 	int functionId = 0;
 	int volumeId = 0;
 	int colorId = 0;
 	int objectId = 0;
+	core::String name;
 	core::String folder;
 	math::Vec3i lower{0};
 	math::Vec3i dim{0};
@@ -698,6 +701,256 @@ bool writeSlice(io::ZipArchive &zip, const core::String &zipPath, const voxel::R
 	return stream && image::Image::writePNG(*stream, pixels.data(), dimX, dimZ, 4);
 }
 
+struct QuantizedVertexKey {
+	int64_t x;
+	int64_t y;
+	int64_t z;
+	bool operator==(const QuantizedVertexKey &o) const {
+		return x == o.x && y == o.y && z == o.z;
+	}
+};
+
+struct QuantizedVertexHash {
+	size_t operator()(const QuantizedVertexKey &k) const {
+		uint64_t h = (uint64_t)k.x * 73856093ull;
+		h ^= (uint64_t)k.y * 19349663ull;
+		h ^= (uint64_t)k.z * 83492791ull;
+		return (size_t)h;
+	}
+};
+
+struct ExportTriangle {
+	int v0;
+	int v1;
+	int v2;
+	int p1;
+};
+
+struct EdgeKeyHash {
+	size_t operator()(uint64_t k) const {
+		return (size_t)((k ^ (k >> 32)) * 2654435761ull);
+	}
+};
+
+static inline uint64_t makeUndirKey(int a, int b) {
+	const int lo = a < b ? a : b;
+	const int hi = a < b ? b : a;
+	return ((uint64_t)(uint32_t)lo << 32) | (uint64_t)(uint32_t)hi;
+}
+
+struct HalfEdgeEntry {
+	int tri;
+	int edge;
+	int opp;
+	bool fwd;
+	int next;
+};
+
+struct AngleEntry {
+	int heIdx;
+	double ang;
+};
+
+struct VertCorner {
+	int tri;
+	int corner;
+	int next;
+};
+
+static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
+								   core::DynamicArray<ExportTriangle> &triangles) {
+	if (triangles.empty() || verts.empty()) {
+		return;
+	}
+
+	core::DynamicArray<HalfEdgeEntry> halfEdges;
+	halfEdges.reserve(triangles.size() * 3u);
+	core::Map<uint64_t, int, 1031, EdgeKeyHash> undirHead(core_max(4096, (int)triangles.size() * 3));
+	core::DynamicArray<uint64_t> undirKeys;
+	undirKeys.reserve(triangles.size() * 2u);
+
+	for (int ti = 0; ti < (int)triangles.size(); ++ti) {
+		const ExportTriangle &tri = triangles[ti];
+		const int eVerts[3][3] = {
+			{tri.v0, tri.v1, tri.v2},
+			{tri.v1, tri.v2, tri.v0},
+			{tri.v2, tri.v0, tri.v1}
+		};
+		for (int ei = 0; ei < 3; ++ei) {
+			const int u = eVerts[ei][0];
+			const int v = eVerts[ei][1];
+			const int opp = eVerts[ei][2];
+			const uint64_t key = makeUndirKey(u, v);
+			auto it = undirHead.find(key);
+			int prevHead = -1;
+			if (it == undirHead.end()) {
+				undirKeys.push_back(key);
+			} else {
+				prevHead = it->value;
+			}
+			const int heIdx = (int)halfEdges.size();
+			halfEdges.push_back(HalfEdgeEntry{ti, ei, opp, u < v, prevHead});
+			undirHead.put(key, heIdx);
+		}
+	}
+
+	core::DynamicArray<int> twin;
+	twin.resize(triangles.size() * 3u);
+	twin.fill(-1);
+
+	core::DynamicArray<int> inc;
+	core::DynamicArray<AngleEntry> ordered;
+	for (const uint64_t key : undirKeys) {
+		auto it = undirHead.find(key);
+		if (it == undirHead.end()) {
+			continue;
+		}
+		inc.clear();
+		for (int heIdx = it->value; heIdx >= 0; heIdx = halfEdges[heIdx].next) {
+			inc.push_back(heIdx);
+		}
+		if (inc.size() == 2u) {
+			const HalfEdgeEntry &h0 = halfEdges[inc[0]];
+			const HalfEdgeEntry &h1 = halfEdges[inc[1]];
+			if (h0.fwd != h1.fwd) {
+				twin[(size_t)h0.tri * 3u + (size_t)h0.edge] = h1.tri * 3 + h1.edge;
+				twin[(size_t)h1.tri * 3u + (size_t)h1.edge] = h0.tri * 3 + h0.edge;
+			}
+		} else if (inc.size() >= 4u && (inc.size() % 2u) == 0u) {
+			const int lo = (int)(uint32_t)(key >> 32);
+			const int hi = (int)(uint32_t)(key & 0xffffffffull);
+			const math::Vec3f diff = verts[hi] - verts[lo];
+			if (math::dot(diff, diff) <= 1e-12f) {
+				continue;
+			}
+			const math::Vec3f d = math::normalize(diff);
+			const math::Vec3f ref =
+				math::abs(d.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
+			const math::Vec3f b1 = math::normalize(math::cross(d, ref));
+			const math::Vec3f b2 = math::cross(d, b1);
+
+			ordered.clear();
+			ordered.reserve(inc.size());
+			for (int heIdx : inc) {
+				const math::Vec3f vOpp = verts[halfEdges[heIdx].opp] - verts[lo];
+				const math::Vec3f perp = vOpp - d * math::dot(vOpp, d);
+				const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
+				const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
+				ordered.push_back(AngleEntry{heIdx, ang});
+			}
+			for (size_t i = 1; i < ordered.size(); ++i) {
+				const AngleEntry k = ordered[i];
+				size_t j = i;
+				while (j > 0 && ordered[j - 1].ang > k.ang) {
+					ordered[j] = ordered[j - 1];
+					--j;
+				}
+				ordered[j] = k;
+			}
+			const size_t n = ordered.size();
+			for (size_t idx = 0; idx < n; ++idx) {
+				const HalfEdgeEntry &cur = halfEdges[ordered[idx].heIdx];
+				if (!cur.fwd) {
+					const HalfEdgeEntry &nxt = halfEdges[ordered[(idx + 1u) % n].heIdx];
+					if (nxt.fwd) {
+						twin[(size_t)cur.tri * 3u + (size_t)cur.edge] = nxt.tri * 3 + nxt.edge;
+						twin[(size_t)nxt.tri * 3u + (size_t)nxt.edge] = cur.tri * 3 + cur.edge;
+					}
+				}
+			}
+		}
+	}
+
+	const int origVertCount = (int)verts.size();
+	core::DynamicArray<int> vertHead;
+	vertHead.resize(origVertCount);
+	vertHead.fill(-1);
+	core::DynamicArray<VertCorner> vertCorners;
+	vertCorners.reserve(triangles.size() * 3u);
+	for (int ti = 0; ti < (int)triangles.size(); ++ti) {
+		const int tv[3] = {triangles[ti].v0, triangles[ti].v1, triangles[ti].v2};
+		for (int ci = 0; ci < 3; ++ci) {
+			const int vi = tv[ci];
+			const int entryIdx = (int)vertCorners.size();
+			vertCorners.push_back(VertCorner{ti, ci, vertHead[vi]});
+			vertHead[vi] = entryIdx;
+		}
+	}
+
+	core::DynamicArray<VertCorner> incCorners;
+	core::DynamicArray<uint8_t> fanVisited;
+	core::DynamicArray<int> queue;
+	core::DynamicArray<int> component;
+	for (int vi = 0; vi < origVertCount; ++vi) {
+		incCorners.clear();
+		for (int idx = vertHead[vi]; idx >= 0; idx = vertCorners[idx].next) {
+			incCorners.push_back(vertCorners[idx]);
+		}
+		if (incCorners.size() <= 1u) {
+			continue;
+		}
+		fanVisited.resize(incCorners.size());
+		fanVisited.fill(0);
+
+		auto findInc = [&incCorners](int tri) -> int {
+			for (int k = 0; k < (int)incCorners.size(); ++k) {
+				if (incCorners[k].tri == tri) {
+					return k;
+				}
+			}
+			return -1;
+		};
+
+		bool firstFan = true;
+		for (int seed = 0; seed < (int)incCorners.size(); ++seed) {
+			if (fanVisited[seed] != 0) {
+				continue;
+			}
+			queue.clear();
+			component.clear();
+			fanVisited[seed] = 1;
+			queue.push_back(seed);
+			size_t qHead = 0;
+			while (qHead < queue.size()) {
+				const int k = queue[qHead++];
+				component.push_back(k);
+				const int tri = incCorners[k].tri;
+				const int ci = incCorners[k].corner;
+				const int edges[2] = {ci, (ci + 2) % 3};
+				for (int ei = 0; ei < 2; ++ei) {
+					const int tw = twin[(size_t)tri * 3u + (size_t)edges[ei]];
+					if (tw < 0) {
+						continue;
+					}
+					const int nk = findInc(tw / 3);
+					if (nk >= 0 && fanVisited[nk] == 0) {
+						fanVisited[nk] = 1;
+						queue.push_back(nk);
+					}
+				}
+			}
+			if (firstFan) {
+				firstFan = false;
+			} else {
+				const int newVi = (int)verts.size();
+				const math::Vec3f copyPos = verts[vi];
+				verts.push_back(copyPos);
+				for (int k : component) {
+					ExportTriangle &tri = triangles[incCorners[k].tri];
+					const int ci = incCorners[k].corner;
+					if (ci == 0) {
+						tri.v0 = newVi;
+					} else if (ci == 1) {
+						tri.v1 = newVi;
+					} else {
+						tri.v2 = newVi;
+					}
+				}
+			}
+		}
+	}
+}
+
 } // namespace
 
 bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGraph &sceneGraph,
@@ -712,35 +965,37 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		}
 		const ChunkMeshExt &meshExt = meshes[meshIndex];
 		const scenegraph::SceneGraphNode &node = sceneGraph.node(meshExt.nodeId);
-		ExportedObject object;
-		object.meshIndex = meshIndex;
 		const palette::Palette &palette = sceneGraph.resolvePalette(node);
-		for (int i = 0; i < 256; ++i) {
-			object.remap[i] = -1;
-		}
-		uint8_t used[256] = {};
-		for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
-			const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
-			if (mesh->isEmpty()) {
-				continue;
-			}
-			const voxel::VertexArray &vertices = mesh->getVertexVector();
-			for (const voxel::VoxelVertex &vertex : vertices) {
-				if (vertex.colorIndex < palette.colorCount()) {
-					used[vertex.colorIndex] = 1;
-				}
-			}
-		}
-		if (withColor) {
-			for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
-				if (used[i] != 0) {
-					object.remap[i] = object.colorCount++;
-				}
-			}
-			object.useColor = object.colorCount > 0;
-		}
 		const voxel::RawVolume *volume = sceneGraph.resolveVolume(node);
 		if (volumetric && volume != nullptr) {
+			ExportedObject object;
+			object.meshIndex = meshIndex;
+			object.meshPart = -1;
+			object.name = meshExt.name;
+			for (int i = 0; i < 256; ++i) {
+				object.remap[i] = -1;
+			}
+			uint8_t used[256] = {};
+			for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
+				const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
+				if (mesh->isEmpty()) {
+					continue;
+				}
+				const voxel::VertexArray &vertices = mesh->getVertexVector();
+				for (const voxel::VoxelVertex &vertex : vertices) {
+					if (vertex.colorIndex < palette.colorCount()) {
+						used[vertex.colorIndex] = 1;
+					}
+				}
+			}
+			if (withColor) {
+				for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
+					if (used[i] != 0) {
+						object.remap[i] = object.colorCount++;
+					}
+				}
+				object.useColor = object.colorCount > 0;
+			}
 			const voxel::Region region = sceneGraph.resolveRegion(node);
 			object.dim = region.getDimensionsInVoxels();
 			object.lower = region.getLowerCorner();
@@ -762,12 +1017,48 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 					}
 				}
 			}
+			if (object.useColor) {
+				object.colorId = nextId++;
+			}
+			object.objectId = nextId++;
+			objects.push_back(object);
+		} else {
+			const bool hasOpaque = !meshExt.mesh->mesh[0].isEmpty();
+			for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
+				const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
+				if (mesh->isEmpty()) {
+					continue;
+				}
+				ExportedObject object;
+				object.meshIndex = meshIndex;
+				object.meshPart = part;
+				object.name = (part == 1 && hasOpaque && !meshExt.name.empty()) ? (meshExt.name + "_transparent")
+																				: meshExt.name;
+				for (int i = 0; i < 256; ++i) {
+					object.remap[i] = -1;
+				}
+				if (withColor) {
+					uint8_t used[256] = {};
+					const voxel::VertexArray &vertices = mesh->getVertexVector();
+					for (const voxel::VoxelVertex &vertex : vertices) {
+						if (vertex.colorIndex < palette.colorCount()) {
+							used[vertex.colorIndex] = 1;
+						}
+					}
+					for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
+						if (used[i] != 0) {
+							object.remap[i] = object.colorCount++;
+						}
+					}
+					object.useColor = object.colorCount > 0;
+				}
+				if (object.useColor) {
+					object.colorId = nextId++;
+				}
+				object.objectId = nextId++;
+				objects.push_back(object);
+			}
 		}
-		if (object.useColor) {
-			object.colorId = nextId++;
-		}
-		object.objectId = nextId++;
-		objects.push_back(object);
 	}
 	if (objects.empty()) {
 		Log::error("No 3MF objects to write");
@@ -917,7 +1208,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			}
 		}
 
-		const core::String name = util::xmlEscape(meshExt.name.c_str());
+		const core::String name = util::xmlEscape(object.name.c_str());
 		if (!model->writeStringFormat(false, "<object id=\"%i\" type=\"model\"", object.objectId)) {
 			return false;
 		}
@@ -936,57 +1227,105 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		if (!writeAll(*model, ">\n<vertices>\n")) {
 			return false;
 		}
-		for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
+		const int partStart = object.meshPart >= 0 ? object.meshPart : 0;
+		const int partEnd = object.meshPart >= 0 ? object.meshPart : (voxel::ChunkMesh::Meshes - 1);
+		size_t totalRawVerts = 0;
+		size_t totalTris = 0;
+		for (int part = partStart; part <= partEnd; ++part) {
 			const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
 			if (mesh->isEmpty()) {
 				continue;
 			}
-			const voxel::VertexArray &vertices = mesh->getVertexVector();
-			for (const voxel::VoxelVertex &vertex : vertices) {
-				math::Vec3f pos = vertex.position + lowerOffset;
-				if (!object.volumetric && meshExt.applyTransform) {
-					pos = math::Vec3f(worldMat * math::Vec4f(pos, 1.0f));
-				}
-				pos = to3mf(pos, scale);
-				if (!model->writeStringFormat(false, "<vertex x=\"%.6f\" y=\"%.6f\" z=\"%.6f\"/>\n", pos.x, pos.y, pos.z)) {
-					return false;
-				}
+			const voxel::IndexArray &indices = mesh->getIndexVector();
+			if (indices.size() % 3u != 0u) {
+				Log::error("3MF export expected triangle indices");
+				return false;
 			}
+			totalRawVerts += mesh->getVertexVector().size();
+			totalTris += indices.size() / 3u;
 		}
-		if (!writeAll(*model, "</vertices>\n<triangles>\n")) {
-			return false;
-		}
-		int base = 0;
-		for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
+
+		core::DynamicArray<math::Vec3f> localVerts;
+		core::DynamicArray<ExportTriangle> triangles;
+		localVerts.reserve(totalRawVerts);
+		triangles.reserve(totalTris);
+		core::Map<QuantizedVertexKey, int, 1031, QuantizedVertexHash> vertexMap(core_max(4096, (int)totalRawVerts));
+		constexpr double QuantScale = 10000.0;
+
+		for (int part = partStart; part <= partEnd; ++part) {
 			const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
 			if (mesh->isEmpty()) {
 				continue;
 			}
 			const voxel::VertexArray &vertices = mesh->getVertexVector();
 			const voxel::IndexArray &indices = mesh->getIndexVector();
-			if (indices.size() % 3u != 0u) {
-				Log::error("3MF export expected triangle indices");
-				return false;
+			core::DynamicArray<int> remapVerts;
+			remapVerts.resize(vertices.size());
+			for (size_t vi = 0; vi < vertices.size(); ++vi) {
+				const math::Vec3f localPos = vertices[vi].position + lowerOffset;
+				const QuantizedVertexKey key{
+					(int64_t)math::round((double)localPos.x * QuantScale),
+					(int64_t)math::round((double)localPos.y * QuantScale),
+					(int64_t)math::round((double)localPos.z * QuantScale)
+				};
+				auto it = vertexMap.find(key);
+				if (it != vertexMap.end()) {
+					remapVerts[vi] = it->value;
+				} else {
+					const int idx = (int)localVerts.size();
+					localVerts.push_back(localPos);
+					vertexMap.put(key, idx);
+					remapVerts[vi] = idx;
+				}
 			}
 			for (size_t i = 0; i < indices.size(); i += 3) {
-				const int i0 = base + (int)indices[i];
-				const int i1 = base + (int)indices[i + (flipWinding ? 2 : 1)];
-				const int i2 = base + (int)indices[i + (flipWinding ? 1 : 2)];
-				if (!model->writeStringFormat(false, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", i0, i1, i2)) {
-					return false;
+				const int i0 = remapVerts[indices[i]];
+				const int i1 = remapVerts[indices[i + (flipWinding ? 2 : 1)]];
+				const int i2 = remapVerts[indices[i + (flipWinding ? 1 : 2)]];
+				if (i0 == i1 || i1 == i2 || i2 == i0) {
+					continue;
 				}
+				int p1 = 0;
 				if (object.useColor) {
 					const int colorIndex = vertices[indices[i]].colorIndex;
-					const int p1 = colorIndex < 256 && object.remap[colorIndex] >= 0 ? object.remap[colorIndex] : 0;
-					if (!model->writeStringFormat(false, " pid=\"%i\" p1=\"%i\"", object.colorId, p1)) {
-						return false;
-					}
+					p1 = colorIndex < 256 && object.remap[colorIndex] >= 0 ? object.remap[colorIndex] : 0;
 				}
-				if (!writeAll(*model, "/>\n")) {
-					return false;
-				}
+				triangles.push_back(ExportTriangle{i0, i1, i2, p1});
 			}
-			base += (int)vertices.size();
+		}
+
+		core::DynamicArray<math::Vec3f> verts3mf;
+		verts3mf.reserve(localVerts.size());
+		for (const math::Vec3f &localPos : localVerts) {
+			math::Vec3f pos = localPos;
+			if (!object.volumetric && meshExt.applyTransform) {
+				pos = math::Vec3f(worldMat * math::Vec4f(pos, 1.0f));
+			}
+			verts3mf.push_back(to3mf(pos, scale));
+		}
+
+		if (!object.volumetric) {
+			splitNonManifoldFans(verts3mf, triangles);
+		}
+
+		for (const math::Vec3f &pos : verts3mf) {
+			if (!model->writeStringFormat(false, "<vertex x=\"%.6f\" y=\"%.6f\" z=\"%.6f\"/>\n", pos.x, pos.y, pos.z)) {
+				return false;
+			}
+		}
+		if (!writeAll(*model, "</vertices>\n<triangles>\n")) {
+			return false;
+		}
+		for (const ExportTriangle &tri : triangles) {
+			if (!model->writeStringFormat(false, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", tri.v0, tri.v1, tri.v2)) {
+				return false;
+			}
+			if (object.useColor && !model->writeStringFormat(false, " pid=\"%i\" p1=\"%i\"", object.colorId, tri.p1)) {
+				return false;
+			}
+			if (!writeAll(*model, "/>\n")) {
+				return false;
+			}
 		}
 		if (!writeAll(*model, "</triangles>\n</mesh>\n</object>\n")) {
 			return false;

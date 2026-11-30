@@ -34,6 +34,7 @@
 #include "voxel/SurfaceExtractor.h"
 #include "voxel/Voxel.h"
 #include "voxelformat/Format.h"
+#include "voxelformat/FormatConfig.h"
 #include "voxelformat/external/earcut.hpp"
 #include "voxelformat/private/mesh/MeshMaterial.h"
 #include "voxel/VolumeSamplerUtil.h"
@@ -1521,6 +1522,365 @@ bool MeshFormat::savePointClouds(const scenegraph::SceneGraph &sceneGraph, const
 	return savePointCloud(sceneGraph, pointCloud, filename, archive, scale, withColor);
 }
 
+namespace {
+
+struct QuantizedPosKey {
+	int64_t x;
+	int64_t y;
+	int64_t z;
+	bool operator==(const QuantizedPosKey &o) const {
+		return x == o.x && y == o.y && z == o.z;
+	}
+};
+
+struct QuantizedPosHash {
+	size_t operator()(const QuantizedPosKey &k) const {
+		uint64_t h = (uint64_t)k.x * 73856093ull;
+		h ^= (uint64_t)k.y * 19349663ull;
+		h ^= (uint64_t)k.z * 83492791ull;
+		return (size_t)h;
+	}
+};
+
+struct PairKey {
+	int64_t a;
+	int64_t b;
+	bool operator==(const PairKey &o) const {
+		return a == o.a && b == o.b;
+	}
+};
+
+struct PairKeyHash {
+	size_t operator()(const PairKey &k) const {
+		return (size_t)(((uint64_t)k.a * 73856093ull) ^ ((uint64_t)k.b * 19349663ull));
+	}
+};
+
+struct EdgeKeyHash {
+	size_t operator()(uint64_t k) const {
+		return (size_t)((k ^ (k >> 32)) * 2654435761ull);
+	}
+};
+
+static inline uint64_t makeEdgeKey(int u, int v) {
+	return ((uint64_t)(uint32_t)u << 32) | (uint64_t)(uint32_t)v;
+}
+
+struct SplitPoint {
+	int posIdx;
+	double t;
+};
+
+static void splitTJunctions(voxel::Mesh &mesh) {
+	voxel::VertexArray &vertices = mesh.getVertexVector();
+	voxel::IndexArray &indices = mesh.getIndexVector();
+	if (mesh.isEmpty() || vertices.empty() || indices.size() % 3u != 0u) {
+		return;
+	}
+
+	constexpr double QuantScale = 10000.0;
+	core::DynamicArray<math::Vec3f> uniquePos;
+	core::DynamicArray<QuantizedPosKey> uniqueQPos;
+	core::DynamicArray<int> vertPosId;
+	uniquePos.reserve(vertices.size());
+	uniqueQPos.reserve(vertices.size());
+	vertPosId.resize(vertices.size());
+	core::Map<QuantizedPosKey, int, 1031, QuantizedPosHash> posMap(core_max(4096, (int)vertices.size()));
+
+	for (size_t vi = 0; vi < vertices.size(); ++vi) {
+		const math::Vec3f &pos = vertices[vi].position;
+		const QuantizedPosKey key{
+			(int64_t)math::round((double)pos.x * QuantScale),
+			(int64_t)math::round((double)pos.y * QuantScale),
+			(int64_t)math::round((double)pos.z * QuantScale)
+		};
+		auto it = posMap.find(key);
+		if (it != posMap.end()) {
+			vertPosId[vi] = it->value;
+		} else {
+			const int id = (int)uniquePos.size();
+			uniquePos.push_back(pos);
+			uniqueQPos.push_back(key);
+			posMap.put(key, id);
+			vertPosId[vi] = id;
+		}
+	}
+
+	core::Map<uint64_t, int, 1031, EdgeKeyHash> edgeCounts(core_max(4096, (int)indices.size()));
+	for (size_t i = 0; i < indices.size(); i += 3) {
+		const int p0 = vertPosId[indices[i]];
+		const int p1 = vertPosId[indices[i + 1]];
+		const int p2 = vertPosId[indices[i + 2]];
+		if (p0 == p1 || p1 == p2 || p2 == p0) {
+			continue;
+		}
+		const uint64_t edges[3] = {
+			makeEdgeKey(p0, p1),
+			makeEdgeKey(p1, p2),
+			makeEdgeKey(p2, p0)
+		};
+		for (int e = 0; e < 3; ++e) {
+			auto iter = edgeCounts.find(edges[e]);
+			edgeCounts.put(edges[e], iter != edgeCounts.end() ? iter->value + 1 : 1);
+		}
+	}
+
+	auto isOpenEdge = [&edgeCounts](int pu, int pv) -> bool {
+		auto itFwd = edgeCounts.find(makeEdgeKey(pu, pv));
+		auto itRev = edgeCounts.find(makeEdgeKey(pv, pu));
+		const int cFwd = itFwd != edgeCounts.end() ? itFwd->value : 0;
+		const int cRev = itRev != edgeCounts.end() ? itRev->value : 0;
+		return cFwd != cRev;
+	};
+
+	core::DynamicArray<uint8_t> isOpenPos;
+	isOpenPos.resize(uniquePos.size());
+	isOpenPos.fill(0);
+	bool anyOpen = false;
+	for (auto iter = edgeCounts.begin(); iter != edgeCounts.end(); ++iter) {
+		const uint64_t key = iter->key;
+		const int pu = (int)(uint32_t)(key >> 32);
+		const int pv = (int)(uint32_t)(key & 0xffffffffull);
+		auto revIter = edgeCounts.find(makeEdgeKey(pv, pu));
+		const int revCount = revIter != edgeCounts.end() ? revIter->value : 0;
+		if (iter->value != revCount) {
+			isOpenPos[pu] = 1;
+			isOpenPos[pv] = 1;
+			anyOpen = true;
+		}
+	}
+	if (!anyOpen) {
+		return;
+	}
+
+	core::DynamicArray<int> openPosList;
+	openPosList.reserve(uniquePos.size());
+	for (int i = 0; i < (int)isOpenPos.size(); ++i) {
+		if (isOpenPos[i] != 0) {
+			openPosList.push_back(i);
+		}
+	}
+
+	const int openMapCap = core_max(4096, (int)openPosList.size());
+	core::Map<PairKey, int, 1031, PairKeyHash> headYZ(openMapCap);
+	core::Map<PairKey, int, 1031, PairKeyHash> headXZ(openMapCap);
+	core::Map<PairKey, int, 1031, PairKeyHash> headXY(openMapCap);
+	core::DynamicArray<int> nextYZ;
+	core::DynamicArray<int> nextXZ;
+	core::DynamicArray<int> nextXY;
+	nextYZ.resize(uniquePos.size());
+	nextYZ.fill(-1);
+	nextXZ.resize(uniquePos.size());
+	nextXZ.fill(-1);
+	nextXY.resize(uniquePos.size());
+	nextXY.fill(-1);
+
+	for (int pi : openPosList) {
+		const QuantizedPosKey &q = uniqueQPos[pi];
+		{
+			const PairKey k{q.y, q.z};
+			auto it = headYZ.find(k);
+			nextYZ[pi] = it != headYZ.end() ? it->value : -1;
+			headYZ.put(k, pi);
+		}
+		{
+			const PairKey k{q.x, q.z};
+			auto it = headXZ.find(k);
+			nextXZ[pi] = it != headXZ.end() ? it->value : -1;
+			headXZ.put(k, pi);
+		}
+		{
+			const PairKey k{q.x, q.y};
+			auto it = headXY.find(k);
+			nextXY[pi] = it != headXY.end() ? it->value : -1;
+			headXY.put(k, pi);
+		}
+	}
+
+	voxel::NormalArray &normals = mesh.getNormalVector();
+	voxel::UVArray &uvs = mesh.getUVVector();
+	const bool hasUVs = !uvs.empty() && uvs.size() == vertices.size();
+	const bool hasNormals = !normals.empty() && normals.size() == vertices.size();
+
+	core::DynamicArray<SplitPoint> splits;
+	core::DynamicArray<voxel::IndexType> splitVertIndices;
+	for (int pass = 0; pass < 3; ++pass) {
+		bool anySplit = false;
+		voxel::IndexArray nextIndices;
+		nextIndices.reserve(indices.size());
+
+		for (size_t idx = 0; idx < indices.size(); idx += 3) {
+			const voxel::IndexType t0 = indices[idx];
+			const voxel::IndexType t1 = indices[idx + 1];
+			const voxel::IndexType t2 = indices[idx + 2];
+			const voxel::IndexType triVerts[3][3] = {
+				{t0, t1, t2},
+				{t1, t2, t0},
+				{t2, t0, t1}
+			};
+			bool triSplit = false;
+			const int tp0 = vertPosId[t0];
+			const int tp1 = vertPosId[t1];
+			const int tp2 = vertPosId[t2];
+			if (tp0 != tp1 && tp1 != tp2 && tp2 != tp0) {
+				for (int e = 0; e < 3; ++e) {
+					const voxel::IndexType u = triVerts[e][0];
+					const voxel::IndexType v = triVerts[e][1];
+					const voxel::IndexType w = triVerts[e][2];
+					const int pu = vertPosId[u];
+					const int pv = vertPosId[v];
+					const int pw = vertPosId[w];
+					if (!isOpenEdge(pu, pv)) {
+						continue;
+					}
+					const QuantizedPosKey &qu = uniqueQPos[pu];
+					const QuantizedPosKey &qv = uniqueQPos[pv];
+					splits.clear();
+
+					if (qu.y == qv.y && qu.z == qv.z && qu.x != qv.x) {
+						const int64_t lo = qu.x < qv.x ? qu.x : qv.x;
+						const int64_t hi = qu.x > qv.x ? qu.x : qv.x;
+						auto it = headYZ.find(PairKey{qu.y, qu.z});
+						for (int pi = it != headYZ.end() ? it->value : -1; pi >= 0; pi = nextYZ[pi]) {
+							if (pi == pu || pi == pv || pi == pw) {
+								continue;
+							}
+							const int64_t qx = uniqueQPos[pi].x;
+							if (qx > lo && qx < hi) {
+								const double t = (double)(qx - qu.x) / (double)(qv.x - qu.x);
+								splits.push_back(SplitPoint{pi, t});
+							}
+						}
+					} else if (qu.x == qv.x && qu.z == qv.z && qu.y != qv.y) {
+						const int64_t lo = qu.y < qv.y ? qu.y : qv.y;
+						const int64_t hi = qu.y > qv.y ? qu.y : qv.y;
+						auto it = headXZ.find(PairKey{qu.x, qu.z});
+						for (int pi = it != headXZ.end() ? it->value : -1; pi >= 0; pi = nextXZ[pi]) {
+							if (pi == pu || pi == pv || pi == pw) {
+								continue;
+							}
+							const int64_t qy = uniqueQPos[pi].y;
+							if (qy > lo && qy < hi) {
+								const double t = (double)(qy - qu.y) / (double)(qv.y - qu.y);
+								splits.push_back(SplitPoint{pi, t});
+							}
+						}
+					} else if (qu.x == qv.x && qu.y == qv.y && qu.z != qv.z) {
+						const int64_t lo = qu.z < qv.z ? qu.z : qv.z;
+						const int64_t hi = qu.z > qv.z ? qu.z : qv.z;
+						auto it = headXY.find(PairKey{qu.x, qu.y});
+						for (int pi = it != headXY.end() ? it->value : -1; pi >= 0; pi = nextXY[pi]) {
+							if (pi == pu || pi == pv || pi == pw) {
+								continue;
+							}
+							const int64_t qz = uniqueQPos[pi].z;
+							if (qz > lo && qz < hi) {
+								const double t = (double)(qz - qu.z) / (double)(qv.z - qu.z);
+								splits.push_back(SplitPoint{pi, t});
+							}
+						}
+					} else if (openPosList.size() <= 4096) {
+						const math::Vec3f &au = uniquePos[pu];
+						const math::Vec3f &av = uniquePos[pv];
+						const double abx = (double)av.x - (double)au.x;
+						const double aby = (double)av.y - (double)au.y;
+						const double abz = (double)av.z - (double)au.z;
+						const double ab2 = abx * abx + aby * aby + abz * abz;
+						if (ab2 > 1e-10) {
+							const float minX = core_min(au.x, av.x) - 1e-4f;
+							const float maxX = core_max(au.x, av.x) + 1e-4f;
+							const float minY = core_min(au.y, av.y) - 1e-4f;
+							const float maxY = core_max(au.y, av.y) + 1e-4f;
+							const float minZ = core_min(au.z, av.z) - 1e-4f;
+							const float maxZ = core_max(au.z, av.z) + 1e-4f;
+							for (int pi : openPosList) {
+								if (pi == pu || pi == pv || pi == pw) {
+									continue;
+								}
+								const math::Vec3f &p = uniquePos[pi];
+								if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY || p.z < minZ || p.z > maxZ) {
+									continue;
+								}
+								const double apx = (double)p.x - (double)au.x;
+								const double apy = (double)p.y - (double)au.y;
+								const double apz = (double)p.z - (double)au.z;
+								const double t = (apx * abx + apy * aby + apz * abz) / ab2;
+								if (t <= 1e-5 || t >= 1.0 - 1e-5) {
+									continue;
+								}
+								const double dx = (double)au.x + t * abx - (double)p.x;
+								const double dy = (double)au.y + t * aby - (double)p.y;
+								const double dz = (double)au.z + t * abz - (double)p.z;
+								if (dx * dx + dy * dy + dz * dz < 1e-8) {
+									splits.push_back(SplitPoint{pi, t});
+								}
+							}
+						}
+					}
+
+					if (!splits.empty()) {
+						for (size_t i = 1; i < splits.size(); ++i) {
+							const SplitPoint key = splits[i];
+							size_t j = i;
+							while (j > 0 && splits[j - 1].t > key.t) {
+								splits[j] = splits[j - 1];
+								--j;
+							}
+							splits[j] = key;
+						}
+						splitVertIndices.clear();
+						splitVertIndices.reserve(splits.size());
+						for (const SplitPoint &sp : splits) {
+							voxel::VoxelVertex nv = vertices[u];
+							nv.position = uniquePos[sp.posIdx];
+							const double ao = (1.0 - sp.t) * (double)vertices[u].ambientOcclusion +
+											  sp.t * (double)vertices[v].ambientOcclusion;
+							nv.ambientOcclusion = (uint8_t)math::clamp((int)math::round(ao), 0, 3);
+							const voxel::IndexType newIdx = (voxel::IndexType)vertices.size();
+							vertices.push_back(nv);
+							vertPosId.push_back(sp.posIdx);
+							if (hasUVs) {
+								uvs.push_back(uvs[u] * (float)(1.0 - sp.t) + uvs[v] * (float)sp.t);
+							}
+							if (hasNormals) {
+								const math::Vec3f n =
+									normals[u] * (float)(1.0 - sp.t) + normals[v] * (float)sp.t;
+								normals.push_back(math::dot(n, n) > 1e-12f ? math::normalize(n) : normals[u]);
+							}
+							splitVertIndices.push_back(newIdx);
+						}
+						voxel::IndexType prev = u;
+						for (const voxel::IndexType nextV : splitVertIndices) {
+							nextIndices.push_back(prev);
+							nextIndices.push_back(nextV);
+							nextIndices.push_back(w);
+							prev = nextV;
+						}
+						nextIndices.push_back(prev);
+						nextIndices.push_back(v);
+						nextIndices.push_back(w);
+						triSplit = true;
+						anySplit = true;
+						break;
+					}
+				}
+			}
+			if (!triSplit) {
+				nextIndices.push_back(t0);
+				nextIndices.push_back(t1);
+				nextIndices.push_back(t2);
+			}
+		}
+
+		indices = core::move(nextIndices);
+		if (!anySplit) {
+			break;
+		}
+	}
+}
+
+} // namespace
+
 bool MeshFormat::voxelizeGroups(const core::String &filename, const io::ArchivePtr &, scenegraph::SceneGraph &,
 								const LoadContext &) {
 	Log::debug("Mesh %s can't get voxelized yet", filename.c_str());
@@ -1561,7 +1921,9 @@ bool MeshFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core
 	// nodes)
 	const io::FormatDescription *desc = io::getDescription(filename, 0, voxelSave());
 	const bool supportsNormals = desc && (desc->flags & VOX_FORMAT_FLAG_NORMALS);
-	app::for_parallel(0, (int)modelNodeIds.size(), [&sceneGraph, type, &meshes, &modelNodeIds, supportsNormals] (int start, int end) {
+	const bool exportQuads =
+		(type == voxel::SurfaceExtractionType::Cubic) && quads && (!desc || FormatConfig::meshSaveSupportsQuads(*desc));
+	app::for_parallel(0, (int)modelNodeIds.size(), [&sceneGraph, type, &meshes, &modelNodeIds, supportsNormals, exportQuads] (int start, int end) {
 		const bool withNormals = core::getVar(cfg::VoxformatWithNormals)->boolVal();
 		const bool withVoxelNormals = supportsNormals && withNormals && core::getVar(cfg::VoxformatWithVoxelNormals)->boolVal() &&
 			(type == voxel::SurfaceExtractionType::Cubic || type == voxel::SurfaceExtractionType::Binary);
@@ -1592,6 +1954,13 @@ bool MeshFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core
 				? &normalNode->normalPalette() : nullptr;
 			ctx.preserveVoxelNormals = normalPalette && normalPalette->size() > 0;
 			voxel::extractSurface(ctx);
+			if (!exportQuads) {
+				for (voxel::Mesh &part : mesh->mesh) {
+					if (!part.isEmpty()) {
+						splitTJunctions(part);
+					}
+				}
+			}
 			if (withNormals) {
 				Log::debug("Calculate normals");
 				mesh->calculateNormals();

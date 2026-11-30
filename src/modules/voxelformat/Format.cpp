@@ -32,6 +32,7 @@
 #include "voxelutil/VolumeMerger.h"
 #include "voxelutil/VolumeCropper.h"
 #include "voxelutil/VoxelUtil.h"
+#include "math/Scalar.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
@@ -247,9 +248,9 @@ bool Format::supportsReferences() const {
 	return false;
 }
 
-palette::Palette Format::createQuantizedPalette(const scenegraph::SceneGraph &sceneGraph, int targetColors,
-												int emptyIdx) {
-	palette::ColorPalette usedColors;
+namespace {
+
+void collectUsedColors(const scenegraph::SceneGraph &sceneGraph, palette::ColorPalette &usedColors) {
 	core::Set<uint32_t, 521> seen;
 	for (auto iter = sceneGraph.beginModel(); iter != sceneGraph.end(); ++iter) {
 		const scenegraph::SceneGraphNode &node = *iter;
@@ -273,10 +274,47 @@ palette::Palette Format::createQuantizedPalette(const scenegraph::SceneGraph &sc
 			usedColors.add(rgba, pal.colorName(i), pal.material(i));
 		}
 	}
-	if (usedColors.size() == 0) {
-		return palette::Palette();
+}
+
+palette::Palette quantizeUsedColors(const palette::ColorPalette &usedColors, int targetColors, int emptyIdx) {
+	palette::ColorPalette opaqueColors;
+	palette::ColorPalette transColors;
+	opaqueColors.reserve(usedColors.size());
+	transColors.reserve(usedColors.size());
+	for (const auto &entry : usedColors) {
+		if (entry.color.a == 255) {
+			opaqueColors.add(entry.color, entry.name, entry.material);
+		} else if (entry.color.a > 0) {
+			transColors.add(entry.color, entry.name, entry.material);
+		}
 	}
-	palette::Palette quantized = palette::toPaletteQuantized(usedColors, targetColors);
+
+	palette::Palette quantized;
+	if (targetColors >= 2 && opaqueColors.size() > 0u && transColors.size() > 0u) {
+		const int transTarget =
+			math::clamp((int)math::round((double)targetColors * (double)transColors.size() / (double)usedColors.size()),
+						1, core_min((int)transColors.size(), targetColors - 1));
+		const int opaqueTarget = targetColors - transTarget;
+		const palette::Palette opaquePal = palette::toPaletteQuantized(opaqueColors, opaqueTarget);
+		const palette::Palette transPal = palette::toPaletteQuantized(transColors, transTarget);
+		quantized.setSize(opaquePal.colorCount() + transPal.colorCount());
+		int dst = 0;
+		for (int i = 0; i < opaquePal.colorCount() && dst < palette::PaletteMaxColors; ++i, ++dst) {
+			color::RGBA c = opaquePal.color(i);
+			c.a = 255;
+			quantized.setColor(dst, c);
+			quantized.setMaterial(dst, opaquePal.material(i));
+			quantized.setColorName(dst, opaquePal.colorName(i));
+		}
+		for (int i = 0; i < transPal.colorCount() && dst < palette::PaletteMaxColors; ++i, ++dst) {
+			quantized.setColor(dst, transPal.color(i));
+			quantized.setMaterial(dst, transPal.material(i));
+			quantized.setColorName(dst, transPal.colorName(i));
+		}
+	} else {
+		quantized = palette::toPaletteQuantized(usedColors, targetColors);
+	}
+
 	if (emptyIdx >= 0 && emptyIdx < palette::PaletteMaxColors && emptyIdx < quantized.colorCount() &&
 		quantized.colorCount() < palette::PaletteMaxColors) {
 		quantized.changeSize(1);
@@ -293,6 +331,46 @@ palette::Palette Format::createQuantizedPalette(const scenegraph::SceneGraph &sc
 	return quantized;
 }
 
+int findClosestByOpacity(const palette::Palette &palette, color::RGBA rgba, int skipIdx) {
+	const bool wantOpaque = rgba.a == 255;
+	int bestIdx = -1;
+	float bestDist = 1.0e30f;
+	for (int i = 0; i < palette.colorCount(); ++i) {
+		if (i == skipIdx) {
+			continue;
+		}
+		const color::RGBA candidate = palette.color(i);
+		if (candidate.a == 0) {
+			continue;
+		}
+		const bool isOpaque = candidate.a == 255;
+		if (isOpaque != wantOpaque) {
+			continue;
+		}
+		const float dist = color::getDistance(rgba, candidate, color::Distance::Approximation);
+		if (bestIdx < 0 || dist < bestDist) {
+			bestDist = dist;
+			bestIdx = i;
+		}
+	}
+	if (bestIdx >= 0) {
+		return bestIdx;
+	}
+	return palette.getClosestMatch(rgba, skipIdx);
+}
+
+} // namespace
+
+palette::Palette Format::createQuantizedPalette(const scenegraph::SceneGraph &sceneGraph, int targetColors,
+												int emptyIdx) {
+	palette::ColorPalette usedColors;
+	collectUsedColors(sceneGraph, usedColors);
+	if (usedColors.size() == 0) {
+		return palette::Palette();
+	}
+	return quantizeUsedColors(usedColors, targetColors, emptyIdx);
+}
+
 bool Format::saveGroupsQuantized(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
 								 const io::ArchivePtr &archive, const SaveContext &ctx) {
 	const int targetColors = core::getVar(cfg::VoxformatTargetColors)->intVal();
@@ -300,8 +378,14 @@ bool Format::saveGroupsQuantized(const scenegraph::SceneGraph &sceneGraph, const
 		return saveGroups(sceneGraph, filename, archive, ctx);
 	}
 
+	palette::ColorPalette usedColors;
+	collectUsedColors(sceneGraph, usedColors);
+	if (usedColors.size() == 0 || (int)usedColors.size() <= targetColors) {
+		return saveGroups(sceneGraph, filename, archive, ctx);
+	}
+
 	const int emptyIdx = emptyPaletteIndex();
-	const palette::Palette quantized = createQuantizedPalette(sceneGraph, targetColors, emptyIdx);
+	const palette::Palette quantized = quantizeUsedColors(usedColors, targetColors, emptyIdx);
 	if (quantized.colorCount() == 0) {
 		return saveGroups(sceneGraph, filename, archive, ctx);
 	}
@@ -317,7 +401,7 @@ bool Format::saveGroupsQuantized(const scenegraph::SceneGraph &sceneGraph, const
 		const palette::Palette &oldPalette = node.palette();
 		uint8_t remap[palette::PaletteMaxColors] = {};
 		for (int i = 0; i < oldPalette.colorCount() && i < palette::PaletteMaxColors; ++i) {
-			const int match = quantized.getClosestMatch(oldPalette.color(i), emptyIdx);
+			const int match = findClosestByOpacity(quantized, oldPalette.color(i), emptyIdx);
 			remap[i] = match != palette::PaletteColorNotFound ? (uint8_t)match : 0;
 		}
 		voxelutil::visitVolume(*volume, [volume, &quantized, &remap](int x, int y, int z, const voxel::Voxel &voxel) {
