@@ -4039,6 +4039,9 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.beginOverlays();
 
 	const bool renderUI = (renderMask & RenderUI) != 0u;
+	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels) {
+		_modifier->renderGridPlane(camera);
+	}
 	if (renderUI) {
 		_sceneRenderer->setAddNodePreview(*_addNodePreview);
 		_sceneRenderer->renderUI(renderContext, camera);
