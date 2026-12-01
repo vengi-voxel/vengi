@@ -288,6 +288,15 @@ TEST_F(FormatConfigTest, testTargetColorsOption) {
 	EXPECT_TRUE(FormatConfig::appliesTo(*meta, true, OBJFormat::format()));
 	EXPECT_TRUE(FormatConfig::appliesTo(*meta, false, ThreeMFFormat::format()));
 
+	const core::VarPtr &splitByColor = core::getVar(cfg::Voxformat3MFSplitByColor);
+	ASSERT_TRUE(splitByColor);
+	EXPECT_TRUE(splitByColor->boolVal());
+	const FormatVarMeta *splitMeta = FormatConfig::findVarMeta(cfg::Voxformat3MFSplitByColor);
+	ASSERT_NE(splitMeta, nullptr);
+	EXPECT_TRUE(FormatConfig::appliesTo(*splitMeta, true, ThreeMFFormat::format()));
+	EXPECT_FALSE(FormatConfig::appliesTo(*splitMeta, false, ThreeMFFormat::format()));
+	EXPECT_FALSE(FormatConfig::appliesTo(*splitMeta, true, OBJFormat::format()));
+
 	io::BufferedReadWriteStream stream;
 	FormatConfig::writeConfigJson(stream, targetColors);
 	ASSERT_TRUE(stream.writeUInt8(0));

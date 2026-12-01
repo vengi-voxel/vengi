@@ -46,6 +46,7 @@ set(DOCS
 	Configuration.md
 	FAQ.md
 	Formats.md
+	3DPrinting.md
 	LUAScript.md
 	lua/algorithm.md
 	lua/cmd.md

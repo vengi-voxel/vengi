@@ -158,6 +158,7 @@ constexpr const char *VoxformatGLTF_KHR_materials_specular = "voxformat_gltf_khr
 constexpr const char *VoxformatGodotProject = "voxformat_godotproject";
 constexpr const char *Voxformat3MFVolumetric = "voxformat_3mfvolumetric";
 constexpr const char *Voxformat3MFOmitTransparent = "voxformat_3mfomittransparent";
+constexpr const char *Voxformat3MFSplitByColor = "voxformat_3mfsplitbycolor";
 constexpr const char *VoxformatImageVolumeMaxDepth = "voxformat_imagevolumemaxdepth";
 constexpr const char *VoxformatImageHeightmapMinHeight = "voxformat_imageheightmapminheight";
 constexpr const char *VoxformatImageVolumeBothSides = "voxformat_imagevolumebothsides";

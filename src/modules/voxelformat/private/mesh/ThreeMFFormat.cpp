@@ -666,15 +666,24 @@ struct ExportedObject {
 	int imageId = 0;
 	int functionId = 0;
 	int volumeId = 0;
-	int colorId = 0;
 	int objectId = 0;
+	int firstColorIndex = 0;
+	int singleColorIndex = -1;
 	core::String name;
 	core::String folder;
+	core::String componentGroup;
+	core::String componentName;
 	math::Vec3i lower{0};
 	math::Vec3i dim{0};
 	int remap[256];
-	int colorCount = 0;
 	bool useColor = false;
+};
+
+struct AssemblyObject {
+	int objectId = 0;
+	core::String groupKey;
+	core::String name;
+	core::DynamicArray<int> childObjectIds;
 };
 
 bool writeSlice(io::ZipArchive &zip, const core::String &zipPath, const voxel::RawVolume &volume,
@@ -757,18 +766,18 @@ struct VertCorner {
 	int next;
 };
 
-static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
-								   core::DynamicArray<ExportTriangle> &triangles) {
-	if (triangles.empty() || verts.empty()) {
-		return;
-	}
-
+struct EdgeMap {
 	core::DynamicArray<HalfEdgeEntry> halfEdges;
-	halfEdges.reserve(triangles.size() * 3u);
-	core::Map<uint64_t, int, 1031, EdgeKeyHash> undirHead(core_max(4096, (int)triangles.size() * 3));
+	core::Map<uint64_t, int, 1031, EdgeKeyHash> undirHead;
 	core::DynamicArray<uint64_t> undirKeys;
-	undirKeys.reserve(triangles.size() * 2u);
 
+	EdgeMap(size_t triCount) : undirHead(core_max(4096, (int)triCount * 3)) {
+		halfEdges.reserve(triCount * 3u);
+		undirKeys.reserve(triCount * 2u);
+	}
+};
+
+static void buildHalfEdges(const core::DynamicArray<ExportTriangle> &triangles, EdgeMap &edgeMap) {
 	for (int ti = 0; ti < (int)triangles.size(); ++ti) {
 		const ExportTriangle &tri = triangles[ti];
 		const int eVerts[3][3] = {
@@ -781,18 +790,66 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 			const int v = eVerts[ei][1];
 			const int opp = eVerts[ei][2];
 			const uint64_t key = makeUndirKey(u, v);
-			auto it = undirHead.find(key);
+			auto it = edgeMap.undirHead.find(key);
 			int prevHead = -1;
-			if (it == undirHead.end()) {
-				undirKeys.push_back(key);
+			if (it == edgeMap.undirHead.end()) {
+				edgeMap.undirKeys.push_back(key);
 			} else {
 				prevHead = it->value;
 			}
-			const int heIdx = (int)halfEdges.size();
-			halfEdges.push_back(HalfEdgeEntry{ti, ei, opp, u < v, prevHead});
-			undirHead.put(key, heIdx);
+			const int heIdx = (int)edgeMap.halfEdges.size();
+			edgeMap.halfEdges.push_back(HalfEdgeEntry{ti, ei, opp, u < v, prevHead});
+			edgeMap.undirHead.put(key, heIdx);
 		}
 	}
+}
+
+static bool sortEdgeHalfEdges(const core::DynamicArray<math::Vec3f> &verts,
+							  const core::DynamicArray<HalfEdgeEntry> &halfEdges,
+							  const core::DynamicArray<int> &inc, int lo, int hi,
+							  math::Vec3f &outDir, float &outEdgeLen, math::Vec3f &outB1,
+							  core::DynamicArray<AngleEntry> &ordered) {
+	const math::Vec3f diff = verts[hi] - verts[lo];
+	const float lenSq = math::dot(diff, diff);
+	if (lenSq <= 1e-12f) {
+		return false;
+	}
+	outEdgeLen = math::sqrt(lenSq);
+	outDir = diff / outEdgeLen;
+	const math::Vec3f ref =
+		math::abs(outDir.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
+	outB1 = math::normalize(math::cross(outDir, ref));
+	const math::Vec3f b2 = math::cross(outDir, outB1);
+
+	ordered.clear();
+	ordered.reserve(inc.size());
+	for (int heIdx : inc) {
+		const math::Vec3f vOpp = verts[halfEdges[heIdx].opp] - verts[lo];
+		const math::Vec3f perp = vOpp - outDir * math::dot(vOpp, outDir);
+		const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : outB1;
+		const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, outB1));
+		ordered.push_back(AngleEntry{heIdx, ang});
+	}
+	for (size_t i = 1; i < ordered.size(); ++i) {
+		const AngleEntry k = ordered[i];
+		size_t j = i;
+		while (j > 0 && ordered[j - 1].ang > k.ang) {
+			ordered[j] = ordered[j - 1];
+			--j;
+		}
+		ordered[j] = k;
+	}
+	return true;
+}
+
+static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
+								 core::DynamicArray<ExportTriangle> &triangles) {
+	if (triangles.empty() || verts.empty()) {
+		return;
+	}
+
+	EdgeMap edgeMap(triangles.size());
+	buildHalfEdges(triangles, edgeMap);
 
 	core::DynamicArray<int> twin;
 	twin.resize(triangles.size() * 3u);
@@ -800,18 +857,18 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 
 	core::DynamicArray<int> inc;
 	core::DynamicArray<AngleEntry> ordered;
-	for (const uint64_t key : undirKeys) {
-		auto it = undirHead.find(key);
-		if (it == undirHead.end()) {
+	for (const uint64_t key : edgeMap.undirKeys) {
+		auto it = edgeMap.undirHead.find(key);
+		if (it == edgeMap.undirHead.end()) {
 			continue;
 		}
 		inc.clear();
-		for (int heIdx = it->value; heIdx >= 0; heIdx = halfEdges[heIdx].next) {
+		for (int heIdx = it->value; heIdx >= 0; heIdx = edgeMap.halfEdges[heIdx].next) {
 			inc.push_back(heIdx);
 		}
 		if (inc.size() == 2u) {
-			const HalfEdgeEntry &h0 = halfEdges[inc[0]];
-			const HalfEdgeEntry &h1 = halfEdges[inc[1]];
+			const HalfEdgeEntry &h0 = edgeMap.halfEdges[inc[0]];
+			const HalfEdgeEntry &h1 = edgeMap.halfEdges[inc[1]];
 			if (h0.fwd != h1.fwd) {
 				twin[(size_t)h0.tri * 3u + (size_t)h0.edge] = h1.tri * 3 + h1.edge;
 				twin[(size_t)h1.tri * 3u + (size_t)h1.edge] = h0.tri * 3 + h0.edge;
@@ -819,39 +876,17 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 		} else if (inc.size() >= 4u && (inc.size() % 2u) == 0u) {
 			const int lo = (int)(uint32_t)(key >> 32);
 			const int hi = (int)(uint32_t)(key & 0xffffffffull);
-			const math::Vec3f diff = verts[hi] - verts[lo];
-			if (math::dot(diff, diff) <= 1e-12f) {
+			math::Vec3f dir(0.0f);
+			math::Vec3f b1(0.0f);
+			float edgeLen = 0.0f;
+			if (!sortEdgeHalfEdges(verts, edgeMap.halfEdges, inc, lo, hi, dir, edgeLen, b1, ordered)) {
 				continue;
-			}
-			const math::Vec3f d = math::normalize(diff);
-			const math::Vec3f ref =
-				math::abs(d.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
-			const math::Vec3f b1 = math::normalize(math::cross(d, ref));
-			const math::Vec3f b2 = math::cross(d, b1);
-
-			ordered.clear();
-			ordered.reserve(inc.size());
-			for (int heIdx : inc) {
-				const math::Vec3f vOpp = verts[halfEdges[heIdx].opp] - verts[lo];
-				const math::Vec3f perp = vOpp - d * math::dot(vOpp, d);
-				const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
-				const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
-				ordered.push_back(AngleEntry{heIdx, ang});
-			}
-			for (size_t i = 1; i < ordered.size(); ++i) {
-				const AngleEntry k = ordered[i];
-				size_t j = i;
-				while (j > 0 && ordered[j - 1].ang > k.ang) {
-					ordered[j] = ordered[j - 1];
-					--j;
-				}
-				ordered[j] = k;
 			}
 			const size_t n = ordered.size();
 			for (size_t idx = 0; idx < n; ++idx) {
-				const HalfEdgeEntry &cur = halfEdges[ordered[idx].heIdx];
+				const HalfEdgeEntry &cur = edgeMap.halfEdges[ordered[idx].heIdx];
 				if (!cur.fwd) {
-					const HalfEdgeEntry &nxt = halfEdges[ordered[(idx + 1u) % n].heIdx];
+					const HalfEdgeEntry &nxt = edgeMap.halfEdges[ordered[(idx + 1u) % n].heIdx];
 					if (nxt.fwd) {
 						twin[(size_t)cur.tri * 3u + (size_t)cur.edge] = nxt.tri * 3 + nxt.edge;
 						twin[(size_t)nxt.tri * 3u + (size_t)nxt.edge] = cur.tri * 3 + cur.edge;
@@ -951,6 +986,96 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 	}
 }
 
+// Genus-1 diagonal pinch edges belong to a single connected fan at both endpoints, so vertex splitting
+// alone cannot detach them. Bevel secondary half-edge pairs slightly inward at the edge midpoint.
+static void splitRemainingNonManifoldEdges(core::DynamicArray<math::Vec3f> &verts,
+										   core::DynamicArray<ExportTriangle> &triangles) {
+	if (triangles.empty() || verts.empty()) {
+		return;
+	}
+	core::DynamicArray<int> inc;
+	core::DynamicArray<AngleEntry> ordered;
+	core::DynamicArray<uint8_t> triTouched;
+	for (int pass = 0; pass < 4; ++pass) {
+		EdgeMap edgeMap(triangles.size());
+		buildHalfEdges(triangles, edgeMap);
+
+		triTouched.resize(triangles.size());
+		triTouched.fill(0);
+		bool anySplit = false;
+
+		for (const uint64_t key : edgeMap.undirKeys) {
+			auto it = edgeMap.undirHead.find(key);
+			if (it == edgeMap.undirHead.end()) {
+				continue;
+			}
+			inc.clear();
+			for (int heIdx = it->value; heIdx >= 0; heIdx = edgeMap.halfEdges[heIdx].next) {
+				inc.push_back(heIdx);
+			}
+			if (inc.size() < 4u || (inc.size() % 2u) != 0u) {
+				continue;
+			}
+			const int lo = (int)(uint32_t)(key >> 32);
+			const int hi = (int)(uint32_t)(key & 0xffffffffull);
+			math::Vec3f dir(0.0f);
+			math::Vec3f b1(0.0f);
+			float edgeLen = 0.0f;
+			if (!sortEdgeHalfEdges(verts, edgeMap.halfEdges, inc, lo, hi, dir, edgeLen, b1, ordered)) {
+				continue;
+			}
+			const size_t n = ordered.size();
+			int pairIdx = 0;
+			for (size_t idx = 0; idx < n; ++idx) {
+				const HalfEdgeEntry &cur = edgeMap.halfEdges[ordered[idx].heIdx];
+				if (cur.fwd) {
+					continue;
+				}
+				const HalfEdgeEntry &nxt = edgeMap.halfEdges[ordered[(idx + 1u) % n].heIdx];
+				if (!nxt.fwd) {
+					continue;
+				}
+				if (pairIdx == 0) {
+					++pairIdx;
+					continue;
+				}
+				++pairIdx;
+				if (cur.tri == nxt.tri || triTouched[cur.tri] != 0 || triTouched[nxt.tri] != 0) {
+					continue;
+				}
+				const math::Vec3f vF = verts[nxt.opp] - verts[lo];
+				const math::Vec3f pF = vF - dir * math::dot(vF, dir);
+				const math::Vec3f uF = math::dot(pF, pF) > 1e-12f ? math::normalize(pF) : b1;
+				const math::Vec3f vR = verts[cur.opp] - verts[lo];
+				const math::Vec3f pR = vR - dir * math::dot(vR, dir);
+				const math::Vec3f uR = math::dot(pR, pR) > 1e-12f ? math::normalize(pR) : b1;
+				const math::Vec3f bisector = uF + uR;
+				const math::Vec3f offsetDir = math::dot(bisector, bisector) > 1e-12f
+												  ? math::normalize(bisector)
+												  : math::normalize(math::cross(dir, uF));
+				const float bevel = math::clamp(edgeLen * 1e-3f, 1e-4f, 1e-3f);
+				const math::Vec3f midPos = (verts[lo] + verts[hi]) * 0.5f + offsetDir * bevel;
+				const int midIdx = (int)verts.size();
+				verts.push_back(midPos);
+
+				const int fwdP1 = triangles[nxt.tri].p1;
+				const int revP1 = triangles[cur.tri].p1;
+				triangles[nxt.tri] = ExportTriangle{lo, midIdx, nxt.opp, fwdP1};
+				triangles.push_back(ExportTriangle{midIdx, hi, nxt.opp, fwdP1});
+				triangles[cur.tri] = ExportTriangle{hi, midIdx, cur.opp, revP1};
+				triangles.push_back(ExportTriangle{midIdx, lo, cur.opp, revP1});
+
+				triTouched[nxt.tri] = 1;
+				triTouched[cur.tri] = 1;
+				anySplit = true;
+			}
+		}
+		if (!anySplit) {
+			break;
+		}
+	}
+}
+
 } // namespace
 
 bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGraph &sceneGraph,
@@ -958,7 +1083,59 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 								 bool (*stop)()) {
 	core::DynamicArray<ExportedObject> objects;
 	objects.reserve(meshes.size());
-	int nextId = 1;
+	core::DynamicArray<color::RGBA> globalColors;
+	core::Map<uint32_t, int, 1031> globalColorMap(4096);
+
+	auto registerColors = [&](ExportedObject &object, const palette::Palette &palette, const uint8_t *used) {
+		if (!withColor) {
+			return;
+		}
+		int firstIdx = -1;
+		int lastIdx = -1;
+		int uniqueInObj = 0;
+		for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
+			if (used[i] == 0) {
+				continue;
+			}
+			const color::RGBA rgba = palette.color((uint8_t)i);
+			int globalIdx = -1;
+			auto it = globalColorMap.find(rgba.rgba);
+			if (it != globalColorMap.end()) {
+				globalIdx = it->value;
+			} else {
+				globalIdx = (int)globalColors.size();
+				globalColors.push_back(rgba);
+				globalColorMap.put(rgba.rgba, globalIdx);
+			}
+			object.remap[i] = globalIdx;
+			object.useColor = true;
+			if (firstIdx < 0) {
+				firstIdx = globalIdx;
+				lastIdx = globalIdx;
+				uniqueInObj = 1;
+			} else if (globalIdx != lastIdx) {
+				// Track whether all used palette entries resolve to the same global color
+				bool seenEarlier = false;
+				for (int j = 0; j < i; ++j) {
+					if (object.remap[j] == globalIdx) {
+						seenEarlier = true;
+						break;
+					}
+				}
+				if (!seenEarlier) {
+					++uniqueInObj;
+				}
+				lastIdx = globalIdx;
+			}
+		}
+		if (firstIdx >= 0) {
+			object.firstColorIndex = firstIdx;
+			if (uniqueInObj == 1) {
+				object.singleColorIndex = firstIdx;
+			}
+		}
+	};
+
 	for (int meshIndex = 0; meshIndex < (int)meshes.size(); ++meshIndex) {
 		if (stop != nullptr && stop()) {
 			return false;
@@ -988,22 +1165,12 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 					}
 				}
 			}
-			if (withColor) {
-				for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
-					if (used[i] != 0) {
-						object.remap[i] = object.colorCount++;
-					}
-				}
-				object.useColor = object.colorCount > 0;
-			}
+			registerColors(object, palette, used);
 			const voxel::Region region = sceneGraph.resolveRegion(node);
 			object.dim = region.getDimensionsInVoxels();
 			object.lower = region.getLowerCorner();
 			if (object.dim.x > 0 && object.dim.y > 0 && object.dim.z > 0) {
 				object.volumetric = true;
-				object.imageId = nextId++;
-				object.functionId = nextId++;
-				object.volumeId = nextId++;
 				object.folder = core::String::format("3D/volumetric/color%i", (int)objects.size());
 				for (int y = 0; y < object.dim.y; ++y) {
 					if (stop != nullptr && stop()) {
@@ -1017,13 +1184,11 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 					}
 				}
 			}
-			if (object.useColor) {
-				object.colorId = nextId++;
-			}
-			object.objectId = nextId++;
 			objects.push_back(object);
 		} else {
 			const bool hasOpaque = !meshExt.mesh->mesh[0].isEmpty();
+			const core::String componentGroup = node.property("_3mf_component_group");
+			const core::String componentName = node.property("_3mf_component_name");
 			for (int part = 0; part < voxel::ChunkMesh::Meshes; ++part) {
 				const voxel::Mesh *mesh = &meshExt.mesh->mesh[part];
 				if (mesh->isEmpty()) {
@@ -1034,28 +1199,19 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				object.meshPart = part;
 				object.name = (part == 1 && hasOpaque && !meshExt.name.empty()) ? (meshExt.name + "_transparent")
 																				: meshExt.name;
+				object.componentGroup = componentGroup;
+				object.componentName = componentName;
 				for (int i = 0; i < 256; ++i) {
 					object.remap[i] = -1;
 				}
-				if (withColor) {
-					uint8_t used[256] = {};
-					const voxel::VertexArray &vertices = mesh->getVertexVector();
-					for (const voxel::VoxelVertex &vertex : vertices) {
-						if (vertex.colorIndex < palette.colorCount()) {
-							used[vertex.colorIndex] = 1;
-						}
+				uint8_t used[256] = {};
+				const voxel::VertexArray &vertices = mesh->getVertexVector();
+				for (const voxel::VoxelVertex &vertex : vertices) {
+					if (vertex.colorIndex < palette.colorCount()) {
+						used[vertex.colorIndex] = 1;
 					}
-					for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
-						if (used[i] != 0) {
-							object.remap[i] = object.colorCount++;
-						}
-					}
-					object.useColor = object.colorCount > 0;
 				}
-				if (object.useColor) {
-					object.colorId = nextId++;
-				}
-				object.objectId = nextId++;
+				registerColors(object, palette, used);
 				objects.push_back(object);
 			}
 		}
@@ -1063,6 +1219,41 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	if (objects.empty()) {
 		Log::error("No 3MF objects to write");
 		return false;
+	}
+
+	int nextId = 1;
+	int globalColorGroupId = 0;
+	if (!globalColors.empty()) {
+		globalColorGroupId = nextId++;
+	}
+	core::DynamicArray<AssemblyObject> assemblies;
+	for (ExportedObject &object : objects) {
+		if (object.volumetric) {
+			object.imageId = nextId++;
+			object.functionId = nextId++;
+			object.volumeId = nextId++;
+		}
+		object.objectId = nextId++;
+		if (!object.componentGroup.empty()) {
+			AssemblyObject *target = nullptr;
+			for (AssemblyObject &assembly : assemblies) {
+				if (assembly.groupKey == object.componentGroup) {
+					target = &assembly;
+					break;
+				}
+			}
+			if (target == nullptr) {
+				AssemblyObject created;
+				created.groupKey = object.componentGroup;
+				created.name = object.componentName;
+				assemblies.push_back(core::move(created));
+				target = &assemblies.back();
+			}
+			target->childObjectIds.push_back(object.objectId);
+		}
+	}
+	for (AssemblyObject &assembly : assemblies) {
+		assembly.objectId = nextId++;
 	}
 
 	{
@@ -1146,6 +1337,21 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		return false;
 	}
 
+	if (globalColorGroupId > 0) {
+		if (!model->writeStringFormat(false, "<m:colorgroup id=\"%i\">\n", globalColorGroupId)) {
+			return false;
+		}
+		for (const color::RGBA rgba : globalColors) {
+			const core::String hex = color::toHex(rgba);
+			if (!model->writeStringFormat(false, "<m:color color=\"%s\"/>\n", hex.c_str())) {
+				return false;
+			}
+		}
+		if (!writeAll(*model, "</m:colorgroup>\n")) {
+			return false;
+		}
+	}
+
 	for (const ExportedObject &object : objects) {
 		if (stop != nullptr && stop()) {
 			return false;
@@ -1156,7 +1362,6 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		const math::Mat4f worldMat =
 			sceneGraph.transformForFrame(node, 0).calculateWorldMatrix(meshExt.pivot, meshExt.size);
 		const bool flipWinding = !object.volumetric && meshExt.applyTransform && math::determinant(worldMat) < 0.0f;
-		const palette::Palette &palette = sceneGraph.resolvePalette(node);
 		if (object.volumetric) {
 			const float sx = math::abs(scale.x) < 0.0000001f ? 1.0f : scale.x;
 			const float sy = math::abs(scale.y) < 0.0000001f ? 1.0f : scale.y;
@@ -1190,23 +1395,6 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				return false;
 			}
 		}
-		if (object.useColor) {
-			if (!model->writeStringFormat(false, "<m:colorgroup id=\"%i\">\n", object.colorId)) {
-				return false;
-			}
-			for (int i = 0; i < palette.colorCount() && i < 256; ++i) {
-				if (object.remap[i] < 0) {
-					continue;
-				}
-				const core::String hex = color::toHex(palette.color((uint8_t)i));
-				if (!model->writeStringFormat(false, "<m:color color=\"%s\"/>\n", hex.c_str())) {
-					return false;
-				}
-			}
-			if (!writeAll(*model, "</m:colorgroup>\n")) {
-				return false;
-			}
-		}
 
 		const core::String name = util::xmlEscape(object.name.c_str());
 		if (!model->writeStringFormat(false, "<object id=\"%i\" type=\"model\"", object.objectId)) {
@@ -1215,8 +1403,11 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		if (!name.empty() && !model->writeStringFormat(false, " name=\"%s\"", name.c_str())) {
 			return false;
 		}
-		if (object.useColor && !model->writeStringFormat(false, " pid=\"%i\" pindex=\"0\"", object.colorId)) {
-			return false;
+		if (object.useColor && globalColorGroupId > 0) {
+			const int pindex = object.singleColorIndex >= 0 ? object.singleColorIndex : object.firstColorIndex;
+			if (!model->writeStringFormat(false, " pid=\"%i\" pindex=\"%i\"", globalColorGroupId, pindex)) {
+				return false;
+			}
 		}
 		if (!writeAll(*model, ">\n<mesh")) {
 			return false;
@@ -1306,6 +1497,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 
 		if (!object.volumetric) {
 			splitNonManifoldFans(verts3mf, triangles);
+			splitRemainingNonManifoldEdges(verts3mf, triangles);
 		}
 
 		for (const math::Vec3f &pos : verts3mf) {
@@ -1320,7 +1512,8 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			if (!model->writeStringFormat(false, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", tri.v0, tri.v1, tri.v2)) {
 				return false;
 			}
-			if (object.useColor && !model->writeStringFormat(false, " pid=\"%i\" p1=\"%i\"", object.colorId, tri.p1)) {
+			if (object.useColor && globalColorGroupId > 0 && object.singleColorIndex < 0 &&
+				!model->writeStringFormat(false, " pid=\"%i\" p1=\"%i\"", globalColorGroupId, tri.p1)) {
 				return false;
 			}
 			if (!writeAll(*model, "/>\n")) {
@@ -1331,10 +1524,33 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			return false;
 		}
 	}
+	for (const AssemblyObject &assembly : assemblies) {
+		const core::String name = util::xmlEscape(assembly.name.c_str());
+		if (!model->writeStringFormat(false, "<object id=\"%i\" type=\"model\"", assembly.objectId)) {
+			return false;
+		}
+		if (!name.empty() && !model->writeStringFormat(false, " name=\"%s\"", name.c_str())) {
+			return false;
+		}
+		if (!writeAll(*model, ">\n<components>\n")) {
+			return false;
+		}
+		for (int childId : assembly.childObjectIds) {
+			if (!model->writeStringFormat(false, "<component objectid=\"%i\"/>\n", childId)) {
+				return false;
+			}
+		}
+		if (!writeAll(*model, "</components>\n</object>\n")) {
+			return false;
+		}
+	}
 	if (!writeAll(*model, "</resources>\n<build>\n")) {
 		return false;
 	}
 	for (const ExportedObject &object : objects) {
+		if (!object.componentGroup.empty()) {
+			continue;
+		}
 		const ChunkMeshExt &meshExt = meshes[object.meshIndex];
 		const scenegraph::SceneGraphNode &node = sceneGraph.node(meshExt.nodeId);
 		// Mesh vertices are already baked with pivot and world transform. Only the volumetric
@@ -1364,6 +1580,11 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			}
 		}
 		if (!model->writeStringFormat(false, "<item objectid=\"%i\"/>\n", object.objectId)) {
+			return false;
+		}
+	}
+	for (const AssemblyObject &assembly : assemblies) {
+		if (!model->writeStringFormat(false, "<item objectid=\"%i\"/>\n", assembly.objectId)) {
 			return false;
 		}
 	}
@@ -1415,6 +1636,116 @@ bool ThreeMFFormat::save(const scenegraph::SceneGraph &sceneGraph, const core::S
 		}
 	}
 	return MeshFormat::save(sceneGraph, filename, archive, ctx);
+}
+
+bool ThreeMFFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
+							   const io::ArchivePtr &archive, const SaveContext &ctx) {
+	const bool volumetric = core::getVar(cfg::Voxformat3MFVolumetric)->boolVal();
+	const bool splitByColor = !volumetric && core::getVar(cfg::Voxformat3MFSplitByColor)->boolVal() &&
+							  core::getVar(cfg::VoxformatWithColor)->boolVal();
+	if (!splitByColor) {
+		return MeshFormat::saveGroups(sceneGraph, filename, archive, ctx);
+	}
+
+	bool needsSplit = false;
+	for (auto iter = sceneGraph.beginModel(); iter != sceneGraph.end(); ++iter) {
+		const scenegraph::SceneGraphNode &node = *iter;
+		const voxel::RawVolume *volume = node.volume();
+		if (volume == nullptr) {
+			continue;
+		}
+		const palette::Palette &palette = node.palette();
+		bool seenFirst = false;
+		uint32_t firstRgba = 0;
+		voxelutil::visitVolume(*volume, [&](int, int, int, const voxel::Voxel &voxel) {
+			if (needsSplit) {
+				return;
+			}
+			const uint32_t rgba = palette.color(voxel.getColor()).rgba;
+			if (!seenFirst) {
+				firstRgba = rgba;
+				seenFirst = true;
+			} else if (rgba != firstRgba) {
+				needsSplit = true;
+			}
+		});
+		if (needsSplit) {
+			break;
+		}
+	}
+	if (!needsSplit) {
+		return MeshFormat::saveGroups(sceneGraph, filename, archive, ctx);
+	}
+
+	scenegraph::SceneGraph splitGraph;
+	scenegraph::copySceneGraph(splitGraph, sceneGraph, 0, true);
+	core::DynamicArray<int> modelIds;
+	for (auto iter = splitGraph.beginModel(); iter != splitGraph.end(); ++iter) {
+		modelIds.push_back((*iter).id());
+	}
+
+	struct ColorGroupEntry {
+		uint32_t rgba;
+		int firstIdx;
+	};
+	for (int origId : modelIds) {
+		scenegraph::SceneGraphNode &origNode = splitGraph.node(origId);
+		voxel::RawVolume *origVol = origNode.volume();
+		if (origVol == nullptr) {
+			continue;
+		}
+		const palette::Palette origPalette = origNode.palette();
+		bool usedIdx[palette::PaletteMaxColors] = {};
+		voxelutil::visitVolume(*origVol, [&usedIdx](int, int, int, const voxel::Voxel &voxel) {
+			usedIdx[voxel.getColor()] = true;
+		});
+		core::DynamicArray<ColorGroupEntry> distinctColors;
+		for (int i = 0; i < origPalette.colorCount() && i < palette::PaletteMaxColors; ++i) {
+			if (!usedIdx[i]) {
+				continue;
+			}
+			const uint32_t rgba = origPalette.color((uint8_t)i).rgba;
+			bool exists = false;
+			for (const ColorGroupEntry &e : distinctColors) {
+				if (e.rgba == rgba) {
+					exists = true;
+					break;
+				}
+			}
+			if (!exists) {
+				distinctColors.push_back(ColorGroupEntry{rgba, i});
+			}
+		}
+		if (distinctColors.size() <= 1u) {
+			continue;
+		}
+
+		const int resolvedParent = splitGraph.parentId(origNode);
+		const int origParent = resolvedParent != InvalidNodeId ? resolvedParent : splitGraph.root().id();
+		const core::String baseName = origNode.name();
+		const core::String groupKey = core::String::format("%i", origId);
+		const voxel::Region origRegion = origVol->region();
+		for (const ColorGroupEntry &entry : distinctColors) {
+			voxel::RawVolume *subVol = new voxel::RawVolume(origRegion);
+			voxelutil::visitVolume(*origVol, [&](int x, int y, int z, const voxel::Voxel &voxel) {
+				if (origPalette.color(voxel.getColor()).rgba == entry.rgba) {
+					subVol->setVoxel(x, y, z, voxel);
+				}
+			});
+			scenegraph::SceneGraphNode subNode(scenegraph::SceneGraphNodeType::Model);
+			scenegraph::copyNode(origNode, subNode, false, true);
+			subNode.setVolume(subVol);
+			const core::String &cname = origPalette.colorName(entry.firstIdx);
+			const core::String suffix = !cname.empty() ? cname : color::toHex(color::RGBA(entry.rgba), false);
+			subNode.setName(baseName.empty() ? suffix : core::String::format("%s_%s", baseName.c_str(), suffix.c_str()));
+			subNode.setProperty("_3mf_component_group", groupKey);
+			subNode.setProperty("_3mf_component_name", baseName);
+			splitGraph.emplace(core::move(subNode), origParent);
+		}
+		origVol->clear();
+	}
+	splitGraph.updateTransforms();
+	return MeshFormat::saveGroups(splitGraph, filename, archive, ctx);
 }
 
 bool ThreeMFFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::SceneGraph &sceneGraph,
