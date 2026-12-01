@@ -12,8 +12,6 @@ BuildRequires: SDL3-devel
 BuildRequires: freetype-devel
 BuildRequires: libjpeg-devel
 BuildRequires: binutils-devel
-BuildRequires: libasan
-BuildRequires: libubsan
 BuildRequires: libcurl-devel
 BuildRequires: brotli-devel
 
@@ -51,7 +49,7 @@ Convert, export or modify voxel volumes
 echo "Using source tree at %{_builddir}"
 
 %build
-cmake . -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=On -DUSE_SANITIZERS=ON -DPKGDATABASEDIR:STRING=/usr/share/
+cmake . -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=On -DUSE_SANITIZERS=OFF -DPKGDATABASEDIR:STRING=/usr/share/
 cmake --build . --target voxedit
 cmake --build . --target voxeditserver
 cmake --build . --target voxeditmcp
