@@ -14,7 +14,7 @@ set(SRCS
 	XMLUtil.h XMLUtil.cpp
 )
 set(LIB util)
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES math command http json)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES math command http json tinyxml2)
 
 set(TEST_SRCS
 	tests/BinaryPListTest.cpp

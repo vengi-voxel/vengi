@@ -5,6 +5,7 @@
 #include "ThreeMFFormat.h"
 #include "color/ColorUtil.h"
 #include "core/ConfigVar.h"
+#include "core/IProgress.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/StringUtil.h"
@@ -12,9 +13,11 @@
 #include "core/Var.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/Map.h"
+#include "core/collection/StringMap.h"
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/ZipArchive.h"
+#include "json/JSON.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -45,21 +48,56 @@ constexpr const char *ModelRel = "http://schemas.microsoft.com/3dmanufacturing/2
 constexpr const char *TextureRel = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture";
 constexpr const char *ModelPart = "3D/3dmodel.model";
 
-const char *localName(const char *name) {
-	if (name == nullptr) {
-		return "";
+core::String normalizeZipPath(const core::String &path) {
+	core::DynamicArray<core::String> parts;
+	core::string::splitString(path, parts, "/");
+	core::DynamicArray<core::String> stack;
+	for (const core::String &seg : parts) {
+		if (seg.empty() || seg == ".") {
+			continue;
+		}
+		if (seg == "..") {
+			if (!stack.empty()) {
+				stack.pop();
+			}
+			continue;
+		}
+		stack.push_back(seg);
 	}
-	const char *colon = strrchr(name, ':');
-	return colon != nullptr ? colon + 1 : name;
+	core::String out;
+	for (size_t i = 0; i < stack.size(); ++i) {
+		if (i > 0) {
+			out += "/";
+		}
+		out += stack[i];
+	}
+	return out;
 }
 
 core::String partPath(const char *target) {
 	core::String path(target != nullptr ? target : "");
-	if (!path.empty() && path[0] == '/') {
+	core::string::replaceAllChars(path, '\\', '/');
+	while (!path.empty() && path[0] == '/') {
 		path = path.substr(1);
 	}
-	core::string::replaceAllChars(path, '\\', '/');
-	return path;
+	return normalizeZipPath(path);
+}
+
+core::String resolvePartPath(const io::ArchivePtr &zip, const core::String &currentPart, const core::String &target) {
+	if (target.empty()) {
+		return currentPart;
+	}
+	core::String raw = target;
+	core::string::replaceAllChars(raw, '\\', '/');
+	if (raw[0] == '/') {
+		return partPath(raw.c_str());
+	}
+	const core::String dir = core::string::extractDir(currentPart);
+	const core::String joined = normalizeZipPath(dir + raw);
+	if (!joined.empty() && zip->exists(joined)) {
+		return joined;
+	}
+	return partPath(raw.c_str());
 }
 
 bool writeAll(io::SeekableWriteStream &stream, const char *text) {
@@ -74,17 +112,22 @@ uint8_t srgb8(uint8_t linear) {
 	return (uint8_t)(color::linearToSrgb((float)linear / 255.0f) * 255.0f + 0.5f);
 }
 
-math::Vec3f convertPoint(math::CoordinateSystem from, math::CoordinateSystem to, const math::Vec3f &pos) {
-	const math::Mat4f converted = math::convertCoordinateSystem(from, to, math::translate(pos));
-	return math::Vec3f(converted[3][0], converted[3][1], converted[3][2]);
-}
-
 math::Vec3f to3mf(const math::Vec3f &pos, const math::Vec3f &scale) {
-	return convertPoint(math::CoordinateSystem::Vengi, math::CoordinateSystem::ThreeMF, pos * scale);
+	const math::Vec3f s = pos * scale;
+	return math::Vec3f(s.x, -s.z, s.y);
 }
 
 math::Vec3f from3mf(const math::Vec3f &pos) {
-	return convertPoint(math::CoordinateSystem::ThreeMF, math::CoordinateSystem::Vengi, pos);
+	return math::Vec3f(pos.x, pos.z, -pos.y);
+}
+
+size_t countChildElements(const tinyxml2::XMLElement *parent) {
+	size_t count = 0;
+	for (const tinyxml2::XMLElement *child = parent->FirstChildElement(); child != nullptr;
+		 child = child->NextSiblingElement()) {
+		++count;
+	}
+	return count;
 }
 
 bool parseFloats(const char *text, float *out, int n) {
@@ -147,19 +190,6 @@ bool readText(io::SeekableReadStream &stream, core::String &out) {
 	return stream.readString((int)size, out, false);
 }
 
-const tinyxml2::XMLElement *findChild(const tinyxml2::XMLElement *parent, const char *name) {
-	if (parent == nullptr) {
-		return nullptr;
-	}
-	for (const tinyxml2::XMLElement *child = parent->FirstChildElement(); child != nullptr;
-		 child = child->NextSiblingElement()) {
-		if (!strcmp(localName(child->Name()), name)) {
-			return child;
-		}
-	}
-	return nullptr;
-}
-
 struct ColorGroup {
 	int id = 0;
 	core::DynamicArray<color::RGBA> colors;
@@ -189,6 +219,7 @@ struct Tri {
 
 struct ComponentRef {
 	int objectId = 0;
+	core::String path;
 	math::Mat3x4f transform = math::Mat3x4f::identity();
 };
 
@@ -206,6 +237,7 @@ struct Object3MF {
 
 struct BuildItem {
 	int objectId = 0;
+	core::String path;
 	math::Mat3x4f transform = math::Mat3x4f::identity();
 };
 
@@ -214,9 +246,38 @@ struct Model3MF {
 	core::DynamicArray<ImageStack> images;
 	core::DynamicArray<VolumeColor> volumes;
 	core::DynamicArray<Object3MF> objects;
+	core::Map<int, size_t> objectIndex;
 	core::DynamicArray<BuildItem> items;
 	bool sawLevelSet = false;
 	core::Map<int, int> functionImage;
+};
+
+struct ObjectRefKey {
+	core::String part;
+	int objectId = 0;
+};
+
+struct SlicerItemMeta {
+	core::String name;
+	int extruder = 0;
+};
+
+struct SlicerMetadata {
+	core::DynamicArray<color::RGBA> filamentColors;
+	core::Map<int, SlicerItemMeta> objects;
+	core::Map<uint64_t, SlicerItemMeta> parts;
+
+	static uint64_t partKey(int parentObjId, int partObjId) {
+		return ((uint64_t)(uint32_t)parentObjId << 32) | (uint64_t)(uint32_t)partObjId;
+	}
+
+	bool colorForExtruder(int extruder, color::RGBA &out) const {
+		if (extruder <= 0 || extruder > (int)filamentColors.size()) {
+			return false;
+		}
+		out = filamentColors[extruder - 1];
+		return true;
+	}
 };
 
 const ColorGroup *findColors(const Model3MF &model, int id) {
@@ -247,25 +308,25 @@ const VolumeColor *findVolume(const Model3MF &model, int id) {
 }
 
 const Object3MF *findObject(const Model3MF &model, int id) {
-	for (const Object3MF &object : model.objects) {
-		if (object.id == id) {
-			return &object;
-		}
+	auto iter = model.objectIndex.find(id);
+	if (iter != model.objectIndex.end()) {
+		return &model.objects[iter->value];
 	}
 	return nullptr;
 }
 
-color::RGBA propertyColor(const Model3MF &model, int pid, int pindex) {
+color::RGBA propertyColor(const Model3MF &model, int pid, int pindex,
+						  color::RGBA fallback = color::RGBA(255, 255, 255, 255)) {
 	const ColorGroup *group = findColors(model, pid);
 	if (group == nullptr || pindex < 0 || pindex >= (int)group->colors.size()) {
-		return color::RGBA(255, 255, 255, 255);
+		return fallback;
 	}
 	return group->colors[pindex];
 }
 
 bool parseColorGroup(const tinyxml2::XMLElement *element, ColorGroup &group) {
 	group.id = element->IntAttribute("id");
-	const bool base = !strcmp(localName(element->Name()), "basematerials");
+	const bool base = !strcmp(util::xmlLocalName(element->Name()), "basematerials");
 	for (const tinyxml2::XMLElement *child = element->FirstChildElement(); child != nullptr;
 		 child = child->NextSiblingElement()) {
 		const char *hex = base ? child->Attribute("displaycolor") : child->Attribute("color");
@@ -279,7 +340,7 @@ bool parseColorGroup(const tinyxml2::XMLElement *element, ColorGroup &group) {
 
 bool parseImage(const tinyxml2::XMLElement *element, ImageStack &image) {
 	image.id = element->IntAttribute("id");
-	const tinyxml2::XMLElement *stack = findChild(element, "imagestack");
+	const tinyxml2::XMLElement *stack = util::xmlFindChild(element, "imagestack");
 	if (stack == nullptr) {
 		return false;
 	}
@@ -288,7 +349,7 @@ bool parseImage(const tinyxml2::XMLElement *element, ImageStack &image) {
 	image.sheets = stack->IntAttribute("sheetcount");
 	for (const tinyxml2::XMLElement *sheet = stack->FirstChildElement(); sheet != nullptr;
 		 sheet = sheet->NextSiblingElement()) {
-		if (strcmp(localName(sheet->Name()), "imagesheet") != 0) {
+		if (strcmp(util::xmlLocalName(sheet->Name()), "imagesheet") != 0) {
 			continue;
 		}
 		const char *path = sheet->Attribute("path");
@@ -307,13 +368,14 @@ bool parseObject(const tinyxml2::XMLElement *element, Object3MF &object) {
 	}
 	object.pid = element->IntAttribute("pid");
 	object.pindex = element->IntAttribute("pindex");
-	if (const tinyxml2::XMLElement *mesh = findChild(element, "mesh")) {
+	if (const tinyxml2::XMLElement *mesh = util::xmlFindChild(element, "mesh")) {
 		object.hasMesh = true;
 		object.volumeId = mesh->IntAttribute("volumeid");
-		if (const tinyxml2::XMLElement *vertices = findChild(mesh, "vertices")) {
+		if (const tinyxml2::XMLElement *vertices = util::xmlFindChild(mesh, "vertices")) {
+			object.vertices.reserve(object.vertices.size() + countChildElements(vertices));
 			for (const tinyxml2::XMLElement *vertex = vertices->FirstChildElement(); vertex != nullptr;
 				 vertex = vertex->NextSiblingElement()) {
-				if (strcmp(localName(vertex->Name()), "vertex") != 0) {
+				if (strcmp(util::xmlLocalName(vertex->Name()), "vertex") != 0) {
 					continue;
 				}
 				math::Vec3f pos;
@@ -325,10 +387,11 @@ bool parseObject(const tinyxml2::XMLElement *element, Object3MF &object) {
 				object.vertices.push_back(pos);
 			}
 		}
-		if (const tinyxml2::XMLElement *tris = findChild(mesh, "triangles")) {
+		if (const tinyxml2::XMLElement *tris = util::xmlFindChild(mesh, "triangles")) {
+			object.tris.reserve(object.tris.size() + countChildElements(tris));
 			for (const tinyxml2::XMLElement *triElem = tris->FirstChildElement(); triElem != nullptr;
 				 triElem = triElem->NextSiblingElement()) {
-				if (strcmp(localName(triElem->Name()), "triangle") != 0) {
+				if (strcmp(util::xmlLocalName(triElem->Name()), "triangle") != 0) {
 					continue;
 				}
 				Tri tri;
@@ -343,24 +406,24 @@ bool parseObject(const tinyxml2::XMLElement *element, Object3MF &object) {
 			}
 		}
 	}
-	if (const tinyxml2::XMLElement *components = findChild(element, "components")) {
+	if (const tinyxml2::XMLElement *components = util::xmlFindChild(element, "components")) {
+		object.components.reserve(object.components.size() + countChildElements(components));
 		for (const tinyxml2::XMLElement *comp = components->FirstChildElement(); comp != nullptr;
 			 comp = comp->NextSiblingElement()) {
-			if (strcmp(localName(comp->Name()), "component") != 0) {
+			if (strcmp(util::xmlLocalName(comp->Name()), "component") != 0) {
 				continue;
-			}
-			if (comp->Attribute("path") != nullptr || comp->Attribute("p:path") != nullptr) {
-				// shortcut: production-extension component paths are ignored, only objects in this model part are loaded
-				Log::warn("3MF component path is not supported");
 			}
 			ComponentRef ref;
 			ref.objectId = comp->IntAttribute("objectid");
+			if (const char *path = util::xmlFindAttribute(comp, "path")) {
+				ref.path = path;
+			}
 			if (const char *transform = comp->Attribute("transform")) {
 				if (!parseMatrix(transform, ref.transform)) {
 					return false;
 				}
 			}
-			object.components.push_back(ref);
+			object.components.push_back(core::move(ref));
 		}
 	}
 	return object.id > 0;
@@ -373,82 +436,204 @@ bool parseModel(const core::String &xml, Model3MF &model) {
 		return false;
 	}
 	const tinyxml2::XMLElement *root = doc.RootElement();
-	if (root == nullptr || strcmp(localName(root->Name()), "model") != 0) {
+	if (root == nullptr || strcmp(util::xmlLocalName(root->Name()), "model") != 0) {
 		Log::error("3MF model part has no model root");
 		return false;
 	}
-	const tinyxml2::XMLElement *resources = findChild(root, "resources");
-	if (resources == nullptr) {
-		Log::error("3MF model has no resources");
-		return false;
-	}
-	for (const tinyxml2::XMLElement *child = resources->FirstChildElement(); child != nullptr;
-		 child = child->NextSiblingElement()) {
-		const char *name = localName(child->Name());
-		if (!strcmp(name, "colorgroup") || !strcmp(name, "basematerials")) {
-			ColorGroup group;
-			if (parseColorGroup(child, group)) {
-				model.colors.push_back(core::move(group));
-			}
-		} else if (!strcmp(name, "image3d")) {
-			ImageStack image;
-			if (!parseImage(child, image)) {
-				Log::error("Invalid 3MF image3d");
-				return false;
-			}
-			model.images.push_back(core::move(image));
-		} else if (!strcmp(name, "functionfromimage3d")) {
-			const int id = child->IntAttribute("id");
-			const int imageId = child->IntAttribute("image3did");
-			if (id > 0 && imageId > 0) {
-				model.functionImage.put(id, imageId);
-			}
-		} else if (!strcmp(name, "volumedata")) {
-			VolumeColor volume;
-			volume.id = child->IntAttribute("id");
-			if (const tinyxml2::XMLElement *color = findChild(child, "color")) {
-				volume.functionId = color->IntAttribute("functionid");
-				if (const char *transform = color->Attribute("transform")) {
-					volume.hasTransform = parseMatrix(transform, volume.transform);
+	if (const tinyxml2::XMLElement *resources = util::xmlFindChild(root, "resources")) {
+		for (const tinyxml2::XMLElement *child = resources->FirstChildElement(); child != nullptr;
+			 child = child->NextSiblingElement()) {
+			const char *name = util::xmlLocalName(child->Name());
+			if (!strcmp(name, "colorgroup") || !strcmp(name, "basematerials")) {
+				ColorGroup group;
+				if (parseColorGroup(child, group)) {
+					model.colors.push_back(core::move(group));
 				}
+			} else if (!strcmp(name, "image3d")) {
+				ImageStack image;
+				if (!parseImage(child, image)) {
+					Log::error("Invalid 3MF image3d");
+					return false;
+				}
+				model.images.push_back(core::move(image));
+			} else if (!strcmp(name, "functionfromimage3d")) {
+				const int id = child->IntAttribute("id");
+				const int imageId = child->IntAttribute("image3did");
+				if (id > 0 && imageId > 0) {
+					model.functionImage.put(id, imageId);
+				}
+			} else if (!strcmp(name, "volumedata")) {
+				VolumeColor volume;
+				volume.id = child->IntAttribute("id");
+				if (const tinyxml2::XMLElement *color = util::xmlFindChild(child, "color")) {
+					volume.functionId = color->IntAttribute("functionid");
+					if (const char *transform = color->Attribute("transform")) {
+						volume.hasTransform = parseMatrix(transform, volume.transform);
+					}
+				}
+				if (volume.id > 0) {
+					model.volumes.push_back(volume);
+				}
+			} else if (!strcmp(name, "object")) {
+				Object3MF object;
+				if (!parseObject(child, object)) {
+					Log::error("Invalid 3MF object");
+					return false;
+				}
+				model.objectIndex.put(object.id, model.objects.size());
+				model.objects.push_back(core::move(object));
+			} else if (!strcmp(name, "levelset")) {
+				model.sawLevelSet = true;
 			}
-			if (volume.id > 0) {
-				model.volumes.push_back(volume);
-			}
-		} else if (!strcmp(name, "object")) {
-			Object3MF object;
-			if (!parseObject(child, object)) {
-				Log::error("Invalid 3MF object");
-				return false;
-			}
-			model.objects.push_back(core::move(object));
-		} else if (!strcmp(name, "levelset")) {
-			model.sawLevelSet = true;
 		}
 	}
 	if (model.sawLevelSet) {
 		// shortcut: levelset shapes are not evaluated, the mesh (or image stack) is the imported geometry
 		Log::warn("3MF levelset is not evaluated");
 	}
-	if (const tinyxml2::XMLElement *build = findChild(root, "build")) {
+	if (const tinyxml2::XMLElement *build = util::xmlFindChild(root, "build")) {
 		for (const tinyxml2::XMLElement *item = build->FirstChildElement(); item != nullptr;
 			 item = item->NextSiblingElement()) {
-			if (strcmp(localName(item->Name()), "item") != 0) {
+			if (strcmp(util::xmlLocalName(item->Name()), "item") != 0) {
 				continue;
 			}
 			BuildItem buildItem;
 			buildItem.objectId = item->IntAttribute("objectid");
+			if (const char *path = util::xmlFindAttribute(item, "path")) {
+				buildItem.path = path;
+			}
 			if (const char *transform = item->Attribute("transform")) {
 				if (!parseMatrix(transform, buildItem.transform)) {
 					return false;
 				}
 			}
 			if (buildItem.objectId > 0) {
-				model.items.push_back(buildItem);
+				model.items.push_back(core::move(buildItem));
 			}
 		}
 	}
-	return !model.objects.empty();
+	if (model.objects.empty() && model.items.empty()) {
+		Log::error("3MF model has no objects or build items");
+		return false;
+	}
+	return true;
+}
+
+struct ModelCache {
+	io::ArchivePtr zip;
+	core::StringMap<Model3MF *> models;
+
+	explicit ModelCache(const io::ArchivePtr &archive) : zip(archive) {
+	}
+	~ModelCache() {
+		for (const auto &entry : models) {
+			delete entry->value;
+		}
+	}
+	ModelCache(const ModelCache &) = delete;
+	ModelCache &operator=(const ModelCache &) = delete;
+
+	const Model3MF *load(const core::String &part, core::IProgress *progress = nullptr) {
+		auto iter = models.find(part);
+		if (iter != models.end()) {
+			return iter->value;
+		}
+		core::progressOrNull(progress).setText(part.c_str());
+		core::ScopedPtr<io::SeekableReadStream> stream(zip->readStream(part));
+		if (!stream) {
+			Log::error("Could not read 3MF model %s", part.c_str());
+			return nullptr;
+		}
+		core::String xml;
+		if (!readText(*stream, xml)) {
+			return nullptr;
+		}
+		Model3MF *model = new Model3MF();
+		if (!parseModel(xml, *model)) {
+			delete model;
+			return nullptr;
+		}
+		models.put(part, model);
+		return model;
+	}
+};
+
+void parseSlicerItemMeta(const tinyxml2::XMLElement *elem, SlicerItemMeta &out) {
+	for (const tinyxml2::XMLElement *metaElem = elem->FirstChildElement("metadata"); metaElem != nullptr;
+		 metaElem = metaElem->NextSiblingElement("metadata")) {
+		const char *key = metaElem->Attribute("key");
+		const char *val = metaElem->Attribute("value");
+		if (key == nullptr || val == nullptr) {
+			continue;
+		}
+		if (!strcmp(key, "name")) {
+			out.name = val;
+		} else if (!strcmp(key, "extruder")) {
+			out.extruder = core::string::toInt(val);
+		}
+	}
+}
+
+void parseSlicerMetadata(const io::ArchivePtr &zip, SlicerMetadata &meta) {
+	if (zip->exists("Metadata/project_settings.config")) {
+		core::ScopedPtr<io::SeekableReadStream> stream(zip->readStream("Metadata/project_settings.config"));
+		core::String jsonText;
+		if (stream && readText(*stream, jsonText)) {
+			const json::Json doc = json::Json::parse(jsonText);
+			if (doc.isValid() && doc.isObject()) {
+				json::Json colors = doc.get("filament_colour");
+				if (!colors.isArray() || colors.size() == 0) {
+					colors = doc.get("extruder_colour");
+				}
+				if (colors.isArray()) {
+					for (const json::Json entry : colors) {
+						if (entry.isString()) {
+							const core::String hex = entry.str();
+							if (!hex.empty()) {
+								meta.filamentColors.push_back(color::fromHex(hex.c_str()));
+								continue;
+							}
+						}
+						meta.filamentColors.push_back(color::RGBA(255, 255, 255, 255));
+					}
+				}
+			}
+		}
+	}
+
+	if (zip->exists("Metadata/model_settings.config")) {
+		core::ScopedPtr<io::SeekableReadStream> stream(zip->readStream("Metadata/model_settings.config"));
+		core::String xml;
+		if (stream && readText(*stream, xml)) {
+			tinyxml2::XMLDocument doc;
+			if (doc.Parse(xml.c_str(), xml.size()) == tinyxml2::XML_SUCCESS) {
+				const tinyxml2::XMLElement *root = doc.RootElement();
+				if (root != nullptr) {
+					for (const tinyxml2::XMLElement *objElem = root->FirstChildElement("object"); objElem != nullptr;
+						 objElem = objElem->NextSiblingElement("object")) {
+						const int objId = objElem->IntAttribute("id");
+						if (objId <= 0) {
+							continue;
+						}
+						SlicerItemMeta objMeta;
+						parseSlicerItemMeta(objElem, objMeta);
+						meta.objects.put(objId, objMeta);
+
+						for (const tinyxml2::XMLElement *partElem = objElem->FirstChildElement("part");
+							 partElem != nullptr; partElem = partElem->NextSiblingElement("part")) {
+							const int partId = partElem->IntAttribute("id");
+							if (partId <= 0) {
+								continue;
+							}
+							SlicerItemMeta partMeta;
+							parseSlicerItemMeta(partElem, partMeta);
+							meta.parts.put(SlicerMetadata::partKey(objId, partId), partMeta);
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 core::String modelPartPath(const io::ArchivePtr &zip) {
@@ -498,7 +683,8 @@ int colorIndexFor(palette::Palette &palette, core::Map<uint32_t, uint8_t> &known
 }
 
 bool loadVolume(const io::ArchivePtr &zip, const Model3MF &model, const VolumeColor &volumeColor,
-				scenegraph::SceneGraph &sceneGraph, const core::String &name, const math::Mat3x4f &itemTransform) {
+				scenegraph::SceneGraph &sceneGraph, const core::String &name, const math::Mat3x4f &itemTransform,
+				int parentNodeId, core::IProgress *progress) {
 	auto fn = model.functionImage.find(volumeColor.functionId);
 	if (fn == model.functionImage.end()) {
 		return false;
@@ -507,6 +693,8 @@ bool loadVolume(const io::ArchivePtr &zip, const Model3MF &model, const VolumeCo
 	if (image == nullptr) {
 		return false;
 	}
+	core::IProgress &progressRef = core::progressOrNull(progress);
+	progressRef.setText(name.empty() ? "3mf" : name.c_str());
 	math::Vec3i lower(0);
 	if (volumeColor.hasTransform && diagonalVolume(volumeColor.transform)) {
 		const math::Vec3f origin = volumeOrigin(volumeColor.transform);
@@ -520,6 +708,7 @@ bool loadVolume(const io::ArchivePtr &zip, const Model3MF &model, const VolumeCo
 	core::Map<uint32_t, uint8_t> known(512);
 	bool any = false;
 	for (int sheet = 0; sheet < image->sheets; ++sheet) {
+		progressRef.setProgress((float)(sheet + 1) / (float)image->sheets);
 		core::ScopedPtr<io::SeekableReadStream> stream(zip->readStream(image->paths[sheet]));
 		if (!stream) {
 			Log::error("Missing 3MF slice %s", image->paths[sheet].c_str());
@@ -559,13 +748,54 @@ bool loadVolume(const io::ArchivePtr &zip, const Model3MF &model, const VolumeCo
 	if (!isIdentityMat4(vengiMat)) {
 		node.transform(0).setLocalMatrix(vengiMat);
 	}
-	return sceneGraph.emplace(core::move(node)) != InvalidNodeId;
+	return sceneGraph.emplace(core::move(node), parentNodeId) != InvalidNodeId;
 }
 
-bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3x4f &transform, Mesh &mesh) {
+bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3x4f &transform,
+				color::RGBA fallbackColor, Mesh &mesh) {
 	const int n = (int)object.vertices.size();
+	if (n <= 0 || object.tris.empty()) {
+		return true;
+	}
 	const bool flipWinding = math::determinant(toMat4(transform)) < 0.0f;
 	const int order[3] = {0, flipWinding ? 2 : 1, flipWinding ? 1 : 2};
+	bool uniformColor = true;
+	for (const Tri &tri : object.tris) {
+		if (tri.pid != 0 || tri.hasP1) {
+			uniformColor = false;
+			break;
+		}
+	}
+	if (uniformColor) {
+		const color::RGBA color = propertyColor(model, object.pid, object.pindex, fallbackColor);
+		const int base = (int)mesh.vertices.size();
+		mesh.vertices.reserve(mesh.vertices.size() + (size_t)n);
+		for (int i = 0; i < n; ++i) {
+			MeshVertex vertex;
+			vertex.pos = from3mf(math::transform(transform, object.vertices[i]));
+			vertex.color = color;
+			mesh.vertices.push_back(vertex);
+		}
+		mesh.indices.reserve(mesh.indices.size() + object.tris.size() * 3u);
+		for (const Tri &tri : object.tris) {
+			if (tri.v[0] < 0 || tri.v[1] < 0 || tri.v[2] < 0 || tri.v[0] >= n || tri.v[1] >= n || tri.v[2] >= n) {
+				Log::error("3MF triangle index out of range");
+				return false;
+			}
+			mesh.indices.push_back(base + tri.v[order[0]]);
+			mesh.indices.push_back(base + tri.v[order[1]]);
+			mesh.indices.push_back(base + tri.v[order[2]]);
+		}
+		return true;
+	}
+
+	core::DynamicArray<math::Vec3f> transformed;
+	transformed.reserve((size_t)n);
+	for (int i = 0; i < n; ++i) {
+		transformed.push_back(from3mf(math::transform(transform, object.vertices[i])));
+	}
+	mesh.vertices.reserve(mesh.vertices.size() + object.tris.size() * 3u);
+	mesh.indices.reserve(mesh.indices.size() + object.tris.size() * 3u);
 	for (const Tri &tri : object.tris) {
 		if (tri.v[0] < 0 || tri.v[1] < 0 || tri.v[2] < 0 || tri.v[0] >= n || tri.v[1] >= n || tri.v[2] >= n) {
 			Log::error("3MF triangle index out of range");
@@ -573,11 +803,11 @@ bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3
 		}
 		const int pid = tri.pid != 0 ? tri.pid : object.pid;
 		const int pindex = tri.hasP1 ? tri.p1 : object.pindex;
-		const color::RGBA color = propertyColor(model, pid, pindex);
+		const color::RGBA color = propertyColor(model, pid, pindex, fallbackColor);
 		const int base = (int)mesh.vertices.size();
 		for (int i = 0; i < 3; ++i) {
 			MeshVertex vertex;
-			vertex.pos = from3mf(math::transform(transform, object.vertices[tri.v[order[i]]]));
+			vertex.pos = transformed[tri.v[order[i]]];
 			vertex.color = color;
 			mesh.vertices.push_back(vertex);
 			mesh.indices.push_back(base + i);
@@ -586,24 +816,64 @@ bool appendMesh(const Model3MF &model, const Object3MF &object, const math::Mat3
 	return true;
 }
 
-bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const Model3MF &model, int objectId,
-				  const math::Mat3x4f &transform, scenegraph::SceneGraph &sceneGraph, core::DynamicArray<int> &stack) {
-	for (int seen : stack) {
-		if (seen == objectId) {
+bool importObject(const ThreeMFFormat &format, ModelCache &cache, const SlicerMetadata &slicerMeta,
+				  const core::String &part, int objectId, const math::Mat3x4f &transform,
+				  scenegraph::SceneGraph &sceneGraph, core::DynamicArray<ObjectRefKey> &stack, int parentNodeId,
+				  int slicerParentObjId, const core::String &inheritedName, color::RGBA fallbackColor,
+				  core::IProgress *progress, bool (*stop)()) {
+	if (stop != nullptr && stop()) {
+		return false;
+	}
+	for (const ObjectRefKey &seen : stack) {
+		if (seen.objectId == objectId && seen.part == part) {
 			Log::error("3MF component cycle");
 			return false;
 		}
 	}
-	const Object3MF *object = findObject(model, objectId);
-	if (object == nullptr) {
-		Log::error("3MF build item references missing object %i", objectId);
+	const Model3MF *model = cache.load(part, progress);
+	if (model == nullptr) {
 		return false;
 	}
-	stack.push_back(objectId);
+	const Object3MF *object = findObject(*model, objectId);
+	if (object == nullptr) {
+		Log::error("3MF build item references missing object %i in %s", objectId, part.c_str());
+		return false;
+	}
+
+	core::String resolvedName = object->name;
+	color::RGBA resolvedFallbackColor = fallbackColor;
+	int nextSlicerParentObjId = slicerParentObjId;
+	if (slicerParentObjId < 0) {
+		nextSlicerParentObjId = objectId;
+		auto metaIt = slicerMeta.objects.find(objectId);
+		if (metaIt != slicerMeta.objects.end()) {
+			if (resolvedName.empty() && !metaIt->value.name.empty()) {
+				resolvedName = metaIt->value.name;
+			}
+			if (metaIt->value.extruder > 0) {
+				slicerMeta.colorForExtruder(metaIt->value.extruder, resolvedFallbackColor);
+			}
+		}
+	} else {
+		auto metaIt = slicerMeta.parts.find(SlicerMetadata::partKey(slicerParentObjId, objectId));
+		if (metaIt != slicerMeta.parts.end()) {
+			if (resolvedName.empty() && !metaIt->value.name.empty()) {
+				resolvedName = metaIt->value.name;
+			}
+			if (metaIt->value.extruder > 0) {
+				slicerMeta.colorForExtruder(metaIt->value.extruder, resolvedFallbackColor);
+			}
+		}
+	}
+	if (resolvedName.empty() && !inheritedName.empty()) {
+		resolvedName = inheritedName;
+	}
+
+	stack.push_back(ObjectRefKey{part, objectId});
 	bool ok = true;
 	if (object->volumeId != 0 && !format.collectingBounds()) {
-		if (const VolumeColor *volume = findVolume(model, object->volumeId)) {
-			if (loadVolume(zip, model, *volume, sceneGraph, object->name, transform)) {
+		if (const VolumeColor *volume = findVolume(*model, object->volumeId)) {
+			if (loadVolume(cache.zip, *model, *volume, sceneGraph, resolvedName, transform, parentNodeId, progress)) {
 				stack.pop();
 				return true;
 			}
@@ -613,9 +883,9 @@ bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const 
 	if (object->hasMesh && !object->tris.empty()) {
 		Mesh mesh;
 		if (format.collectingBounds() && object->volumeId != 0) {
-			if (const VolumeColor *volume = findVolume(model, object->volumeId)) {
-				auto fn = model.functionImage.find(volume->functionId);
-				const ImageStack *image = fn != model.functionImage.end() ? findImage(model, fn->value) : nullptr;
+			if (const VolumeColor *volume = findVolume(*model, object->volumeId)) {
+				auto fn = model->functionImage.find(volume->functionId);
+				const ImageStack *image = fn != model->functionImage.end() ? findImage(*model, fn->value) : nullptr;
 				if (image != nullptr) {
 					math::Vec3f corner(0.0f);
 					math::Vec3f extent((float)image->columns, (float)image->sheets, (float)image->rows);
@@ -640,20 +910,61 @@ bool importObject(const ThreeMFFormat &format, const io::ArchivePtr &zip, const 
 				}
 			}
 		}
+		if (format.collectingBounds() && mesh.vertices.empty()) {
+			math::Vec3f mins(0.0f);
+			math::Vec3f maxs(0.0f);
+			bool first = true;
+			for (const math::Vec3f &v : object->vertices) {
+				const math::Vec3f p = from3mf(math::transform(transform, v));
+				if (first) {
+					mins = maxs = p;
+					first = false;
+				} else {
+					mins = math::min(mins, p);
+					maxs = math::max(maxs, p);
+				}
+			}
+			if (!first) {
+				MeshVertex vMin;
+				vMin.pos = mins;
+				MeshVertex vMax;
+				vMax.pos = maxs;
+				mesh.vertices.push_back(vMin);
+				mesh.vertices.push_back(vMax);
+			}
+		}
 		if (mesh.vertices.empty()) {
-			ok = appendMesh(model, *object, transform, mesh);
+			ok = appendMesh(*model, *object, transform, resolvedFallbackColor, mesh);
 		}
 		if (ok && !mesh.vertices.empty()) {
-			const core::String name = object->name.empty() ? "3mf" : object->name;
-			ok = format.importLoadedMesh(name, sceneGraph, core::move(mesh)) != InvalidNodeId;
+			const core::String name = resolvedName.empty() ? "3mf" : resolvedName;
+			ok = format.importLoadedMesh(name, sceneGraph, core::move(mesh), parentNodeId, progress) != InvalidNodeId;
 		}
 	} else if (!object->components.empty()) {
-		for (const ComponentRef &comp : object->components) {
+		int childParentId = parentNodeId;
+		if (object->components.size() > 1u) {
+			scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+			group.setName(resolvedName.empty() ? core::String::format("object_%i", object->id) : resolvedName);
+			childParentId = sceneGraph.emplace(core::move(group), parentNodeId);
+			if (childParentId == InvalidNodeId) {
+				stack.pop();
+				return false;
+			}
+		}
+		const core::String childInheritedName = object->components.size() == 1u ? resolvedName : core::String();
+		core::StepProgress compSteps(core::progressOrNull(progress), (int)object->components.size());
+		for (int ci = 0; ci < (int)object->components.size(); ++ci) {
+			const ComponentRef &comp = object->components[ci];
+			core::ProgressRange compRange = compSteps.range(ci);
+			const core::String compPart = resolvePartPath(cache.zip, part, comp.path);
 			const math::Mat3x4f combined = transform * comp.transform;
-			if (!importObject(format, zip, model, comp.objectId, combined, sceneGraph, stack)) {
+			if (!importObject(format, cache, slicerMeta, compPart, comp.objectId, combined, sceneGraph, stack,
+							  childParentId, nextSlicerParentObjId, childInheritedName, resolvedFallbackColor,
+							  &compRange, stop)) {
 				ok = false;
 				break;
 			}
+			compRange.setProgress(1.0f);
 		}
 	}
 	stack.pop();
@@ -1692,7 +2003,9 @@ bool ThreeMFFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::Sc
 
 bool ThreeMFFormat::voxelizeGroups(const core::String &filename, const io::ArchivePtr &archive,
 								   scenegraph::SceneGraph &sceneGraph, const LoadContext &ctx) {
-	(void)ctx;
+	core::IProgress &progress = ctx.progressRef();
+	progress.setText(filename.c_str());
+	progress.setProgress(0.0f);
 	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(filename));
 	if (!stream) {
 		Log::error("Could not load %s", filename.c_str());
@@ -1708,34 +2021,36 @@ bool ThreeMFFormat::voxelizeGroups(const core::String &filename, const io::Archi
 		Log::error("3MF package has no model part");
 		return false;
 	}
-	core::ScopedPtr<io::SeekableReadStream> modelStream(zip->readStream(part));
-	if (!modelStream) {
-		Log::error("Could not read 3MF model %s", part.c_str());
+	ModelCache cache(zip);
+	const Model3MF *rootModel = cache.load(part, &progress);
+	if (rootModel == nullptr) {
 		return false;
 	}
-	core::String xml;
-	if (!readText(*modelStream, xml)) {
-		return false;
-	}
-	Model3MF model;
-	if (!parseModel(xml, model)) {
-		return false;
-	}
-	if (model.items.empty()) {
+	if (rootModel->items.empty()) {
 		Log::error("3MF model has no build items");
 		return false;
 	}
+	SlicerMetadata slicerMeta;
+	parseSlicerMetadata(zip, slicerMeta);
+	const auto stop = []() { return stopExecution(); };
 	bool any = false;
-	for (const BuildItem &item : model.items) {
+	core::StepProgress itemSteps(progress, (int)rootModel->items.size());
+	for (int i = 0; i < (int)rootModel->items.size(); ++i) {
 		if (stopExecution()) {
 			return false;
 		}
-		core::DynamicArray<int> stack;
-		if (!importObject(*this, zip, model, item.objectId, item.transform, sceneGraph, stack)) {
+		const BuildItem &item = rootModel->items[i];
+		core::ProgressRange itemRange = itemSteps.range(i);
+		core::DynamicArray<ObjectRefKey> stack;
+		const core::String itemPart = resolvePartPath(zip, part, item.path);
+		if (!importObject(*this, cache, slicerMeta, itemPart, item.objectId, item.transform, sceneGraph, stack, 0, -1,
+						  core::String(), color::RGBA(255, 255, 255, 255), &itemRange, stop)) {
 			return false;
 		}
+		itemRange.setProgress(1.0f);
 		any = true;
 	}
+	progress.setProgress(1.0f);
 	return any;
 }
 

@@ -6,6 +6,10 @@
 
 #include "MeshFormat.h"
 
+namespace core {
+class IProgress;
+}
+
 namespace io {
 class ZipArchive;
 }
@@ -35,8 +39,9 @@ public:
 	bool collectingBounds() const {
 		return collectingInputBounds();
 	}
-	int importLoadedMesh(const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh) const {
-		return importMesh(name, sceneGraph, core::move(mesh));
+	int importLoadedMesh(const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh, int parent = 0,
+						 core::IProgress *progress = nullptr) const {
+		return importMesh(name, sceneGraph, core::move(mesh), parent, true, progress);
 	}
 
 	bool save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,

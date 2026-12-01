@@ -4,6 +4,7 @@
 
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
+#include "core/IProgress.h"
 #include "core/ScopedPtr.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/StringSet.h"
@@ -232,7 +233,12 @@ TEST_F(ThreeMFFormatTest, testImportUnitCube) {
 	EXPECT_LE(dim.z, 3);
 }
 
-static io::MemoryArchivePtr make3MFPackage(const char *filename, const char *modelXml) {
+struct ThreeMFZipEntry {
+	const char *path;
+	const char *content;
+};
+
+static io::MemoryArchivePtr make3MFPackageEntries(const char *filename, const ThreeMFZipEntry *entries, size_t count) {
 	const char *rels =
 		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 		"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n"
@@ -251,21 +257,15 @@ static io::MemoryArchivePtr make3MFPackage(const char *filename, const char *mod
 		if (!zip.init(&blob)) {
 			return {};
 		}
-		{
-			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("[Content_Types].xml"));
-			if (!stream || !stream->writeString(types, false)) {
-				return {};
-			}
+		auto writeEntry = [&zip](const char *path, const char *content) {
+			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream(path));
+			return stream && stream->writeString(content, false);
+		};
+		if (!writeEntry("[Content_Types].xml", types) || !writeEntry("_rels/.rels", rels)) {
+			return {};
 		}
-		{
-			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("_rels/.rels"));
-			if (!stream || !stream->writeString(rels, false)) {
-				return {};
-			}
-		}
-		{
-			core::ScopedPtr<io::SeekableWriteStream> stream(zip.writeStream("3D/3dmodel.model"));
-			if (!stream || !stream->writeString(modelXml, false)) {
+		for (size_t i = 0; i < count; ++i) {
+			if (!writeEntry(entries[i].path, entries[i].content)) {
 				return {};
 			}
 		}
@@ -276,6 +276,11 @@ static io::MemoryArchivePtr make3MFPackage(const char *filename, const char *mod
 		return {};
 	}
 	return archive;
+}
+
+static io::MemoryArchivePtr make3MFPackage(const char *filename, const char *modelXml) {
+	const ThreeMFZipEntry entry{"3D/3dmodel.model", modelXml};
+	return make3MFPackageEntries(filename, &entry, 1);
 }
 
 TEST_F(ThreeMFFormatTest, testImportTransformMatrixAndComponent) {
@@ -1092,6 +1097,292 @@ TEST_F(ThreeMFFormatTest, testGenus1PinchEdge) {
 		}
 	}
 	EXPECT_EQ(1, meshObjects);
+}
+
+static core::String makeUnitCubePartXml(const char *name, const char *hexColor) {
+	return core::String::format(
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\">\n"
+		"<resources>\n"
+		"<m:colorgroup id=\"2\"><m:color color=\"%s\"/></m:colorgroup>\n"
+		"<object id=\"1\" type=\"model\" name=\"%s\" pid=\"2\" pindex=\"0\"><mesh><vertices>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"1\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"1\" z=\"1\"/><vertex x=\"0\" y=\"1\" z=\"1\"/>\n"
+		"</vertices><triangles>\n"
+		"<triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"3\" v3=\"2\"/>\n"
+		"<triangle v1=\"4\" v2=\"5\" v3=\"6\"/><triangle v1=\"4\" v2=\"6\" v3=\"7\"/>\n"
+		"<triangle v1=\"0\" v2=\"1\" v3=\"5\"/><triangle v1=\"0\" v2=\"5\" v3=\"4\"/>\n"
+		"<triangle v1=\"3\" v2=\"7\" v3=\"6\"/><triangle v1=\"3\" v2=\"6\" v3=\"2\"/>\n"
+		"<triangle v1=\"0\" v2=\"4\" v3=\"7\"/><triangle v1=\"0\" v2=\"7\" v3=\"3\"/>\n"
+		"<triangle v1=\"1\" v2=\"2\" v3=\"6\"/><triangle v1=\"1\" v2=\"6\" v3=\"5\"/>\n"
+		"</triangles></mesh></object></resources><build/></model>\n",
+		hexColor, name);
+}
+
+static bool nodeOccupiedWorldAABB(const scenegraph::SceneGraphNode &node, math::Vec3f &mins, math::Vec3f &maxs) {
+	if (node.volume() == nullptr) {
+		return false;
+	}
+	const math::Mat4f &worldMat = node.transform(0).worldMatrix();
+	bool first = true;
+	voxelutil::visitVolume(*node.volume(), [&](int x, int y, int z, const voxel::Voxel &) {
+		const math::Vec3f p(worldMat * math::Vec4f((float)x, (float)y, (float)z, 1.0f));
+		if (first) {
+			mins = maxs = p;
+			first = false;
+		} else {
+			mins = math::min(mins, p);
+			maxs = math::max(maxs, p);
+		}
+	});
+	return !first;
+}
+
+TEST_F(ThreeMFFormatTest, testProductionExtensionComponentPath) {
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	const char *rootModel =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\">\n"
+		"<resources>\n"
+		"<object id=\"1\" type=\"model\" name=\"assembly\">\n"
+		"<components>\n"
+		"<component p:path=\"/3D/Objects/part_a.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 2 0 0\"/>\n"
+		"<component p:path=\"Objects/part_b.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 10 0 0\"/>\n"
+		"</components>\n"
+		"</object>\n"
+		"</resources>\n"
+		"<build>\n"
+		"<item objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 3 0 0\"/>\n"
+		"<item p:path=\"/3D/Objects/part_c.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 25 0 0\"/>\n"
+		"</build>\n"
+		"</model>\n";
+
+	const core::String partA = makeUnitCubePartXml("partA", "#ff0000ff");
+	const core::String partB = makeUnitCubePartXml("partB", "#00ff00ff");
+	const core::String partC = makeUnitCubePartXml("partC", "#0000ffff");
+	const ThreeMFZipEntry entries[] = {
+		{"3D/3dmodel.model", rootModel},
+		{"3D/Objects/part_a.model", partA.c_str()},
+		{"3D/Objects/part_b.model", partB.c_str()},
+		{"3D/Objects/part_c.model", partC.c_str()},
+	};
+	const io::MemoryArchivePtr archive = make3MFPackageEntries("prod.3mf", entries, lengthof(entries));
+	ASSERT_TRUE(archive);
+
+	ThreeMFFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("prod.3mf", archive, graph, testLoadCtx));
+	graph.updateTransforms();
+
+	EXPECT_EQ(3u, graph.size(scenegraph::SceneGraphNodeType::Model));
+	EXPECT_EQ(1u, graph.size(scenegraph::SceneGraphNodeType::Group));
+
+	const scenegraph::SceneGraphNode *groupNode = graph.findNodeByName("assembly");
+	ASSERT_NE(nullptr, groupNode);
+	EXPECT_EQ(scenegraph::SceneGraphNodeType::Group, groupNode->type());
+
+	struct ExpectedPart {
+		const char *name;
+		color::RGBA color;
+		float minX;
+		float maxX;
+		int expectedParentId;
+	} expected[] = {
+		{"partA", color::RGBA(255, 0, 0, 255), 4.5f, 6.5f, groupNode->id()},
+		{"partB", color::RGBA(0, 255, 0, 255), 12.5f, 14.5f, groupNode->id()},
+		{"partC", color::RGBA(0, 0, 255, 255), 24.5f, 26.5f, graph.root().id()},
+	};
+
+	for (const ExpectedPart &exp : expected) {
+		const scenegraph::SceneGraphNode *node = graph.findNodeByName(exp.name);
+		ASSERT_NE(nullptr, node) << exp.name;
+		EXPECT_EQ(exp.expectedParentId, graph.parentId(*node));
+		ASSERT_NE(nullptr, node->volume());
+		bool sawVoxel = false;
+		voxelutil::visitVolume(*node->volume(), [&](int, int, int, const voxel::Voxel &v) {
+			EXPECT_EQ(exp.color, node->palette().color(v.getColor())) << exp.name;
+			sawVoxel = true;
+		});
+		EXPECT_TRUE(sawVoxel) << exp.name;
+		math::Vec3f mins(0.0f), maxs(0.0f);
+		ASSERT_TRUE(nodeOccupiedWorldAABB(*node, mins, maxs)) << exp.name;
+		EXPECT_GE(mins.x, exp.minX) << exp.name;
+		EXPECT_LE(maxs.x, exp.maxX) << exp.name;
+	}
+
+	// Verify cross-part cycle detection fails cleanly without infinite recursion
+	const char *cyclicRoot =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\">\n"
+		"<resources><object id=\"1\" type=\"model\"><components>\n"
+		"<component p:path=\"/3D/Objects/loop.model\" objectid=\"1\"/>\n"
+		"</components></object></resources><build><item objectid=\"1\"/></build></model>\n";
+	const char *cyclicLoop =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\">\n"
+		"<resources><object id=\"1\" type=\"model\"><components>\n"
+		"<component p:path=\"/3D/3dmodel.model\" objectid=\"1\"/>\n"
+		"</components></object></resources><build/></model>\n";
+	const ThreeMFZipEntry cyclicEntries[] = {
+		{"3D/3dmodel.model", cyclicRoot},
+		{"3D/Objects/loop.model", cyclicLoop},
+	};
+	const io::MemoryArchivePtr cyclicArchive = make3MFPackageEntries("cycle.3mf", cyclicEntries, lengthof(cyclicEntries));
+	ASSERT_TRUE(cyclicArchive);
+	scenegraph::SceneGraph cyclicGraph;
+	EXPECT_FALSE(format.load("cycle.3mf", cyclicArchive, cyclicGraph, testLoadCtx));
+}
+
+TEST_F(ThreeMFFormatTest, testBambuSlicerMetadataNamesAndColors) {
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	const char *rootModel =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\">\n"
+		"<resources>\n"
+		"<object id=\"10\" type=\"model\">\n"
+		"<components>\n"
+		"<component p:path=\"/3D/Objects/object_1.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 0 0 0\"/>\n"
+		"<component p:path=\"/3D/Objects/object_1.model\" objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 5 0 0\"/>\n"
+		"</components>\n"
+		"</object>\n"
+		"</resources>\n"
+		"<build><item objectid=\"10\"/></build>\n"
+		"</model>\n";
+	const char *subModel =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n"
+		"<resources>\n"
+		"<object id=\"1\" type=\"model\"><mesh><vertices>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"1\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"1\" z=\"1\"/><vertex x=\"0\" y=\"1\" z=\"1\"/>\n"
+		"</vertices><triangles>\n"
+		"<triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"3\" v3=\"2\"/>\n"
+		"<triangle v1=\"4\" v2=\"5\" v3=\"6\"/><triangle v1=\"4\" v2=\"6\" v3=\"7\"/>\n"
+		"<triangle v1=\"0\" v2=\"1\" v3=\"5\"/><triangle v1=\"0\" v2=\"5\" v3=\"4\"/>\n"
+		"<triangle v1=\"3\" v2=\"7\" v3=\"6\"/><triangle v1=\"3\" v2=\"6\" v3=\"2\"/>\n"
+		"<triangle v1=\"0\" v2=\"4\" v3=\"7\"/><triangle v1=\"0\" v2=\"7\" v3=\"3\"/>\n"
+		"<triangle v1=\"1\" v2=\"2\" v3=\"6\"/><triangle v1=\"1\" v2=\"6\" v3=\"5\"/>\n"
+		"</triangles></mesh></object>\n"
+		"<object id=\"2\" type=\"model\"><mesh><vertices>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"1\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/>\n"
+		"<vertex x=\"0\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"0\" z=\"1\"/><vertex x=\"1\" y=\"1\" z=\"1\"/><vertex x=\"0\" y=\"1\" z=\"1\"/>\n"
+		"</vertices><triangles>\n"
+		"<triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"3\" v3=\"2\"/>\n"
+		"<triangle v1=\"4\" v2=\"5\" v3=\"6\"/><triangle v1=\"4\" v2=\"6\" v3=\"7\"/>\n"
+		"<triangle v1=\"0\" v2=\"1\" v3=\"5\"/><triangle v1=\"0\" v2=\"5\" v3=\"4\"/>\n"
+		"<triangle v1=\"3\" v2=\"7\" v3=\"6\"/><triangle v1=\"3\" v2=\"6\" v3=\"2\"/>\n"
+		"<triangle v1=\"0\" v2=\"4\" v3=\"7\"/><triangle v1=\"0\" v2=\"7\" v3=\"3\"/>\n"
+		"<triangle v1=\"1\" v2=\"2\" v3=\"6\"/><triangle v1=\"1\" v2=\"6\" v3=\"5\"/>\n"
+		"</triangles></mesh></object>\n"
+		"</resources><build/></model>\n";
+	const char *projectSettings = "{\"filament_colour\": [\"#C12E1F\", \"#0086D6\"]}";
+	const char *modelSettings =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<config>\n"
+		"  <object id=\"10\">\n"
+		"    <metadata key=\"name\" value=\"RAINBOW_SET\"/>\n"
+		"    <metadata key=\"extruder\" value=\"1\"/>\n"
+		"    <part id=\"1\" subtype=\"normal_part\">\n"
+		"      <metadata key=\"name\" value=\"RED_PART\"/>\n"
+		"    </part>\n"
+		"    <part id=\"2\" subtype=\"normal_part\">\n"
+		"      <metadata key=\"name\" value=\"BLUE_PART\"/>\n"
+		"      <metadata key=\"extruder\" value=\"2\"/>\n"
+		"    </part>\n"
+		"  </object>\n"
+		"</config>\n";
+
+	const ThreeMFZipEntry entries[] = {
+		{"3D/3dmodel.model", rootModel},
+		{"3D/Objects/object_1.model", subModel},
+		{"Metadata/project_settings.config", projectSettings},
+		{"Metadata/model_settings.config", modelSettings},
+	};
+	const io::MemoryArchivePtr archive = make3MFPackageEntries("bambu.3mf", entries, lengthof(entries));
+	ASSERT_TRUE(archive);
+
+	ThreeMFFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("bambu.3mf", archive, graph, testLoadCtx));
+
+	const scenegraph::SceneGraphNode *group = graph.findNodeByName("RAINBOW_SET");
+	ASSERT_NE(nullptr, group);
+	EXPECT_EQ(scenegraph::SceneGraphNodeType::Group, group->type());
+
+	const scenegraph::SceneGraphNode *red = graph.findNodeByName("RED_PART");
+	ASSERT_NE(nullptr, red);
+	ASSERT_NE(nullptr, red->volume());
+	voxelutil::visitVolume(*red->volume(), [&](int, int, int, const voxel::Voxel &v) {
+		EXPECT_EQ(color::fromHex("#C12E1F"), red->palette().color(v.getColor()));
+	});
+
+	const scenegraph::SceneGraphNode *blue = graph.findNodeByName("BLUE_PART");
+	ASSERT_NE(nullptr, blue);
+	ASSERT_NE(nullptr, blue->volume());
+	voxelutil::visitVolume(*blue->volume(), [&](int, int, int, const voxel::Voxel &v) {
+		EXPECT_EQ(color::fromHex("#0086D6"), blue->palette().color(v.getColor()));
+	});
+}
+
+TEST_F(ThreeMFFormatTest, testLoadProgress) {
+	util::ScopedVarChange fill(cfg::VoxformatFillHollow, "false");
+	const char *rootModel =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+		"<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+		"xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\">\n"
+		"<resources>\n"
+		"<object id=\"1\" type=\"model\" name=\"assembly\">\n"
+		"<components>\n"
+		"<component p:path=\"/3D/Objects/part_a.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 0 0 0\"/>\n"
+		"<component p:path=\"/3D/Objects/part_b.model\" objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 4 0 0\"/>\n"
+		"</components>\n"
+		"</object>\n"
+		"</resources>\n"
+		"<build><item objectid=\"1\"/></build>\n"
+		"</model>\n";
+	const core::String partA = makeUnitCubePartXml("partA", "#ff0000ff");
+	const core::String partB = makeUnitCubePartXml("partB", "#00ff00ff");
+	const ThreeMFZipEntry entries[] = {
+		{"3D/3dmodel.model", rootModel},
+		{"3D/Objects/part_a.model", partA.c_str()},
+		{"3D/Objects/part_b.model", partB.c_str()},
+	};
+	const io::MemoryArchivePtr archive = make3MFPackageEntries("progress.3mf", entries, lengthof(entries));
+	ASSERT_TRUE(archive);
+
+	struct RecordingProgress : public core::IProgress {
+		int calls = 0;
+		float lastValue = -1.0f;
+		bool sawText = false;
+		void setProgress(float value) override {
+			EXPECT_GE(value, 0.0f);
+			EXPECT_LE(value, 1.0f);
+			EXPECT_GE(value + 0.0001f, lastValue);
+			lastValue = value;
+			++calls;
+		}
+		void setText(const char *text) override {
+			if (text != nullptr && text[0] != '\0') {
+				sawText = true;
+			}
+		}
+	};
+
+	RecordingProgress progress;
+	LoadContext ctx;
+	ctx.progress = &progress;
+
+	ThreeMFFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("progress.3mf", archive, graph, ctx));
+	EXPECT_GT(progress.calls, 2);
+	EXPECT_FLOAT_EQ(1.0f, progress.lastValue);
+	EXPECT_TRUE(progress.sawText);
 }
 
 } // namespace voxelformat
