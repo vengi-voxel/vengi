@@ -6,3 +6,6 @@
 /vengi-*/*
 /changelog
 /*.bash-completion
+/*.log
+/tmp/
+/debhelper-build-stamp
