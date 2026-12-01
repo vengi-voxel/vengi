@@ -27,6 +27,9 @@ private:
 					  const math::Vec3f &scale, bool withColor, bool volumetric, bool (*stop)());
 	bool voxelizeGroups(const core::String &filename, const io::ArchivePtr &archive,
 						scenegraph::SceneGraph &sceneGraph, const LoadContext &ctx) override;
+	bool forceFixTJunctions() const override {
+		return true;
+	}
 
 public:
 	bool collectingBounds() const {

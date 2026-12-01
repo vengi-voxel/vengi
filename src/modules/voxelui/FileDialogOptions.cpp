@@ -258,6 +258,9 @@ static void renderFormatCVar(const voxelformat::FormatVarMeta &meta, bool save, 
 	} else if (!strcmp(meta.name, cfg::VoxformatVoxelizeChunkSize)) {
 		const core::VarPtr &chunked = core::getVar(cfg::VoxformatVoxelizeChunked);
 		disable = !chunked || !chunked->boolVal();
+	} else if (!strcmp(meta.name, cfg::VoxformatFixTJunctions)) {
+		const core::VarPtr &quads = core::getVar(cfg::VoxformatQuads);
+		disable = supportsQuads && quads && quads->boolVal();
 	}
 
 	ImGui::BeginDisabled(disable);

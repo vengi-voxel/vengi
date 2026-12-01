@@ -7,7 +7,7 @@ Vengi exports voxel scenes as watertight triangle meshes ready for slicing softw
 * **3MF (`.3mf`)** is recommended for multi-color and multi-part printing. It stores colors, part names, hierarchy assemblies (`<components>`), and millimeter units (`1 voxel = 1 mm` by default).
 * **STL (`.stl`)** contains geometry only without colors or separate objects.
 
-Both exporters automatically weld/repair T-junctions produced by greedy meshing so exported parts have zero open boundary edges. The 3MF exporter also splits diagonal voxel pinch edges/corners into clean 2-manifold fans so slicers do not report non-manifold edges or reversed faces.
+The 3MF exporter always splits T-junctions and repairs non-manifold pinch edges/corners so exported parts have zero open boundary edges or non-manifold edges. For other triangulated mesh formats (such as STL, OBJ, PLY, or glTF), enable `voxformat_fixtjunctions` (in the Save dialog options or via `-set voxformat_fixtjunctions true`) to run the same T-junction and non-manifold edge repair.
 
 ## 3MF Export Options
 

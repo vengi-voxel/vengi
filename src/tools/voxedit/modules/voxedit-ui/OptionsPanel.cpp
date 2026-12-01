@@ -101,8 +101,8 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 			   matchesVarFilter(cfg::VoxformatQuads) || matchesVarFilter(cfg::VoxformatWithColor) ||
 			   matchesVarFilter(cfg::VoxformatWithNormals) || matchesVarFilter(cfg::VoxformatWithVoxelNormals) ||
 			   matchesVarFilter(cfg::VoxformatWithtexcoords) || matchesVarFilter(cfg::VoxformatTransform) ||
-			   matchesVarFilter(cfg::VoxformatMeshOptimize) || matchesVarFilter(cfg::VoxformatMeshSimplifyRatio) ||
-			   matchesVarFilter(cfg::VoxformatMeshMode);
+			   matchesVarFilter(cfg::VoxformatFixTJunctions) || matchesVarFilter(cfg::VoxformatMeshOptimize) ||
+			   matchesVarFilter(cfg::VoxformatMeshSimplifyRatio) || matchesVarFilter(cfg::VoxformatMeshMode);
 	case OptionCategory::VoxelImportExport:
 		return matchesVarFilter(cfg::VoxelCreatePalette) || matchesVarFilter(cfg::VoxformatRGBFlattenFactor) ||
 			   matchesVarFilter(cfg::VoxformatRGBWeightedAverage) || matchesVarFilter(cfg::VoxformatSaveVisibleOnly) ||
@@ -467,6 +467,9 @@ void OptionsPanel::renderMeshExport() {
 	}
 	if (matchesVarFilter(cfg::VoxformatTransform)) {
 		ImGui::CheckboxVar(cfg::VoxformatTransform);
+	}
+	if (matchesVarFilter(cfg::VoxformatFixTJunctions)) {
+		ImGui::CheckboxVar(cfg::VoxformatFixTJunctions);
 	}
 	if (matchesVarFilter(cfg::VoxformatMeshOptimize)) {
 		ImGui::CheckboxVar(cfg::VoxformatMeshOptimize);

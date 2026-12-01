@@ -1571,22 +1571,16 @@ struct SplitPoint {
 	double t;
 };
 
-static void splitTJunctions(voxel::Mesh &mesh) {
-	voxel::VertexArray &vertices = mesh.getVertexVector();
-	voxel::IndexArray &indices = mesh.getIndexVector();
-	if (mesh.isEmpty() || vertices.empty() || indices.size() % 3u != 0u) {
-		return;
-	}
-
+static void buildQuantizedPositions(const voxel::VertexArray &vertices, core::DynamicArray<math::Vec3f> &uniquePos,
+									core::DynamicArray<QuantizedPosKey> &uniqueQPos,
+									core::DynamicArray<int> &vertPosId) {
 	constexpr double QuantScale = 10000.0;
-	core::DynamicArray<math::Vec3f> uniquePos;
-	core::DynamicArray<QuantizedPosKey> uniqueQPos;
-	core::DynamicArray<int> vertPosId;
+	uniquePos.clear();
+	uniqueQPos.clear();
 	uniquePos.reserve(vertices.size());
 	uniqueQPos.reserve(vertices.size());
 	vertPosId.resize(vertices.size());
-	core::Map<QuantizedPosKey, int, 1031, QuantizedPosHash> posMap(core_max(4096, (int)vertices.size()));
-
+	core::Map<QuantizedPosKey, int, 1031, QuantizedPosHash> posMap(core_max(16, (int)vertices.size()));
 	for (size_t vi = 0; vi < vertices.size(); ++vi) {
 		const math::Vec3f &pos = vertices[vi].position;
 		const QuantizedPosKey key{
@@ -1605,8 +1599,21 @@ static void splitTJunctions(voxel::Mesh &mesh) {
 			vertPosId[vi] = id;
 		}
 	}
+}
 
-	core::Map<uint64_t, int, 1031, EdgeKeyHash> edgeCounts(core_max(4096, (int)indices.size()));
+static void splitTJunctions(voxel::Mesh &mesh) {
+	voxel::VertexArray &vertices = mesh.getVertexVector();
+	voxel::IndexArray &indices = mesh.getIndexVector();
+	if (mesh.isEmpty() || vertices.empty() || indices.size() % 3u != 0u) {
+		return;
+	}
+
+	core::DynamicArray<math::Vec3f> uniquePos;
+	core::DynamicArray<QuantizedPosKey> uniqueQPos;
+	core::DynamicArray<int> vertPosId;
+	buildQuantizedPositions(vertices, uniquePos, uniqueQPos, vertPosId);
+
+	core::Map<uint64_t, int, 1031, EdgeKeyHash> edgeCounts(core_max(16, (int)indices.size()));
 	for (size_t i = 0; i < indices.size(); i += 3) {
 		const int p0 = vertPosId[indices[i]];
 		const int p1 = vertPosId[indices[i + 1]];
@@ -1879,6 +1886,219 @@ static void splitTJunctions(voxel::Mesh &mesh) {
 	}
 }
 
+static inline uint64_t makeUndirPosKey(int a, int b) {
+	const int lo = a < b ? a : b;
+	const int hi = a < b ? b : a;
+	return makeEdgeKey(lo, hi);
+}
+
+struct NonManifoldHalfEdge {
+	int tri;
+	int oppPos;
+	voxel::IndexType uVert;
+	voxel::IndexType vVert;
+	voxel::IndexType oppVert;
+	bool fwd;
+	int next;
+};
+
+struct NonManifoldAngleEntry {
+	int heIdx;
+	double ang;
+};
+
+// Repair remaining non-manifold edges (such as genus-1 diagonal pinch edges where both endpoints
+// belong to one vertex fan) by beveling secondary triangle pairs slightly inward at the midpoint.
+static void repairNonManifoldEdges(voxel::Mesh &mesh) {
+	voxel::VertexArray &vertices = mesh.getVertexVector();
+	voxel::IndexArray &indices = mesh.getIndexVector();
+	voxel::UVArray &uvs = mesh.getUVVector();
+	voxel::NormalArray &normals = mesh.getNormalVector();
+	if (mesh.isEmpty() || vertices.empty() || indices.size() % 3u != 0u) {
+		return;
+	}
+	const bool hasUVs = !uvs.empty() && uvs.size() == vertices.size();
+	const bool hasNormals = !normals.empty() && normals.size() == vertices.size();
+
+	core::DynamicArray<math::Vec3f> uniquePos;
+	core::DynamicArray<QuantizedPosKey> uniqueQPos;
+	core::DynamicArray<int> vertPosId;
+	core::DynamicArray<NonManifoldHalfEdge> halfEdges;
+	core::DynamicArray<uint64_t> undirKeys;
+	core::DynamicArray<uint8_t> triTouched;
+	core::DynamicArray<int> inc;
+	core::DynamicArray<NonManifoldAngleEntry> ordered;
+
+	for (int pass = 0; pass < 4; ++pass) {
+		buildQuantizedPositions(vertices, uniquePos, uniqueQPos, vertPosId);
+		const int triCount = (int)(indices.size() / 3u);
+		if (triCount <= 0) {
+			break;
+		}
+
+		halfEdges.clear();
+		halfEdges.reserve((size_t)triCount * 3u);
+		undirKeys.clear();
+		undirKeys.reserve((size_t)triCount * 2u);
+		core::Map<uint64_t, int, 1031, EdgeKeyHash> undirHead(core_max(16, triCount * 3));
+
+		for (int ti = 0; ti < triCount; ++ti) {
+			const voxel::IndexType iv[3] = {
+				indices[(size_t)ti * 3u + 0u],
+				indices[(size_t)ti * 3u + 1u],
+				indices[(size_t)ti * 3u + 2u]
+			};
+			const int pv[3] = {vertPosId[iv[0]], vertPosId[iv[1]], vertPosId[iv[2]]};
+			if (pv[0] == pv[1] || pv[1] == pv[2] || pv[2] == pv[0]) {
+				continue;
+			}
+			for (int ei = 0; ei < 3; ++ei) {
+				const int ni = (ei + 1) % 3;
+				const int oi = (ei + 2) % 3;
+				const int pu = pv[ei];
+				const int pvNext = pv[ni];
+				const uint64_t key = makeUndirPosKey(pu, pvNext);
+				auto it = undirHead.find(key);
+				int prevHead = -1;
+				if (it == undirHead.end()) {
+					undirKeys.push_back(key);
+				} else {
+					prevHead = it->value;
+				}
+				const int heIdx = (int)halfEdges.size();
+				halfEdges.push_back(NonManifoldHalfEdge{ti, pv[oi], iv[ei], iv[ni], iv[oi], pu < pvNext, prevHead});
+				undirHead.put(key, heIdx);
+			}
+		}
+
+		triTouched.resize((size_t)triCount);
+		triTouched.fill(0);
+		bool anySplit = false;
+
+		auto makeMidVertex = [&](voxel::IndexType uVert, voxel::IndexType vVert, const math::Vec3f &midPos) {
+			voxel::VoxelVertex nv = vertices[uVert];
+			nv.position = midPos;
+			const double ao = 0.5 * ((double)vertices[uVert].ambientOcclusion + (double)vertices[vVert].ambientOcclusion);
+			nv.ambientOcclusion = (uint8_t)math::clamp((int)math::round(ao), 0, 3);
+			const voxel::IndexType newIdx = (voxel::IndexType)vertices.size();
+			vertices.push_back(nv);
+			if (hasUVs) {
+				const math::Vec2f uv = (uvs[uVert] + uvs[vVert]) * 0.5f;
+				uvs.push_back(uv);
+			}
+			if (hasNormals) {
+				const math::Vec3f n = normals[uVert] + normals[vVert];
+				const math::Vec3f fallback = normals[uVert];
+				normals.push_back(math::dot(n, n) > 1e-12f ? math::normalize(n) : fallback);
+			}
+			return newIdx;
+		};
+
+		for (const uint64_t key : undirKeys) {
+			auto it = undirHead.find(key);
+			if (it == undirHead.end()) {
+				continue;
+			}
+			inc.clear();
+			for (int heIdx = it->value; heIdx >= 0; heIdx = halfEdges[heIdx].next) {
+				inc.push_back(heIdx);
+			}
+			if (inc.size() < 4u || (inc.size() % 2u) != 0u) {
+				continue;
+			}
+			const int lo = (int)(uint32_t)(key >> 32);
+			const int hi = (int)(uint32_t)(key & 0xffffffffull);
+			const math::Vec3f diff = uniquePos[hi] - uniquePos[lo];
+			const float lenSq = math::dot(diff, diff);
+			if (lenSq <= 1e-12f) {
+				continue;
+			}
+			const float edgeLen = math::sqrt(lenSq);
+			const math::Vec3f dir = diff / edgeLen;
+			const math::Vec3f ref =
+				math::abs(dir.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
+			const math::Vec3f b1 = math::normalize(math::cross(dir, ref));
+			const math::Vec3f b2 = math::cross(dir, b1);
+
+			ordered.clear();
+			ordered.reserve(inc.size());
+			for (int heIdx : inc) {
+				const math::Vec3f vOpp = uniquePos[halfEdges[heIdx].oppPos] - uniquePos[lo];
+				const math::Vec3f perp = vOpp - dir * math::dot(vOpp, dir);
+				const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
+				const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
+				ordered.push_back(NonManifoldAngleEntry{heIdx, ang});
+			}
+			for (size_t i = 1; i < ordered.size(); ++i) {
+				const NonManifoldAngleEntry k = ordered[i];
+				size_t j = i;
+				while (j > 0 && ordered[j - 1].ang > k.ang) {
+					ordered[j] = ordered[j - 1];
+					--j;
+				}
+				ordered[j] = k;
+			}
+
+			const size_t n = ordered.size();
+			int pairIdx = 0;
+			for (size_t idx = 0; idx < n; ++idx) {
+				const NonManifoldHalfEdge &cur = halfEdges[ordered[idx].heIdx];
+				if (cur.fwd) {
+					continue;
+				}
+				const NonManifoldHalfEdge &nxt = halfEdges[ordered[(idx + 1u) % n].heIdx];
+				if (!nxt.fwd) {
+					continue;
+				}
+				if (pairIdx == 0) {
+					++pairIdx;
+					continue;
+				}
+				++pairIdx;
+				if (cur.tri == nxt.tri || triTouched[cur.tri] != 0 || triTouched[nxt.tri] != 0) {
+					continue;
+				}
+				const math::Vec3f vF = uniquePos[nxt.oppPos] - uniquePos[lo];
+				const math::Vec3f pF = vF - dir * math::dot(vF, dir);
+				const math::Vec3f uF = math::dot(pF, pF) > 1e-12f ? math::normalize(pF) : b1;
+				const math::Vec3f vR = uniquePos[cur.oppPos] - uniquePos[lo];
+				const math::Vec3f pR = vR - dir * math::dot(vR, dir);
+				const math::Vec3f uR = math::dot(pR, pR) > 1e-12f ? math::normalize(pR) : b1;
+				const math::Vec3f bisector = uF + uR;
+				const math::Vec3f offsetDir = math::dot(bisector, bisector) > 1e-12f
+												  ? math::normalize(bisector)
+												  : math::normalize(math::cross(dir, uF));
+				const float bevel = math::clamp(edgeLen * 1e-3f, 5e-4f, 1e-3f);
+				const math::Vec3f midPos = (uniquePos[lo] + uniquePos[hi]) * 0.5f + offsetDir * bevel;
+
+				const voxel::IndexType midFwd = makeMidVertex(nxt.uVert, nxt.vVert, midPos);
+				const voxel::IndexType midRev = makeMidVertex(cur.uVert, cur.vVert, midPos);
+
+				indices[(size_t)nxt.tri * 3u + 0u] = nxt.uVert;
+				indices[(size_t)nxt.tri * 3u + 1u] = midFwd;
+				indices[(size_t)nxt.tri * 3u + 2u] = nxt.oppVert;
+				indices.push_back(midFwd);
+				indices.push_back(nxt.vVert);
+				indices.push_back(nxt.oppVert);
+
+				indices[(size_t)cur.tri * 3u + 0u] = cur.uVert;
+				indices[(size_t)cur.tri * 3u + 1u] = midRev;
+				indices[(size_t)cur.tri * 3u + 2u] = cur.oppVert;
+				indices.push_back(midRev);
+				indices.push_back(cur.vVert);
+				indices.push_back(cur.oppVert);
+
+				triTouched[nxt.tri] = 1;
+				triTouched[cur.tri] = 1;
+				anySplit = true;
+			}
+		}
+		if (!anySplit) {
+			break;
+		}
+	}
+}
+
 } // namespace
 
 bool MeshFormat::voxelizeGroups(const core::String &filename, const io::ArchivePtr &, scenegraph::SceneGraph &,
@@ -1923,7 +2143,8 @@ bool MeshFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core
 	const bool supportsNormals = desc && (desc->flags & VOX_FORMAT_FLAG_NORMALS);
 	const bool exportQuads =
 		(type == voxel::SurfaceExtractionType::Cubic) && quads && (!desc || FormatConfig::meshSaveSupportsQuads(*desc));
-	app::for_parallel(0, (int)modelNodeIds.size(), [&sceneGraph, type, &meshes, &modelNodeIds, supportsNormals, exportQuads] (int start, int end) {
+	const bool fixTJunctions = forceFixTJunctions() || core::getVar(cfg::VoxformatFixTJunctions)->boolVal();
+	app::for_parallel(0, (int)modelNodeIds.size(), [&sceneGraph, type, &meshes, &modelNodeIds, supportsNormals, exportQuads, fixTJunctions] (int start, int end) {
 		const bool withNormals = core::getVar(cfg::VoxformatWithNormals)->boolVal();
 		const bool withVoxelNormals = supportsNormals && withNormals && core::getVar(cfg::VoxformatWithVoxelNormals)->boolVal() &&
 			(type == voxel::SurfaceExtractionType::Cubic || type == voxel::SurfaceExtractionType::Binary);
@@ -1954,10 +2175,11 @@ bool MeshFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core
 				? &normalNode->normalPalette() : nullptr;
 			ctx.preserveVoxelNormals = normalPalette && normalPalette->size() > 0;
 			voxel::extractSurface(ctx);
-			if (!exportQuads) {
+			if (!exportQuads && fixTJunctions) {
 				for (voxel::Mesh &part : mesh->mesh) {
 					if (!part.isEmpty()) {
 						splitTJunctions(part);
+						repairNonManifoldEdges(part);
 					}
 				}
 			}

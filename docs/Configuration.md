@@ -163,6 +163,7 @@ Some of these settings are only for voxel format, others are only for the mesh f
 | `voxformat_merge`             | Merge all models into one object                                                         | true/false   |
 | `voxformat_mesh_simplify`     | Simplify the mesh before voxelizing it                                                   | true/false   |
 | `voxformat_mesh_simplify_ratio` | Target fraction of triangle indices to keep on mesh import/export simplify (0 or 1 = disable) | 0.0-1.0      |
+| `voxformat_fixtjunctions`          | Split T-junctions and repair non-manifold edges on triangulated mesh exports (default `false`; always enabled for 3MF) | true/false   |
 | `voxformat_mesh_optimize`          | Apply mesh optimizations when saving mesh based formats                                  | true/false   |
 | `voxformat_osmmeterspervoxel` | The number of real-world meters each voxel represents in OSM imports                     | 1            |
 | `voxformat_osmurl`            | The openstreetmap overpass url                                                           |              |

@@ -254,6 +254,9 @@ protected:
 							const math::Vec3f &trisMins, const voxel::Region &region,
 							const palette::NormalPalette &normalPalette, int parent, bool resetOrigin,
 							core::IProgress *progress = nullptr) const;
+	virtual bool forceFixTJunctions() const {
+		return false;
+	}
 
 public:
 	MeshFormat();

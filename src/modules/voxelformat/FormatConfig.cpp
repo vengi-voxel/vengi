@@ -124,6 +124,11 @@ bool FormatConfig::init() {
 	const core::VarDef voxformatTransform(cfg::VoxformatTransform, true, N_("Apply transformations"),
 										  N_("Apply the scene graph transform to mesh exports"), core::CV_NOPERSIST);
 	core::registerVar(voxformatTransform);
+	const core::VarDef voxformatFixTJunctions(
+		cfg::VoxformatFixTJunctions, false, N_("Fix T-junctions"),
+		N_("Split T-junctions and repair non-manifold edges on triangulated mesh exports for watertight 3D printing"),
+		core::CV_NOPERSIST);
+	core::registerVar(voxformatFixTJunctions);
 	const core::VarDef voxformatMeshOptimize(cfg::VoxformatMeshOptimize, false, N_("Apply optimizations"),
 											 N_("Apply mesh optimization steps when saving mesh based formats"),
 											 core::CV_NOPERSIST);
@@ -425,6 +430,7 @@ static const FormatVarMeta g_formatCVars[] = {
 	{cfg::VoxelTextureDedupe, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatAmbientocclusion, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatTransform, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
+	{cfg::VoxformatFixTJunctions, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatMeshOptimize, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatMeshSimplifyRatio, FormatCVarFlag_Load | FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatPointCloud, FormatCVarFlag_Save | FormatCVarFlag_Mesh, {}, {}},
@@ -553,12 +559,16 @@ static bool meshSaveCvarAllowed(const FormatVarMeta &meta, const io::FormatDescr
 	if (!strcmp(meta.name, cfg::VoxformatWithtexcoords)) {
 		return FormatConfig::meshSaveSupportsTexCoords(desc);
 	}
+	if (!strcmp(meta.name, cfg::VoxformatFixTJunctions)) {
+		return !(desc == ThreeMFFormat::format());
+	}
 	return true;
 }
 
 static bool meshSaveCvarRestrictsFormats(const FormatVarMeta &meta) {
 	return !strcmp(meta.name, cfg::VoxformatQuads) || !strcmp(meta.name, cfg::VoxformatWithColor) ||
-		   !strcmp(meta.name, cfg::VoxformatColorAsFloat) || !strcmp(meta.name, cfg::VoxformatWithtexcoords);
+		   !strcmp(meta.name, cfg::VoxformatColorAsFloat) || !strcmp(meta.name, cfg::VoxformatWithtexcoords) ||
+		   !strcmp(meta.name, cfg::VoxformatFixTJunctions);
 }
 
 bool FormatConfig::appliesTo(const FormatVarMeta &meta, bool save, const io::FormatDescription &desc) {

@@ -135,6 +135,7 @@ constexpr const char *VoxformatWithtexcoords = "voxformat_withtexcoords";
 constexpr const char *VoxformatPointCloud = "voxformat_pointcloud";
 constexpr const char *VoxformatPointCloudSize = "voxformat_pointcloudsize";
 constexpr const char *VoxformatTransform = "voxformat_transform_mesh";
+constexpr const char *VoxformatFixTJunctions = "voxformat_fixtjunctions";
 constexpr const char *VoxformatMeshOptimize = "voxformat_mesh_optimize";
 constexpr const char *VoxformatMeshSimplify = "voxformat_mesh_simplify";
 constexpr const char *VoxformatMeshSimplifyRatio = "voxformat_mesh_simplify_ratio";

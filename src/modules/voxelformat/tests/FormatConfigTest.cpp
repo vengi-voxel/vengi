@@ -106,6 +106,18 @@ TEST_F(FormatConfigTest, testMeshSaveCapabilities) {
 	ASSERT_NE(withColor, nullptr);
 	EXPECT_TRUE(FormatConfig::appliesTo(*withColor, true, GLTFFormat::format()));
 	EXPECT_FALSE(FormatConfig::appliesTo(*withColor, true, STLFormat::format()));
+
+	const core::VarPtr &fixTJunctionsVar = core::getVar(cfg::VoxformatFixTJunctions);
+	ASSERT_TRUE(fixTJunctionsVar);
+	EXPECT_FALSE(fixTJunctionsVar->boolVal());
+
+	const FormatVarMeta *fixTJunctions = FormatConfig::findVarMeta(cfg::VoxformatFixTJunctions);
+	ASSERT_NE(fixTJunctions, nullptr);
+	EXPECT_TRUE(FormatConfig::appliesTo(*fixTJunctions, true, STLFormat::format()));
+	EXPECT_TRUE(FormatConfig::appliesTo(*fixTJunctions, true, OBJFormat::format()));
+	EXPECT_TRUE(FormatConfig::appliesTo(*fixTJunctions, true, GLTFFormat::format()));
+	EXPECT_FALSE(FormatConfig::appliesTo(*fixTJunctions, true, ThreeMFFormat::format()));
+	EXPECT_FALSE(FormatConfig::appliesTo(*fixTJunctions, false, STLFormat::format()));
 }
 
 TEST_F(FormatConfigTest, testAppliesToFormatSpecific) {

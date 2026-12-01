@@ -807,27 +807,24 @@ static void buildHalfEdges(const core::DynamicArray<ExportTriangle> &triangles, 
 static bool sortEdgeHalfEdges(const core::DynamicArray<math::Vec3f> &verts,
 							  const core::DynamicArray<HalfEdgeEntry> &halfEdges,
 							  const core::DynamicArray<int> &inc, int lo, int hi,
-							  math::Vec3f &outDir, float &outEdgeLen, math::Vec3f &outB1,
 							  core::DynamicArray<AngleEntry> &ordered) {
 	const math::Vec3f diff = verts[hi] - verts[lo];
-	const float lenSq = math::dot(diff, diff);
-	if (lenSq <= 1e-12f) {
+	if (math::dot(diff, diff) <= 1e-12f) {
 		return false;
 	}
-	outEdgeLen = math::sqrt(lenSq);
-	outDir = diff / outEdgeLen;
+	const math::Vec3f d = math::normalize(diff);
 	const math::Vec3f ref =
-		math::abs(outDir.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
-	outB1 = math::normalize(math::cross(outDir, ref));
-	const math::Vec3f b2 = math::cross(outDir, outB1);
+		math::abs(d.x) < 0.9f ? math::Vec3f(1.0f, 0.0f, 0.0f) : math::Vec3f(0.0f, 1.0f, 0.0f);
+	const math::Vec3f b1 = math::normalize(math::cross(d, ref));
+	const math::Vec3f b2 = math::cross(d, b1);
 
 	ordered.clear();
 	ordered.reserve(inc.size());
 	for (int heIdx : inc) {
 		const math::Vec3f vOpp = verts[halfEdges[heIdx].opp] - verts[lo];
-		const math::Vec3f perp = vOpp - outDir * math::dot(vOpp, outDir);
-		const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : outB1;
-		const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, outB1));
+		const math::Vec3f perp = vOpp - d * math::dot(vOpp, d);
+		const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
+		const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
 		ordered.push_back(AngleEntry{heIdx, ang});
 	}
 	for (size_t i = 1; i < ordered.size(); ++i) {
@@ -876,10 +873,7 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 		} else if (inc.size() >= 4u && (inc.size() % 2u) == 0u) {
 			const int lo = (int)(uint32_t)(key >> 32);
 			const int hi = (int)(uint32_t)(key & 0xffffffffull);
-			math::Vec3f dir(0.0f);
-			math::Vec3f b1(0.0f);
-			float edgeLen = 0.0f;
-			if (!sortEdgeHalfEdges(verts, edgeMap.halfEdges, inc, lo, hi, dir, edgeLen, b1, ordered)) {
+			if (!sortEdgeHalfEdges(verts, edgeMap.halfEdges, inc, lo, hi, ordered)) {
 				continue;
 			}
 			const size_t n = ordered.size();
@@ -986,96 +980,6 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 	}
 }
 
-// Genus-1 diagonal pinch edges belong to a single connected fan at both endpoints, so vertex splitting
-// alone cannot detach them. Bevel secondary half-edge pairs slightly inward at the edge midpoint.
-static void splitRemainingNonManifoldEdges(core::DynamicArray<math::Vec3f> &verts,
-										   core::DynamicArray<ExportTriangle> &triangles) {
-	if (triangles.empty() || verts.empty()) {
-		return;
-	}
-	core::DynamicArray<int> inc;
-	core::DynamicArray<AngleEntry> ordered;
-	core::DynamicArray<uint8_t> triTouched;
-	for (int pass = 0; pass < 4; ++pass) {
-		EdgeMap edgeMap(triangles.size());
-		buildHalfEdges(triangles, edgeMap);
-
-		triTouched.resize(triangles.size());
-		triTouched.fill(0);
-		bool anySplit = false;
-
-		for (const uint64_t key : edgeMap.undirKeys) {
-			auto it = edgeMap.undirHead.find(key);
-			if (it == edgeMap.undirHead.end()) {
-				continue;
-			}
-			inc.clear();
-			for (int heIdx = it->value; heIdx >= 0; heIdx = edgeMap.halfEdges[heIdx].next) {
-				inc.push_back(heIdx);
-			}
-			if (inc.size() < 4u || (inc.size() % 2u) != 0u) {
-				continue;
-			}
-			const int lo = (int)(uint32_t)(key >> 32);
-			const int hi = (int)(uint32_t)(key & 0xffffffffull);
-			math::Vec3f dir(0.0f);
-			math::Vec3f b1(0.0f);
-			float edgeLen = 0.0f;
-			if (!sortEdgeHalfEdges(verts, edgeMap.halfEdges, inc, lo, hi, dir, edgeLen, b1, ordered)) {
-				continue;
-			}
-			const size_t n = ordered.size();
-			int pairIdx = 0;
-			for (size_t idx = 0; idx < n; ++idx) {
-				const HalfEdgeEntry &cur = edgeMap.halfEdges[ordered[idx].heIdx];
-				if (cur.fwd) {
-					continue;
-				}
-				const HalfEdgeEntry &nxt = edgeMap.halfEdges[ordered[(idx + 1u) % n].heIdx];
-				if (!nxt.fwd) {
-					continue;
-				}
-				if (pairIdx == 0) {
-					++pairIdx;
-					continue;
-				}
-				++pairIdx;
-				if (cur.tri == nxt.tri || triTouched[cur.tri] != 0 || triTouched[nxt.tri] != 0) {
-					continue;
-				}
-				const math::Vec3f vF = verts[nxt.opp] - verts[lo];
-				const math::Vec3f pF = vF - dir * math::dot(vF, dir);
-				const math::Vec3f uF = math::dot(pF, pF) > 1e-12f ? math::normalize(pF) : b1;
-				const math::Vec3f vR = verts[cur.opp] - verts[lo];
-				const math::Vec3f pR = vR - dir * math::dot(vR, dir);
-				const math::Vec3f uR = math::dot(pR, pR) > 1e-12f ? math::normalize(pR) : b1;
-				const math::Vec3f bisector = uF + uR;
-				const math::Vec3f offsetDir = math::dot(bisector, bisector) > 1e-12f
-												  ? math::normalize(bisector)
-												  : math::normalize(math::cross(dir, uF));
-				const float bevel = math::clamp(edgeLen * 1e-3f, 1e-4f, 1e-3f);
-				const math::Vec3f midPos = (verts[lo] + verts[hi]) * 0.5f + offsetDir * bevel;
-				const int midIdx = (int)verts.size();
-				verts.push_back(midPos);
-
-				const int fwdP1 = triangles[nxt.tri].p1;
-				const int revP1 = triangles[cur.tri].p1;
-				triangles[nxt.tri] = ExportTriangle{lo, midIdx, nxt.opp, fwdP1};
-				triangles.push_back(ExportTriangle{midIdx, hi, nxt.opp, fwdP1});
-				triangles[cur.tri] = ExportTriangle{hi, midIdx, cur.opp, revP1};
-				triangles.push_back(ExportTriangle{midIdx, lo, cur.opp, revP1});
-
-				triTouched[nxt.tri] = 1;
-				triTouched[cur.tri] = 1;
-				anySplit = true;
-			}
-		}
-		if (!anySplit) {
-			break;
-		}
-	}
-}
-
 } // namespace
 
 bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGraph &sceneGraph,
@@ -1083,8 +987,14 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 								 bool (*stop)()) {
 	core::DynamicArray<ExportedObject> objects;
 	objects.reserve(meshes.size());
+	size_t maxGlobalColors = 0;
+	for (const ChunkMeshExt &meshExt : meshes) {
+		const scenegraph::SceneGraphNode &node = sceneGraph.node(meshExt.nodeId);
+		maxGlobalColors += (size_t)core_min(sceneGraph.resolvePalette(node).colorCount(), 256);
+	}
 	core::DynamicArray<color::RGBA> globalColors;
-	core::Map<uint32_t, int, 1031> globalColorMap(4096);
+	globalColors.reserve(core_max((size_t)16, maxGlobalColors));
+	core::Map<uint32_t, int, 1031> globalColorMap(core_max(16, (int)maxGlobalColors));
 
 	auto registerColors = [&](ExportedObject &object, const palette::Palette &palette, const uint8_t *used) {
 		if (!withColor) {
@@ -1497,7 +1407,6 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 
 		if (!object.volumetric) {
 			splitNonManifoldFans(verts3mf, triangles);
-			splitRemainingNonManifoldEdges(verts3mf, triangles);
 		}
 
 		for (const math::Vec3f &pos : verts3mf) {
