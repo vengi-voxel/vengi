@@ -171,6 +171,10 @@ Allow to specify input file filter if --input is a directory.
 .PP
 \fBvoxel_texture_dedupe\fP: Reuse identical color patches in the greedy texture atlas to pack more faces
 .PP
+\fBvoxformat_3mfomittransparent\fP: Skip transparent voxels when exporting to 3MF
+.PP
+\fBvoxformat_3mfsplitbycolor\fP: Split multi-color models into separate solid 3MF objects per color grouped as components
+.PP
 \fBvoxformat_3mfvolumetric\fP: Embed the 3MF volumetric extension as a PNG slice stack so interior voxel colors are kept. The printable mesh is still written.
 .PP
 \fBvoxformat_ambientocclusion\fP: Extra vertices for ambient occlusion
@@ -184,6 +188,8 @@ Allow to specify input file filter if --input is a directory.
 \fBvoxformat_emptypaletteindex\fP: The index of the empty color in the palette
 .PP
 \fBvoxformat_fillhollow\fP: Fill the hollows when voxelizing a mesh format
+.PP
+\fBvoxformat_fixtjunctions\fP: Split T-junctions and repair non-manifold edges on triangulated mesh exports for watertight 3D printing
 .PP
 \fBvoxformat_gltf_khr_materials_pbrspecularglossiness\fP: Apply KHR_materials_pbrSpecularGlossiness when saving into the glTF format (prefer KHR_materials_specular)
 .PP
@@ -277,7 +283,7 @@ Allow to specify input file filter if --input is a directory.
 .PP
 \fBvoxformat_skinmergefaces\fP: Merge face parts into single volume for Minecraft skins
 .PP
-\fBvoxformat_targetcolors\fP: Target number of colors after voxelization (0 = no limit, otherwise quantize to this amount)
+\fBvoxformat_targetcolors\fP: Target number of colors for palettes on import and export (0 = no limit, otherwise quantize to this amount)
 .PP
 \fBvoxformat_texturepath\fP: Register an additional search path for texture lookups
 .PP

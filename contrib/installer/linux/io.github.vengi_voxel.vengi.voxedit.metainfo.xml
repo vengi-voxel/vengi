@@ -27,6 +27,9 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="v0.7.1" date="2026-11-29" type="stable">
+      <url>https://github.com/vengi-voxel/vengi/releases/tag/v0.7.1</url>
+    </release>
     <release version="v0.7.0" date="2026-11-29" type="stable">
       <url>https://github.com/vengi-voxel/vengi/releases/tag/v0.7.0</url>
     </release>
