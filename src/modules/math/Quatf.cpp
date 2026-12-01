@@ -4,6 +4,7 @@
 
 #include "math/Quatf.h"
 #include "math/QuatOps.h"
+#include "math/Mat4Ops.h"
 #include "math/Vec2f.h"
 
 namespace math {

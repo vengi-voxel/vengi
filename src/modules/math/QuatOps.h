@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "math/Mat4Ops.h"
+#include "math/Mat4f.h"
 #include "math/Quatf.h"
 
 namespace math {
