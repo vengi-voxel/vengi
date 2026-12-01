@@ -18,7 +18,7 @@ A few of the features are:
 * Import images as heightmaps, palettes or planes
 * Import meshes and [voxelize](../Voxelization.md) them - see [supported formats](../Formats.md)
 * Import whole folders of single models into one scene
-* Exporting single models or whole scenes into meshes and a lot of other formats
+* Exporting single models or whole scenes into meshes and a lot of other formats ([3D printing](../3DPrinting.md) via 3MF/STL with watertight mesh repair and per-color component splitting)
 * Voxelize true type font text
 * Procedurally generated content like trees and a L-System integration
 * Generate level of details (LOD) volumes

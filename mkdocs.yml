@@ -35,6 +35,7 @@ nav:
   - Basics:
       - Configuration.md
       - Formats.md
+      - 3DPrinting.md
       - LUAScript.md
       - Palette.md
       - Material.md

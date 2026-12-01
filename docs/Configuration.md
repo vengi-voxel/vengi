@@ -140,6 +140,7 @@ Some of these settings are only for voxel format, others are only for the mesh f
 | `voxel_texture_dedupe`        | Reuse identical color patches in the greedy texture atlas                                | true/false   |
 | `voxformat_3mfvolumetric`     | Embed the 3MF volumetric extension (PNG slice stack) so interior voxels are stored. The mesh is still written for slicers. | true/false   |
 | `voxformat_3mfomittransparent` | Skip transparent voxels when exporting to 3MF                                            | true/false   |
+| `voxformat_3mfsplitbycolor`   | Split multi-color models into separate solid 3MF objects per color grouped as components (default `true`) | true/false   |
 | `voxformat_ambientocclusion`  | Don't export extra quads for ambient occlusion voxels                                    | true/false   |
 | `voxformat_binvoxversion`     | Save in version 1, 2 or the unofficial version 3                                         | 1/2/3        |
 | `voxformat_colorasfloat`      | Export the vertex colors as float or - if set to false - as byte values (GLTF/Unreal)    | true/false   |

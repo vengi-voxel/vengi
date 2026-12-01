@@ -21,5 +21,6 @@ You can load and save a lot of different [voxel formats](../Formats.md). Its bui
 * [Controls](Controls.md)
 * [Screenshots](Screenshots.md)
 * [Supported voxel formats](../Formats.md)
+* [3D Printing](../3DPrinting.md)
 * [Scripting support](../LUAScript.md)
 * [Palettes](../Palette.md)
