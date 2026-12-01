@@ -278,4 +278,37 @@ INSTANTIATE_TEST_SUITE_P(VisitorOrder, VolumeVisitorOrderTest,
 						VisitorOrder::mZmXY
 				));
 
+TEST_F(VolumeVisitorTest, testVisitConnectedIsolatedAndLarge) {
+	{
+		const voxel::Region region(0, 0, 0, 2, 2, 2);
+		voxel::RawVolume volume(region);
+		const voxel::Voxel voxel1 = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+		EXPECT_TRUE(volume.setVoxel(1, 1, 1, voxel1));
+		int visitorCalls = 0;
+		const int cnt = visitConnectedByVoxel(volume, {1, 1, 1}, [&](int x, int y, int z, const voxel::Voxel &) {
+			EXPECT_EQ(1, x);
+			EXPECT_EQ(1, y);
+			EXPECT_EQ(1, z);
+			++visitorCalls;
+		});
+		EXPECT_EQ(1, cnt);
+		EXPECT_EQ(1, visitorCalls);
+	}
+
+	{
+		const voxel::Region region(0, 0, 0, 39, 39, 39);
+		voxel::RawVolume volume(region);
+		const voxel::Voxel voxel1 = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+		for (int z = 0; z < 40; ++z) {
+			for (int y = 0; y < 40; ++y) {
+				for (int x = 0; x < 40; ++x) {
+					volume.setVoxel(x, y, z, voxel1);
+				}
+			}
+		}
+		const int cnt = visitConnectedByCondition(volume, {0, 0, 0});
+		EXPECT_EQ(40 * 40 * 40, cnt);
+	}
+}
+
 } // namespace voxelutil

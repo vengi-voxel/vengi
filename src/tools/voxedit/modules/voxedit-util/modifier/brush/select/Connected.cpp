@@ -19,11 +19,6 @@ void Connected::generate(scenegraph::SceneGraph &sceneGraph, ModifierVolumeWrapp
 		return;
 	}
 	const math::Vec3i &startPos = ctx.cursorPosition;
-	if (wrapper.modifierType() == ModifierType::Erase) {
-		wrapper.removeFlagAt(startPos.x, startPos.y, startPos.z, voxel::FlagOutline);
-	} else {
-		wrapper.setFlagAt(startPos.x, startPos.y, startPos.z, voxel::FlagOutline);
-	}
 	auto func = [&wrapper](int x, int y, int z, const voxel::Voxel &voxel) {
 		if (wrapper.modifierType() == ModifierType::Erase) {
 			wrapper.removeFlagAt(x, y, z, voxel::FlagOutline);

@@ -1477,27 +1477,36 @@ int countVoxelsByColor(const Volume &volume, const voxel::Voxel &voxel) {
 typedef core::DynamicSet<math::Vec3i, 1031, math::Vec3iHash> VisitedSet;
 
 template<class Volume, class Visitor, class Condition>
-static int visitConnectedByVoxel_r(const Volume &volume, const voxel::Voxel &voxel, const math::Vec3i &position, Visitor &visitor, Condition &condition, VisitedSet &visited) {
+static int visitConnected(const Volume &volume, const math::Vec3i &position, Visitor &visitor, Condition &condition) {
 	typename Volume::Sampler sampler(volume);
-	if (!sampler.setPosition(position)) {
+	if (!sampler.setPosition(position) || !condition(sampler)) {
 		return 0;
 	}
-	int n = 0;
-	// visit all connected voxels of the same color
-	for (const math::Vec3i &offset : voxel::arrayPathfinderFaces) {
-		const math::Vec3i &volPos = position + offset;
-		if (!sampler.setPosition(volPos)) {
-			continue;
+	VisitedSet visited;
+	visited.insert(position);
+	visitor(position.x, position.y, position.z, sampler.voxel());
+	int n = 1;
+	core::DynamicArray<math::Vec3i> queue;
+	queue.reserve(256);
+	queue.push_back(position);
+	while (!queue.empty()) {
+		const math::Vec3i current = queue.back();
+		queue.pop();
+		for (const math::Vec3i &offset : voxel::arrayPathfinderFaces) {
+			const math::Vec3i volPos = current + offset;
+			if (!sampler.setPosition(volPos)) {
+				continue;
+			}
+			if (!condition(sampler)) {
+				continue;
+			}
+			if (!visited.insert(volPos)) {
+				continue;
+			}
+			visitor(volPos.x, volPos.y, volPos.z, sampler.voxel());
+			++n;
+			queue.push_back(volPos);
 		}
-		if (!condition(sampler)) {
-			continue;
-		}
-		if (!visited.insert(volPos)) {
-			continue;
-		}
-		visitor(volPos.x, volPos.y, volPos.z, voxel);
-		++n;
-		n += visitConnectedByVoxel_r(volume, voxel, volPos, visitor, condition, visited);
 	}
 	return n;
 }
@@ -1505,16 +1514,13 @@ static int visitConnectedByVoxel_r(const Volume &volume, const voxel::Voxel &vox
 template<class Volume, class Visitor = EmptyVisitor>
 int visitConnectedByVoxel(const Volume &volume, const math::Vec3i &position, Visitor &&visitor = Visitor()) {
 	const voxel::Voxel voxel = volume.voxel(position);
-	VisitedSet visited;
 	VisitVoxelColor condition(voxel);
-	return visitConnectedByVoxel_r(volume, voxel, position, visitor, condition, visited);
+	return visitConnected(volume, position, visitor, condition);
 }
 
 template<class Volume, class Visitor = EmptyVisitor, class Condition = VisitSolid>
 int visitConnectedByCondition(const Volume &volume, const math::Vec3i &position, Visitor &&visitor = Visitor(), Condition &&condition = Condition()) {
-	const voxel::Voxel voxel = volume.voxel(position);
-	VisitedSet visited;
-	return visitConnectedByVoxel_r(volume, voxel, position, visitor, condition, visited);
+	return visitConnected(volume, position, visitor, condition);
 }
 
 /**

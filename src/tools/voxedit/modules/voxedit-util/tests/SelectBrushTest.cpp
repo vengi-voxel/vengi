@@ -1717,4 +1717,46 @@ TEST_F(SelectBrushTest, testSelectModePaintGrowRegionNoSelection) {
 	brush.shutdown();
 }
 
+TEST_F(SelectBrushTest, testSelectModeConnectedLargeVolume) {
+	voxel::RawVolume volume(voxel::Region(0, 31));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int z = 0; z < 32; ++z) {
+		for (int y = 0; y < 32; ++y) {
+			for (int x = 0; x < 32; ++x) {
+				volume.setVoxel(x, y, z, solid);
+			}
+		}
+	}
+
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.setUnownedVolume(&volume);
+
+	SelectBrush brush(nullptr);
+	ASSERT_TRUE(brush.init());
+	brush.setSelectMode(SelectMode::Connected);
+
+	BrushContext ctx;
+	ctx.targetVolumeRegion = volume.region();
+	ctx.cursorPosition = math::Vec3i(0, 0, 0);
+	ctx.referencePos = math::Vec3i(0, 0, 0);
+	ctx.hitCursorVoxel = solid;
+
+	prepare(brush, ctx, math::Vec3i(0, 0, 0), math::Vec3i(31, 31, 31));
+	ctx.cursorPosition = math::Vec3i(0, 0, 0);
+	executeSelect(brush, node, ctx, ModifierType::Override);
+
+	int selected = 0;
+	for (int z = 0; z < 32; ++z) {
+		for (int y = 0; y < 32; ++y) {
+			for (int x = 0; x < 32; ++x) {
+				if ((volume.voxel(x, y, z).getFlags() & voxel::FlagOutline) != 0) {
+					++selected;
+				}
+			}
+		}
+	}
+	EXPECT_EQ(32 * 32 * 32, selected);
+	brush.shutdown();
+}
+
 } // namespace voxedit
