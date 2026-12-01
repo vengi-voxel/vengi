@@ -27,6 +27,8 @@
 #include "io/FilesystemArchive.h"
 #include "io/FormatDescription.h"
 #include "palette/Material.h"
+#include "palette/OpenFilamentDB.h"
+#include "palette/PaletteUtil.h"
 #include "palette/PaletteView.h"
 #include "palette/private/GimpPalette.h"
 #include "private/PaletteFormat.h"
@@ -754,6 +756,16 @@ bool Palette::loadLospec(const core::String &lospecId, const core::String &gimpP
 	return palette::loadPalette(gimpPalette, cacheStream, *this);
 }
 
+bool Palette::loadOpenFilamentDB(const core::String &uri) {
+	ColorPalette colorPalette;
+	if (!palette::loadOFDPalette(uri, colorPalette)) {
+		Log::warn("Failed to load Open Filament Database palette '%s'", uri.c_str());
+		return false;
+	}
+	*this = palette::toPalette(colorPalette);
+	return true;
+}
+
 bool Palette::load(const char *paletteName) {
 	if (paletteName == nullptr || paletteName[0] == '\0') {
 		return false;
@@ -763,6 +775,9 @@ bool Palette::load(const char *paletteName) {
 		const core::String lospecId = paletteName + 7;
 		const core::String gimpPalette = lospecId + GimpPalette::format().mainExtension(true);
 		return loadLospec(lospecId, gimpPalette);
+	}
+	if (isOpenFilamentDB(paletteName)) {
+		return loadOpenFilamentDB(paletteName);
 	}
 
 	// this is handled in the scene manager it is just ignored here
@@ -831,6 +846,10 @@ bool Palette::isBuiltIn(const core::String &name) {
 
 bool Palette::isLospec(const core::String &name) {
 	return core::string::startsWith(name.c_str(), "lospec:");
+}
+
+bool Palette::isOpenFilamentDB(const core::String &name) {
+	return palette::isOpenFilamentDB(name);
 }
 
 bool Palette::minecraft() {

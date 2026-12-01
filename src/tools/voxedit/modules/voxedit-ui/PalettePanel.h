@@ -13,6 +13,7 @@
 #include "palette/Material.h"
 #include "palette/PaletteCache.h"
 #include "palette/PaletteView.h"
+#include "voxedit-ui/OpenFilamentDialog.h"
 #include "ui/Panel.h"
 #include "ui/dearimgui/imgui.h"
 #include "math/Vec4f.h"
@@ -59,6 +60,7 @@ private:
 	core::String _lospecID;
 	palette::PaletteCache &_paletteCache;
 	SceneManagerPtr _sceneMgr;
+	OpenFilamentDialog _filamentDialog;
 
 	void closestColor(scenegraph::SceneGraphNode &node, command::CommandExecutionListener &listener);
 	void paletteMenuBar(scenegraph::SceneGraphNode &node, command::CommandExecutionListener &listener);

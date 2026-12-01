@@ -43,6 +43,7 @@ private:
 	bool load(const uint8_t *rgbaBuf, size_t bufsize, const char *name);
 	int findInsignificant(int skipSlotIndex) const;
 	bool loadLospec(const core::String &lospecId, const core::String &gimpPalette);
+	bool loadOpenFilamentDB(const core::String &uri);
 
 public:
 	Palette();
@@ -151,6 +152,7 @@ public:
 	bool isBuiltIn() const;
 	static bool isBuiltIn(const core::String &name);
 	static bool isLospec(const core::String &name);
+	static bool isOpenFilamentDB(const core::String &name);
 
 	void markDirty() override;
 	void markSave();

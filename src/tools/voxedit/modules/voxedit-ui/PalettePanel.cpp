@@ -35,7 +35,7 @@ PalettePanel::PalettePanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, p
 	: Super(app, "palette"), _redColor(ImGui::GetColorU32(color::Red())),
 	  _yellowColor(ImGui::GetColorU32(color::Yellow())),
 	  _darkRedColor(ImGui::GetColorU32(color::DarkRed())), _paletteCache(paletteCache),
-	  _sceneMgr(sceneMgr) {
+	  _sceneMgr(sceneMgr), _filamentDialog(app, sceneMgr) {
 	_currentSelectedPalette = palette::Palette::getDefaultPaletteName();
 }
 
@@ -483,6 +483,8 @@ void PalettePanel::createPopups(scenegraph::SceneGraphNode &node) {
 		ImGui::SetItemDefaultFocus();
 		ImGui::EndPopup();
 	}
+
+	_filamentDialog.update(node);
 }
 
 void PalettePanel::onNewPaletteImport(const core::String& paletteName, bool setActive, bool searchBestColors) {
@@ -564,6 +566,7 @@ void PalettePanel::paletteMenuBar(scenegraph::SceneGraphNode &node, command::Com
 					[&](const core::String &file, const io::FormatDescription *desc) { palette.save(file.c_str()); },
 					{}, palette::palettes(), "palette.png");
 			}
+			ImGui::TooltipTextUnformatted(_("Export the palette"));
 			if (ImGui::BeginIconMenu(ICON_LC_DOWNLOAD, _("Lospec"))) {
 				const char *command = "loadpalette";
 				const core::String &keybinding = _app->getKeyBindingsString(command);
@@ -577,7 +580,10 @@ void PalettePanel::paletteMenuBar(scenegraph::SceneGraphNode &node, command::Com
 				ImGui::TooltipCommand(command);
 				ImGui::EndMenu();
 			}
-			ImGui::TooltipTextUnformatted(_("Export the palette"));
+			if (ImGui::IconMenuItem(ICON_LC_SPOOL, _("Filament DB..."))) {
+				_filamentDialog.open();
+			}
+			ImGui::TooltipTextUnformatted(_("Create a palette from openfilamentdatabase.org filament colors"));
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginIconMenu(ICON_LC_ARROW_DOWN_NARROW_WIDE, _("Sort"))) {

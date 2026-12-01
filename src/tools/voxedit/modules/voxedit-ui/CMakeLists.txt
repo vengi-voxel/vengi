@@ -20,6 +20,7 @@ set(SRCS
 	MainWindow.h MainWindow.cpp
 	MenuBar.h MenuBar.cpp
 	OptionsPanel.h OptionsPanel.cpp
+	OpenFilamentDialog.h OpenFilamentDialog.cpp
 	MementoPanel.h MementoPanel.cpp
 	NetworkPanel.cpp NetworkPanel.h
 	NormalPalettePanel.h NormalPalettePanel.cpp

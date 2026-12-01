@@ -19,6 +19,7 @@ set(SRCS
 	private/VPLPalette.cpp private/VPLPalette.h
 
 	ColorPalette.cpp ColorPalette.h
+	OpenFilamentDB.cpp OpenFilamentDB.h
 	FormatConfig.cpp FormatConfig.h
 	Material.cpp Material.h
 	NormalPalette.cpp NormalPalette.h
@@ -42,6 +43,7 @@ engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES util image)
 set(TEST_SRCS
 	tests/ColorPaletteTest.cpp
 	tests/NormalPaletteTest.cpp
+	tests/OpenFilamentDBTest.cpp
 	tests/PaletteTest.cpp
 )
 

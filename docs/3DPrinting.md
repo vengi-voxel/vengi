@@ -45,6 +45,19 @@ To prevent this and minimize purge waste:
    ```
 3. In Bambu Studio's color-mapping dialog or **Objects** tab, assign each color directly to a plain single-color filament slot and remove any auto-created Mixed Filament entries.
 
+### Filament Palettes (Open Filament Database)
+
+You can build a palette from real manufacturer filament hex colors via [openfilamentdatabase.org](https://openfilamentdatabase.org):
+
+* **VoxEdit**: open **File > Filament DB...** in the Palette panel, choose your vendor and material, tick your loaded spools, and click **Replace Palette** or **Append to Palette**.
+* **CLI (`vengi-palconvert`)**: list vendors/materials/colors and generate a `.gpl` palette:
+  ```sh
+  vengi-palconvert --ofd-brands
+  vengi-palconvert --ofd-materials bambu_lab
+  vengi-palconvert --ofd-colors bambu_lab:pla
+  vengi-palconvert --input ofd:bambu_lab:pla:jade_white,bambu_green,black,red -o my-ams.gpl
+  ```
+
 ## Scale and Printability
 
 At the default `voxformat_scale = 1.0`, one voxel equals `1 mm` (for example `32 x 22 x 19 mm` for `aquarium.vengi`). Thin 1-voxel walls or floating details are only 2-3 perimeter lines wide with a standard `0.4 mm` nozzle. Increasing `-set voxformat_scale 2` or `3` produces sturdier prints and cleaner multi-color details.

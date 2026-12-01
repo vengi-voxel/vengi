@@ -51,6 +51,7 @@
 #define POPUP_TITLE_CREATE_ANIMATION "###createanimationpopup"
 #define POPUP_TITLE_MODEL_UNREFERENCE "###unreferencedmodelpopup"
 #define POPUP_TITLE_LOAD_PALETTE "###selectpalettepopup"
+#define POPUP_TITLE_FILAMENT_DB "###filamentdbpopup"
 #define POPUP_TITLE_UV_EDITOR "###uveditorpopup"
 #define POPUP_TITLE_RESIZE_NODE "###resizenodepopup"
 #define POPUP_TITLE_RESCALE_NODE "###rescalenodepopup"

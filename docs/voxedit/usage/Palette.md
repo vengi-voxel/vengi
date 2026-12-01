@@ -6,7 +6,7 @@ The palette panel visualized the colors for a node. The colors can get re-ordere
 
 You can re-order the palette colors by __Hue__, __Saturation__, __Brightness__ or __CIELab__ rules.
 
-Direct LoSpec palette import is possible and next to LoSpec you can import or export a lot other palette [formats](../../Formats.md), too.
+Direct LoSpec palette import is possible and next to LoSpec you can import or export a lot other palette [formats](../../Formats.md), too. You can also browse and pick real 3D-printing filament colors from `openfilamentdatabase.org` via **File > Filament DB...**: select a vendor and material, tick the filament swatches you want across one or more materials/vendors, and replace, append to, or export the palette.
 
 Both palette panels have an **Options > Palette color size** slider. It controls the
 shared `ve_palettecolorsize` setting, from 0.5 to 4 times the UI frame height.
