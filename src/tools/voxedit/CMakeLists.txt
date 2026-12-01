@@ -112,6 +112,11 @@ if (USE_IMGUITESTENGINE)
 	engine_add_executable(TARGET tests-voxedit SRCS ${TEST_SRCS} FILES ${FILES} NOINSTALL DESCRIPTION "Voxel Editor Tests")
 	engine_target_link_libraries(TARGET tests-voxedit DEPENDENCIES voxedit-ui voxedit-util)
 	add_test(NAME tests-voxedit COMMAND $<TARGET_FILE:tests-voxedit> WORKING_DIRECTORY "$<TARGET_FILE_DIR:tests-voxedit>")
+	if (USE_SANITIZERS AND LINUX)
+		if (EXISTS ${LSAN_SUPPRESSIONS_FILE})
+			set_property(TEST tests-voxedit APPEND PROPERTY ENVIRONMENT "LSAN_OPTIONS=suppressions=${LSAN_SUPPRESSIONS_FILE}:print_suppressions=0")
+		endif()
+	endif()
 endif()
 
 set(SERVER_SRCS

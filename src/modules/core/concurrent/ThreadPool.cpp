@@ -110,15 +110,17 @@ ThreadPool::~ThreadPool() {
 }
 
 void ThreadPool::shutdown(bool wait) {
-	if (!_stop) {
-		_force = !wait;
-		_stop = true;
-		if (_force) {
-			core::ScopedLock lock(_queueMutex);
-			_tasks.clear();
+	{
+		core::ScopedLock lock(_queueMutex);
+		if (!_stop) {
+			_force = !wait;
+			_stop = true;
+			if (_force) {
+				_tasks.clear();
+			}
 		}
-		_queueCondition.notify_all();
 	}
+	_queueCondition.notify_all();
 	for (core::Thread &worker : _workers) {
 		if (worker.joinable()) {
 			worker.join();

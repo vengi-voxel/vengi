@@ -69,4 +69,12 @@ TEST_F(ThreadPoolTest, testMultiplePushNested) {
 	ASSERT_EQ(x, nestedCount) << "Not all nested threads were executed";
 }
 
+TEST_F(ThreadPoolTest, testImmediateShutdownNoDeadlock) {
+	for (int i = 0; i < 50; ++i) {
+		core::ThreadPool pool(4);
+		pool.init();
+		pool.shutdown(true);
+	}
+}
+
 }
