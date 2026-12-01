@@ -10,6 +10,8 @@
 #include "core/Common.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
+#include "core/collection/Map.h"
+#include "core/collection/Set.h"
 #include "meshoptimizer.h"
 #include "util/BufferUtil.h"
 #include "math/Vec3i.h"
@@ -624,6 +626,161 @@ void Mesh::optimize() {
 	}
 	meshopt_remapIndexBuffer(_vecIndices.data(), _vecIndices.data(), _vecIndices.size(), remap.data());
 	_vecVertices.shrink(usedVertexCount);
+}
+
+namespace {
+
+struct TopoVertKey {
+	int64_t x;
+	int64_t y;
+	int64_t z;
+	bool operator==(const TopoVertKey &o) const {
+		return x == o.x && y == o.y && z == o.z;
+	}
+};
+
+struct TopoVertHash {
+	size_t operator()(const TopoVertKey &k) const {
+		uint64_t h = (uint64_t)k.x * 73856093ull;
+		h ^= (uint64_t)k.y * 19349663ull;
+		h ^= (uint64_t)k.z * 83492791ull;
+		return (size_t)h;
+	}
+};
+
+struct TopoEdgeHash {
+	size_t operator()(uint64_t k) const {
+		return (size_t)((k ^ (k >> 32)) * 2654435761ull);
+	}
+};
+
+struct TopoTriKey {
+	uint32_t a;
+	uint32_t b;
+	uint32_t c;
+	bool operator==(const TopoTriKey &o) const {
+		return a == o.a && b == o.b && c == o.c;
+	}
+};
+
+struct TopoTriHash {
+	size_t operator()(const TopoTriKey &k) const {
+		uint64_t h = (uint64_t)k.a * 73856093ull;
+		h ^= (uint64_t)k.b * 19349663ull;
+		h ^= (uint64_t)k.c * 83492791ull;
+		return (size_t)h;
+	}
+};
+
+} // namespace
+
+MeshTopologyStats Mesh::analyzeTopology(double quantScale) const {
+	MeshTopologyStats stats;
+	if (_vecVertices.empty() || _vecIndices.size() < 3u) {
+		return stats;
+	}
+
+	const size_t vertCount = _vecVertices.size();
+	core::Buffer<uint32_t> vertId(vertCount);
+	if (quantScale > 0.0) {
+		core::Map<TopoVertKey, uint32_t, 1031, TopoVertHash> vertMap(core_max(16, (int)vertCount));
+		uint32_t nextVertId = 0;
+		for (size_t v = 0; v < vertCount; ++v) {
+			const math::Vec3f &pos = _vecVertices[v].position;
+			const TopoVertKey key{
+				(int64_t)math::round((double)pos.x * quantScale),
+				(int64_t)math::round((double)pos.y * quantScale),
+				(int64_t)math::round((double)pos.z * quantScale)
+			};
+			auto it = vertMap.find(key);
+			if (it != vertMap.end()) {
+				vertId[v] = it->value;
+			} else {
+				const uint32_t assigned = nextVertId++;
+				vertMap.put(key, assigned);
+				vertId[v] = assigned;
+			}
+		}
+	} else {
+		for (size_t v = 0; v < vertCount; ++v) {
+			vertId[v] = (uint32_t)v;
+		}
+	}
+
+	const size_t triCount = _vecIndices.size() / 3u;
+	const int maxEdges = core_max(16, (int)(triCount * 3u));
+	const int maxTris = core_max(16, (int)triCount);
+	core::Map<uint64_t, int, 1031, TopoEdgeHash> directedEdges(maxEdges);
+	core::Map<uint64_t, int, 1031, TopoEdgeHash> undirEdges(maxEdges);
+	core::Set<TopoTriKey, 1031, TopoTriHash> seenTris(maxTris);
+
+	for (size_t i = 0; i + 2u < _vecIndices.size(); i += 3u) {
+		++stats.triangles;
+		const IndexType i0 = _vecIndices[i + 0u];
+		const IndexType i1 = _vecIndices[i + 1u];
+		const IndexType i2 = _vecIndices[i + 2u];
+		if ((size_t)i0 >= vertCount || (size_t)i1 >= vertCount || (size_t)i2 >= vertCount) {
+			++stats.degenerateTriangles;
+			continue;
+		}
+		const uint32_t v0 = vertId[i0];
+		const uint32_t v1 = vertId[i1];
+		const uint32_t v2 = vertId[i2];
+		if (v0 == v1 || v1 == v2 || v2 == v0) {
+			++stats.degenerateTriangles;
+			continue;
+		}
+
+		uint32_t sv[3] = {v0, v1, v2};
+		if (sv[0] > sv[1]) {
+			core::exchange(sv[0], sv[1]);
+		}
+		if (sv[1] > sv[2]) {
+			core::exchange(sv[1], sv[2]);
+		}
+		if (sv[0] > sv[1]) {
+			core::exchange(sv[0], sv[1]);
+		}
+		if (!seenTris.insert(TopoTriKey{sv[0], sv[1], sv[2]})) {
+			++stats.coincidentTriangles;
+		}
+
+		const uint32_t pair[3][2] = {{v0, v1}, {v1, v2}, {v2, v0}};
+		for (int e = 0; e < 3; ++e) {
+			const uint64_t dk = ((uint64_t)pair[e][0] << 32) | (uint64_t)pair[e][1];
+			auto dit = directedEdges.find(dk);
+			directedEdges.put(dk, dit != directedEdges.end() ? dit->value + 1 : 1);
+
+			const uint32_t lo = pair[e][0] < pair[e][1] ? pair[e][0] : pair[e][1];
+			const uint32_t hi = pair[e][0] < pair[e][1] ? pair[e][1] : pair[e][0];
+			const uint64_t uk = ((uint64_t)lo << 32) | (uint64_t)hi;
+			auto uit = undirEdges.find(uk);
+			undirEdges.put(uk, uit != undirEdges.end() ? uit->value + 1 : 1);
+		}
+	}
+
+	for (auto it = directedEdges.begin(); it != directedEdges.end(); ++it) {
+		const uint64_t u = it->key >> 32;
+		const uint64_t v = it->key & 0xffffffffull;
+		const uint64_t rev = (v << 32) | u;
+		auto revIt = directedEdges.find(rev);
+		const int revCount = revIt != directedEdges.end() ? revIt->value : 0;
+		if (it->value != revCount) {
+			++stats.openEdges;
+		}
+	}
+
+	for (auto it = undirEdges.begin(); it != undirEdges.end(); ++it) {
+		if (it->value != 2) {
+			++stats.nonManifoldEdges;
+		}
+	}
+
+	return stats;
+}
+
+bool Mesh::isWatertightAndManifold(double quantScale) const {
+	return analyzeTopology(quantScale).isWatertightAndManifold();
 }
 
 } // namespace voxel

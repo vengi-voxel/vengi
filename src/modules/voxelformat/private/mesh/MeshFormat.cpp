@@ -50,6 +50,7 @@
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
 #include "math/Mat4Ops.h"
+#include "math/Constants.h"
 #include "math/Scalar.h"
 
 namespace voxelformat {
@@ -1852,7 +1853,7 @@ static void splitTJunctions(voxel::Mesh &mesh) {
 							if (hasNormals) {
 								const math::Vec3f n =
 									normals[u] * (float)(1.0 - sp.t) + normals[v] * (float)sp.t;
-								normals.push_back(math::dot(n, n) > 1e-12f ? math::normalize(n) : normals[u]);
+								normals.push_back(math::dot(n, n) > math::epsilonSqf ? math::normalize(n) : normals[u]);
 							}
 							splitVertIndices.push_back(newIdx);
 						}
@@ -1989,7 +1990,7 @@ static void repairNonManifoldEdges(voxel::Mesh &mesh) {
 			if (hasNormals) {
 				const math::Vec3f n = normals[uVert] + normals[vVert];
 				const math::Vec3f fallback = normals[uVert];
-				normals.push_back(math::dot(n, n) > 1e-12f ? math::normalize(n) : fallback);
+				normals.push_back(math::dot(n, n) > math::epsilonSqf ? math::normalize(n) : fallback);
 			}
 			return newIdx;
 		};
@@ -2010,7 +2011,7 @@ static void repairNonManifoldEdges(voxel::Mesh &mesh) {
 			const int hi = (int)(uint32_t)(key & 0xffffffffull);
 			const math::Vec3f diff = uniquePos[hi] - uniquePos[lo];
 			const float lenSq = math::dot(diff, diff);
-			if (lenSq <= 1e-12f) {
+			if (lenSq <= math::epsilonSqf) {
 				continue;
 			}
 			const float edgeLen = math::sqrt(lenSq);
@@ -2025,7 +2026,7 @@ static void repairNonManifoldEdges(voxel::Mesh &mesh) {
 			for (int heIdx : inc) {
 				const math::Vec3f vOpp = uniquePos[halfEdges[heIdx].oppPos] - uniquePos[lo];
 				const math::Vec3f perp = vOpp - dir * math::dot(vOpp, dir);
-				const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
+				const math::Vec3f w = math::dot(perp, perp) > math::epsilonSqf ? math::normalize(perp) : b1;
 				const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
 				ordered.push_back(NonManifoldAngleEntry{heIdx, ang});
 			}
@@ -2060,12 +2061,12 @@ static void repairNonManifoldEdges(voxel::Mesh &mesh) {
 				}
 				const math::Vec3f vF = uniquePos[nxt.oppPos] - uniquePos[lo];
 				const math::Vec3f pF = vF - dir * math::dot(vF, dir);
-				const math::Vec3f uF = math::dot(pF, pF) > 1e-12f ? math::normalize(pF) : b1;
+				const math::Vec3f uF = math::dot(pF, pF) > math::epsilonSqf ? math::normalize(pF) : b1;
 				const math::Vec3f vR = uniquePos[cur.oppPos] - uniquePos[lo];
 				const math::Vec3f pR = vR - dir * math::dot(vR, dir);
-				const math::Vec3f uR = math::dot(pR, pR) > 1e-12f ? math::normalize(pR) : b1;
+				const math::Vec3f uR = math::dot(pR, pR) > math::epsilonSqf ? math::normalize(pR) : b1;
 				const math::Vec3f bisector = uF + uR;
-				const math::Vec3f offsetDir = math::dot(bisector, bisector) > 1e-12f
+				const math::Vec3f offsetDir = math::dot(bisector, bisector) > math::epsilonSqf
 												  ? math::normalize(bisector)
 												  : math::normalize(math::cross(dir, uF));
 				const float bevel = math::clamp(edgeLen * 1e-3f, 5e-4f, 1e-3f);

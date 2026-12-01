@@ -6,7 +6,6 @@
 #include "core/ConfigVar.h"
 #include "core/ScopedPtr.h"
 #include "core/collection/DynamicArray.h"
-#include "core/collection/Map.h"
 #include "core/collection/StringSet.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
@@ -16,6 +15,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "util/VarUtil.h"
+#include "voxel/Mesh.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include "voxelformat/private/mesh/ThreeMFFormat.h"
@@ -656,16 +656,6 @@ TEST_F(ThreeMFFormatTest, testTargetColorsExport) {
 	EXPECT_LE(exportedColors.size(), 4u);
 }
 
-namespace {
-
-struct TestEdgeHash {
-	size_t operator()(uint64_t k) const {
-		return (size_t)((k ^ (k >> 32)) * 2654435761ull);
-	}
-};
-
-} // namespace
-
 TEST_F(ThreeMFFormatTest, testWatertightExport) {
 	util::ScopedVarChange volumetric(cfg::Voxformat3MFVolumetric, "false");
 	util::ScopedVarChange splitByColor(cfg::Voxformat3MFSplitByColor, "false");
@@ -724,8 +714,10 @@ TEST_F(ThreeMFFormatTest, testWatertightExport) {
 		}
 		EXPECT_GT(vertexCount, 0);
 
-		core::Map<uint64_t, int, 1031, TestEdgeHash> directedEdges(4096);
-		int triCount = 0;
+		voxel::Mesh mesh(core_max(128, vertexCount), 128, true);
+		for (int v = 0; v < vertexCount; ++v) {
+			mesh.addVertex(voxel::VoxelVertex{});
+		}
 		for (const char *cursor = xml.c_str(); (cursor = strstr(cursor, "<triangle ")) != nullptr; cursor += 10) {
 			int v1 = -1, v2 = -1, v3 = -1;
 			ASSERT_EQ(3, sscanf(cursor, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", &v1, &v2, &v3));
@@ -735,33 +727,17 @@ TEST_F(ThreeMFFormatTest, testWatertightExport) {
 			EXPECT_LT(v2, vertexCount);
 			EXPECT_GE(v3, 0);
 			EXPECT_LT(v3, vertexCount);
-			EXPECT_NE(v1, v2);
-			EXPECT_NE(v2, v3);
-			EXPECT_NE(v3, v1);
-			const uint64_t edges[3] = {
-				((uint64_t)(uint32_t)v1 << 32) | (uint64_t)(uint32_t)v2,
-				((uint64_t)(uint32_t)v2 << 32) | (uint64_t)(uint32_t)v3,
-				((uint64_t)(uint32_t)v3 << 32) | (uint64_t)(uint32_t)v1
-			};
-			for (int e = 0; e < 3; ++e) {
-				auto it = directedEdges.find(edges[e]);
-				directedEdges.put(edges[e], it != directedEdges.end() ? it->value + 1 : 1);
-			}
-			++triCount;
-		}
-		EXPECT_GT(triCount, 0);
-		int openEdges = 0;
-		for (auto it = directedEdges.begin(); it != directedEdges.end(); ++it) {
-			const uint64_t u = it->key >> 32;
-			const uint64_t v = it->key & 0xffffffffull;
-			const uint64_t rev = (v << 32) | u;
-			auto revIt = directedEdges.find(rev);
-			const int revCount = revIt != directedEdges.end() ? revIt->value : 0;
-			if (it->value != revCount) {
-				++openEdges;
+			if (v1 >= 0 && v1 < vertexCount && v2 >= 0 && v2 < vertexCount && v3 >= 0 && v3 < vertexCount) {
+				mesh.addTriangle((voxel::IndexType)v1, (voxel::IndexType)v2, (voxel::IndexType)v3);
 			}
 		}
-		EXPECT_EQ(0, openEdges) << "Mesh has open boundary edges (likely unwelded vertices or T-junctions)";
+		const voxel::MeshTopologyStats stats = mesh.analyzeTopology(0.0);
+		EXPECT_GT(stats.triangles, 0);
+		EXPECT_EQ(0, stats.degenerateTriangles);
+		EXPECT_EQ(0, stats.coincidentTriangles);
+		EXPECT_EQ(0, stats.openEdges) << "Mesh has open boundary edges (likely unwelded vertices or T-junctions)";
+		EXPECT_EQ(0, stats.nonManifoldEdges);
+		EXPECT_TRUE(stats.isWatertightAndManifold());
 	}
 
 	scenegraph::SceneGraph loaded;
@@ -781,9 +757,10 @@ void checkObjectManifold(const char *objBegin, const char *objEnd) {
 	}
 	EXPECT_GT(vertexCount, 0);
 
-	core::Map<uint64_t, int, 1031, TestEdgeHash> directedEdges(4096);
-	core::Map<uint64_t, int, 1031, TestEdgeHash> undirEdges(4096);
-	core::StringSet triKeys;
+	voxel::Mesh mesh(core_max(128, vertexCount), 128, true);
+	for (int v = 0; v < vertexCount; ++v) {
+		mesh.addVertex(voxel::VoxelVertex{});
+	}
 	for (const char *c = objBegin; (c = strstr(c, "<triangle ")) != nullptr && c < objEnd; c += 10) {
 		int v1 = -1, v2 = -1, v3 = -1;
 		ASSERT_EQ(3, sscanf(c, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", &v1, &v2, &v3));
@@ -793,53 +770,18 @@ void checkObjectManifold(const char *objBegin, const char *objEnd) {
 		EXPECT_LT(v2, vertexCount);
 		EXPECT_GE(v3, 0);
 		EXPECT_LT(v3, vertexCount);
-		int sv[3] = {v1, v2, v3};
-		if (sv[0] > sv[1]) {
-			core::exchange(sv[0], sv[1]);
-		}
-		if (sv[1] > sv[2]) {
-			core::exchange(sv[1], sv[2]);
-		}
-		if (sv[0] > sv[1]) {
-			core::exchange(sv[0], sv[1]);
-		}
-		const core::String triKey = core::String::format("%i:%i:%i", sv[0], sv[1], sv[2]);
-		EXPECT_TRUE(triKeys.insert(triKey)) << "Coincident triangle: " << triKey.c_str();
-
-		const int pair[3][2] = {{v1, v2}, {v2, v3}, {v3, v1}};
-		for (int e = 0; e < 3; ++e) {
-			const uint64_t dk = ((uint64_t)(uint32_t)pair[e][0] << 32) | (uint64_t)(uint32_t)pair[e][1];
-			auto dit = directedEdges.find(dk);
-			directedEdges.put(dk, dit != directedEdges.end() ? dit->value + 1 : 1);
-
-			const int lo = pair[e][0] < pair[e][1] ? pair[e][0] : pair[e][1];
-			const int hi = pair[e][0] < pair[e][1] ? pair[e][1] : pair[e][0];
-			const uint64_t uk = ((uint64_t)(uint32_t)lo << 32) | (uint64_t)(uint32_t)hi;
-			auto uit = undirEdges.find(uk);
-			undirEdges.put(uk, uit != undirEdges.end() ? uit->value + 1 : 1);
+		if (v1 >= 0 && v1 < vertexCount && v2 >= 0 && v2 < vertexCount && v3 >= 0 && v3 < vertexCount) {
+			mesh.addTriangle((voxel::IndexType)v1, (voxel::IndexType)v2, (voxel::IndexType)v3);
 		}
 	}
 
-	int openEdges = 0;
-	for (auto it = directedEdges.begin(); it != directedEdges.end(); ++it) {
-		const uint64_t u = it->key >> 32;
-		const uint64_t v = it->key & 0xffffffffull;
-		const uint64_t rev = (v << 32) | u;
-		auto revIt = directedEdges.find(rev);
-		const int revCount = revIt != directedEdges.end() ? revIt->value : 0;
-		if (it->value != revCount) {
-			++openEdges;
-		}
-	}
-	EXPECT_EQ(0, openEdges);
-
-	int nonManifoldUndir = 0;
-	for (auto it = undirEdges.begin(); it != undirEdges.end(); ++it) {
-		if (it->value != 2) {
-			++nonManifoldUndir;
-		}
-	}
-	EXPECT_EQ(0, nonManifoldUndir);
+	const voxel::MeshTopologyStats stats = mesh.analyzeTopology(0.0);
+	EXPECT_GT(stats.triangles, 0);
+	EXPECT_EQ(0, stats.degenerateTriangles);
+	EXPECT_EQ(0, stats.coincidentTriangles);
+	EXPECT_EQ(0, stats.openEdges);
+	EXPECT_EQ(0, stats.nonManifoldEdges);
+	EXPECT_TRUE(stats.isWatertightAndManifold());
 }
 
 } // namespace

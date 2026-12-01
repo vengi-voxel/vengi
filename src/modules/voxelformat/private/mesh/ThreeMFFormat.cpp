@@ -27,6 +27,7 @@
 #include "math/Mat3f.h"
 #include "math/Mat3x4f.h"
 #include "math/Mat4Ops.h"
+#include "math/Constants.h"
 #include "math/Quatf.h"
 #include "math/Scalar.h"
 #include <stdio.h>
@@ -809,7 +810,7 @@ static bool sortEdgeHalfEdges(const core::DynamicArray<math::Vec3f> &verts,
 							  const core::DynamicArray<int> &inc, int lo, int hi,
 							  core::DynamicArray<AngleEntry> &ordered) {
 	const math::Vec3f diff = verts[hi] - verts[lo];
-	if (math::dot(diff, diff) <= 1e-12f) {
+	if (math::dot(diff, diff) <= math::epsilonSqf) {
 		return false;
 	}
 	const math::Vec3f d = math::normalize(diff);
@@ -823,7 +824,7 @@ static bool sortEdgeHalfEdges(const core::DynamicArray<math::Vec3f> &verts,
 	for (int heIdx : inc) {
 		const math::Vec3f vOpp = verts[halfEdges[heIdx].opp] - verts[lo];
 		const math::Vec3f perp = vOpp - d * math::dot(vOpp, d);
-		const math::Vec3f w = math::dot(perp, perp) > 1e-12f ? math::normalize(perp) : b1;
+		const math::Vec3f w = math::dot(perp, perp) > math::epsilonSqf ? math::normalize(perp) : b1;
 		const double ang = math::atan((double)math::dot(w, b2), (double)math::dot(w, b1));
 		ordered.push_back(AngleEntry{heIdx, ang});
 	}

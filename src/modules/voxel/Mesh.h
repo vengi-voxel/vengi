@@ -17,6 +17,26 @@ using IndexArray = core::Buffer<voxel::IndexType, 1024>;
 using NormalArray = core::Buffer<math::Vec3f, 1024>;
 using UVArray = core::Buffer<math::Vec2f, 1024>;
 
+struct MeshTopologyStats {
+	int triangles = 0;
+	int degenerateTriangles = 0;
+	int coincidentTriangles = 0;
+	int openEdges = 0;
+	int nonManifoldEdges = 0;
+
+	bool isWatertight() const {
+		return triangles > 0 && degenerateTriangles == 0 && openEdges == 0;
+	}
+
+	bool isManifold() const {
+		return triangles > 0 && degenerateTriangles == 0 && coincidentTriangles == 0 && nonManifoldEdges == 0;
+	}
+
+	bool isWatertightAndManifold() const {
+		return isWatertight() && isManifold();
+	}
+};
+
 /**
  * @brief A simple and general-purpose mesh class to represent the data returned by the surface extraction functions.
  */
@@ -68,6 +88,13 @@ public:
 	void compressIndices();
 	void calculateBounds();
 	void calculateNormals();
+	/**
+	 * @brief Analyze the mesh topology for watertightness and 2-manifoldness.
+	 * @param quantScale When > 0.0, vertices at the same quantized 3D position are welded before
+	 * checking edge incidence. When <= 0.0, raw vertex indices are used directly.
+	 */
+	MeshTopologyStats analyzeTopology(double quantScale = 10000.0) const;
+	bool isWatertightAndManifold(double quantScale = 10000.0) const;
 	math::Vec3f mins() const { return _mins; }
 	math::Vec3f maxs() const { return _maxs; }
 

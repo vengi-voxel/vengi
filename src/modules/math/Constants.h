@@ -19,6 +19,7 @@ constexpr float threeOverTwoPi = 4.71238898038468985769f;
 constexpr float rootTwo = 1.41421356237309504880f;
 constexpr float rootThree = 1.73205080756887729353f;
 constexpr float epsilonf = 1.1920928955078125e-07f;
+constexpr float epsilonSqf = 1e-12f;
 constexpr double epsilond = 2.2204460492503131e-16;
 
 constexpr int MaxInteger = 2147483647;

@@ -178,4 +178,134 @@ TEST_F(MeshTest, testClearReleasesCapacity) {
 	EXPECT_EQ(0u, mesh.getVertexVector().capacity());
 }
 
+TEST_F(MeshTest, testAnalyzeTopology) {
+	// Empty mesh
+	{
+		Mesh emptyMesh;
+		const MeshTopologyStats stats = emptyMesh.analyzeTopology();
+		EXPECT_EQ(0, stats.triangles);
+		EXPECT_FALSE(stats.isWatertight());
+		EXPECT_FALSE(stats.isManifold());
+		EXPECT_FALSE(emptyMesh.isWatertightAndManifold());
+	}
+
+	auto makeVert = [](const math::Vec3f &pos) {
+		VoxelVertex v;
+		v.position = pos;
+		v.colorIndex = 1;
+		v.ambientOcclusion = 3;
+		v.normalIndex = 0;
+		return v;
+	};
+
+	// Closed unit cube extracted from a single voxel (indexed, shared vertices)
+	Mesh closedCube;
+	{
+		const Region region(0, 0, 0, 2, 2, 2);
+		RawVolume volume(region);
+		volume.setVoxel(1, 1, 1, createVoxel(VoxelType::Generic, 1));
+		ChunkMesh chunkMesh;
+		SurfaceExtractionContext ctx =
+			buildCubicContext(&volume, region, chunkMesh, math::Vec3i(0), true, true, false, true);
+		extractSurface(ctx);
+		closedCube = chunkMesh.mesh[0];
+	}
+	{
+		const MeshTopologyStats stats = closedCube.analyzeTopology(10000.0);
+		EXPECT_EQ(12, stats.triangles);
+		EXPECT_EQ(0, stats.degenerateTriangles);
+		EXPECT_EQ(0, stats.coincidentTriangles);
+		EXPECT_EQ(0, stats.openEdges);
+		EXPECT_EQ(0, stats.nonManifoldEdges);
+		EXPECT_TRUE(stats.isWatertightAndManifold());
+		EXPECT_TRUE(closedCube.isWatertightAndManifold(0.0));
+	}
+
+	// Unindexed cube (duplicated per-triangle vertices): position-welded is watertight, raw-indexed is open
+	{
+		Mesh soupCube;
+		const IndexArray &indices = closedCube.getIndexVector();
+		const VertexArray &verts = closedCube.getVertexVector();
+		for (size_t i = 0; i < indices.size(); i += 3) {
+			const IndexType a = soupCube.addVertex(verts[indices[i + 0]]);
+			const IndexType b = soupCube.addVertex(verts[indices[i + 1]]);
+			const IndexType c = soupCube.addVertex(verts[indices[i + 2]]);
+			soupCube.addTriangle(a, b, c);
+		}
+		EXPECT_TRUE(soupCube.isWatertightAndManifold(10000.0));
+		const MeshTopologyStats rawStats = soupCube.analyzeTopology(0.0);
+		EXPECT_GT(rawStats.openEdges, 0);
+		EXPECT_FALSE(rawStats.isWatertight());
+		EXPECT_FALSE(soupCube.isWatertightAndManifold(0.0));
+	}
+
+	// Open cube (missing one triangle)
+	{
+		Mesh openCube = closedCube;
+		IndexArray &indices = openCube.getIndexVector();
+		indices.shrink(indices.size() - 3u);
+		const MeshTopologyStats stats = openCube.analyzeTopology();
+		EXPECT_EQ(11, stats.triangles);
+		EXPECT_GT(stats.openEdges, 0);
+		EXPECT_FALSE(stats.isWatertight());
+		EXPECT_FALSE(openCube.isWatertightAndManifold());
+	}
+
+	// Coincident triangle
+	{
+		Mesh coincidentMesh = closedCube;
+		const IndexArray &indices = closedCube.getIndexVector();
+		coincidentMesh.addTriangle(indices[0], indices[1], indices[2]);
+		const MeshTopologyStats stats = coincidentMesh.analyzeTopology(0.0);
+		EXPECT_EQ(13, stats.triangles);
+		EXPECT_EQ(1, stats.coincidentTriangles);
+		EXPECT_FALSE(stats.isManifold());
+		EXPECT_FALSE(coincidentMesh.isWatertightAndManifold(0.0));
+	}
+
+	// Degenerate triangle (repeated vertex)
+	{
+		Mesh degMesh = closedCube;
+		const IndexType i0 = degMesh.getIndex(0);
+		const IndexType i1 = degMesh.getIndex(1);
+		degMesh.addTriangle(i0, i0, i1);
+		const MeshTopologyStats stats = degMesh.analyzeTopology();
+		EXPECT_EQ(13, stats.triangles);
+		EXPECT_EQ(1, stats.degenerateTriangles);
+		EXPECT_FALSE(stats.isWatertight());
+		EXPECT_FALSE(stats.isManifold());
+	}
+
+	// Non-manifold edge shared by two closed tetrahedra (4 incident triangles on edge 0-1, 0 open edges)
+	{
+		Mesh nonManifold;
+		const IndexType v0 = nonManifold.addVertex(makeVert({0.0f, 0.0f, 0.0f}));
+		const IndexType v1 = nonManifold.addVertex(makeVert({1.0f, 0.0f, 0.0f}));
+		const IndexType v2 = nonManifold.addVertex(makeVert({0.0f, 1.0f, 0.0f}));
+		const IndexType v3 = nonManifold.addVertex(makeVert({0.0f, 0.0f, 1.0f}));
+		const IndexType v4 = nonManifold.addVertex(makeVert({0.0f, -1.0f, 0.0f}));
+		const IndexType v5 = nonManifold.addVertex(makeVert({0.0f, 0.0f, -1.0f}));
+
+		nonManifold.addTriangle(v0, v2, v1);
+		nonManifold.addTriangle(v0, v1, v3);
+		nonManifold.addTriangle(v0, v3, v2);
+		nonManifold.addTriangle(v1, v2, v3);
+
+		nonManifold.addTriangle(v0, v5, v1);
+		nonManifold.addTriangle(v0, v1, v4);
+		nonManifold.addTriangle(v0, v4, v5);
+		nonManifold.addTriangle(v1, v5, v4);
+
+		const MeshTopologyStats stats = nonManifold.analyzeTopology(0.0);
+		EXPECT_EQ(8, stats.triangles);
+		EXPECT_EQ(0, stats.degenerateTriangles);
+		EXPECT_EQ(0, stats.coincidentTriangles);
+		EXPECT_EQ(0, stats.openEdges);
+		EXPECT_EQ(1, stats.nonManifoldEdges);
+		EXPECT_TRUE(stats.isWatertight());
+		EXPECT_FALSE(stats.isManifold());
+		EXPECT_FALSE(nonManifold.isWatertightAndManifold(0.0));
+	}
+}
+
 } // namespace voxel
