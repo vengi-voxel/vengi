@@ -129,7 +129,7 @@ class TestScriptsDownloadEndpoint:
         resp = client.get('/scripts/download/noise.lua')
         assert resp.status_code == 200
         assert b'noise generator' in resp.data
-        assert resp.headers['Content-Type'].startswith('text/x-lua')
+        assert resp.headers['Content-Type'].startswith('application/x-lua')
 
     def test_download_returns_attachment(self, client):
         resp = client.get('/scripts/download/path.lua')

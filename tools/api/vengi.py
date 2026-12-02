@@ -278,7 +278,7 @@ def create_app(config=None):
             io.BytesIO(entry['content']),
             as_attachment=True,
             download_name=filename,
-            mimetype='text/x-lua',
+            mimetype='application/x-lua',
         )
 
     return app
