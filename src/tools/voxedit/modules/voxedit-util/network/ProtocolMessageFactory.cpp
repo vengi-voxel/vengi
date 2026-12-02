@@ -90,9 +90,15 @@ network::ProtocolMessage *ProtocolMessageFactory::create(network::MessageStream 
 		}
 		break;
 	}
-	case PROTO_NODE_ADDED:
-		msg = new NodeAddedMessage(in);
+	case PROTO_NODE_ADDED: {
+		auto *nodeAdded = new NodeAddedMessage(in);
+		if (nodeAdded->decoded() && in.pos() - startPos == size) {
+			msg = nodeAdded;
+		} else {
+			delete nodeAdded;
+		}
 		break;
+	}
 	case PROTO_NODE_REMOVED:
 		msg = new NodeRemovedMessage(in);
 		break;
@@ -105,9 +111,15 @@ network::ProtocolMessage *ProtocolMessageFactory::create(network::MessageStream 
 	case PROTO_NODE_PALETTE_CHANGED:
 		msg = new NodePaletteChangedMessage(in);
 		break;
-	case PROTO_NODE_PROPERTIES:
-		msg = new NodePropertiesMessage(in);
+	case PROTO_NODE_PROPERTIES: {
+		auto *properties = new NodePropertiesMessage(in);
+		if (properties->decoded() && in.pos() - startPos == size) {
+			msg = properties;
+		} else {
+			delete properties;
+		}
 		break;
+	}
 	case PROTO_NODE_IK_CONSTRAINT:
 		msg = new NodeIKConstraintMessage(in);
 		break;

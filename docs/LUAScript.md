@@ -204,6 +204,33 @@ g_import.scene("model.vox", stream)
 
 * `y` going upwards - see [basics](Basics.md) for further details.
 
+## Scene scripts
+
+Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a VENGI scene.
+Choose **File > Save** in the script editor to update the scene, then save the `.vengi` project.
+The voxel generator's **Scripts** panel continues to list standalone scripts from `scripts/`.
+The source is stored in a `Data` child of the scene root with `mimetype=text/x-lua` and
+`role=scene-script`. Other Data nodes can store arbitrary bytes with their own MIME type.
+The scene must have exactly one child with the scene script role and MIME type to run it.
+
+Review the source, then select **Enable scene script** to run that version. A scene loaded
+from disk or received over the network starts with scripting disabled. Source changes and
+undo or redo revoke approval. In a network session the host runs the approved script and
+distributes its scene edits. Approval and Lua variables stay local.
+
+`init()` runs once after approval and `tick(dt, now, frame)` runs on each editor update.
+`dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs and
+`g_scenegraph.get(id)` to select one. With no ID, `get()` uses the active model.
+Model handles expose `id()`, `name()`, `property(key)`, `setProperty(key, value)`,
+`volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
+`palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.
+Color index `-1` writes air. Edits from each update share one undo step. If a script
+raises an error, execution stops and edits it already made remain undoable.
+
+The scene runtime provides the Lua math, string, table and UTF-8 libraries, plus a small
+set of base functions. File access, module loading, OS commands and the generator API
+are unavailable.
+
 ## Brush scripts
 
 VoxEdit supports Lua-based brush scripts that let you create custom interactive brushes. Unlike generator scripts (which use `main()` and are executed once via the `xs` command), brush scripts define a `generate()` function that is called each time the brush is applied. They also provide an interactive preview in the viewport.

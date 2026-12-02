@@ -937,6 +937,7 @@ public:
 	bool setSceneScript(const core::String &script);
 	void resetSceneScript();
 	bool sceneScriptEnabled() const;
+	bool canRunSceneScript() const;
 	void setSceneScriptEnabled(bool enabled);
 	const core::String &sceneScriptError() const;
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);

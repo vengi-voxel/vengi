@@ -2189,6 +2189,7 @@ bool SceneManager::doUndo() {
 	}
 	const int n = (int)group.states.size() - 1;
 
+	_sceneGraph.setScriptEnabled(false);
 	markDirty();
 	core::DynamicArray<const memento::MementoState*> parentFixupStates;
 	parentFixupStates.reserve(n);
@@ -2233,6 +2234,7 @@ bool SceneManager::doRedo() {
 		return false;
 	}
 
+	_sceneGraph.setScriptEnabled(false);
 	markDirty();
 	const memento::MementoStateGroup& group = _mementoHandler->redo();
 	for (const memento::MementoState& s : group.states) {
@@ -6364,6 +6366,7 @@ void SceneManager::startLocalServer(int port, const core::String &iface) {
 }
 
 bool SceneManager::connectToServer(const core::String &host, int port) {
+	_sceneGraph.setScriptEnabled(false);
 	_mementoHandler->registerListener(&_client);
 	server().stop();
 	client().disconnect();
@@ -6540,20 +6543,25 @@ bool SceneManager::update(double nowSeconds) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	}
-	if (_sceneGraph.hasScript() && _sceneGraph.scriptEnabled()) {
-		if (_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame())) {
-			if (_sceneGraph.dirty()) {
-				markDirty();
-				_sceneRenderer->clear();
-				_sceneGraph.markClean();
-			}
-			for (const auto &entry : _sceneGraph.scriptDirtyRegions()) {
-				const voxel::Region &region = entry->value;
-				if (!region.isValid()) {
-					continue;
+	if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
+		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
+		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame());
+		const auto &changes = _sceneGraph.scriptChanges();
+		if (!changes.empty()) {
+			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");
+			for (const auto &entry : changes) {
+				scenegraph::SceneGraphNode &node = _sceneGraph.node(entry->key);
+				const auto &change = entry->value;
+				if (change.palette) {
+					_mementoHandler->markPaletteChange(_sceneGraph, node);
+					markDirty();
 				}
-				if (const scenegraph::SceneGraphNode *node = sceneGraphNode(entry->key)) {
-					_sceneRenderer->updateNodeRegion(node->uuid(), region);
+				if (change.volume.isValid()) {
+					modified(node.id(), change.volume);
+				}
+				if (change.properties) {
+					_mementoHandler->markNodePropertyChange(_sceneGraph, node);
+					markDirty();
 				}
 			}
 		}
@@ -7541,6 +7549,7 @@ bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const co
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->setProperty(key, value)) {
+			_sceneGraph.invalidateScriptApproval();
 			if (particle) {
 				// Keep the preview timeline and rebuild the simulation at its current frame.
 				_particlePreview.stop();
@@ -7573,6 +7582,7 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 		changed |= node->setProperty(entry->key, entry->value);
 	}
 	if (changed) {
+		_sceneGraph.invalidateScriptApproval();
 		if (particle) {
 			// Keep the preview timeline and rebuild the simulation at its current frame.
 			_particlePreview.stop();
@@ -7588,6 +7598,7 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 										 const scenegraph::SceneGraphNodeBlobData &blobData) {
 	node.properties() = properties;
 	node.setBlobData(blobData);
+	_sceneGraph.invalidateScriptApproval();
 	if (node.isParticleEmitterNode()) {
 		_particlePreview.stop();
 	}
@@ -7624,7 +7635,9 @@ bool SceneManager::nodeRemoveProperty(int nodeId, const core::String &key) {
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->properties().remove(key)) {
+			_sceneGraph.invalidateScriptApproval();
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+			markDirty();
 			return true;
 		}
 	}
@@ -7651,11 +7664,28 @@ bool SceneManager::setSceneScript(const core::String &script) {
 	if (isLocked()) {
 		return false;
 	}
+	bool ambiguous;
+	const scenegraph::SceneGraphNode *previous = _sceneGraph.scriptNode(&ambiguous);
+	if (ambiguous) {
+		return false;
+	}
+	if (script.empty()) {
+		return !previous || nodeRemove(previous->uuid(), false);
+	}
+	if (_sceneGraph.script() == script) {
+		return true;
+	}
+	const bool adding = previous == nullptr;
 	if (!_sceneGraph.setScript(script)) {
 		return false;
 	}
-	_mementoHandler->markNodePropertyChange(_sceneGraph, _sceneGraph.root());
-	markDirty();
+	const scenegraph::SceneGraphNode &node = *_sceneGraph.scriptNode();
+	if (adding) {
+		onNewNodeAdded(node.id(), false);
+	} else {
+		_mementoHandler->markNodePropertyChange(_sceneGraph, node);
+		markDirty();
+	}
 	return true;
 }
 
@@ -7667,8 +7697,12 @@ bool SceneManager::sceneScriptEnabled() const {
 	return _sceneGraph.scriptEnabled();
 }
 
+bool SceneManager::canRunSceneScript() const {
+	return (!_client.isConnected() || _server.isRunning()) && !isPlaying();
+}
+
 void SceneManager::setSceneScriptEnabled(bool enabled) {
-	_sceneGraph.setScriptEnabled(enabled);
+	_sceneGraph.setScriptEnabled(enabled && canRunSceneScript());
 }
 
 const core::String &SceneManager::sceneScriptError() const {

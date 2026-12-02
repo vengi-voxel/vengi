@@ -52,6 +52,13 @@ class SceneGraphScript;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
 
+struct SceneScriptNodeChanges {
+	voxel::Region volume = voxel::Region::InvalidRegion;
+	bool palette = false;
+	bool properties = false;
+};
+using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
+
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
 	UpdateTransform = 1,
@@ -92,7 +99,7 @@ protected:
 	/** True when the table was filled from single-keyframe world matrices (no sampling). */
 	mutable bool _frameWorldMatricesStatic = false;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
-	bool _scriptEnabled = true;
+	SceneGraphNodeBlobData _approvedScript;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	bool solveIK();
@@ -392,17 +399,19 @@ public:
 	void clear();
 
 	/**
-	 * @brief Scene-level Lua script stored in the root node's blob data.
+	 * @brief Scene-level Lua script stored in a Data child of the root.
 	 */
+	const SceneGraphNode *scriptNode(bool *ambiguous = nullptr) const;
 	core::String script() const;
 	bool hasScript() const;
 	bool setScript(const core::String &script);
 	void clearScript();
 	void resetScript();
+	void invalidateScriptApproval();
 	bool scriptEnabled() const;
 	void setScriptEnabled(bool enabled);
 	const core::String &scriptError() const;
-	const core::DynamicMap<int, voxel::Region> &scriptDirtyRegions() const;
+	const SceneScriptChanges &scriptChanges() const;
 	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0);
 
 	class iterator {

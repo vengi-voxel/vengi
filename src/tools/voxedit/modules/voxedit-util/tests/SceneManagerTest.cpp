@@ -233,6 +233,79 @@ TEST_F(SceneManagerTest, testRemoteNodePropertiesBecomeUndoBaseline) {
 	EXPECT_EQ("remote", node->property("test"));
 }
 
+TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
+	ASSERT_TRUE(_sceneMgr->setSceneScript("-- original"));
+	const auto *script = _sceneMgr->sceneGraph().scriptNode();
+	ASSERT_NE(nullptr, script);
+	const core::UUID uuid = script->uuid();
+	_sceneMgr->setSceneScriptEnabled(true);
+	ASSERT_TRUE(_sceneMgr->sceneScriptEnabled());
+	_sceneMgr->clearDirty();
+
+	memento::MementoState state;
+	state.nodeType = scenegraph::SceneGraphNodeType::Data;
+	state.nodeUUID = uuid;
+	state.properties = script->properties();
+	const scenegraph::BlobData remote = {'-', '-', ' ', 'b'};
+	state.blobData = core::make_shared<scenegraph::BlobData>(remote);
+	NodePropertiesMessage msg(state);
+	NodePropertiesHandler handler(_sceneMgr.get());
+	handler.execute(0, &msg);
+	EXPECT_TRUE(_sceneMgr->dirty());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	EXPECT_EQ("-- b", _sceneMgr->sceneScript());
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript("-- c"));
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ("-- b", _sceneMgr->sceneScript());
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_EQ("-- c", _sceneMgr->sceneScript());
+	ASSERT_TRUE(_sceneMgr->setSceneScript(""));
+	EXPECT_FALSE(_sceneMgr->hasSceneScript());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	ASSERT_NE(nullptr, _sceneMgr->sceneGraph().scriptNode());
+	EXPECT_EQ(uuid, _sceneMgr->sceneGraph().scriptNode()->uuid());
+	EXPECT_EQ("-- c", _sceneMgr->sceneScript());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+}
+
+TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
+	const int id = _sceneMgr->activeNode();
+	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(id);
+	const color::RGBA oldColor = node.palette().color(1);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			local node = g_scenegraph.get()
+			node:palette():setColor(1, 23, 45, 67, 255)
+			node:volume():setVoxel(0, 0, 0, 1)
+			node:setProperty("init", "ran")
+			error("stop after edits")
+		end
+	)"));
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.016);
+	EXPECT_FALSE(_sceneMgr->dirty());
+	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(0, 0, 0).getMaterial()));
+
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.032);
+	EXPECT_TRUE(_sceneMgr->dirty());
+	EXPECT_EQ("ran", node.property("init"));
+	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
+	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+	EXPECT_FALSE(_sceneMgr->sceneScriptError().empty());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	_sceneMgr->update(0.048);
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	EXPECT_TRUE(node.property("init").empty());
+	EXPECT_EQ(oldColor, node.palette().color(1));
+	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(0, 0, 0).getMaterial()));
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_EQ("ran", node.property("init"));
+	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
+	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+}
+
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(_sceneMgr->activeNode());

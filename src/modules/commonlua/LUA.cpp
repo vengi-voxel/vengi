@@ -50,8 +50,8 @@ LUA::LUA(lua_State *state) :
 		_state(state), _destroy(false), _debug(false) {
 }
 
-LUA::LUA(bool debug) :
-		_destroy(true), _debug(debug) {
+LUA::LUA(bool debug, Libraries libraries) :
+		_destroy(true), _debug(debug), _libraries(libraries) {
 	openState();
 }
 
@@ -115,6 +115,10 @@ void LUA::openState() {
 		return;
 	}
 
+	lua_atpanic(_state, panicCB);
+	if (_libraries == Libraries::None) {
+		return;
+	}
 	luaL_openlibs(_state);
 
 	// Remove deprecated Lua 5.3 compat functions that may be provided by
@@ -144,9 +148,6 @@ void LUA::openState() {
 	lua_register(_state, "ioloader", clua_ioloader);
 	const char* str = "table.insert(package.searchers, 2, ioloader) \n";
 	luaL_dostring(_state, str);
-
-	// Register panic callback function
-	lua_atpanic(_state, panicCB);
 
 	clua_registertrace(_state);
 
