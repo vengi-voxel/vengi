@@ -1,13 +1,6 @@
 set(LIB voxelgenerator)
 
 set(LUA_SRCS
-	scripts/modules/perlin.lua
-	scripts/modules/volume.lua
-	scripts/modules/JSON.lua
-	scripts/modules/stb_aos.lua
-	scripts/modules/tree_utils.lua
-	scripts/modules/url.lua
-	scripts/modules/util.lua
 	scripts/align.lua
 	scripts/anim_export.lua
 	scripts/anim_import.lua

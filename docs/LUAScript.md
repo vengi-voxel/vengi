@@ -209,6 +209,9 @@ g_import.scene("model.vox", stream)
 Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a VENGI scene.
 Choose **File > Save** in the script editor to update the scene, then save the `.vengi` project.
 The voxel generator's **Scripts** panel continues to list standalone scripts from `scripts/`.
+The shared Lua modules live in `src/modules/scenegraph/lua/scripts/modules/`.
+Tools install them under `scripts/modules/`, where generator scripts can load them
+with their existing names such as `require("modules.volume")`.
 The source is stored in a `Data` child of the scene root with `mimetype=application/x-lua` and
 `role=scene-script`. Other Data nodes can store arbitrary bytes with their own MIME type.
 The scene must have exactly one child with the scene script role and MIME type to run it.

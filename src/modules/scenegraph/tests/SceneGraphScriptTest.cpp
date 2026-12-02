@@ -4,8 +4,10 @@
 
 #include "app/tests/AbstractTest.h"
 #include "io/FormatDescription.h"
+#include "io/Filesystem.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -58,6 +60,19 @@ TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	sceneGraph.clearScript();
 	EXPECT_FALSE(sceneGraph.hasScript());
 	EXPECT_TRUE(sceneGraph.script().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testInstalledLuaModulesLoadWithSceneGraphBindings) {
+	ASSERT_TRUE(_testApp->filesystem()->registerPath(core::String("scripts/")));
+	lua::LUA lua;
+	registerLuaBindings(lua.state());
+	ASSERT_TRUE(lua.load(R"(
+		for _, name in ipairs({"perlin", "volume", "JSON", "stb_aos", "tree_utils", "url", "util"}) do
+			assert(type(require("modules." .. name)) == "table", name)
+		end
+		local json = require("modules.JSON")
+		assert(json:decode(json:encode({ role = "waypoint" })).role == "waypoint")
+	)")) << lua.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
