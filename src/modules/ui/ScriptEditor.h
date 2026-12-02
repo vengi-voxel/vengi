@@ -23,6 +23,7 @@ struct ScriptEditorCallbacks {
 class ScriptEditor {
 private:
 	TextEditor _textEditor;
+	float _fontScale = 1.0f;
 	bool _open = false;
 	core::String _error;
 

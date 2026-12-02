@@ -6,8 +6,21 @@
 #include "IMGUIEx.h"
 #include "IconsLucide.h"
 #include "core/TraceScoped.h"
+#include "math/Scalar.h"
+#include <SDL3/SDL_keyboard.h>
+
+// Use the backend's key mapping for the current keyboard layout.
+ImGuiKey ImGui_ImplSDL3_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode);
 
 namespace ui {
+
+static bool zoomKeyPressed(SDL_Keycode symbol, ImGuiKey fallback, ImGuiKey keypad) {
+	if (ImGui::IsKeyPressed(fallback) || ImGui::IsKeyPressed(keypad)) {
+		return true;
+	}
+	const ImGuiKey key = ImGui_ImplSDL3_KeyEventToImGuiKey(symbol, SDL_GetScancodeFromKey(symbol, nullptr));
+	return key != ImGuiKey_None && ImGui::IsKeyPressed(key);
+}
 
 void ScriptEditor::open(const core::String &text) {
 	_open = true;
@@ -103,7 +116,16 @@ bool ScriptEditor::update(const char *title, const char *editorId, const ScriptE
 			ImGui::Separator();
 		}
 
+		const ImGuiIO &io = ImGui::GetIO();
+		if (io.KeyCtrl && !io.KeyAlt && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+			float steps = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) ? io.MouseWheel : 0.0f;
+			steps += zoomKeyPressed(SDLK_PLUS, ImGuiKey_Equal, ImGuiKey_KeypadAdd) ? 1.0f : 0.0f;
+			steps -= zoomKeyPressed(SDLK_MINUS, ImGuiKey_Minus, ImGuiKey_KeypadSubtract) ? 1.0f : 0.0f;
+			_fontScale = math::clamp(_fontScale + steps * 0.1f, 0.6f, 2.5f);
+		}
+		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * _fontScale);
 		_textEditor.Render(editorId);
+		ImGui::PopFont();
 	}
 	ImGui::End();
 	return true;
