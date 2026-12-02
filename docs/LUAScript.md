@@ -220,9 +220,12 @@ the embedded module sources for review. In a network session the host runs the a
 script and distributes its scene edits. Approval and Lua variables stay local.
 
 `init()` runs once after approval and `tick(dt, now, frame)` runs on each editor update.
-`dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs and
-`g_scenegraph.get(id)` to select one. With no ID, `get()` uses the active model.
-Model handles expose `id()`, `name()`, `property(key)`, `setProperty(key, value)`,
+`dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs, or
+`g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
+Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.
+With no ID, `get()` uses the active node. All node handles expose `id()`, `name()`,
+`uuid()`, `property(key)` and `worldPosition()` at the current animation frame.
+Model handles also support `setProperty(key, value)`,
 `volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
 `palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.
 Color index `-1` writes air. Edits from each update share one undo step. If a script

@@ -27,6 +27,7 @@ protected:
 		node.setPalette(pal);
 		return sceneGraph.emplace(core::move(node));
 	}
+
 	int addData(SceneGraph &graph, const char *name, const core::String &mime, const core::String &bytes,
 				const char *role) {
 		SceneGraphNode node(SceneGraphNodeType::Data);
@@ -275,6 +276,33 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModuleRejectsCyclesAndUntypedData) {
 	graph.setScriptEnabled(true);
 	EXPECT_FALSE(graph.tick(0.1));
 	EXPECT_TRUE(graph.scriptError().contains("No unique Lua scene module"));
+}
+
+TEST_F(SceneGraphScriptTest, testNamedPoints) {
+	SceneGraph graph;
+	const int model = addModelNode(graph, "terrain");
+	ASSERT_NE(InvalidNodeId, model);
+	SceneGraphNode &terrain = graph.node(model);
+	terrain.transform().setLocalTranslation(math::Vec3f(8, 0, 0));
+	SceneGraphNode point(SceneGraphNodeType::Point);
+	point.setName("start");
+	point.setProperty("role", "waypoint");
+	point.transform().setLocalTranslation(math::Vec3f(0, 2, 3));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(point), model));
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local start = g_scenegraph.getByName("start")
+			assert(g_scenegraph.nodeIds("waypoint")[1] == start:id())
+			assert(g_scenegraph.getByUUID(start:uuid()):id() == start:id())
+			assert(g_scenegraph.getByName("missing") == nil)
+			local wx, wy, wz = start:worldPosition()
+			assert(wx == 8 and wy == 2 and wz == 3)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
 }
 
 } // namespace scenegraph

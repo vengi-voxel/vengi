@@ -28,17 +28,19 @@ struct ScriptContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
+	const FrameIndex frame;
 	int64_t editVoxels = 0;
 	size_t remainingWork = MaxQueryWork;
 
-	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges) {
+	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges, FrameIndex frameIndex)
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), frame(frameIndex) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 	}
 
 	~ScriptContext() {
 		*(ScriptContext **)lua_getextraspace(state) = nullptr;
 	}
+
 	bool spendWork(size_t steps = 1) {
 		if (steps > remainingWork) {
 			return false;
@@ -78,26 +80,70 @@ int pushHandle(lua_State *s, int id, const char *meta) {
 SceneGraphNode &getNode(lua_State *s, const char *meta) {
 	const int id = *(int *)luaL_checkudata(s, 1, meta);
 	SceneGraph &graph = context(s).graph;
-	if (!graph.hasNode(id) || !graph.node(id).isModelNode() || !graph.node(id).volume()) {
-		luaL_error(s, "Model node no longer exists");
+	if (!graph.hasNode(id)) {
+		luaL_error(s, "Scene node no longer exists");
 	}
 	return graph.node(id);
 }
 
-int getModel(lua_State *s) {
+SceneGraphNode &getModelNode(lua_State *s, const char *meta) {
+	SceneGraphNode &node = getNode(s, meta);
+	if (!node.isModelNode() || !node.volume()) {
+		luaL_error(s, "Scene script operation requires a model node");
+	}
+	return node;
+}
+
+int pushNode(lua_State *s, const SceneGraphNode *node) {
+	if (!node) {
+		lua_pushnil(s);
+		return 1;
+	}
+	return pushHandle(s, node->id(), NodeMeta);
+}
+
+int getById(lua_State *s) {
 	const SceneGraph &graph = context(s).graph;
 	const int id = lua_isnoneornil(s, 1) ? graph.activeNode() : checkedInt(s, 1, 0, INT_MAX);
-	if (!graph.hasNode(id) || !graph.node(id).isModelNode()) {
-		return luaL_error(s, "No model node with id %i", id);
+	if (!graph.hasNode(id)) {
+		return luaL_error(s, "No scene node with id %i", id);
 	}
 	return pushHandle(s, id, NodeMeta);
 }
 
-int modelIds(lua_State *s) {
+int getByName(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	const char *name = luaL_checkstring(s, 1);
+	if (!ctx.spendWork(ctx.graph.nodeSize())) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	return pushNode(s, ctx.graph.findNodeByName(name));
+}
+
+int getByUUID(lua_State *s) {
+	size_t length;
+	const char *uuid = luaL_checklstring(s, 1, &length);
+	return pushNode(s, context(s).graph.findNodeByUUID(core::UUID(uuid, length)));
+}
+
+int nodeIds(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	const char *role = luaL_optstring(s, 1, "");
+	if (!ctx.spendWork(ctx.graph.nodeSize())) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	const auto type = *role ? SceneGraphNodeType::All : SceneGraphNodeType::Model;
 	lua_newtable(s);
 	lua_Integer i = 1;
-	for (auto node = context(s).graph.beginModel(); node != context(s).graph.end(); ++node) {
-		lua_pushinteger(s, (*node).id());
+	for (auto iter = ctx.graph.begin(type); iter != ctx.graph.end(); ++iter) {
+		const auto &node = *iter;
+		if (*role) {
+			const auto entry = node.properties().find("role");
+			if (entry == node.properties().end() || entry->value != role) {
+				continue;
+			}
+		}
+		lua_pushinteger(s, node.id());
 		lua_rawseti(s, -2, i++);
 	}
 	return 1;
@@ -113,22 +159,43 @@ int nodeId(lua_State *s) {
 	return 1;
 }
 
+int nodeUUID(lua_State *s) {
+	char buffer[37];
+	{
+		const core::String text = getNode(s, NodeMeta).uuid().str();
+		core_memcpy(buffer, text.c_str(), text.size() + 1);
+	}
+	lua_pushstring(s, buffer);
+	return 1;
+}
+
+int nodeWorldPosition(lua_State *s) {
+	const ScriptContext &ctx = context(s);
+	const math::Vec3f position = ctx.graph.transformForFrame(getNode(s, NodeMeta), ctx.frame).worldTranslation();
+	lua_pushnumber(s, position.x);
+	lua_pushnumber(s, position.y);
+	lua_pushnumber(s, position.z);
+	return 3;
+}
+
 int nodeVolume(lua_State *s) {
-	return pushHandle(s, getNode(s, NodeMeta).id(), VolumeMeta);
+	return pushHandle(s, getModelNode(s, NodeMeta).id(), VolumeMeta);
 }
 
 int nodePalette(lua_State *s) {
-	return pushHandle(s, getNode(s, NodeMeta).id(), PaletteMeta);
+	return pushHandle(s, getModelNode(s, NodeMeta).id(), PaletteMeta);
 }
 
 int nodeProperty(lua_State *s) {
-	const auto &value = getNode(s, NodeMeta).property(luaL_checkstring(s, 2));
+	const auto &properties = getNode(s, NodeMeta).properties();
+	const auto entry = properties.find(luaL_checkstring(s, 2));
+	const auto &value = entry != properties.end() ? entry->value : core::String::Empty;
 	lua_pushlstring(s, value.c_str(), value.size());
 	return 1;
 }
 
 int setNodeProperty(lua_State *s) {
-	SceneGraphNode &node = getNode(s, NodeMeta);
+	SceneGraphNode &node = getModelNode(s, NodeMeta);
 	size_t keySize, valueSize;
 	const char *key = luaL_checklstring(s, 2, &keySize);
 	const char *value = luaL_checklstring(s, 3, &valueSize);
@@ -153,13 +220,13 @@ math::Vec3i position(lua_State *s) {
 }
 
 int volumeVoxel(lua_State *s) {
-	const auto &voxel = getNode(s, VolumeMeta).volume()->voxel(position(s));
+	const auto &voxel = getModelNode(s, VolumeMeta).volume()->voxel(position(s));
 	lua_pushinteger(s, voxel::isAir(voxel.getMaterial()) ? -1 : voxel.getColor());
 	return 1;
 }
 
 int setVolumeVoxel(lua_State *s) {
-	SceneGraphNode &node = getNode(s, VolumeMeta);
+	SceneGraphNode &node = getModelNode(s, VolumeMeta);
 	const math::Vec3i pos = position(s);
 	const int color = lua_isnoneornil(s, 5) ? 1 : checkedInt(s, 5, -1, palette::PaletteMaxColors - 1);
 	const int normal = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
@@ -188,7 +255,7 @@ int setVolumeVoxel(lua_State *s) {
 }
 
 int paletteRGBA(lua_State *s) {
-	const auto &palette = getNode(s, PaletteMeta).palette();
+	const auto &palette = getModelNode(s, PaletteMeta).palette();
 	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
 	const color::RGBA color = palette.color(index);
 	lua_pushinteger(s, color.r);
@@ -199,7 +266,7 @@ int paletteRGBA(lua_State *s) {
 }
 
 int setPaletteColor(lua_State *s) {
-	SceneGraphNode &node = getNode(s, PaletteMeta);
+	SceneGraphNode &node = getModelNode(s, PaletteMeta);
 	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
 	const int r = checkedInt(s, 3, 0, 255);
 	const int g = checkedInt(s, 4, 0, 255);
@@ -286,7 +353,7 @@ int embeddedModule(lua_State *s) {
 
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
-		"get([id])","nodeIds()","data(name)","module(name)"],"node":["id()","name()",
+		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)"],"node":["id()","name()","uuid()","worldPosition()",
 		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
 	return 1;
 }
@@ -329,12 +396,14 @@ void registerEnvironment(lua_State *s) {
 		lua_pop(s, 1);
 	}
 
-	const luaL_Reg graph[] = {{"get", getModel}, {"nodeIds", modelIds}, {"data", embeddedData},
-							  {"module", embeddedModule}, {"_jsonhelp", sceneScriptJsonHelp}, {nullptr, nullptr}};
+	const luaL_Reg graph[] = {{"get", getById}, {"getByName", getByName}, {"getByUUID", getByUUID}, {"nodeIds", nodeIds},
+							  {"data", embeddedData}, {"module", embeddedModule},
+							  {"_jsonhelp", sceneScriptJsonHelp}, {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");
-	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},
-							 {"property", nodeProperty}, {"setProperty", setNodeProperty}, {nullptr, nullptr}};
+	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"uuid", nodeUUID}, {"worldPosition", nodeWorldPosition},
+							 {"volume", nodeVolume}, {"palette", nodePalette}, {"property", nodeProperty},
+							 {"setProperty", setNodeProperty}, {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {{"voxel", volumeVoxel}, {"setVoxel", setVolumeVoxel}, {nullptr, nullptr}};
 	clua_registerfuncs(s, volume, VolumeMeta);
@@ -390,7 +459,7 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 	}
 
 	lua_State *s = _lua.state();
-	ScriptContext ctx(s, sceneGraph, _changes);
+	ScriptContext ctx(s, sceneGraph, _changes, frameIdx);
 	if (!_loaded) {
 		_loaded = true;
 		if (luaL_loadbufferx(s, (const char *)blob->data(), blob->size(), "scene_script", "t") != LUA_OK) {
