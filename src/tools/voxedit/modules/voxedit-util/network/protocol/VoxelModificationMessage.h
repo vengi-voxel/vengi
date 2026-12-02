@@ -21,6 +21,7 @@ private:
 	voxel::Region _volumeRegion;
 	uint32_t _compressedSize = 0;
 	uint8_t *_compressedData = nullptr;
+	bool _decoded = false;
 
 public:
 	VoxelModificationMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_VOXEL_MODIFICATION) {
@@ -95,6 +96,7 @@ public:
 			Log::error("Failed to deserialize volume for voxel modification");
 			return;
 		}
+		_decoded = _compressedSize != 0;
 	}
 	void writeBack() override {
 		if (!writeInt32(0) || !writeUInt8(_id)) {
@@ -138,6 +140,9 @@ public:
 	}
 	uint32_t compressedSize() const {
 		return _compressedSize;
+	}
+	bool decoded() const {
+		return _decoded;
 	}
 };
 

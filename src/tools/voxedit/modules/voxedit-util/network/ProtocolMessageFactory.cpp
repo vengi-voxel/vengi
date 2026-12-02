@@ -81,9 +81,15 @@ network::ProtocolMessage *ProtocolMessageFactory::create(network::MessageStream 
 	case PROTO_SCENE_STATE:
 		msg = new SceneStateMessage(in, size);
 		break;
-	case PROTO_VOXEL_MODIFICATION:
-		msg = new VoxelModificationMessage(in);
+	case PROTO_VOXEL_MODIFICATION: {
+		auto *modification = new VoxelModificationMessage(in);
+		if (modification->decoded() && in.pos() - startPos == size) {
+			msg = modification;
+		} else {
+			delete modification;
+		}
 		break;
+	}
 	case PROTO_NODE_ADDED:
 		msg = new NodeAddedMessage(in);
 		break;

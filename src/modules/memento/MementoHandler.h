@@ -258,6 +258,8 @@ public:
 	 * @return true if the restoration was successful, false on decompression or other errors
 	 */
 	static bool toVolume(voxel::RawVolume *volume, const MementoData &mementoData, const voxel::Region &region);
+	/** Decode a complete compressed region, as sent over the editor protocol. The caller owns the volume. */
+	static voxel::RawVolume *decodeVolume(const uint8_t *data, size_t size, const voxel::Region &region);
 	/**
 	 * @brief Compresses volume data into a MementoData structure for storage
 	 *

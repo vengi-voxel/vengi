@@ -4,8 +4,6 @@
 
 #include "VoxelModificationHandler.h"
 #include "core/ScopedPtr.h"
-#include "io/MemoryReadStream.h"
-#include "io/ZipReadStream.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxel/RawVolume.h"
@@ -32,18 +30,11 @@ void VoxelModificationHandler::execute(const network::ClientId &, VoxelModificat
 		Log::warn("Received voxel modification with invalid region for node UUID %s", uuidStr.c_str());
 		return;
 	}
-	const uint8_t *data = message->compressedData();
-	const uint32_t dataSize = message->compressedSize();
-	const size_t uncompressedBufferSize = message->region().voxels() * sizeof(voxel::Voxel);
-	io::MemoryReadStream dataStream(data, dataSize);
-	io::ZipReadStream stream(dataStream, (int)dataStream.size());
-	uint8_t *uncompressedBuf = (uint8_t *)core_malloc(uncompressedBufferSize);
-	if (stream.read(uncompressedBuf, uncompressedBufferSize) == -1) {
-		core_free(uncompressedBuf);
+	const core::ScopedPtr<voxel::RawVolume> v(
+		memento::MementoData::decodeVolume(message->compressedData(), message->compressedSize(), region));
+	if (!v) {
 		return;
 	}
-	core::ScopedPtr<voxel::RawVolume> v(
-		voxel::RawVolume::createRaw((voxel::Voxel *)uncompressedBuf, message->region()));
 	Client &client = _sceneMgr->client();
 	client.lockListener();
 	const voxel::Region &volumeRegion = message->volumeRegion();

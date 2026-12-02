@@ -5,6 +5,7 @@
 #include "../MementoHandler.h"
 #include "app/tests/AbstractTest.h"
 #include "core/Pair.h"
+#include "core/ScopedPtr.h"
 #include "core/collection/DynamicArray.h"
 #include "math/tests/TestMathHelper.h"
 #include "scenegraph/IKConstraint.h"
@@ -21,6 +22,19 @@
 namespace memento {
 
 class MementoChunkTest : public app::AbstractTest {};
+
+TEST_F(MementoChunkTest, DecodesNetworkRegion) {
+	const voxel::Region region(0, 0);
+	voxel::RawVolume source(region);
+	const voxel::Voxel voxel(voxel::VoxelType::Generic, 17);
+	ASSERT_TRUE(source.setVoxel(0, 0, 0, voxel));
+	const MementoData data = MementoData::fromVolume(&source, region);
+	core::ScopedPtr<voxel::RawVolume> restored(MementoData::decodeVolume(data.buffer(), data.size(), region));
+	ASSERT_TRUE(restored);
+	EXPECT_EQ(voxel, restored->voxel(0, 0, 0));
+	core::ScopedPtr<voxel::RawVolume> truncated(MementoData::decodeVolume(data.buffer(), data.size() - 1, region));
+	EXPECT_FALSE(truncated);
+}
 
 TEST_F(MementoChunkTest, SerializesWithoutMaterializingSource) {
 	voxel::RawVolume source(voxel::Region(-40, 216));

@@ -352,6 +352,19 @@ static bool readVolumeRegion(io::LZ4FrameReader &reader, const voxel::Region &da
 	return reader.skip(volumeBytes - pos) && reader.read(&extra, sizeof(extra)) == 0;
 }
 
+voxel::RawVolume *MementoData::decodeVolume(const uint8_t *data, size_t size, const voxel::Region &region) {
+	if (!data || size == 0 || voxel::RawVolume::size(region) == 0) {
+		return nullptr;
+	}
+	core::ScopedPtr<voxel::RawVolume> volume(new voxel::RawVolume(region));
+	io::LZ4FrameReader reader(data, size);
+	if (!volume->valid() || !readVolumeRegion(reader, region, *volume)) {
+		Log::error("Failed to decompress memento volume data");
+		return nullptr;
+	}
+	return volume.release();
+}
+
 bool MementoData::toVolume(voxel::RawVolume *volume, const MementoData &mementoData, const voxel::Region &region) {
 	if (mementoData._buffer == nullptr || volume == nullptr || !volume->valid()) {
 		return false;

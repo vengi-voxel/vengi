@@ -456,8 +456,13 @@ protected:
 			return false;
 		}
 		if (compressedSize > 0) {
+			if (compressedSize > in.remaining()) {
+				Log::error("Compressed volume size exceeds the remaining message data");
+				compressedSize = 0;
+				return false;
+			}
 			compressedData = new uint8_t[compressedSize];
-			if (in.read((char *)compressedData, compressedSize) == -1) {
+			if (in.read(compressedData, compressedSize) != (int64_t)compressedSize) {
 				Log::error("Failed to read compressed volume data");
 				delete[] compressedData;
 				compressedData = nullptr;

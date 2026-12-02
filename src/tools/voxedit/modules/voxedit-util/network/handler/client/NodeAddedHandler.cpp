@@ -5,7 +5,7 @@
 #include "NodeAddedHandler.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxedit-util/SceneManager.h"
-#include "voxel/VolumeCompression.h"
+#include "voxel/RawVolume.h"
 #include "math/Vec3f.h"
 
 namespace voxedit {
@@ -52,9 +52,12 @@ void NodeAddedHandler::execute(const network::ClientId &, NodeAddedMessage *mess
 	}
 
 	if (nodeType == scenegraph::SceneGraphNodeType::Model) {
-		const uint8_t *data = message->compressedData();
-		const uint32_t dataSize = message->compressedSize();
-		newNode.setVolume(voxel::toVolume(data, dataSize, message->region()));
+		voxel::RawVolume *volume = memento::MementoData::decodeVolume(message->compressedData(),
+																	 message->compressedSize(), message->region());
+		if (!volume) {
+			return;
+		}
+		newNode.setVolume(volume);
 	}
 	newNode.setPalette(message->palette());
 	for (const auto & e : message->properties()) {
