@@ -2117,6 +2117,55 @@ static int luaVoxel_scenegraph_get_node_by_id(lua_State *s) {
 	return luaVoxel_pushscenegraphnode(s, node);
 }
 
+static int luaVoxel_scenegraph_add_data(lua_State *s) {
+	size_t nameSize, mimeSize, size, roleSize;
+	const char *name = luaL_checklstring(s, 1, &nameSize);
+	const char *mime = luaL_checklstring(s, 2, &mimeSize);
+	const char *bytes = luaL_checklstring(s, 3, &size);
+	const char *role = luaL_optlstring(s, 4, "", &roleSize);
+	luaL_argcheck(s, nameSize > 0 && nameSize <= 255 && core::string::len(name) == nameSize, 1, "invalid Data node name");
+	luaL_argcheck(s, mimeSize > 0 && mimeSize <= 128 && core::string::len(mime) == mimeSize, 2, "invalid MIME type");
+	luaL_argcheck(s, size <= SceneGraphNode::MaxBlobBytes, 3, "Data node exceeds the blob size limit");
+	luaL_argcheck(s, roleSize <= 128 && core::string::len(role) == roleSize, 4, "invalid Data node role");
+
+	SceneGraph &graph = *luaVoxel_scenegraph(s);
+	bool ambiguous;
+	if (graph.rootDataNode(name, &ambiguous) || ambiguous) {
+		return clua_error(s, "Data node '%s' already exists", name);
+	}
+	int id = InvalidNodeId;
+	{
+		SceneGraphNode node(SceneGraphNodeType::Data);
+		node.setName(name);
+		node.setProperty("mimetype", mime);
+		if (*role) {
+			node.setProperty("role", role);
+		}
+		if (node.setBlobData(bytes, size)) {
+			id = graph.emplace(core::move(node), 0);
+		}
+	}
+	if (id == InvalidNodeId) {
+		return clua_error(s, "Failed to add Data node '%s'", name);
+	}
+	return luaVoxel_pushscenegraphnode(s, graph.node(id));
+}
+
+static int luaVoxel_scenegraph_add_data_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "addData",
+		"summary": "Add a uniquely named Data node under the scene root. Save as VENGI to keep it in the scene.",
+		"parameters": [
+			{"name": "name", "type": "string", "description": "Name of the Data node."},
+			{"name": "mime", "type": "string", "description": "MIME type of the bytes."},
+			{"name": "bytes", "type": "string", "description": "Binary data, up to 1 MiB."},
+			{"name": "role", "type": "string", "description": "Optional Data node role."}
+		],
+		"returns": [{"type": "node", "description": "The embedded Data node."}]
+	})");
+	return 1;
+}
+
 static int luaVoxel_scenegraph_addanimation(lua_State *s) {
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const char *name = luaL_checkstring(s, 1);
@@ -5328,6 +5377,7 @@ void registerLuaBindings(lua_State *s) {
 		{"identifyBodyPartSkipMessage", luaVoxel_scenegraph_identifybodypartskipmessage,
 		 luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp},
 		{"new", luaVoxel_scenegraph_new_node, luaVoxel_scenegraph_new_node_jsonhelp},
+		{"addData", luaVoxel_scenegraph_add_data, luaVoxel_scenegraph_add_data_jsonhelp},
 		{"get", luaVoxel_scenegraph_get_node_by_id, luaVoxel_scenegraph_get_node_by_id_jsonhelp},
 		{"getByName", luaVoxel_scenegraph_get_node_by_name, luaVoxel_scenegraph_get_node_by_name_jsonhelp},
 		{"getByUUID", luaVoxel_scenegraph_get_node_by_uuid, luaVoxel_scenegraph_get_node_by_uuid_jsonhelp},

@@ -402,6 +402,8 @@ public:
 	 * @brief Scene-level Lua script stored in a Data child of the root.
 	 */
 	const SceneGraphNode *scriptNode(bool *ambiguous = nullptr) const;
+	/** Find a uniquely named Data child of the scene root. */
+	const SceneGraphNode *rootDataNode(const core::String &name, bool *ambiguous = nullptr) const;
 	core::String script() const;
 	bool hasScript() const;
 	bool setScript(const core::String &script);
