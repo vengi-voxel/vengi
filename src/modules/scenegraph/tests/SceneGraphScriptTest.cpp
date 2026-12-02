@@ -3,6 +3,7 @@
  */
 
 #include "app/tests/AbstractTest.h"
+#include "io/FormatDescription.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -39,7 +40,7 @@ TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	EXPECT_EQ(src, sceneGraph.script());
 	ASSERT_NE(nullptr, sceneGraph.scriptNode());
 	EXPECT_TRUE(sceneGraph.scriptNode()->isDataNode());
-	EXPECT_EQ("text/x-lua", sceneGraph.scriptNode()->property("mimetype"));
+	EXPECT_EQ(io::format::lua()->mimeType(), sceneGraph.scriptNode()->property("mimetype"));
 	EXPECT_FALSE(sceneGraph.root().hasBlobData());
 
 	sceneGraph.clearScript();

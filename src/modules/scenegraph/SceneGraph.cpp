@@ -14,6 +14,7 @@
 #include "core/StandardLib.h"
 #include "core/collection/DynamicArray.h"
 #include "core/concurrent/Lock.h"
+#include "io/FormatDescription.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "palette/PaletteLookup.h"
@@ -1432,10 +1433,11 @@ const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
 		return nullptr;
 	}
 	const SceneGraphNode *script = nullptr;
+	const core::String mime = io::format::lua()->mimeType();
 	for (const core::UUID &uuid : root().children()) {
 		const SceneGraphNode *child = findNodeByUUID(uuid);
 		if (child && child->isDataNode() && child->property("role") == "scene-script" &&
-			child->property("mimetype") == "text/x-lua") {
+			child->property("mimetype") == mime) {
 			if (script != nullptr) {
 				if (ambiguous) {
 					*ambiguous = true;
@@ -1488,7 +1490,7 @@ bool SceneGraph::setScript(const core::String &script) {
 	SceneGraphNode data(SceneGraphNodeType::Data);
 	data.setName("Scene Script");
 	data.setProperty("role", "scene-script");
-	data.setProperty("mimetype", "text/x-lua");
+	data.setProperty("mimetype", io::format::lua()->mimeType());
 	return data.setBlobData(script.c_str(), script.size()) && emplace(core::move(data), 0) != InvalidNodeId;
 }
 

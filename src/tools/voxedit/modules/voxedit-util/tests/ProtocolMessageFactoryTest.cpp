@@ -8,6 +8,7 @@
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/UUID.h"
+#include "io/FormatDescription.h"
 #include "math/tests/TestMathHelper.h"
 #include "memento/MementoHandler.h"
 #include "network/ProtocolMessage.h"
@@ -430,7 +431,7 @@ TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessageWithSprite) {
 TEST_F(ProtocolMessageFactoryTest, testDataNodeMessages) {
 	memento::MementoState state = createTestMementoState();
 	state.nodeType = scenegraph::SceneGraphNodeType::Data;
-	state.properties.put("mimetype", "text/x-lua");
+	state.properties.put("mimetype", io::format::lua()->mimeType());
 	const scenegraph::BlobData bytes = {'-', '-', ' ', 'x'};
 	state.blobData = core::make_shared<scenegraph::BlobData>(bytes);
 	state.data = {};
