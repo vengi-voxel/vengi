@@ -5344,27 +5344,17 @@ void registerLuaBindings(lua_State *s) {
 										   {nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, regionFuncs, luaVoxel_metaregion());
 
-	static const clua_Reg regionFuncs_gc[] = {
-		{"width", luaVoxel_region_width, luaVoxel_region_width_jsonhelp},
-		{"height", luaVoxel_region_height, luaVoxel_region_height_jsonhelp},
-		{"depth", luaVoxel_region_depth, luaVoxel_region_depth_jsonhelp},
-		{"x", luaVoxel_region_x, luaVoxel_region_x_jsonhelp},
-		{"y", luaVoxel_region_y, luaVoxel_region_y_jsonhelp},
-		{"z", luaVoxel_region_z, luaVoxel_region_z_jsonhelp},
+	clua_registerfuncs(s, regionFuncs, luaVoxel_metaregion_gc());
+	static const clua_Reg regionValueFuncs[] = {
 		{"isOnBorder", luaVoxel_region_isonborder, luaVoxel_region_isonborder_jsonhelp},
-		{"center", luaVoxel_region_center, luaVoxel_region_center_jsonhelp},
-		{"mins", luaVoxel_region_mins, luaVoxel_region_mins_jsonhelp},
-		{"maxs", luaVoxel_region_maxs, luaVoxel_region_maxs_jsonhelp},
-		{"size", luaVoxel_region_size, luaVoxel_region_size_jsonhelp},
 		{"intersects", luaVoxel_region_intersects, luaVoxel_region_intersects_jsonhelp},
 		{"contains", luaVoxel_region_contains, luaVoxel_region_contains_jsonhelp},
 		{"setMins", luaVoxel_region_setmins, luaVoxel_region_setmins_jsonhelp},
 		{"setMaxs", luaVoxel_region_setmaxs, luaVoxel_region_setmaxs_jsonhelp},
-		{"__tostring", luaVoxel_region_tostring, nullptr},
 		{"__eq", luaVoxel_region_eq, nullptr},
 		{"__gc", luaVoxel_region_gc, nullptr},
 		{nullptr, nullptr, nullptr}};
-	clua_registerfuncs(s, regionFuncs_gc, luaVoxel_metaregion_gc());
+	clua_addfuncs(s, regionValueFuncs, luaVoxel_metaregion_gc());
 
 	static const clua_Reg globalRegionFuncs[] = {{"new", luaVoxel_region_new, luaVoxel_region_new_jsonhelp},
 												 {nullptr, nullptr, nullptr}};
@@ -5513,52 +5503,11 @@ void registerLuaBindings(lua_State *s) {
 		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, paletteFuncs, luaVoxel_metapalette());
 
-	static const clua_Reg paletteFuncs_gc[] = {
-		{"colors", luaVoxel_palette_colors, luaVoxel_palette_colors_jsonhelp},
-		{"color", luaVoxel_palette_color, luaVoxel_palette_color_jsonhelp},
-		{"size", luaVoxel_palette_size, luaVoxel_palette_size_jsonhelp},
-		{"rgba", luaVoxel_palette_rgba, luaVoxel_palette_rgba_jsonhelp},
-		{"load", luaVoxel_palette_load, luaVoxel_palette_load_jsonhelp},
-		{"save", luaVoxel_palette_save, luaVoxel_palette_save_jsonhelp},
-		{"setColor", luaVoxel_palette_setcolor, luaVoxel_palette_setcolor_jsonhelp},
-		{"hasColor", luaVoxel_palette_hascolor, luaVoxel_palette_hascolor_jsonhelp},
-		{"tryAdd", luaVoxel_palette_tryadd, luaVoxel_palette_tryadd_jsonhelp},
-		{"removeColor", luaVoxel_palette_removecolor, luaVoxel_palette_removecolor_jsonhelp},
-		{"duplicateColor", luaVoxel_palette_duplicatecolor, luaVoxel_palette_duplicatecolor_jsonhelp},
-		{"match", luaVoxel_palette_closestmatch, luaVoxel_palette_closestmatch_jsonhelp},
-		{"similar", luaVoxel_palette_similar, luaVoxel_palette_similar_jsonhelp},
-		{"setMaterial", luaVoxel_palette_setmaterialproperty, luaVoxel_palette_setmaterialproperty_jsonhelp},
-		{"setMaterialType", luaVoxel_palette_setmaterialtype, luaVoxel_palette_setmaterialtype_jsonhelp},
-		{"material", luaVoxel_palette_materialproperty, luaVoxel_palette_materialproperty_jsonhelp},
-		{"materialType", luaVoxel_palette_materialtype, luaVoxel_palette_materialtype_jsonhelp},
-		{"deltaE", luaVoxel_palette_delta_e, luaVoxel_palette_delta_e_jsonhelp},
-		{"colorString", luaVoxel_palette_color_to_string, luaVoxel_palette_color_to_string_jsonhelp},
-		{"colorName", luaVoxel_palette_colorname, luaVoxel_palette_colorname_jsonhelp},
-		{"setColorName", luaVoxel_palette_setcolorname, luaVoxel_palette_setcolorname_jsonhelp},
-		{"name", luaVoxel_palette_name, luaVoxel_palette_name_jsonhelp},
-		{"setName", luaVoxel_palette_setname, luaVoxel_palette_setname_jsonhelp},
-		{"hash", luaVoxel_palette_hash, luaVoxel_palette_hash_jsonhelp},
-		{"hasFreeSlot", luaVoxel_palette_hasfreeslot, luaVoxel_palette_hasfreeslot_jsonhelp},
-		{"hasAlpha", luaVoxel_palette_hasalpha, luaVoxel_palette_hasalpha_jsonhelp},
-		{"hasEmit", luaVoxel_palette_hasemit, luaVoxel_palette_hasemit_jsonhelp},
-		{"hasMaterials", luaVoxel_palette_hasmaterials, luaVoxel_palette_hasmaterials_jsonhelp},
-		{"changeIntensity", luaVoxel_palette_changeintensity, luaVoxel_palette_changeintensity_jsonhelp},
-		{"brighter", luaVoxel_palette_changebrighter, luaVoxel_palette_changebrighter_jsonhelp},
-		{"darker", luaVoxel_palette_changedarker, luaVoxel_palette_changedarker_jsonhelp},
-		{"warmer", luaVoxel_palette_changewarmer, luaVoxel_palette_changewarmer_jsonhelp},
-		{"colder", luaVoxel_palette_changecolder, luaVoxel_palette_changecolder_jsonhelp},
-		{"reduce", luaVoxel_palette_reduce, luaVoxel_palette_reduce_jsonhelp},
-		{"fill", luaVoxel_palette_fill, luaVoxel_palette_fill_jsonhelp},
-		{"setSize", luaVoxel_palette_setsize, luaVoxel_palette_setsize_jsonhelp},
-		{"exchange", luaVoxel_palette_exchange, luaVoxel_palette_exchange_jsonhelp},
-		{"copy", luaVoxel_palette_copy, luaVoxel_palette_copy_jsonhelp},
-		{"contrastStretching", luaVoxel_palette_contraststretching, luaVoxel_palette_contraststretching_jsonhelp},
-		{"whiteBalance", luaVoxel_palette_whitebalance, luaVoxel_palette_whitebalance_jsonhelp},
-		{"__tostring", luaVoxel_palette_tostring, nullptr},
+	clua_registerfuncs(s, paletteFuncs, luaVoxel_metapalette_gc());
+	static const clua_Reg paletteOwnerFuncs[] = {
 		{"__gc", luaVoxel_palette_gc, nullptr},
-		{"__eq", luaVoxel_palette_eq, nullptr},
 		{nullptr, nullptr, nullptr}};
-	clua_registerfuncs(s, paletteFuncs_gc, luaVoxel_metapalette_gc());
+	clua_addfuncs(s, paletteOwnerFuncs, luaVoxel_metapalette_gc());
 
 	static const clua_Reg paletteGlobalsFuncs[] = {{"new", luaVoxel_palette_new, luaVoxel_palette_new_jsonhelp},
 												   {nullptr, nullptr, nullptr}};
@@ -5579,21 +5528,11 @@ void registerLuaBindings(lua_State *s) {
 		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, normalPaletteFuncs, luaVoxel_metanormalpalette());
 
-	static const clua_Reg normalPaletteFuncs_gc[] = {
-		{"size", luaVoxel_normalpalette_size, luaVoxel_normalpalette_size_jsonhelp},
-		{"normal", luaVoxel_normalpalette_normal, luaVoxel_normalpalette_normal_jsonhelp},
-		{"setNormal", luaVoxel_normalpalette_setnormal, luaVoxel_normalpalette_setnormal_jsonhelp},
-		{"match", luaVoxel_normalpalette_closestmatch, luaVoxel_normalpalette_closestmatch_jsonhelp},
-		{"load", luaVoxel_normalpalette_load, luaVoxel_normalpalette_load_jsonhelp},
-		{"save", luaVoxel_normalpalette_save, luaVoxel_normalpalette_save_jsonhelp},
-		{"name", luaVoxel_normalpalette_name, luaVoxel_normalpalette_name_jsonhelp},
-		{"setName", luaVoxel_normalpalette_setname, luaVoxel_normalpalette_setname_jsonhelp},
-		{"hash", luaVoxel_normalpalette_hash, luaVoxel_normalpalette_hash_jsonhelp},
-		{"__tostring", luaVoxel_normalpalette_tostring, nullptr},
+	clua_registerfuncs(s, normalPaletteFuncs, luaVoxel_metanormalpalette_gc());
+	static const clua_Reg normalPaletteOwnerFuncs[] = {
 		{"__gc", luaVoxel_normalpalette_gc, nullptr},
-		{"__eq", luaVoxel_normalpalette_eq, nullptr},
 		{nullptr, nullptr, nullptr}};
-	clua_registerfuncs(s, normalPaletteFuncs_gc, luaVoxel_metanormalpalette_gc());
+	clua_addfuncs(s, normalPaletteOwnerFuncs, luaVoxel_metanormalpalette_gc());
 
 	static const clua_Reg normalPaletteGlobalsFuncs[] = {
 		{"new", luaVoxel_normalpalette_new, luaVoxel_normalpalette_new_jsonhelp}, {nullptr, nullptr, nullptr}};

@@ -441,6 +441,9 @@ TEST_F(LUAApiTest, testNodeRegion) {
 			if r:width() ~= 8 then error('expected width 8, got ' .. r:width()) end
 			if r:height() ~= 8 then error('expected height 8, got ' .. r:height()) end
 			if r:depth() ~= 8 then error('expected depth 8, got ' .. r:depth()) end
+			assert(r:width() == region:width())
+			local copy = g_region.new(0, 0, 0, 7, 7, 7)
+			assert(copy:width() == r:width() and copy:contains(copy))
 		end
 	)";
 	scenegraph::SceneGraph sceneGraph;
@@ -1259,6 +1262,8 @@ TEST_F(LUAApiTest, testPaletteExtendedBindings) {
 			newpal:setColor(1, 0, 255, 0, 255)
 			newpal:setColor(2, 0, 0, 255, 255)
 			newpal:setColor(3, 128, 128, 128, 255)
+			local nr, ng, nb, na = newpal:rgba(3)
+			assert(nr == 128 and ng == 128 and nb == 128 and na == 255)
 			local added, idx = newpal:tryAdd(64, 64, 64)
 		end
 	)";
