@@ -41,8 +41,8 @@ bool ToolRegistry::call(const core::String &toolName, const json::Json &id, cons
 						ToolContext &ctx) {
 	const auto it = _tools.find(toolName);
 	if (it != _tools.end()) {
-		Tool *tool = it->second;
-		return tool->execute(id, input, ctx);
+		it->second->execute(id, input, ctx);
+		return true;
 	}
 	Log::warn("Tool '%s' not found", toolName.c_str());
 	return false;
