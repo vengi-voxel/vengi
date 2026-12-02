@@ -19,6 +19,7 @@
 #include "util/XMLUtil.h"
 #include "voxelformat/FormatConfig.h"
 #include "voxelformat/VolumeFormat.h"
+#include "voxelformat/private/vengi/VENGIFormat.h"
 #include "voxelgenerator/LUAApi.h"
 #include "json/JSON.h"
 
@@ -715,7 +716,6 @@ void FormatPrinter::printInstallerWix() {
 }
 
 void FormatPrinter::printUtiDeclaration(const io::FormatDescription &desc) {
-	const core::String &m = uniqueMimetype(desc);
 	const core::String uti = uniqueUti(desc);
 	Log::printf("      <dict>\n");
 	Log::printf("        <key>UTTypeIdentifier</key>\n");
@@ -736,7 +736,9 @@ void FormatPrinter::printUtiDeclaration(const io::FormatDescription &desc) {
 	Log::printf("          </array>\n");
 	Log::printf("          <key>public.mime-type</key>\n");
 	Log::printf("          <array>\n");
-	Log::printf("            <string>%s</string>\n", m.c_str());
+	for (const core::String &m : desc.mimeTypes()) {
+		Log::printf("            <string>%s</string>\n", m.c_str());
+	}
 	Log::printf("          </array>\n");
 	Log::printf("        </dict>\n");
 	Log::printf("      </dict>\n");
@@ -789,7 +791,6 @@ void FormatPrinter::printApplicationPlist() {
 	Log::printf("    <key>CFBundleDocumentTypes</key>\n");
 	Log::printf("    <array>\n");
 	for (const io::FormatDescription *desc = voxelformat::voxelLoad(); desc->valid(); ++desc) {
-		const core::String &m = uniqueMimetype(*desc);
 		const core::String uti = uniqueUti(*desc);
 		Log::printf("      <dict>\n");
 		Log::printf("        <key>CFBundleTypeName</key>\n");
@@ -798,7 +799,9 @@ void FormatPrinter::printApplicationPlist() {
 		Log::printf("        <string>icon.icns</string>\n");
 		Log::printf("        <key>CFBundleTypeMIMETypes</key>\n");
 		Log::printf("        <array>\n");
-		Log::printf("          <string>%s</string>\n", m.c_str());
+		for (const core::String &m : desc->mimeTypes()) {
+			Log::printf("          <string>%s</string>\n", m.c_str());
+		}
 		Log::printf("        </array>\n");
 		Log::printf("        <key>CFBundleTypeExtensions</key>\n");
 		Log::printf("        <array>\n");
@@ -900,54 +903,80 @@ void FormatPrinter::printMimeInfo() {
 	_uniqueMimetypes.clear();
 	Log::printf("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
 	Log::printf("<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n");
+	const core::String vengiMime = voxelformat::VENGIFormat::format().mimeType();
 	core::String thumbnailerExclude;
+	core::String contextmenuExclude;
+	core::String contextmenuToVengiExclude;
+	core::StringSet thumbExcludeSet;
+	core::StringSet ctxExcludeSet;
+	core::StringSet ctxToVengiExcludeSet;
+	auto appendUnique = [](core::String &out, core::StringSet &seen, const core::String &m) {
+		if (!seen.insert(m)) {
+			return;
+		}
+		if (!out.empty()) {
+			out += ";";
+		}
+		out += m;
+	};
 	for (const io::FormatDescription *desc = voxelformat::voxelLoad(); desc->valid(); ++desc) {
-		const core::String m = uniqueMimetype(*desc);
-		// Generic text types also occur on voxel formats, such as Sproxel CSV and Qubicle Exchange.
-		if (voxelformat::isVoxelFormat(*desc) && m != "text/plain" && m != "text/csv" && m != "application/xml") {
-			continue;
+		const bool isVoxel = voxelformat::isVoxelFormat(*desc);
+		for (const core::String &m : desc->mimeTypes()) {
+			const bool isShared = io::isSharedSystemMime(m);
+			if (!isVoxel || isShared) {
+				appendUnique(thumbnailerExclude, thumbExcludeSet, m);
+			}
+			if (isShared) {
+				appendUnique(contextmenuExclude, ctxExcludeSet, m);
+			}
+			if (isShared || m == vengiMime) {
+				appendUnique(contextmenuToVengiExclude, ctxToVengiExcludeSet, m);
+			}
 		}
-		if (!thumbnailerExclude.empty()) {
-			thumbnailerExclude += ";";
-		}
-		thumbnailerExclude += m;
 	}
 	if (!thumbnailerExclude.empty()) {
 		// mimetypes.py drops these from the thumbnailer entry. The desktop file still lists them.
 		Log::printf("\t<!-- thumbnailer-exclude: %s -->\n", thumbnailerExclude.c_str());
 	}
+	if (!contextmenuExclude.empty()) {
+		Log::printf("\t<!-- contextmenu-exclude: %s -->\n", contextmenuExclude.c_str());
+	}
+	if (!contextmenuToVengiExclude.empty()) {
+		Log::printf("\t<!-- contextmenu-to-vengi-exclude: %s -->\n", contextmenuToVengiExclude.c_str());
+	}
 	for (const io::FormatDescription *desc = voxelformat::voxelLoad(); desc->valid(); ++desc) {
-		const core::String &m = uniqueMimetype(*desc);
-		Log::printf("\t<mime-type type=\"%s\">\n", m.c_str());
-		Log::printf("\t\t<comment>%s</comment>\n", desc->name.c_str());
-		for (const core::String &e : desc->exts) {
-			Log::printf("\t\t<glob pattern=\"*.%s\"/>\n", e.c_str());
-		}
-		for (const io::Magic &e : desc->magics) {
-			Log::printf("\t\t<magic priority=\"50\">\n");
-			bool useString = true;
-			for (int i = 0; i < e.size(); ++i) {
-				if (e.data.u8[i] < 32 || e.data.u8[i] > 126) {
-					useString = false;
-					break;
-				}
+		for (const core::String &m : desc->mimeTypes()) {
+			Log::printf("\t<mime-type type=\"%s\">\n", m.c_str());
+			Log::printf("\t\t<comment>%s</comment>\n", desc->name.c_str());
+			for (const core::String &e : desc->exts) {
+				Log::printf("\t\t<glob pattern=\"*.%s\"/>\n", e.c_str());
 			}
-			if (useString) {
-				core::String raw;
-				raw.reserve((size_t)e.size());
+			for (const io::Magic &e : desc->magics) {
+				Log::printf("\t\t<magic priority=\"50\">\n");
+				bool useString = true;
 				for (int i = 0; i < e.size(); ++i) {
-					raw += (char)e.data.u8[i];
+					if (e.data.u8[i] < 32 || e.data.u8[i] > 126) {
+						useString = false;
+						break;
+					}
 				}
-				const core::String value = util::xmlEscape(raw.c_str());
-				Log::printf("\t\t\t<match type=\"string\" offset=\"0\" value=\"%s\"/>\n", value.c_str());
-			} else {
-				for (int i = 0; i < e.size(); ++i) {
-					Log::printf("\t\t\t<match type=\"byte\" offset=\"%i\" value=\"0x%x\"/>\n", (int)i, (uint8_t)e.data.u8[i]);
+				if (useString) {
+					core::String raw;
+					raw.reserve((size_t)e.size());
+					for (int i = 0; i < e.size(); ++i) {
+						raw += (char)e.data.u8[i];
+					}
+					const core::String value = util::xmlEscape(raw.c_str());
+					Log::printf("\t\t\t<match type=\"string\" offset=\"0\" value=\"%s\"/>\n", value.c_str());
+				} else {
+					for (int i = 0; i < e.size(); ++i) {
+						Log::printf("\t\t\t<match type=\"byte\" offset=\"%i\" value=\"0x%x\"/>\n", (int)i, (uint8_t)e.data.u8[i]);
+					}
 				}
+				Log::printf("\t\t</magic>\n");
 			}
-			Log::printf("\t\t</magic>\n");
+			Log::printf("\t</mime-type>\n");
 		}
-		Log::printf("\t</mime-type>\n");
 	}
 	Log::printf("</mime-info>\n");
 }

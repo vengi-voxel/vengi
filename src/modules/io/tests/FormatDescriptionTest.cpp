@@ -121,6 +121,26 @@ TEST_F(FormatDescriptionTest, testMimeType) {
 
 	const FormatDescription vendor{"Photoshop", "image/vnd.adobe.photoshop", {"psd"}, {}, 0u};
 	EXPECT_EQ("image/vnd.adobe.photoshop", vendor.mimeType());
+
+	const FormatDescription multi{"GL Transmission Format", "model/gltf+json;model/gltf-binary", {"gltf", "glb"}, {}, 0u};
+	EXPECT_EQ("model/gltf+json", multi.mimeType());
+	const core::DynamicArray<core::String> &multiList = multi.mimeTypes();
+	ASSERT_EQ(2u, multiList.size());
+	EXPECT_EQ("model/gltf+json", multiList[0]);
+	EXPECT_EQ("model/gltf-binary", multiList[1]);
+
+	const core::DynamicArray<core::String> &singleList = kens.mimeTypes();
+	ASSERT_EQ(1u, singleList.size());
+	EXPECT_EQ("application/x-kens-voxel-octree", singleList[0]);
+
+	const core::DynamicArray<core::String> &vendorList = vendor.mimeTypes();
+	ASSERT_EQ(1u, vendorList.size());
+	EXPECT_EQ("image/vnd.adobe.photoshop", vendorList[0]);
+
+	EXPECT_TRUE(isSharedSystemMime("text/plain"));
+	EXPECT_TRUE(isSharedSystemMime("image/png"));
+	EXPECT_FALSE(isSharedSystemMime("model/stl"));
+	EXPECT_FALSE(isSharedSystemMime("application/x-vengi"));
 }
 
 TEST_F(FormatDescriptionTest, testUti) {

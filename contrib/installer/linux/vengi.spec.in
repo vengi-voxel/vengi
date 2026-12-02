@@ -96,6 +96,10 @@ rm -rf $RPM_BUILD_ROOT
 /usr/share/man/man1/vengi-voxconvert.*
 /usr/share/man/man1/vengi-voxconvertui.*
 /usr/share/applications/@APP_ID_VOXCONVERTUI@.desktop
+/usr/share/kio/servicemenus/vengi-voxconvert.desktop
+/usr/share/nautilus-python/extensions/vengi-voxconvert.py
+/usr/share/nemo/actions/vengi-voxconvert.nemo_action
+/usr/share/nemo/actions/vengi-voxconvertui.nemo_action
 /usr/share/vengi-voxconvert/*
 
 %files thumbnailer

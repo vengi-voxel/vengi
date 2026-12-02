@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=application/x-aceofspades;application/x-aceofspades-workshop;application/x-animatoon;application/x-anivoxel;application/x-benvoxel;application/x-binvox;application/x-blockbench;application/x-bricklink-studio;application/x-build-engine;application/x-chronovox;application/x-crocotile-3d;application/x-cubeworld;application/x-cubzh;application/x-cubzh-world;application/x-fbx;application/x-geography-markup-language;application/x-godot-scene;application/x-goxel;application/x-kens-voxel-octree;application/x-kenshape;application/x-luanti-minetest;application/x-luanti-world-edit;application/x-magicavoxel;application/x-magicavoxel-xraw;application/x-minecraft-level-dat;application/x-minecraft-mcworld;application/x-minecraft-region;application/x-minecraft-schematic;application/x-minecraft-skin;application/x-nicks-voxel-model;application/x-openstreetmap-json;application/x-particubes;application/x-pixelorama;application/x-polygon-file-format;application/x-quake-1;application/x-quake-1-model;application/x-quake-2;application/x-quake-2-model;application/x-quake-3-model;application/x-quake-map;application/x-qubicle-binary;application/x-qubicle-binary-tree;application/x-qubicle-project;application/x-quetoo;application/x-quetoo-pk3;application/x-rooms-xyz-thing;application/x-sandbox-voxedit-block;application/x-sandbox-voxedit-collection;application/x-sandbox-voxedit-hierarchy;application/x-sandbox-voxedit-model;application/x-sandbox-voxedit-tilemap;application/x-slab6-vox;application/x-spritestack;application/x-starmade-blueprint;application/x-starmade-template;application/x-teardown-bin;application/x-tiberian-sun;application/x-trenchblocks;application/x-trove-blueprint;application/x-ufo-alien-invasion;application/x-veloren-terrain;application/x-vengi;application/x-voxel3d;application/x-voxelbuilder;application/x-voxelcdx;application/x-voxelmax;image/aseprite;image/x-3ds;model/3mf;model/gltf+json;model/gltf-binary;model/obj;model/stl;
+Actions=convert-to-vengi;open-voxconvertui;
+X-KDE-Submenu=Vengi Voxel Tools
+Icon=application-x-voxel
+
+[Desktop Action convert-to-vengi]
+Name=Convert to Voxel Scene (.vengi)
+Icon=application-x-voxel
+Exec=sh -c 'out="${1%.*}.vengi"; [ "$out" = "$1" ] && out="${1%.*}_converted.vengi"; @COMMANDLINE@ --input "$1" --output "$out"' _ %f
+
+[Desktop Action open-voxconvertui]
+Name=Convert with VoxConvert UI...
+Icon=application-x-voxel
+Exec=@CMAKE_PROJECT_NAME@-voxconvertui %f

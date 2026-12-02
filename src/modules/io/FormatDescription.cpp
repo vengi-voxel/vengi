@@ -148,23 +148,47 @@ core::String formatNameSubtype(const core::String &formatName) {
 	return subtype;
 }
 
+} // namespace
+
 bool isSharedSystemMime(const core::String &mime) {
 	return mime == "image/png" || mime == "image/jpeg" || mime == "image/gif" || mime == "image/webp" ||
 		   mime == "text/plain" || mime == "text/csv" || mime == "application/xml" || mime == "application/json" ||
 		   mime == "application/zip" || mime == "application/octet-stream";
 }
 
-} // namespace
-
 core::String FormatDescription::mimeType() const {
 	if (!mimetype.empty()) {
-		return mimetype;
+		const size_t sep = mimetype.find(";");
+		if (sep != core::String::npos && sep > 0) {
+			return mimetype.substr(0, sep);
+		}
+		if (sep != 0) {
+			return mimetype;
+		}
 	}
 	const core::String subtype = formatNameSubtype(name);
 	if (subtype.empty()) {
 		return "application/octet-stream";
 	}
 	return core::String::format("application/x-%s", subtype.c_str());
+}
+
+core::DynamicArray<core::String> FormatDescription::mimeTypes() const {
+	core::DynamicArray<core::String> result;
+	if (!mimetype.empty()) {
+		core::DynamicArray<core::String> parts;
+		core::string::splitString(mimetype, parts, ";");
+		for (const core::String &part : parts) {
+			const core::String trimmed = part.trim();
+			if (!trimmed.empty()) {
+				result.push_back(trimmed);
+			}
+		}
+	}
+	if (result.empty()) {
+		result.push_back(mimeType());
+	}
+	return result;
 }
 
 core::String FormatDescription::uti(const core::String &prefix) const {

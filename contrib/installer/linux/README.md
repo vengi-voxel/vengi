@@ -36,3 +36,12 @@ https://www.freedesktop.org/software/systemd/man/systemd.service.html
 ## Mime-Info specs:
 
 https://specifications.freedesktop.org/shared-mime-info-spec/shared-mime-info-spec-latest.html
+
+## File manager context menu actions
+
+`mimetypes.py` also populates the supported voxel and 3D model MIME types from
+`x-voxel.xml` into context menu definitions for Linux file managers:
+
+- Nemo: `voxconvert.nemo_action.in`, `voxconvertui.nemo_action.in` -> `share/nemo/actions/`
+- KDE Dolphin: `voxconvert.servicemenu.desktop.in` -> `share/kio/servicemenus/`
+- Nautilus (`nautilus-python` / `python3-nautilus`): `voxconvert.nautilus.py.in` -> `share/nautilus-python/extensions/`

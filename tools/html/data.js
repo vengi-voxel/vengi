@@ -857,7 +857,7 @@ const jsonData = {
         "3ds"
       ],
       "magics": [],
-      "mimetype": "application/x-autodesk-3d-studio",
+      "mimetype": "image/x-3ds",
       "mesh": true,
       "animation": false,
       "load": true,
@@ -985,7 +985,7 @@ const jsonData = {
         "obj"
       ],
       "magics": [],
-      "mimetype": "text/plain",
+      "mimetype": "model/obj",
       "mesh": true,
       "animation": false,
       "load": true,
@@ -999,7 +999,7 @@ const jsonData = {
         "vrm"
       ],
       "magics": [],
-      "mimetype": "application/x-gl-transmission-format",
+      "mimetype": "model/gltf+json",
       "mesh": true,
       "animation": true,
       "load": true,
@@ -1011,7 +1011,7 @@ const jsonData = {
         "stl"
       ],
       "magics": [],
-      "mimetype": "application/x-standard-triangle-language",
+      "mimetype": "model/stl",
       "mesh": true,
       "animation": false,
       "load": true,

@@ -879,7 +879,7 @@
         <string>icon.icns</string>
         <key>CFBundleTypeMIMETypes</key>
         <array>
-          <string>application/x-autodesk-3d-studio</string>
+          <string>image/x-3ds</string>
         </array>
         <key>CFBundleTypeExtensions</key>
         <array>
@@ -887,7 +887,7 @@
         </array>
         <key>LSItemContentTypes</key>
         <array>
-          <string>com.github.vengi.autodesk-3d-studio</string>
+          <string>com.github.vengi.x-3ds</string>
         </array>
         <key>CFBundleTypeRole</key>
         <string>Editor</string>
@@ -1101,7 +1101,7 @@
         <string>icon.icns</string>
         <key>CFBundleTypeMIMETypes</key>
         <array>
-          <string>text/plain</string>
+          <string>model/obj</string>
         </array>
         <key>CFBundleTypeExtensions</key>
         <array>
@@ -1123,7 +1123,8 @@
         <string>icon.icns</string>
         <key>CFBundleTypeMIMETypes</key>
         <array>
-          <string>application/x-gl-transmission-format</string>
+          <string>model/gltf+json</string>
+          <string>model/gltf-binary</string>
         </array>
         <key>CFBundleTypeExtensions</key>
         <array>
@@ -1147,7 +1148,7 @@
         <string>icon.icns</string>
         <key>CFBundleTypeMIMETypes</key>
         <array>
-          <string>application/x-standard-triangle-language</string>
+          <string>model/stl</string>
         </array>
         <key>CFBundleTypeExtensions</key>
         <array>
@@ -2599,7 +2600,7 @@
       </dict>
       <dict>
         <key>UTTypeIdentifier</key>
-        <string>com.github.vengi.autodesk-3d-studio</string>
+        <string>com.github.vengi.x-3ds</string>
         <key>UTTypeDescription</key>
         <string>Autodesk 3D Studio</string>
         <key>UTTypeConformsTo</key>
@@ -2614,7 +2615,7 @@
           </array>
           <key>public.mime-type</key>
           <array>
-            <string>application/x-autodesk-3d-studio</string>
+            <string>image/x-3ds</string>
           </array>
         </dict>
       </dict>
@@ -2826,7 +2827,7 @@
           </array>
           <key>public.mime-type</key>
           <array>
-            <string>text/plain</string>
+            <string>model/obj</string>
           </array>
         </dict>
       </dict>
@@ -2849,7 +2850,8 @@
           </array>
           <key>public.mime-type</key>
           <array>
-            <string>application/x-gl-transmission-format</string>
+            <string>model/gltf+json</string>
+            <string>model/gltf-binary</string>
           </array>
         </dict>
       </dict>
@@ -2870,7 +2872,7 @@
           </array>
           <key>public.mime-type</key>
           <array>
-            <string>application/x-standard-triangle-language</string>
+            <string>model/stl</string>
           </array>
         </dict>
       </dict>

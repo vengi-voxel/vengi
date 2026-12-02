@@ -106,6 +106,10 @@ struct FormatDescription {
 	 */
 	core::String mimeType() const;
 	/**
+	 * @brief Return all defined mimetypes (split on @c ;) or the generated mimetype
+	 */
+	core::DynamicArray<core::String> mimeTypes() const;
+	/**
 	 * @brief Build a reverse-DNS Uniform Type Identifier for Apple platforms
 	 * @param[in] prefix Reverse-DNS prefix without a trailing dot (e.g. @c com.github.vengi)
 	 * @note Always returns a custom UTI under @p prefix. Shared system mimes such as
@@ -177,6 +181,11 @@ const io::FormatDescription *resolveFormatDescription(const io::FormatDescriptio
  * @brief Add additional filter groups like "All Minecraft", "All Qubicle" filters
  */
 void createGroupPatterns(const FormatDescription *desc, core::DynamicArray<io::FormatDescription> &groups);
+
+/**
+ * @brief Check whether @p mime is a generic system MIME type shared with unrelated applications.
+ */
+bool isSharedSystemMime(const core::String &mime);
 
 namespace format {
 

@@ -1,0 +1,227 @@
+"""Nautilus context menu extension for Vengi voxel and 3D model files."""
+
+import os
+import shutil
+import subprocess
+from gi.repository import GObject, Nautilus
+
+VOXCONVERT_BIN = "@COMMANDLINE@"
+VOXCONVERTUI_BIN = "@CMAKE_PROJECT_NAME@-voxconvertui"
+
+# BEGIN MIMETYPES
+VOXEL_MIMETYPES = frozenset({
+    "application/x-aceofspades",
+    "application/x-aceofspades-workshop",
+    "application/x-animatoon",
+    "application/x-anivoxel",
+    "application/x-benvoxel",
+    "application/x-binvox",
+    "application/x-blockbench",
+    "application/x-bricklink-studio",
+    "application/x-build-engine",
+    "application/x-chronovox",
+    "application/x-crocotile-3d",
+    "application/x-cubeworld",
+    "application/x-cubzh",
+    "application/x-cubzh-world",
+    "application/x-fbx",
+    "application/x-geography-markup-language",
+    "application/x-godot-scene",
+    "application/x-goxel",
+    "application/x-kens-voxel-octree",
+    "application/x-kenshape",
+    "application/x-luanti-minetest",
+    "application/x-luanti-world-edit",
+    "application/x-magicavoxel",
+    "application/x-magicavoxel-xraw",
+    "application/x-minecraft-level-dat",
+    "application/x-minecraft-mcworld",
+    "application/x-minecraft-region",
+    "application/x-minecraft-schematic",
+    "application/x-minecraft-skin",
+    "application/x-nicks-voxel-model",
+    "application/x-openstreetmap-json",
+    "application/x-particubes",
+    "application/x-pixelorama",
+    "application/x-polygon-file-format",
+    "application/x-quake-1",
+    "application/x-quake-1-model",
+    "application/x-quake-2",
+    "application/x-quake-2-model",
+    "application/x-quake-3-model",
+    "application/x-quake-map",
+    "application/x-qubicle-binary",
+    "application/x-qubicle-binary-tree",
+    "application/x-qubicle-project",
+    "application/x-quetoo",
+    "application/x-quetoo-pk3",
+    "application/x-rooms-xyz-thing",
+    "application/x-sandbox-voxedit-block",
+    "application/x-sandbox-voxedit-collection",
+    "application/x-sandbox-voxedit-hierarchy",
+    "application/x-sandbox-voxedit-model",
+    "application/x-sandbox-voxedit-tilemap",
+    "application/x-slab6-vox",
+    "application/x-spritestack",
+    "application/x-starmade-blueprint",
+    "application/x-starmade-template",
+    "application/x-teardown-bin",
+    "application/x-tiberian-sun",
+    "application/x-trenchblocks",
+    "application/x-trove-blueprint",
+    "application/x-ufo-alien-invasion",
+    "application/x-veloren-terrain",
+    "application/x-vengi",
+    "application/x-voxel3d",
+    "application/x-voxelbuilder",
+    "application/x-voxelcdx",
+    "application/x-voxelmax",
+    "image/aseprite",
+    "image/x-3ds",
+    "model/3mf",
+    "model/gltf+json",
+    "model/gltf-binary",
+    "model/obj",
+    "model/stl",
+})
+VOXEL_TO_VENGI_MIMETYPES = frozenset({
+    "application/x-aceofspades",
+    "application/x-aceofspades-workshop",
+    "application/x-animatoon",
+    "application/x-anivoxel",
+    "application/x-benvoxel",
+    "application/x-binvox",
+    "application/x-blockbench",
+    "application/x-bricklink-studio",
+    "application/x-build-engine",
+    "application/x-chronovox",
+    "application/x-crocotile-3d",
+    "application/x-cubeworld",
+    "application/x-cubzh",
+    "application/x-cubzh-world",
+    "application/x-fbx",
+    "application/x-geography-markup-language",
+    "application/x-godot-scene",
+    "application/x-goxel",
+    "application/x-kens-voxel-octree",
+    "application/x-kenshape",
+    "application/x-luanti-minetest",
+    "application/x-luanti-world-edit",
+    "application/x-magicavoxel",
+    "application/x-magicavoxel-xraw",
+    "application/x-minecraft-level-dat",
+    "application/x-minecraft-mcworld",
+    "application/x-minecraft-region",
+    "application/x-minecraft-schematic",
+    "application/x-minecraft-skin",
+    "application/x-nicks-voxel-model",
+    "application/x-openstreetmap-json",
+    "application/x-particubes",
+    "application/x-pixelorama",
+    "application/x-polygon-file-format",
+    "application/x-quake-1",
+    "application/x-quake-1-model",
+    "application/x-quake-2",
+    "application/x-quake-2-model",
+    "application/x-quake-3-model",
+    "application/x-quake-map",
+    "application/x-qubicle-binary",
+    "application/x-qubicle-binary-tree",
+    "application/x-qubicle-project",
+    "application/x-quetoo",
+    "application/x-quetoo-pk3",
+    "application/x-rooms-xyz-thing",
+    "application/x-sandbox-voxedit-block",
+    "application/x-sandbox-voxedit-collection",
+    "application/x-sandbox-voxedit-hierarchy",
+    "application/x-sandbox-voxedit-model",
+    "application/x-sandbox-voxedit-tilemap",
+    "application/x-slab6-vox",
+    "application/x-spritestack",
+    "application/x-starmade-blueprint",
+    "application/x-starmade-template",
+    "application/x-teardown-bin",
+    "application/x-tiberian-sun",
+    "application/x-trenchblocks",
+    "application/x-trove-blueprint",
+    "application/x-ufo-alien-invasion",
+    "application/x-veloren-terrain",
+    "application/x-voxel3d",
+    "application/x-voxelbuilder",
+    "application/x-voxelcdx",
+    "application/x-voxelmax",
+    "image/aseprite",
+    "image/x-3ds",
+    "model/3mf",
+    "model/gltf+json",
+    "model/gltf-binary",
+    "model/obj",
+    "model/stl",
+})
+# END MIMETYPES
+
+
+def _output_vengi_path(path):
+    root, ext = os.path.splitext(path)
+    if ext.lower() == ".vengi":
+        return root + "_converted.vengi"
+    return root + ".vengi"
+
+
+def _local_supported_files(files):
+    selected = []
+    for file_info in files:
+        if file_info.is_directory():
+            continue
+        if file_info.get_mime_type() not in VOXEL_MIMETYPES:
+            continue
+        location = file_info.get_location()
+        path = location.get_path() if location is not None else None
+        if not path:
+            continue
+        selected.append((file_info, path))
+    return selected
+
+
+class VengiConvertExtension(GObject.GObject, Nautilus.MenuProvider):
+    """Provides Nautilus right-click actions for voxel and 3D mesh files."""
+
+    def _on_convert_to_vengi(self, _menu, paths):
+        for path in paths:
+            subprocess.Popen([VOXCONVERT_BIN, "--input", path, "--output", _output_vengi_path(path)])
+
+    def _on_open_voxconvertui(self, _menu, path):
+        subprocess.Popen([VOXCONVERTUI_BIN, path])
+
+    def get_file_items(self, *args):
+        if not args:
+            return []
+        files = args[-1]
+        if not files:
+            return []
+
+        supported = _local_supported_files(files)
+        if len(supported) != len(files):
+            return []
+
+        items = []
+        convertible = [path for info, path in supported if info.get_mime_type() in VOXEL_TO_VENGI_MIMETYPES]
+        if convertible and shutil.which(VOXCONVERT_BIN):
+            item = Nautilus.MenuItem(
+                name="VengiConvert::ToVengi",
+                label="Convert to Voxel Scene (.vengi)",
+                tip="Convert selected file(s) to .vengi using " + VOXCONVERT_BIN,
+            )
+            item.connect("activate", self._on_convert_to_vengi, convertible)
+            items.append(item)
+
+        if len(supported) == 1 and shutil.which(VOXCONVERTUI_BIN):
+            item = Nautilus.MenuItem(
+                name="VengiConvert::VoxConvertUI",
+                label="Convert with VoxConvert UI...",
+                tip="Open file in " + VOXCONVERTUI_BIN,
+            )
+            item.connect("activate", self._on_open_voxconvertui, supported[0][1])
+            items.append(item)
+
+        return items

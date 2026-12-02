@@ -55,7 +55,7 @@ public:
 						bool withColor) const override;
 
 	static const io::FormatDescription &format() {
-		static io::FormatDescription f{"Wavefront Object", "text/plain", {"obj"}, {}, VOX_FORMAT_FLAG_MESH | VOX_FORMAT_FLAG_NORMALS | FORMAT_FLAG_SAVE};
+		static io::FormatDescription f{"Wavefront Object", "model/obj", {"obj"}, {}, VOX_FORMAT_FLAG_MESH | VOX_FORMAT_FLAG_NORMALS | FORMAT_FLAG_SAVE};
 		return f;
 	}
 };

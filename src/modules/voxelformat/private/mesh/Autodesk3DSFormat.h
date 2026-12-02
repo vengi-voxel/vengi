@@ -140,7 +140,7 @@ protected:
 
 public:
 	static const io::FormatDescription &format() {
-		static io::FormatDescription f{"Autodesk 3D Studio", "", {"3ds"}, {}, VOX_FORMAT_FLAG_MESH};
+		static io::FormatDescription f{"Autodesk 3D Studio", "image/x-3ds", {"3ds"}, {}, VOX_FORMAT_FLAG_MESH};
 		return f;
 	}
 };

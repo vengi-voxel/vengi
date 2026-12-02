@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-	<!-- thumbnailer-exclude: image/aseprite;application/x-pixelorama;application/x-blockbench;application/x-crocotile-3d;application/x-godot-scene;text/plain;application/x-quake-map;application/x-ufo-alien-invasion;application/x-quake-1;application/x-quake-2;application/x-quetoo;application/x-quetoo-pk3;application/x-quake-1-model;application/x-quake-2-model;application/x-quake-3-model;application/x-fbx;application/x-autodesk-3d-studio;text/csv;text/plain;application/x-gl-transmission-format;application/x-standard-triangle-language;model/3mf;text/plain;application/xml;application/x-bricklink-studio;application/x-polygon-file-format;application/x-geography-markup-language;application/x-openstreetmap-json;text/plain;image/png -->
+	<!-- thumbnailer-exclude: image/aseprite;application/x-pixelorama;application/x-blockbench;application/x-crocotile-3d;application/x-godot-scene;text/plain;application/x-quake-map;application/x-ufo-alien-invasion;application/x-quake-1;application/x-quake-2;application/x-quetoo;application/x-quetoo-pk3;application/x-quake-1-model;application/x-quake-2-model;application/x-quake-3-model;application/x-fbx;image/x-3ds;text/csv;model/obj;model/gltf+json;model/gltf-binary;model/stl;model/3mf;application/xml;application/x-bricklink-studio;application/x-polygon-file-format;application/x-geography-markup-language;application/x-openstreetmap-json;image/png -->
+	<!-- contextmenu-exclude: text/plain;text/csv;application/xml;image/png -->
+	<!-- contextmenu-to-vengi-exclude: application/x-vengi;text/plain;text/csv;application/xml;image/png -->
 	<mime-type type="application/x-vengi">
 		<comment>Vengi</comment>
 		<glob pattern="*.vengi"/>
@@ -281,7 +283,7 @@
 		<comment>KenShape</comment>
 		<glob pattern="*.kenshape"/>
 	</mime-type>
-	<mime-type type="application/x-autodesk-3d-studio">
+	<mime-type type="image/x-3ds">
 		<comment>Autodesk 3D Studio</comment>
 		<glob pattern="*.3ds"/>
 	</mime-type>
@@ -332,17 +334,23 @@
 		<comment>Luanti World Edit</comment>
 		<glob pattern="*.we"/>
 	</mime-type>
-	<mime-type type="text/plain">
+	<mime-type type="model/obj">
 		<comment>Wavefront Object</comment>
 		<glob pattern="*.obj"/>
 	</mime-type>
-	<mime-type type="application/x-gl-transmission-format">
+	<mime-type type="model/gltf+json">
 		<comment>GL Transmission Format</comment>
 		<glob pattern="*.gltf"/>
 		<glob pattern="*.glb"/>
 		<glob pattern="*.vrm"/>
 	</mime-type>
-	<mime-type type="application/x-standard-triangle-language">
+	<mime-type type="model/gltf-binary">
+		<comment>GL Transmission Format</comment>
+		<glob pattern="*.gltf"/>
+		<glob pattern="*.glb"/>
+		<glob pattern="*.vrm"/>
+	</mime-type>
+	<mime-type type="model/stl">
 		<comment>Standard Triangle Language</comment>
 		<glob pattern="*.stl"/>
 	</mime-type>
