@@ -130,28 +130,20 @@ void TextEditor::DeleteRange(const Coordinates &aStart, const Coordinates &aEnd)
 	if (aEnd == aStart)
 		return;
 
-	auto start = GetCharacterIndex(aStart);
-	auto end = GetCharacterIndex(aEnd);
+	const int start = GetCharacterIndex(aStart);
+	const int end = GetCharacterIndex(aEnd);
 
 	if (aStart.mLine == aEnd.mLine) {
 		auto &line = _lines[aStart.mLine];
-		auto n = GetLineMaxColumn(aStart.mLine);
-		if (aEnd.mColumn >= n)
-			line.erase(start, line.size());
-		else
-			line.erase(start, end);
+		line.erase(start, end - start);
 	} else {
 		auto &firstLine = _lines[aStart.mLine];
 		auto &lastLine = _lines[aEnd.mLine];
 
-		firstLine.erase(start, firstLine.size());
+		firstLine.erase(start, firstLine.size() - start);
 		lastLine.erase(0, end);
-
-		if (aStart.mLine < aEnd.mLine)
-			firstLine.insert(firstLine.end(), lastLine.begin(), lastLine.end());
-
-		if (aStart.mLine < aEnd.mLine)
-			RemoveLine(aStart.mLine + 1, aEnd.mLine + 1);
+		firstLine.insert(firstLine.end(), lastLine.begin(), lastLine.end());
+		RemoveLine(aStart.mLine + 1, aEnd.mLine + 1);
 	}
 
 	_textChanged = true;
@@ -477,7 +469,7 @@ void TextEditor::RemoveLine(int aStart, int aEnd) {
 	}
 	_breakpoints = core::move(btmp);
 
-	_lines.erase(aStart, aEnd);
+	_lines.erase(aStart, aEnd - aStart);
 	core_assert(!_lines.empty());
 
 	_textChanged = true;
