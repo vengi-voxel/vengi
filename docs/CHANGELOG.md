@@ -19,10 +19,15 @@ General:
    - Bump `vengi` file version to 10
    - Implemented optional t-junction fix for mesh exports
    - Added sixel terminal printing support
+   - Improved `3mf` support
 
 VoxEdit:
 
    - Added particle system and editor
+
+VoxConvert:
+
+   - Added filemanager context menu actions for nemo, dolphin and nautilus
 
 ## 0.7.1 (2026-11-29)
 
