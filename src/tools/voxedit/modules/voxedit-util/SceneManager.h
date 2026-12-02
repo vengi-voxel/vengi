@@ -930,6 +930,13 @@ public:
 	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
 							   const scenegraph::SceneGraphNodeBlobData &blobData = {});
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
+	core::String sceneScript() const;
+	bool hasSceneScript() const;
+	bool setSceneScript(const core::String &script);
+	void resetSceneScript();
+	bool sceneScriptEnabled() const;
+	void setSceneScriptEnabled(bool enabled);
+	const core::String &sceneScriptError() const;
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
 	bool nodeRename(const core::UUID &nodeUUID, const core::String &name);

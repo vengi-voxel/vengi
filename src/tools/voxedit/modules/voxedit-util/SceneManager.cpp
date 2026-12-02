@@ -6543,6 +6543,24 @@ bool SceneManager::update(double nowSeconds) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	}
+	if (_sceneGraph.hasScript() && _sceneGraph.scriptEnabled()) {
+		if (_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame())) {
+			if (_sceneGraph.dirty()) {
+				markDirty();
+				_sceneRenderer->clear();
+				_sceneGraph.markClean();
+			}
+			for (const auto &entry : _sceneGraph.scriptDirtyRegions()) {
+				const voxel::Region &region = entry->value;
+				if (!region.isValid()) {
+					continue;
+				}
+				if (const scenegraph::SceneGraphNode *node = sceneGraphNode(entry->key)) {
+					_sceneRenderer->updateNodeRegion(node->uuid(), region);
+				}
+			}
+		}
+	}
 	video::Camera *camera = activeCamera();
 	scenegraph::FrameIndex frameIdx = currentFrame();
 	// TODO: Set to InvalidFrameIndex if transforms should not get applied
@@ -7609,6 +7627,43 @@ bool SceneManager::nodeRemoveProperty(const core::UUID &nodeUUID, const core::St
 		return nodeRemoveProperty(node->id(), key);
 	}
 	return false;
+}
+
+core::String SceneManager::sceneScript() const {
+	return _sceneGraph.script();
+}
+
+bool SceneManager::hasSceneScript() const {
+	return _sceneGraph.hasScript();
+}
+
+bool SceneManager::setSceneScript(const core::String &script) {
+	beforeSceneMutation();
+	if (isLocked()) {
+		return false;
+	}
+	if (!_sceneGraph.setScript(script)) {
+		return false;
+	}
+	_mementoHandler->markNodePropertyChange(_sceneGraph, _sceneGraph.root());
+	markDirty();
+	return true;
+}
+
+void SceneManager::resetSceneScript() {
+	_sceneGraph.resetScript();
+}
+
+bool SceneManager::sceneScriptEnabled() const {
+	return _sceneGraph.scriptEnabled();
+}
+
+void SceneManager::setSceneScriptEnabled(bool enabled) {
+	_sceneGraph.setScriptEnabled(enabled);
+}
+
+const core::String &SceneManager::sceneScriptError() const {
+	return _sceneGraph.scriptError();
 }
 
 bool SceneManager::nodeSetIKConstraint(int nodeId, const scenegraph::IKConstraint &constraint) {
