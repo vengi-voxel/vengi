@@ -32,8 +32,10 @@
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
 #include "core/UUID.h"
+#include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "io/Archive.h"
+#include "io/File.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "io/FormatDescription.h"
@@ -4366,6 +4368,34 @@ void SceneManager::construct() {
 			}
 		}).setHelp(_("Executes a lua script"))
 			.setArgumentCompleter(voxelgenerator::scriptCompleter(_filesystem));
+
+	command::Command::registerCommand("scenesetscript")
+		.addArg({"file", command::ArgType::String, false, "", "Path to a Lua source file on the VoxEdit host"})
+		.setHandler([&](const command::CommandArgs &args) {
+			const core::String &path = args.str("file");
+			const io::FilePtr file = _filesystem->open(path, io::FileMode::SysRead);
+			const long length = file->length();
+			if (length <= 0 || (size_t)length > scenegraph::SceneGraphNode::MaxBlobBytes) {
+				Log::error("Scene script file must be readable, non-empty and at most %zu bytes: %s",
+						   scenegraph::SceneGraphNode::MaxBlobBytes, path.c_str());
+				return;
+			}
+			core::Buffer<char> bytes(length + 1);
+			if (file->read(bytes.data(), (int)bytes.size()) != length) {
+				Log::error("Failed to read scene script file: %s", path.c_str());
+				return;
+			}
+			const core::String source(bytes.data(), (size_t)length);
+			if (source.size() != (size_t)length) {
+				Log::error("Scene script file contains a NUL byte: %s", path.c_str());
+				return;
+			}
+			if (!setSceneScript(source)) {
+				Log::error("Failed to set the scene script from %s", path.c_str());
+				return;
+			}
+			Log::info("Imported scene script from %s", path.c_str());
+		}).setHelp(_("Import Lua source into the active scene"));
 
 	for (int i = 0; i < lengthof(DIRECTIONS); ++i) {
 		command::Command::registerActionButton(
