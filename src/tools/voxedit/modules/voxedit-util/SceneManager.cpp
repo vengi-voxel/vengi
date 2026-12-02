@@ -3585,7 +3585,8 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 	if (nodesAdded == 0) {
 		const int modelSize = 128;
 		if (_sceneGraph.empty(scenegraph::SceneGraphNodeType::Point) && !hasParticleEmitters &&
-			_sceneGraph.empty(scenegraph::SceneGraphNodeType::Light)) {
+			_sceneGraph.empty(scenegraph::SceneGraphNodeType::Light) &&
+			_sceneGraph.empty(scenegraph::SceneGraphNodeType::Data)) {
 			Log::warn("Failed to load any model volumes");
 			const voxel::Region &region = voxel::Region::fromSize(modelSize);
 			newScene(true, "", region);

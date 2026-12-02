@@ -71,6 +71,7 @@ Node types are:
 * `Point`
 * `ParticleEmitter` (since version 10)
 * `Light` (since version 11)
+* `Data` (embedded binary data with a `mimetype` property, supported in version 11)
 
 Each node has the FourCC `ENDN` at its end
 
@@ -194,6 +195,6 @@ Optional binary node payloads are stored in `BLOB` chunks on the owning node (si
 > Note: Unknown `SubType` tags are skipped by advancing `Size` bytes so new binary node payloads can be added without breaking older readers of version 10.
 
 * **FourCC**: `BLOB`
-* **SubType**: 4-byte FourCC tag (`SPRT` for raw PNG sprite bytes on `ParticleEmitter` nodes)
+* **SubType** is a 4-byte FourCC tag. Use `SPRT` for PNG bytes on a `ParticleEmitter`, `LUAS` for Lua source on the root, and `DATA` for bytes on a `Data` node.
 * **Size**: 4-byte unsigned integer
 * **Data**: Raw `Size` bytes

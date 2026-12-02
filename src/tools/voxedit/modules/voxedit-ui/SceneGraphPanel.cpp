@@ -158,6 +158,9 @@ bool SceneGraphPanel::isFiltered(const scenegraph::SceneGraphNode &node) const {
 		if (_filterType == scenegraph::SceneGraphNodeType::ParticleEmitter && !node.isParticleEmitterNode()) {
 			return true;
 		}
+		if (_filterType == scenegraph::SceneGraphNodeType::Data && !node.isDataNode()) {
+			return true;
+		}
 		if (_filterType == scenegraph::SceneGraphNodeType::Point && !node.isPointNode()) {
 			return true;
 		}
@@ -438,7 +441,8 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 																  scenegraph::SceneGraphNodeType::ModelReference,
 																  scenegraph::SceneGraphNodeType::Point,
 																  scenegraph::SceneGraphNodeType::ParticleEmitter,
-																  scenegraph::SceneGraphNodeType::Light};
+																  scenegraph::SceneGraphNodeType::Light,
+																  scenegraph::SceneGraphNodeType::Data};
 			const float modeMaxWidth = ImGui::CalcComboWidth(_(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]));
 			ImGui::SetNextItemWidth(modeMaxWidth);
 			if (ImGui::BeginCombo("##filtertype", _(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]))) {

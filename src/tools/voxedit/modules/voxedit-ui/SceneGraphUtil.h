@@ -17,6 +17,8 @@ inline const char *nodeIcon(scenegraph::SceneGraphNodeType type) {
 		return ICON_LC_BOXES;
 	case scenegraph::SceneGraphNodeType::ParticleEmitter:
 		return ICON_LC_SPARKLES;
+	case scenegraph::SceneGraphNodeType::Data:
+		return ICON_LC_FILE_BOX;
 	case scenegraph::SceneGraphNodeType::Point:
 		return ICON_LC_POINTER;
 	case scenegraph::SceneGraphNodeType::Root:

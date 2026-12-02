@@ -120,6 +120,7 @@ public:
 	bool isGroupNode() const;
 	bool isRootNode() const;
 	bool isPointNode() const;
+	bool isDataNode() const;
 	bool isParticleEmitterNode() const;
 
 	void fixErrors();
@@ -380,6 +381,10 @@ inline void SceneGraphNode::removeIkConstraint() {
 
 inline const SceneGraphNodeBlobData &SceneGraphNode::blobData() const {
 	return _blobData;
+}
+
+inline bool SceneGraphNode::isDataNode() const {
+	return _type == SceneGraphNodeType::Data;
 }
 
 inline bool SceneGraphNode::hasBlobData() const {

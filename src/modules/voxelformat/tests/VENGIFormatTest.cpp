@@ -6,6 +6,7 @@
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
 #include "core/FourCC.h"
+#include "core/ScopedPtr.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
 #include "io/StreamArchive.h"
@@ -16,6 +17,7 @@
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "util/VarUtil.h"
 #include "voxel/ChunkMesh.h"
@@ -466,6 +468,56 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 	const scenegraph::SceneGraphNode *loaded = sceneGraphLoad.firstModelNode();
 	ASSERT_NE(nullptr, loaded);
 	EXPECT_EQ(color::RGBA(11, 22, 33, 255), loaded->palette().color(1));
+}
+
+TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	node.setProperty("mimetype", "application/octet-stream");
+	const uint8_t bytes[] = {42, 0, 17};
+	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
+	const core::UUID uuid = node.uuid();
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(node)));
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
+	scenegraph::SceneGraphNodeLight lightNode;
+	lightNode.setLightType(scenegraph::LightType::Directional);
+	lightNode.setIntensity(2.0f);
+	const core::UUID lightUUID = lightNode.uuid();
+	for (const bool withLight : {false, true}) {
+		SCOPED_TRACE(withLight);
+		if (withLight) {
+			ASSERT_NE(InvalidNodeId, graph.emplace(core::move(lightNode)));
+		}
+		const core::String filename = withLight ? "data-and-light.vengi" : "data-only.vengi";
+		ASSERT_TRUE(saveFormat(graph, filename, &VENGIFormat::format(), archive, testSaveCtx));
+		{
+			core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(filename));
+			ASSERT_TRUE(stream);
+			stream->seek(sizeof(uint32_t));
+			io::ZipReadStream payload(*stream, stream->size());
+			uint32_t version = 0;
+			ASSERT_NE(-1, payload.readUInt32(version));
+			EXPECT_EQ(11u, version);
+		}
+
+		scenegraph::SceneGraph loaded;
+		io::FileDescription description;
+		description.set(filename);
+		ASSERT_TRUE(loadFormat(description, archive, loaded, testLoadCtx));
+		const auto *data = loaded.findNodeByUUID(uuid);
+		ASSERT_TRUE(data && data->isDataNode());
+		EXPECT_EQ("application/octet-stream", data->property("mimetype"));
+		ASSERT_TRUE(data->hasBlobData());
+		ASSERT_EQ(sizeof(bytes), data->blobData()->size());
+		EXPECT_EQ(0, core_memcmp(bytes, data->blobData()->data(), sizeof(bytes)));
+		EXPECT_FALSE(loaded.hasScript());
+		if (withLight) {
+			const auto *light = loaded.findNodeByUUID(lightUUID);
+			ASSERT_TRUE(light && light->isLightNode());
+			EXPECT_EQ(scenegraph::LightType::Directional, scenegraph::toLightNode(*light).lightType());
+			EXPECT_FLOAT_EQ(2.0f, scenegraph::toLightNode(*light).intensity());
+		}
+	}
 }
 
 } // namespace voxelformat

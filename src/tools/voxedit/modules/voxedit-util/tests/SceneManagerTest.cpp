@@ -3831,6 +3831,22 @@ TEST_F(SceneManagerTest, testNewPointBecomesActive) {
 	EXPECT_NEAR(world[3][2], 5.0f, 0.001f);
 }
 
+TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	const core::UUID uuid = node.uuid();
+	const uint8_t bytes[] = {42, 0, 17};
+	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
+	ASSERT_NE(InvalidNodeId, scene.emplace(core::move(node)));
+
+	ASSERT_TRUE(_sceneMgr->loadSceneGraph(core::move(scene)));
+	const auto *loaded = _sceneMgr->sceneGraph().findNodeByUUID(uuid);
+	ASSERT_TRUE(loaded && loaded->isDataNode());
+	ASSERT_TRUE(loaded->hasBlobData());
+	EXPECT_EQ(sizeof(bytes), loaded->blobData()->size());
+	EXPECT_EQ(1u, _sceneMgr->sceneGraph().size());
+}
+
 TEST_F(SceneManagerTest, testLoadParticleOnlySceneGraph) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNodeParticleEmitter emitter;

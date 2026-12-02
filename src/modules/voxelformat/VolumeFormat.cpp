@@ -477,7 +477,9 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	const int models = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Model);
 	const int points = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Point) +
 		(int)newSceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter);
-	if (models == 0 && points == 0 && newSceneGraph.empty(scenegraph::SceneGraphNodeType::Light)) {
+	const int lights = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Light);
+	const int data = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Data);
+	if (models == 0 && points == 0 && lights == 0 && data == 0) {
 		Log::error("Failed to load model file %s. Scene graph "
 				   "doesn't contain models.",
 				   filename.c_str());
@@ -485,7 +487,8 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	}
 	const uint64_t msEnd = timeProvider->systemMillis();
 	const uint64_t msDiff = msEnd - msStart;
-	Log::info("Load file %s with %i model nodes and %i point nodes (%ums)", filename.c_str(), models, points, (uint32_t)msDiff);
+	Log::info("Load file %s with %i model, %i point, %i light and %i data nodes (%ums)", filename.c_str(),
+			  models, points, lights, data, (uint32_t)msDiff);
 	const core::String &ext = core::string::extractExtension(filename);
 	if (!ext.empty()) {
 		metric::count("load", 1, {{"type", ext.toLower()}});
@@ -549,10 +552,11 @@ bool isModelFormat(const core::String &filename) {
 
 bool saveFormat(scenegraph::SceneGraph &sceneGraph, const core::String &filename, const io::FormatDescription *desc,
 				const io::ArchivePtr &archive, const SaveContext &ctx) {
+	const bool isVengi = io::isA(filename, VENGIFormat::format());
 	const bool hasExportableLights = !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light) &&
-		(io::isA(filename, GLTFFormat::format()) || io::isA(filename, FBXFormat::format()) ||
-		 io::isA(filename, VENGIFormat::format()));
-	if (sceneGraph.empty() && !hasExportableLights) {
+		(isVengi || io::isA(filename, GLTFFormat::format()) || io::isA(filename, FBXFormat::format()));
+	const bool hasExportableData = isVengi && !sceneGraph.empty(scenegraph::SceneGraphNodeType::Data);
+	if (sceneGraph.empty() && !hasExportableLights && !hasExportableData) {
 		Log::error("Failed to save model file %s - no volumes given", filename.c_str());
 		return false;
 	}

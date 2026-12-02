@@ -1104,6 +1104,10 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 			node.release();
 			return InvalidNodeId;
 		}
+		if (parentIter->value.isDataNode()) {
+			node.release();
+			return InvalidNodeId;
+		}
 		Log::debug("Add child %i to node %i", nodeId, parent);
 		parentIter->value.addChild(node.uuid());
 		node.setParent(parentIter->value.uuid());
@@ -1200,7 +1204,7 @@ bool SceneGraph::changeParent(int nodeId, int newParentId, NodeMoveFlag flag) {
 		return false;
 	}
 	SceneGraphNode &newParent = node(newParentId);
-	if (!newParent.addChild(n.uuid())) {
+	if (newParent.isDataNode() || !newParent.addChild(n.uuid())) {
 		oldParent->addChild(n.uuid());
 		return false;
 	}
