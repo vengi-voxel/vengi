@@ -6,6 +6,7 @@
 #include "app/tests/AbstractTest.h"
 #include "core/collection/DynamicArray.h"
 #include "io/BufferedReadWriteStream.h"
+#include "io/FormatDescription.h"
 #include "json/JSON.h"
 #include "math/Bezier.h"
 #include "palette/Palette.h"
@@ -92,6 +93,29 @@ TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
 	g.shutdown();
+}
+
+TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
+	scenegraph::SceneGraph graph;
+	const core::String luaMime = io::format::lua()->mimeType();
+	run(graph, core::String::format(R"(
+		function main()
+			local data = g_scenegraph.addData("rules", "%s", "return { steps = 2 }", "scene-module")
+			assert(data:name() == "rules")
+			local asset = g_scenegraph.addData("asset", "application/octet-stream", "a\0b")
+			assert(asset:name() == "asset")
+		end
+	)", luaMime.c_str()));
+	const auto *module = graph.rootDataNode("rules");
+	ASSERT_NE(nullptr, module);
+	EXPECT_TRUE(module->isDataNode());
+	EXPECT_EQ("scene-module", module->property("role"));
+	EXPECT_EQ(luaMime, module->property("mimetype"));
+	const auto *asset = graph.rootDataNode("asset");
+	ASSERT_NE(nullptr, asset);
+	ASSERT_TRUE(asset->hasBlobData());
+	ASSERT_EQ(3u, asset->blobData()->size());
+	EXPECT_EQ(0u, asset->blobData()->data()[1]);
 }
 
 TEST_F(LUAApiTest, testExecute) {

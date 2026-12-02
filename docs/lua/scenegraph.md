@@ -8,6 +8,7 @@ Global: `g_scenegraph`
 | -------- | ----------- |
 | `activeAnimation()` | Get the name of the active animation. |
 | `addAnimation(name)` | Add a new animation to the scene graph. |
+| `addData(name, mime, bytes, role)` | Add a uniquely named Data node under the scene root. Save as VENGI to keep it in the scene. |
 | `align(padding)` | Align all nodes in the scene graph. |
 | `animations()` | Get all animation names. |
 | `detectBodyPartSide(name)` | Detect left/right from a node name. |
@@ -50,6 +51,25 @@ Add a new animation to the scene graph.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if animation was added successfully. |
+
+### addData
+
+Add a uniquely named Data node under the scene root. Save as VENGI to keep it in the scene.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` | Name of the Data node. |
+| `mime` | `string` | MIME type of the bytes. |
+| `bytes` | `string` | Binary data, up to 1 MiB. |
+| `role` | `string` | Optional Data node role. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `node` | The embedded Data node. |
 
 ### align
 

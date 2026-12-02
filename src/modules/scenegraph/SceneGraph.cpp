@@ -1442,6 +1442,30 @@ void SceneGraph::clear() {
 	_region = voxel::Region::InvalidRegion;
 }
 
+const SceneGraphNode *SceneGraph::rootDataNode(const core::String &name, bool *ambiguous) const {
+	if (ambiguous) {
+		*ambiguous = false;
+	}
+	if (!hasNode(0)) {
+		return nullptr;
+	}
+	const SceneGraphNode *data = nullptr;
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *node = findNodeByUUID(uuid);
+		if (!node || !node->isDataNode() || node->name() != name) {
+			continue;
+		}
+		if (data) {
+			if (ambiguous) {
+				*ambiguous = true;
+			}
+			return nullptr;
+		}
+		data = node;
+	}
+	return data;
+}
+
 const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
 	if (ambiguous) {
 		*ambiguous = false;
