@@ -86,6 +86,11 @@ endif()
 
 set(LIB video)
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES image)
+if (USE_VK_RENDERER)
+	# Use the Khronos headers bundled with SDL for Vulkan types/enums so
+	# flextVk matches imgui_impl_vulkan and SDL under LTO (-Wodr).
+	target_include_directories(${LIB} PUBLIC ${ROOT_DIR}/contrib/libs/sdl3/src/video/khronos)
+endif()
 if (USE_GL_RENDERER)
 	set(OpenGL_GL_PREFERENCE GLVND)
 	find_package(OpenGL)
