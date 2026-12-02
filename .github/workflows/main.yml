@@ -436,6 +436,15 @@ jobs:
             path: build/android_sdk
             key: android-sdk-30.0.16248370-37-37.0.0
 
+        - name: Cache Gradle
+          uses: actions/cache@v6
+          with:
+            path: |
+              ~/.gradle/caches
+              ~/.gradle/wrapper
+            key: android-gradle-${{ hashFiles('android-project/**/*.gradle*', 'android-project/gradle/wrapper/gradle-wrapper.properties') }}
+            restore-keys: android-gradle-
+
         - name: Build VoxEdit APK
           env:
             ANDROID_ABI: arm64-v8a
