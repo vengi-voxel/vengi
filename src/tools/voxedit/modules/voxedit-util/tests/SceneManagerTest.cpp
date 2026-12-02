@@ -306,6 +306,31 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
 }
 
+TEST_F(SceneManagerTest, testSceneScriptTimeoutHonorsCVar) {
+	const core::VarPtr timeout = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis);
+	ASSERT_EQ(100, timeout->intVal());
+	timeout->setVal(1);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			while true do
+				assert(#string.rep("x", 256000) > 0)
+			end
+		end
+		function tick()
+			g_scenegraph.get():setProperty("tick", "ran")
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().contains("exceeded the 1 ms time limit"))
+		<< _sceneMgr->sceneScriptError().c_str();
+	const double duration = _sceneMgr->sceneGraph().scriptLastUpdateMillis();
+	EXPECT_GE(duration, 1.0);
+	EXPECT_TRUE(_sceneMgr->sceneGraph().node(_sceneMgr->activeNode()).property("tick").empty());
+	_sceneMgr->update(0.032);
+	EXPECT_EQ(duration, _sceneMgr->sceneGraph().scriptLastUpdateMillis());
+}
+
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(_sceneMgr->activeNode());

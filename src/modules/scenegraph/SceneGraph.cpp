@@ -1589,6 +1589,10 @@ const core::String &SceneGraph::scriptError() const {
 	return _scriptRuntime->error();
 }
 
+double SceneGraph::scriptLastUpdateMillis() const {
+	return _scriptRuntime ? _scriptRuntime->lastUpdateMillis() : -1.0;
+}
+
 const SceneScriptChanges &SceneGraph::scriptChanges() const {
 	if (_scriptRuntime == nullptr) {
 		static const SceneScriptChanges empty;
@@ -1597,7 +1601,7 @@ const SceneScriptChanges &SceneGraph::scriptChanges() const {
 	return _scriptRuntime->changes();
 }
 
-bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
+bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, int timeoutMillis) {
 	invalidateScriptApproval();
 	if (!_approvedScript) {
 		return false;
@@ -1605,7 +1609,7 @@ bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameId
 	if (_scriptRuntime == nullptr) {
 		_scriptRuntime = new SceneGraphScript();
 	}
-	return _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx);
+	return _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx, timeoutMillis);
 }
 
 bool SceneGraph::hasMoreThanOnePalette() const {

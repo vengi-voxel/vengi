@@ -82,6 +82,7 @@
 #include "voxelrender/RenderUtil.h"
 #include "voxelutil/FillHollow.h"
 #include <float.h>
+#include <limits.h>
 #include "voxelutil/Hollow.h"
 #include "voxelutil/Picking.h"
 #include "voxelutil/Raycast.h"
@@ -4115,6 +4116,11 @@ core::UUID SceneManager::toNodeUUID(const command::CommandArgs &args, const core
 }
 
 void SceneManager::construct() {
+	const core::VarDef sceneScriptTimeout(cfg::VoxEditSceneScriptTimeoutMillis, scenegraph::SceneScriptDefaultTimeoutMillis,
+										 1, INT_MAX, N_("Scene script time limit"),
+										 N_("Maximum time in milliseconds for one scene script update"));
+	core::registerVar(sceneScriptTimeout);
+
 	const core::VarDef voxEditPaletteColorSize(cfg::VoxEditPaletteColorSize, 1.0f, 0.5f, 4.0f, N_("Palette color size"), N_("Palette color cell size relative to the UI frame height"));
 	core::Var::registerVar(voxEditPaletteColorSize);
 	const core::VarDef voxEditColorWheel(cfg::VoxEditColorWheel, false, N_("Color wheel"), N_("Use the color wheel in the palette color editing"));
@@ -6548,7 +6554,7 @@ bool SceneManager::update(double nowSeconds) {
 	}
 	if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
-		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame());
+		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal());
 		const auto &changes = _sceneGraph.scriptChanges();
 		if (!changes.empty()) {
 			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");

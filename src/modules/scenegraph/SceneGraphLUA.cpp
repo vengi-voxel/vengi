@@ -5141,7 +5141,12 @@ constexpr const char *VolumeMeta = "SceneScriptVolume";
 constexpr const char *PaletteMeta = "SceneScriptPalette";
 
 SceneScriptLuaContext &context(lua_State *s) {
-	return **(SceneScriptLuaContext **)lua_getextraspace(s);
+	return SceneScriptLuaContext::get(s);
+}
+
+int queryLimit(lua_State *s) {
+	context(s).checkDeadline();
+	return luaL_error(s, "Scene script query budget exceeded");
 }
 
 int checkedInt(lua_State *s, int arg, lua_Integer min, lua_Integer max) {
@@ -5240,7 +5245,7 @@ int getByName(lua_State *s) {
 	SceneGraph &graph = bindingGraph<Access>(s);
 	if constexpr (Access == LuaAccess::SceneScript) {
 		if (!context(s).spendWork(graph.nodeSize())) {
-			return luaL_error(s, "Scene script query budget exceeded");
+			return queryLimit(s);
 		}
 	}
 	return pushNode<Access>(s, graph.findNodeByName(name));
@@ -5260,7 +5265,7 @@ int nodeIds(lua_State *s) {
 	if constexpr (Access == LuaAccess::SceneScript) {
 		role = luaL_optstring(s, 1, "");
 		if (!context(s).spendWork(graph.nodeSize())) {
-			return luaL_error(s, "Scene script query budget exceeded");
+			return queryLimit(s);
 		}
 	}
 	lua_newtable(s);
@@ -5485,7 +5490,7 @@ const char *dataName(lua_State *s) {
 const SceneGraphNode *namedData(lua_State *s, const char *name) {
 	SceneScriptLuaContext &ctx = context(s);
 	if (!ctx.spendWork(ctx.graph.root().children().size())) {
-		luaL_error(s, "Scene script query budget exceeded");
+		queryLimit(s);
 	}
 	return ctx.graph.rootDataNode(name);
 }
@@ -5499,7 +5504,7 @@ int embeddedData(lua_State *s) {
 	const auto &blob = node->blobData();
 	const size_t size = blob ? blob->size() : 0;
 	if (!context(s).spendWork((size + 63) / 64)) {
-		return luaL_error(s, "Scene script query budget exceeded");
+		return queryLimit(s);
 	}
 	const auto &properties = node->properties();
 	const auto entry = properties.find("mimetype");
@@ -5527,7 +5532,7 @@ int embeddedModule(lua_State *s) {
 	}
 	const auto &blob = node->blobData();
 	if (!context(s).spendWork((blob->size() + 63) / 64)) {
-		return luaL_error(s, "Scene script query budget exceeded");
+		return queryLimit(s);
 	}
 	lua_pushboolean(s, false);
 	lua_setfield(s, -2, name);
@@ -5566,7 +5571,7 @@ int raycast(lua_State *s) {
 	math::Vec3f normal(0.0f);
 	for (const auto *entry : ctx.graph.nodes()) {
 		if (!ctx.spendWork()) {
-			return luaL_error(s, "Scene script query budget exceeded");
+			return queryLimit(s);
 		}
 		const SceneGraphNode &node = entry->value;
 		if (!node.isAnyModelNode() || !node.visible() || node.opacity() <= 0.0f || node.id() == ignore) {
@@ -5592,7 +5597,7 @@ int raycast(lua_State *s) {
 			return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
 		});
 		if (exhausted) {
-			return luaL_error(s, "Scene script query budget exceeded");
+			return queryLimit(s);
 		}
 		if (result.isInterrupted() && (result.fract < fraction ||
 									   (result.fract == fraction && (!hit || node.id() < hit->id())))) {

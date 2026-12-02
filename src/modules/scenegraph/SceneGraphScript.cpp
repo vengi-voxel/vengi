@@ -11,9 +11,16 @@ namespace scenegraph {
 namespace {
 
 constexpr int MaxInstructions = 1000000;
+constexpr int HookInterval = 1000;
 constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
-void instructionLimit(lua_State *s, lua_Debug *) {
-	luaL_error(s, "Scene script exceeded instruction limit");
+
+void checkLimits(lua_State *s, lua_Debug *) {
+	SceneScriptLuaContext &ctx = SceneScriptLuaContext::get(s);
+	ctx.checkDeadline();
+	ctx.remainingInstructions -= HookInterval;
+	if (ctx.remainingInstructions <= 0) {
+		luaL_error(s, "Scene script exceeded instruction limit");
+	}
 }
 
 int invokeCallback(lua_State *s, const char *name) {
@@ -59,6 +66,7 @@ void SceneGraphScript::reset() {
 	_lua.shutdown();
 	_changes.clear();
 	_error.clear();
+	_lastUpdateMillis = -1.0;
 	_loaded = false;
 	_hasTick = true;
 	_failed = false;
@@ -66,15 +74,35 @@ void SceneGraphScript::reset() {
 
 bool SceneGraphScript::call(int arguments, int results) {
 	lua_State *s = _lua.state();
-	lua_sethook(s, instructionLimit, LUA_MASKCOUNT, MaxInstructions);
+	SceneScriptLuaContext &ctx = SceneScriptLuaContext::get(s);
+	if (!checkDeadline(ctx)) {
+		lua_settop(s, 0);
+		return false;
+	}
+	ctx.remainingInstructions = MaxInstructions;
+	lua_sethook(s, checkLimits, LUA_MASKCOUNT, HookInterval);
 	const int result = lua_pcall(s, arguments, results, 0);
 	lua_sethook(s, nullptr, 0, 0);
 	if (result == LUA_OK) {
-		return true;
+		if (checkDeadline(ctx)) {
+			return true;
+		}
+		lua_pop(s, results);
+		return false;
 	}
 	const char *message = lua_type(s, -1) == LUA_TSTRING ? lua_tostring(s, -1) : nullptr;
 	_error = message ? message : "Scene script error";
 	lua_pop(s, 1);
+	_failed = true;
+	Log::error("Scene script: %s", _error.c_str());
+	return false;
+}
+
+bool SceneGraphScript::checkDeadline(const SceneScriptLuaContext &context) {
+	if (!context.timedOut()) {
+		return true;
+	}
+	_error = core::String::format(SceneScriptLuaContext::TimeoutError, context.timeoutMillis);
 	_failed = true;
 	Log::error("Scene script: %s", _error.c_str());
 	return false;
@@ -94,14 +122,22 @@ bool SceneGraphScript::open() {
 }
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
-							double nowSeconds, FrameIndex frameIdx) {
+							double nowSeconds, FrameIndex frameIdx, int timeoutMillis) {
 	_changes.clear();
-	if (_failed || (!_loaded && !open())) {
+	if (_failed || (_loaded && !_hasTick)) {
+		return false;
+	}
+	const uint64_t started = core::TimeProvider::highResTime();
+	if (!_loaded && !open()) {
+		_lastUpdateMillis = SceneScriptLuaContext::elapsedMillis(started);
 		return false;
 	}
 
 	lua_State *s = _lua.state();
-	SceneScriptLuaContext ctx(s, sceneGraph, _changes, frameIdx);
+	SceneScriptLuaContext ctx(s, sceneGraph, _changes, frameIdx, started, timeoutMillis, _lastUpdateMillis);
+	if (!checkDeadline(ctx)) {
+		return false;
+	}
 	if (!_loaded) {
 		_loaded = true;
 		if (luaL_loadbufferx(s, (const char *)blob->data(), blob->size(), "scene_script", "t") != LUA_OK) {
@@ -119,10 +155,6 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 			return false;
 		}
 	}
-	if (!_hasTick) {
-		return false;
-	}
-
 	lua_pushcfunction(s, [](lua_State *state) { return invokeCallback(state, "tick"); });
 	lua_pushnumber(s, deltaSeconds);
 	lua_pushnumber(s, nowSeconds);

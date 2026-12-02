@@ -223,6 +223,12 @@ the embedded module sources for review. In a network session the host runs the a
 script and distributes its scene edits. Approval and Lua variables stay local.
 
 `init()` runs once after approval and `tick(dt, now, frame)` runs on each editor update.
+
+Scene Settings shows the duration of the last script update. The
+`ve_scenescripttimeoutms` CVar defaults to 100 ms. Module loading, `init()`, and
+`tick()` share that time limit during an update. A timeout stops the script until
+it is reset or re-enabled. Edits made before a timeout remain undoable.
+
 `dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs, or
 `g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
 Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.

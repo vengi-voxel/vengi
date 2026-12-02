@@ -59,6 +59,7 @@ struct SceneScriptNodeChanges {
 	bool properties = false;
 };
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
+constexpr int SceneScriptDefaultTimeoutMillis = 100;
 
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
@@ -420,8 +421,10 @@ public:
 	bool scriptEnabled() const;
 	void setScriptEnabled(bool enabled);
 	const core::String &scriptError() const;
+	double scriptLastUpdateMillis() const;
 	const SceneScriptChanges &scriptChanges() const;
-	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0);
+	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0,
+			  int timeoutMillis = SceneScriptDefaultTimeoutMillis);
 
 	class iterator {
 	private:

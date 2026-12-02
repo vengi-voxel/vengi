@@ -134,6 +134,15 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		}
 
 		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		if (_sceneMgr->hasSceneScript()) {
+			const int limitMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
+			const double lastUpdateMillis = graph.scriptLastUpdateMillis();
+			if (lastUpdateMillis >= 0.0) {
+				ImGui::Text(_("Last scene script update %.2f ms (limit %d ms)"), lastUpdateMillis, limitMillis);
+			} else {
+				ImGui::Text(_("Scene script time limit %d ms"), limitMillis);
+			}
+		}
 		for (const core::UUID &uuid : graph.root().children()) {
 			const scenegraph::SceneGraphNode *module = graph.findNodeByUUID(uuid);
 			if (!module || !module->isSceneScriptModule()) {

@@ -86,6 +86,7 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		ctx->ItemClick("Enable scene script");
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), true);
+		IM_CHECK(_sceneMgr->sceneGraph().scriptLastUpdateMillis() >= 0.0);
 		ctx->ItemClick("Enable scene script");
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), false);
