@@ -10,6 +10,7 @@ set(SRCS
 	Physics.h Physics.cpp
 	SceneGraph.h SceneGraph.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
+	SceneGraphLUA.h SceneGraphLUA.cpp
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h
 	SceneGraphKeyFrame.h
@@ -25,7 +26,7 @@ set(SRCS
 	SceneUtil.h SceneUtil.cpp
 	SceneGraphListener.h
 )
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil commonlua)
 
 set(TEST_SRCS
 	tests/FrameTransformTest.cpp

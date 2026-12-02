@@ -11,6 +11,7 @@
 #include "core/collection/DynamicArray.h"
 #include "io/Filesystem.h"
 #include "noise/Noise.h"
+#include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxel/Region.h"
 
@@ -88,7 +89,7 @@ struct LUAScript {
 
 enum class ScriptState { Running, Finished, Inactive, Error };
 
-using LuaDirtyRegions = core::DynamicMap<int, voxel::Region>;
+using LuaDirtyRegions = scenegraph::LuaDirtyRegions;
 
 class LUAApi : public core::IComponent {
 private:
@@ -176,7 +177,7 @@ void luaVoxel_prepareState(lua_State *s);
 /**
  * @brief Set a global light userdata pointer on the Lua state
  */
-void luaVoxel_setGlobalData(lua_State *L, const char *name, void *userData);
+using scenegraph::luaVoxel_setGlobalData;
 
 /**
  * @brief Push script arguments onto the Lua stack according to their parameter descriptions
@@ -186,20 +187,20 @@ bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &arg
 					   const palette::Palette &palette);
 
 const char *luaVoxel_globalnoise();
-const char *luaVoxel_globaldirtyregions();
-const char *luaVoxel_globalscenegraph();
+using scenegraph::luaVoxel_globaldirtyregions;
+using scenegraph::luaVoxel_globalscenegraph;
 
 /**
  * @brief Push a scene graph node as userdata onto the Lua stack
  * @return number of values pushed (1 on success, 0 on failure)
  */
-int luaVoxel_pushscenegraphnode(lua_State *s, scenegraph::SceneGraphNode &node);
+using scenegraph::luaVoxel_pushscenegraphnode;
 
 /**
  * @brief Push a region as userdata onto the Lua stack (with __gc)
  * @return number of values pushed (1 on success, 0 on failure)
  */
-int luaVoxel_pushregion(lua_State *s, const voxel::Region &region);
+using scenegraph::luaVoxel_pushregion;
 
 inline auto scriptCompleter(const io::FilesystemPtr &filesystem) {
 	return [=](const core::String &str, core::DynamicArray<core::String> &matches) -> int {
