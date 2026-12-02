@@ -1,0 +1,181 @@
+/**
+ * @file
+ */
+
+#include "app/tests/AbstractTest.h"
+#include "palette/Palette.h"
+#include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNode.h"
+#include "voxel/RawVolume.h"
+#include "voxel/Voxel.h"
+
+namespace scenegraph {
+
+class SceneGraphScriptTest : public app::AbstractTest {
+protected:
+	int addModelNode(SceneGraph &sceneGraph, const char *name = "model") {
+		SceneGraphNode node(SceneGraphNodeType::Model);
+		node.setName(name);
+		node.createVolume(voxel::Region(0, 0, 0, 3, 3, 3));
+		palette::Palette pal;
+		pal.setSize(8);
+		pal.setColor(1, color::RGBA(255, 0, 0, 255));
+		pal.setColor(2, color::RGBA(0, 255, 0, 255));
+		pal.setColor(3, color::RGBA(0, 0, 255, 255));
+		pal.setColor(4, color::RGBA(255, 255, 0, 255));
+		node.setPalette(pal);
+		return sceneGraph.emplace(core::move(node));
+	}
+};
+
+TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
+	SceneGraph sceneGraph;
+	EXPECT_FALSE(sceneGraph.hasScript());
+	EXPECT_TRUE(sceneGraph.script().empty());
+
+	const core::String src = "function tick(dt, now, frame)\nend\n";
+	ASSERT_TRUE(sceneGraph.setScript(src));
+	EXPECT_TRUE(sceneGraph.hasScript());
+	EXPECT_EQ(src, sceneGraph.script());
+
+	sceneGraph.clearScript();
+	EXPECT_FALSE(sceneGraph.hasScript());
+	EXPECT_TRUE(sceneGraph.script().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
+	SceneGraph sceneGraph;
+	const int nodeId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, nodeId);
+
+	const core::String script = R"(
+		local step = 0
+		function init()
+			step = 0
+		end
+		function tick(dt, now, frame)
+			step = step + 1
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local pal = node:palette()
+			local r0, g0, b0, a0 = pal:rgba(1)
+			for i = 1, 3 do
+				local r, g, b, a = pal:rgba(i + 1)
+				pal:setColor(i, r, g, b, a)
+			end
+			pal:setColor(4, r0, g0, b0, a0)
+		end
+	)";
+	ASSERT_TRUE(sceneGraph.setScript(script));
+
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_TRUE(sceneGraph.scriptError().empty());
+	const palette::Palette &pal1 = sceneGraph.node(nodeId).palette();
+	EXPECT_EQ(color::RGBA(0, 255, 0, 255), pal1.color(1));
+	EXPECT_EQ(color::RGBA(0, 0, 255, 255), pal1.color(2));
+	EXPECT_EQ(color::RGBA(255, 255, 0, 255), pal1.color(3));
+	EXPECT_EQ(color::RGBA(255, 0, 0, 255), pal1.color(4));
+
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 1));
+	EXPECT_EQ(color::RGBA(0, 0, 255, 255), pal1.color(1));
+	EXPECT_EQ(color::RGBA(255, 255, 0, 255), pal1.color(2));
+	EXPECT_EQ(color::RGBA(255, 0, 0, 255), pal1.color(3));
+	EXPECT_EQ(color::RGBA(0, 255, 0, 255), pal1.color(4));
+}
+
+TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
+	SceneGraph sceneGraph;
+	const int nodeId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, nodeId);
+
+	const core::String script = R"(
+		function tick(dt, now, frame)
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local vol = node:volume()
+			vol:setVoxel(1, 2, 1, 3)
+		end
+	)";
+	ASSERT_TRUE(sceneGraph.setScript(script));
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
+
+	EXPECT_EQ(3u, sceneGraph.node(nodeId).volume()->voxel(1, 2, 1).getColor());
+	voxel::Region dirty;
+	ASSERT_TRUE(sceneGraph.scriptDirtyRegions().get(nodeId, dirty));
+	EXPECT_TRUE(dirty.containsPoint(math::Vec3i(1, 2, 1)));
+}
+
+TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
+	SceneGraph sceneGraph;
+	const int nodeId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, nodeId);
+
+	const core::String script = R"(
+		function tick(dt, now, frame)
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			node:palette():setColor(1, 10, 20, 30, 255)
+		end
+	)";
+	ASSERT_TRUE(sceneGraph.setScript(script));
+	sceneGraph.setScriptEnabled(false);
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_EQ(color::RGBA(255, 0, 0, 255), sceneGraph.node(nodeId).palette().color(1));
+
+	sceneGraph.setScriptEnabled(true);
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 1));
+	EXPECT_EQ(color::RGBA(10, 20, 30, 255), sceneGraph.node(nodeId).palette().color(1));
+}
+
+TEST_F(SceneGraphScriptTest, testTickErrorAndReload) {
+	SceneGraph sceneGraph;
+	addModelNode(sceneGraph);
+
+	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\n\terror('boom')\nend\n"));
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_FALSE(sceneGraph.scriptError().empty());
+	// Remains stopped until reloaded or replaced
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.032, 1));
+
+	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\nend\n"));
+	EXPECT_TRUE(sceneGraph.tick(0.016, 0.048, 2));
+	EXPECT_TRUE(sceneGraph.scriptError().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testTickInstructionLimit) {
+	SceneGraph sceneGraph;
+	addModelNode(sceneGraph);
+
+	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\n\twhile true do end\nend\n"));
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_FALSE(sceneGraph.scriptError().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testTickSandboxed) {
+	SceneGraph sceneGraph;
+	const int nodeId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, nodeId);
+
+	const core::String script = R"(
+		function tick(dt, now, frame)
+			local blocked = (io == nil) and (os == nil) and (debug == nil) and (package == nil)
+				and (g_cmd == nil) and (g_http == nil) and (g_io == nil) and (g_sys == nil)
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			node:setProperty("sandboxed", blocked and "true" or "false")
+		end
+	)";
+	ASSERT_TRUE(sceneGraph.setScript(script));
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_EQ("true", sceneGraph.node(nodeId).property("sandboxed"));
+}
+
+TEST_F(SceneGraphScriptTest, testMoveSceneGraphPreservesScript) {
+	SceneGraph src;
+	addModelNode(src);
+	ASSERT_TRUE(src.setScript("function tick(dt, now, frame)\nend\n"));
+	ASSERT_TRUE(src.tick(0.016, 0.016, 0));
+
+	SceneGraph dst(core::move(src));
+	EXPECT_TRUE(dst.hasScript());
+	EXPECT_TRUE(dst.tick(0.016, 0.032, 1));
+	EXPECT_TRUE(dst.scriptError().empty());
+}
+
+} // namespace scenegraph

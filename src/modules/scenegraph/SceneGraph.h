@@ -17,6 +17,7 @@
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
 #include "core/Optional.h"
+#include "core/ScopedPtr.h"
 #include "math/AABB.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/FrameTransformCache.h"
@@ -47,6 +48,7 @@ struct CollisionNode;
 using CollisionNodes = core::DynamicArray<CollisionNode>;
 
 class SceneGraphNodeCamera;
+class SceneGraphScript;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
 
@@ -89,6 +91,8 @@ protected:
 	mutable bool _frameWorldMatricesReady = false;
 	/** True when the table was filled from single-keyframe world matrices (no sampling). */
 	mutable bool _frameWorldMatricesStatic = false;
+	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
+	bool _scriptEnabled = true;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	bool solveIK();
@@ -386,6 +390,20 @@ public:
 	 * @brief Delete the owned volumes
 	 */
 	void clear();
+
+	/**
+	 * @brief Scene-level Lua script stored in the root node's blob data.
+	 */
+	core::String script() const;
+	bool hasScript() const;
+	bool setScript(const core::String &script);
+	void clearScript();
+	void resetScript();
+	bool scriptEnabled() const;
+	void setScriptEnabled(bool enabled);
+	const core::String &scriptError() const;
+	const core::DynamicMap<int, voxel::Region> &scriptDirtyRegions() const;
+	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0);
 
 	class iterator {
 	private:

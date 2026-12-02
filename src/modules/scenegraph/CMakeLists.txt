@@ -11,6 +11,7 @@ set(SRCS
 	SceneGraph.h SceneGraph.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
+	SceneGraphScript.h SceneGraphScript.cpp
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h
 	SceneGraphKeyFrame.h
@@ -35,6 +36,7 @@ set(TEST_SRCS
 	tests/PhysicsTest.cpp
 	tests/SceneGraphTest.cpp
 	tests/SceneGraphImageTest.cpp
+	tests/SceneGraphScriptTest.cpp
 	tests/SceneGraphNodeParticleEmitterTest.cpp
 	tests/SceneGraphBodyPartTest.cpp
 	tests/SceneGraphTransformTest.cpp

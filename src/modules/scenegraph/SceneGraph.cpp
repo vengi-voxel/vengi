@@ -3,6 +3,7 @@
  */
 
 #include "SceneGraph.h"
+#include "SceneGraphScript.h"
 #include "core/TraceScoped.h"
 #include "SceneUtil.h"
 #include "app/Async.h"
@@ -100,6 +101,7 @@ SceneGraph::SceneGraph() : _activeAnimation(DEFAULT_ANIMATION) {
 }
 
 SceneGraph::~SceneGraph() {
+	resetScript();
 	for (const auto &entry : _nodes) {
 		entry->value.release();
 	}
@@ -111,7 +113,8 @@ SceneGraph::~SceneGraph() {
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _nodes(core::move(other._nodes)), _uuidToNodeId(core::move(other._uuidToNodeId)), _nextNodeId(other._nextNodeId),
 	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
-	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
+	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame),
+	  _scriptRuntime(other._scriptRuntime.release()), _scriptEnabled(other._scriptEnabled) {
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
@@ -119,6 +122,7 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 
 SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	if (this != &other) {
+		resetScript();
 		_nodes = core::move(other._nodes);
 		_uuidToNodeId = core::move(other._uuidToNodeId);
 		_nextNodeId = other._nextNodeId;
@@ -128,6 +132,8 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		_animations = core::move(other._animations);
 		_activeAnimation = core::move(other._activeAnimation);
 		_cachedMaxFrame = other._cachedMaxFrame;
+		_scriptRuntime = other._scriptRuntime.release();
+		_scriptEnabled = other._scriptEnabled;
 		_dirty = other.dirty();
 		other._frameTransformCache.clear();
 		_frameTransformCache.clear();
@@ -1269,6 +1275,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 		Log::debug("Could not remove node %i - not found", nodeId);
 		return false;
 	}
+	resetScript();
 	const SceneGraphNodeType type = iter->value.type();
 	if (type == SceneGraphNodeType::Root) {
 		core_assert(nodeId == 0);
@@ -1387,6 +1394,7 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
+	resetScript();
 	invalidateFrameTransformCache(InvalidNodeId);
 	for (const auto &entry : _nodes) {
 		entry->value.release();
@@ -1406,6 +1414,80 @@ void SceneGraph::clear() {
 	_nodes.emplace(0, core::move(node));
 	_uuidToNodeId.put(rootUUID, 0);
 	_region = voxel::Region::InvalidRegion;
+}
+
+core::String SceneGraph::script() const {
+	if (!hasNode(0)) {
+		return core::String::Empty;
+	}
+	const SceneGraphNode &rootNode = root();
+	if (!rootNode.hasBlobData()) {
+		return core::String::Empty;
+	}
+	const SceneGraphNodeBlobData &blob = rootNode.blobData();
+	return core::String((const char *)blob->data(), blob->size());
+}
+
+bool SceneGraph::hasScript() const {
+	return hasNode(0) && root().hasBlobData();
+}
+
+bool SceneGraph::setScript(const core::String &script) {
+	if (!hasNode(0)) {
+		return false;
+	}
+	resetScript();
+	if (script.empty()) {
+		node(0).clearBlobData();
+		return true;
+	}
+	return node(0).setBlobData(script.c_str(), script.size());
+}
+
+void SceneGraph::clearScript() {
+	if (hasNode(0)) {
+		node(0).clearBlobData();
+	}
+	resetScript();
+}
+
+void SceneGraph::resetScript() {
+	if (_scriptRuntime != nullptr) {
+		_scriptRuntime->reset();
+	}
+}
+
+bool SceneGraph::scriptEnabled() const {
+	return _scriptEnabled;
+}
+
+void SceneGraph::setScriptEnabled(bool enabled) {
+	_scriptEnabled = enabled;
+}
+
+const core::String &SceneGraph::scriptError() const {
+	if (_scriptRuntime == nullptr) {
+		return core::String::Empty;
+	}
+	return _scriptRuntime->error();
+}
+
+const core::DynamicMap<int, voxel::Region> &SceneGraph::scriptDirtyRegions() const {
+	if (_scriptRuntime == nullptr) {
+		static const LuaDirtyRegions empty;
+		return empty;
+	}
+	return _scriptRuntime->dirtyRegions();
+}
+
+bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
+	if (!_scriptEnabled || !hasScript()) {
+		return false;
+	}
+	if (_scriptRuntime == nullptr) {
+		_scriptRuntime = new SceneGraphScript();
+	}
+	return _scriptRuntime->tick(*this, deltaSeconds, nowSeconds, frameIdx);
 }
 
 bool SceneGraph::hasMoreThanOnePalette() const {
