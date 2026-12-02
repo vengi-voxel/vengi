@@ -66,11 +66,12 @@ void Client::shutdown() {
 }
 
 void Client::lockListener() {
-	_locked = true;
+	++_listenerLocks;
 }
 
 void Client::unlockListener() {
-	_locked = false;
+	core_assert(_listenerLocks > 0);
+	--_listenerLocks;
 }
 
 void Client::onMementoStateSkipped(const memento::MementoState &state) {
@@ -78,7 +79,7 @@ void Client::onMementoStateSkipped(const memento::MementoState &state) {
 }
 
 void Client::onMementoStateAdded(const memento::MementoState &state) {
-	if (_locked || !isConnected()) {
+	if (_listenerLocks > 0 || !isConnected()) {
 		return;
 	}
 	switch (state.type) {

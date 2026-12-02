@@ -1894,13 +1894,7 @@ bool SceneManager::mementoProperties(const memento::MementoState& s) {
 	const core::String &uuidStr = s.nodeUUID.str();
 	Log::debug("Memento: properties of node %s (%s)", uuidStr.c_str(), s.name.c_str());
 	if (scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(s.nodeUUID)) {
-		node->properties().clear();
-		node->addProperties(s.properties);
-		node->setBlobData(s.blobData);
-		if (node->isParticleEmitterNode()) {
-			_particlePreview.stop();
-		}
-		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+		nodeReplaceProperties(*node, s.properties, s.blobData);
 		return true;
 	}
 	return false;
@@ -7587,6 +7581,18 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 		markDirty();
 	}
 	return true;
+}
+
+void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
+										 const scenegraph::SceneGraphNodeProperties &properties,
+										 const scenegraph::SceneGraphNodeBlobData &blobData) {
+	node.properties() = properties;
+	node.setBlobData(blobData);
+	if (node.isParticleEmitterNode()) {
+		_particlePreview.stop();
+	}
+	_mementoHandler->markNodePropertyChange(_sceneGraph, node);
+	markDirty();
 }
 
 bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,

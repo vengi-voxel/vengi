@@ -32,6 +32,8 @@ void NodePaletteChangedHandler::execute(const network::ClientId &, NodePaletteCh
 	client.lockListener();
 
 	node->setPalette(palette);
+	_sceneMgr->mementoHandler().markPaletteChange(_sceneMgr->sceneGraph(), *node);
+	_sceneMgr->markDirty();
 
 	client.unlockListener();
 }

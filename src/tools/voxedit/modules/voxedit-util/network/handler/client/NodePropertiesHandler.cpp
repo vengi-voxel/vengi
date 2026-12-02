@@ -19,11 +19,10 @@ void NodePropertiesHandler::execute(const network::ClientId &, NodePropertiesMes
 		Log::warn("Received properties changed for unknown node UUID %s", uuidStr.c_str());
 		return;
 	}
-	node->properties() = message->properties();
-	node->setBlobData(message->blobData());
-	if (node->isParticleEmitterNode()) {
-		_sceneMgr->stopParticlePreview();
-	}
+	Client &client = _sceneMgr->client();
+	client.lockListener();
+	_sceneMgr->nodeReplaceProperties(*node, message->properties(), message->blobData());
+	client.unlockListener();
 }
 
 } // namespace voxedit

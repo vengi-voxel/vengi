@@ -29,7 +29,7 @@ class Client : public core::IComponent, public memento::IMementoStateListener {
 protected:
 	SceneManager *_sceneMgr = nullptr;
 	ClientNetwork *_network;
-	bool _locked = false;
+	int _listenerLocks = 0;
 	core::DynamicArray<ChatEntry> _chatLog;
 	core::DynamicArray<ClientInfo> _connectedClients;
 	ChatCallback _chatCallback;

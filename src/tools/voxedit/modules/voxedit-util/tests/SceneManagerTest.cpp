@@ -12,6 +12,8 @@
 #include "voxedit-util/modifier/brush/ExtrudeBrush.h"
 #include "voxedit-util/modifier/brush/TransformBrush.h"
 #include "voxedit-util/modifier/ModifierButton.h"
+#include "voxedit-util/network/ProtocolMessageFactory.h"
+#include "voxedit-util/network/handler/client/NodePropertiesHandler.h"
 #include "core/BindingContext.h"
 #include "voxedit-util/Config.h"
 #include "AbstractSceneManagerTest.h"
@@ -203,6 +205,32 @@ TEST_F(SceneManagerTest, testColorPaletteRemapPreservesNormals) {
 	EXPECT_EQ(1, testVolume()->voxel(0, 0, 0).getNormal());
 	EXPECT_EQ(normals.size(), testVolume()->voxel(1, 0, 0).getNormal());
 	EXPECT_EQ(normals.hash(), _sceneMgr->sceneGraph().node(nodeId).normalPalette().hash());
+}
+
+TEST_F(SceneManagerTest, testRemoteNodePropertiesBecomeUndoBaseline) {
+	const auto *node = _sceneMgr->sceneGraph().firstModelNode();
+	ASSERT_NE(nullptr, node);
+	const core::UUID uuid = node->uuid();
+	ASSERT_TRUE(_sceneMgr->nodeSetProperty(uuid, "test", "original"));
+	_sceneMgr->clearDirty();
+
+	memento::MementoState state;
+	state.nodeType = node->type();
+	state.nodeUUID = uuid;
+	state.properties.put("test", "remote");
+	const NodePropertiesMessage sent(state);
+	network::MessageStream stream;
+	ASSERT_EQ(sent.size(), stream.write(sent.getBuffer(), sent.size()));
+	core::ScopedPtr<network::ProtocolMessage> decoded(ProtocolMessageFactory::create(stream));
+	ASSERT_TRUE(decoded);
+	NodePropertiesHandler handler(_sceneMgr.get());
+	handler.execute(0, (NodePropertiesMessage *)&*decoded);
+	EXPECT_TRUE(_sceneMgr->dirty());
+	EXPECT_EQ("remote", node->property("test"));
+
+	ASSERT_TRUE(_sceneMgr->nodeSetProperty(uuid, "test", "local"));
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ("remote", node->property("test"));
 }
 
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {

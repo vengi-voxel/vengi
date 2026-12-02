@@ -927,6 +927,8 @@ public:
 	bool nodeMove(const core::UUID &sourceNodeUUID, const core::UUID &targetNodeUUID, scenegraph::NodeMoveFlag flags);
 	bool nodeSetProperty(const core::UUID &nodeUUID, const core::String &key, const core::String &value);
 	bool nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties);
+	void nodeReplaceProperties(scenegraph::SceneGraphNode &node, const scenegraph::SceneGraphNodeProperties &properties,
+							   const scenegraph::SceneGraphNodeBlobData &blobData);
 	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
 							   const scenegraph::SceneGraphNodeBlobData &blobData = {});
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
