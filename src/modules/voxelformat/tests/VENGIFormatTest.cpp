@@ -431,4 +431,41 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 	EXPECT_FLOAT_EQ(0.4f, loaded->opacity());
 }
 
+TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
+	VENGIFormat f;
+	palette::Palette pal;
+	pal.magicaVoxel();
+	const voxel::Region &region = voxel::Region::fromSize(2);
+	voxel::RawVolume original(region);
+	ASSERT_TRUE(original.setVoxel(0, 0, 0, voxel::createVoxel(pal, 1)));
+
+	scenegraph::SceneGraph sceneGraphSave;
+	{
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setUnownedVolume(&original);
+		node.setPalette(pal);
+		node.setName("scripted");
+		ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(node)));
+	}
+	const core::String script = R"(
+		function tick(dt, now, frame)
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			node:palette():setColor(1, 11, 22, 33, 255)
+		end
+	)";
+	ASSERT_TRUE(sceneGraphSave.setScript(script));
+
+	const io::ArchivePtr &archive = helper_archive();
+	ASSERT_TRUE(f.save(sceneGraphSave, "testSceneScript.vengi", archive, testSaveCtx));
+
+	scenegraph::SceneGraph sceneGraphLoad;
+	ASSERT_TRUE(f.load("testSceneScript.vengi", archive, sceneGraphLoad, testLoadCtx));
+	EXPECT_TRUE(sceneGraphLoad.hasScript());
+	EXPECT_EQ(script, sceneGraphLoad.script());
+	ASSERT_TRUE(sceneGraphLoad.tick(0.016, 0.016, 0));
+	const scenegraph::SceneGraphNode *loaded = sceneGraphLoad.firstModelNode();
+	ASSERT_NE(nullptr, loaded);
+	EXPECT_EQ(color::RGBA(11, 22, 33, 255), loaded->palette().color(1));
+}
+
 } // namespace voxelformat

@@ -89,6 +89,17 @@ bool VENGIFormat::saveNodeBlobs(const scenegraph::SceneGraph &sceneGraph, const 
 		wrapBool(stream.writeUInt32(FourCC('S', 'P', 'R', 'T')))
 		wrapBool(stream.writeUInt32((uint32_t)blob->size()))
 		wrapBool(stream.write(blob->data(), blob->size()) == (int)blob->size())
+	} else if (node.isRootNode() && node.hasBlobData()) {
+		const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
+		if (blob->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			Log::error("Scene Lua script on root node %i exceeds maximum byte size (%u)", node.id(),
+					   (unsigned)blob->size());
+			return false;
+		}
+		wrapBool(stream.writeUInt32(FourCC('B', 'L', 'O', 'B')))
+		wrapBool(stream.writeUInt32(FourCC('L', 'U', 'A', 'S')))
+		wrapBool(stream.writeUInt32((uint32_t)blob->size()))
+		wrapBool(stream.write(blob->data(), blob->size()) == (int)blob->size())
 	}
 	return true;
 }
@@ -423,6 +434,28 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraph &sceneGraph, scenegraph::S
 			const int read = stream.read(bytes.data() + offset, size - offset);
 			if (read <= 0) {
 				Log::error("Unexpected EOF reading particle sprite on node %i", node.id());
+				return false;
+			}
+			offset += (size_t)read;
+		}
+		node.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
+		return true;
+	}
+	if (subType == FourCC('L', 'U', 'A', 'S')) {
+		if (!node.isRootNode()) {
+			Log::error("Unexpected LUAS blob on non-root node %i", node.id());
+			return false;
+		}
+		if (size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			Log::error("Scene Lua script size %u exceeds limits", size);
+			return false;
+		}
+		scenegraph::BlobData bytes(size);
+		size_t offset = 0;
+		while (offset < size) {
+			const int read = stream.read(bytes.data() + offset, size - offset);
+			if (read <= 0) {
+				Log::error("Unexpected EOF reading scene Lua script on node %i", node.id());
 				return false;
 			}
 			offset += (size_t)read;
