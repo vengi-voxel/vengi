@@ -5,9 +5,6 @@
 #include "SceneSettingsPanel.h"
 #include "SunAngleSettings.h"
 #include "core/Log.h"
-#include "core/StringUtil.h"
-#include "io/FormatDescription.h"
-#include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "ui/ScopedPanel.h"
@@ -153,19 +150,6 @@ bool SceneSettingsPanel::updateEditor(const char *id) {
 	};
 	callbacks.onSave = [&](const core::String &text) {
 		_sceneMgr->setSceneScript(text);
-	};
-	callbacks.onSaveAs = [&](const core::String &text) {
-		core::getVar(cfg::UILastDirectory)->setVal("scripts/");
-		const core::String savePath = _app->filesystem()->homeWritePath("scripts");
-		_app->saveDialog(
-			[this, text](const core::String &file, const io::FormatDescription *desc) {
-				if (_app->filesystem()->sysWrite(file, text)) {
-					Log::info("Saved scene script to %s", file.c_str());
-				} else {
-					Log::warn("Failed to save scene script %s", file.c_str());
-				}
-			},
-			{}, io::format::lua(), core::string::path(savePath, "scene_script.lua"));
 	};
 	return _sceneScriptEditor.update(title.c_str(), id, callbacks);
 }

@@ -4,7 +4,6 @@
 
 #include "../SceneSettingsPanel.h"
 #include "TestUtil.h"
-#include "ui/IMGUIApp.h"
 #include "voxedit-ui/WindowTitles.h"
 #include "voxedit-util/SceneManager.h"
 
@@ -88,20 +87,13 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), true);
 
-		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
+		IM_CHECK(!_sceneMgr->hasSceneScript());
 		ctx->ItemClick("Edit scene script");
 		ctx->Yield();
 		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SCRIPT_EDITOR));
-		const auto &filesystem = _app->filesystem();
-		IM_CHECK(filesystem->sysCreateDir(filesystem->homeWritePath("scripts")));
-		const core::String filename = "scene-script-ui-" + core::UUID::generate().str() + ".lua";
-		const core::String path = filesystem->homeWritePath("scripts/" + filename);
-		ctx->MenuClick("File/Save as");
-		IM_CHECK(saveFile(ctx, filename.c_str()));
-		const core::String saved = filesystem->load(path);
-		IM_CHECK_STR_EQ(saved.trim().c_str(), "function tick() end");
-		IM_CHECK(filesystem->sysRemoveFile(path));
-		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SCRIPT_EDITOR));
+		ctx->MenuClick("File/Save");
+		ctx->Yield();
+		IM_CHECK(_sceneMgr->sceneScript().contains("function tick("));
 		ctx->MenuClick("File/Close");
 		ctx->Yield();
 	};
