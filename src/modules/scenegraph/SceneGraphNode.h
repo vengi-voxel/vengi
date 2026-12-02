@@ -118,6 +118,7 @@ public:
 	bool isRootNode() const;
 	bool isPointNode() const;
 	bool isDataNode() const;
+	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 
 	void fixErrors();

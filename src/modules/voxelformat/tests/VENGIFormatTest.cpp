@@ -7,6 +7,7 @@
 #include "core/ConfigVar.h"
 #include "core/FourCC.h"
 #include "io/BufferedReadWriteStream.h"
+#include "io/FormatDescription.h"
 #include "io/MemoryArchive.h"
 #include "io/StreamArchive.h"
 #include "io/ZipReadStream.h"
@@ -447,10 +448,18 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 		node.setName("scripted");
 		ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(node)));
 	}
+	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+	module.setName("colors");
+	module.setProperty("mimetype", io::format::lua()->mimeType());
+	module.setProperty("role", "scene-module");
+	const core::String moduleSource = "return { 11, 22, 33 }";
+	ASSERT_TRUE(module.setBlobData(moduleSource.c_str(), moduleSource.size()));
+	ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(module)));
 	const core::String script = R"(
+		local colors = g_scenegraph.module("colors")
 		function tick(dt, now, frame)
 			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
-			node:palette():setColor(1, 11, 22, 33, 255)
+			node:palette():setColor(1, colors[1], colors[2], colors[3], 255)
 		end
 	)";
 	ASSERT_TRUE(sceneGraphSave.setScript(script));

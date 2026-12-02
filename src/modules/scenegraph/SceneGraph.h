@@ -13,6 +13,7 @@
 #include "core/DirtyState.h"
 #include "core/UUID.h"
 #include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
@@ -100,6 +101,12 @@ protected:
 	mutable bool _frameWorldMatricesStatic = false;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
 	SceneGraphNodeBlobData _approvedScript;
+	struct ApprovedModule {
+		core::UUID uuid;
+		core::String name;
+		SceneGraphNodeBlobData source;
+	};
+	core::DynamicArray<ApprovedModule> _approvedModules;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	bool solveIK();

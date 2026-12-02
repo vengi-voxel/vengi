@@ -4,6 +4,7 @@
 
 #include "AbstractSceneManagerTest.h"
 #include "core/String.h"
+#include "io/FormatDescription.h"
 #include "network/ProtocolHandler.h"
 #include "palette/Palette.h"
 #include "voxedit-util/network/Client.h"
@@ -106,10 +107,18 @@ TEST_F(ClientTest, testSceneScriptSyncsHostEditsAndUndo) {
 		   core::make_shared<IModifierRenderer>());
 	peer.construct();
 	ASSERT_TRUE(peer.init());
+	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+	module.setName("colors");
+	module.setProperty("mimetype", io::format::lua()->mimeType());
+	module.setProperty("role", "scene-module");
+	const core::String moduleSource = "return { 23, 45, 67 }";
+	ASSERT_TRUE(module.setBlobData(moduleSource.c_str(), moduleSource.size()));
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(module));
 	const core::String source = R"(
+		local colors = g_scenegraph.module("colors")
 		function init()
 			local node = g_scenegraph.get()
-			node:palette():setColor(1, 23, 45, 67, 255)
+			node:palette():setColor(1, colors[1], colors[2], colors[3], 255)
 			node:volume():setVoxel(0, 0, 0, 1)
 			node:setProperty("host", "ran")
 		end
@@ -131,6 +140,7 @@ TEST_F(ClientTest, testSceneScriptSyncsHostEditsAndUndo) {
 	};
 
 	ASSERT_TRUE(waitFor([&] { return peer.sceneScript() == source; }));
+	ASSERT_NE(nullptr, peer.sceneGraph().rootDataNode("colors"));
 	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
 	peer.setSceneScriptEnabled(true);
 	EXPECT_FALSE(peer.sceneScriptEnabled());

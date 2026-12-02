@@ -5,6 +5,8 @@
 #include "SceneGraphScript.h"
 #include "commonlua/LUAFunctions.h"
 #include "core/Log.h"
+#include "core/StandardLib.h"
+#include "core/StringUtil.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
 #include <limits.h>
@@ -17,6 +19,7 @@ constexpr int MaxInstructions = 1000000;
 constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
 constexpr int64_t MaxEditVoxels = 1024 * 1024;
 constexpr size_t MaxChangedNodes = 32;
+constexpr size_t MaxQueryWork = 65536;
 constexpr const char *NodeMeta = "SceneScriptNode";
 constexpr const char *VolumeMeta = "SceneScriptVolume";
 constexpr const char *PaletteMeta = "SceneScriptPalette";
@@ -26,6 +29,7 @@ struct ScriptContext {
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
 	int64_t editVoxels = 0;
+	size_t remainingWork = MaxQueryWork;
 
 	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges)
 		: state(luaState), graph(sceneGraph), changes(nodeChanges) {
@@ -34,6 +38,13 @@ struct ScriptContext {
 
 	~ScriptContext() {
 		*(ScriptContext **)lua_getextraspace(state) = nullptr;
+	}
+	bool spendWork(size_t steps = 1) {
+		if (steps > remainingWork) {
+			return false;
+		}
+		remainingWork -= steps;
+		return true;
 	}
 };
 
@@ -205,6 +216,81 @@ int setPaletteColor(lua_State *s) {
 	return 0;
 }
 
+const char *dataName(lua_State *s) {
+	size_t length;
+	const char *name = luaL_checklstring(s, 1, &length);
+	luaL_argcheck(s, length > 0 && length <= 255 && core::string::len(name) == length, 1, "invalid Data node name");
+	return name;
+}
+
+const SceneGraphNode *namedData(lua_State *s, const char *name) {
+	ScriptContext &ctx = context(s);
+	if (!ctx.spendWork(ctx.graph.root().children().size())) {
+		luaL_error(s, "Scene script query budget exceeded");
+	}
+	return ctx.graph.rootDataNode(name);
+}
+
+int embeddedData(lua_State *s) {
+	const SceneGraphNode *node = namedData(s, dataName(s));
+	if (!node) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const auto &blob = node->blobData();
+	const size_t size = blob ? blob->size() : 0;
+	if (!context(s).spendWork((size + 63) / 64)) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	const auto &properties = node->properties();
+	const auto entry = properties.find("mimetype");
+	const core::String &mime = entry != properties.end() ? entry->value : core::String::Empty;
+	lua_pushlstring(s, size > 0 ? (const char *)blob->data() : "", size);
+	lua_pushlstring(s, mime.c_str(), mime.size());
+	return 2;
+}
+
+int embeddedModule(lua_State *s) {
+	const char *name = dataName(s);
+	// A false cache entry guards against cyclic imports during module initialization.
+	luaL_getsubtable(s, LUA_REGISTRYINDEX, "vengi.sceneModules");
+	lua_getfield(s, -1, name);
+	if (lua_istable(s, -1)) {
+		return 1;
+	}
+	if (!lua_isnil(s, -1)) {
+		return luaL_error(s, "Cyclic scene module dependency: %s", name);
+	}
+	lua_pop(s, 1);
+	const SceneGraphNode *node = namedData(s, name);
+	if (!node || !node->isSceneScriptModule()) {
+		return luaL_error(s, "No unique Lua scene module named '%s'", name);
+	}
+	const auto &blob = node->blobData();
+	if (!context(s).spendWork((blob->size() + 63) / 64)) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	lua_pushboolean(s, false);
+	lua_setfield(s, -2, name);
+	if (luaL_loadbufferx(s, (const char *)blob->data(), blob->size(), name, "t") != LUA_OK) {
+		return lua_error(s);
+	}
+	lua_call(s, 0, 1);
+	if (!lua_istable(s, -1)) {
+		return luaL_error(s, "Scene module '%s' must return a table", name);
+	}
+	lua_pushvalue(s, -1);
+	lua_setfield(s, -3, name);
+	return 1;
+}
+
+int sceneScriptJsonHelp(lua_State *s) {
+	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
+		"get([id])","nodeIds()","data(name)","module(name)"],"node":["id()","name()",
+		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
+	return 1;
+}
+
 void instructionLimit(lua_State *s, lua_Debug *) {
 	luaL_error(s, "Scene script exceeded instruction limit");
 }
@@ -243,7 +329,8 @@ void registerEnvironment(lua_State *s) {
 		lua_pop(s, 1);
 	}
 
-	const luaL_Reg graph[] = {{"get", getModel}, {"nodeIds", modelIds}, {nullptr, nullptr}};
+	const luaL_Reg graph[] = {{"get", getModel}, {"nodeIds", modelIds}, {"data", embeddedData},
+							  {"module", embeddedModule}, {"_jsonhelp", sceneScriptJsonHelp}, {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");
 	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},

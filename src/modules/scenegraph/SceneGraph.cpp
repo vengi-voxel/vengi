@@ -1536,15 +1536,43 @@ bool SceneGraph::scriptEnabled() const {
 		return false;
 	}
 	const SceneGraphNode *script = scriptNode();
-	return script && script->blobData() == _approvedScript;
+	if (!script || script->blobData() != _approvedScript) {
+		return false;
+	}
+	size_t i = 0;
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *module = findNodeByUUID(uuid);
+		if (!module || !module->isSceneScriptModule()) {
+			continue;
+		}
+		if (i == _approvedModules.size()) {
+			return false;
+		}
+		const ApprovedModule &approved = _approvedModules[i++];
+		if (approved.uuid != uuid || approved.name != module->name() || approved.source != module->blobData()) {
+			return false;
+		}
+	}
+	return i == _approvedModules.size();
 }
 
 void SceneGraph::setScriptEnabled(bool enabled) {
+	if (enabled && scriptEnabled()) {
+		return;
+	}
+	_approvedModules.clear();
+	_approvedScript.release();
+	resetScript();
 	const SceneGraphNode *script = enabled ? scriptNode() : nullptr;
-	const SceneGraphNodeBlobData blob = script ? script->blobData() : SceneGraphNodeBlobData{};
-	if (blob != _approvedScript) {
-		_approvedScript = blob;
-		resetScript();
+	if (!script || !script->hasBlobData()) {
+		return;
+	}
+	_approvedScript = script->blobData();
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *module = findNodeByUUID(uuid);
+		if (module && module->isSceneScriptModule()) {
+			_approvedModules.push_back({uuid, module->name(), module->blobData()});
+		}
 	}
 }
 

@@ -27,6 +27,17 @@ protected:
 		node.setPalette(pal);
 		return sceneGraph.emplace(core::move(node));
 	}
+	int addData(SceneGraph &graph, const char *name, const core::String &mime, const core::String &bytes,
+				const char *role) {
+		SceneGraphNode node(SceneGraphNodeType::Data);
+		node.setName(name);
+		node.setProperty("mimetype", mime);
+		node.setProperty("role", role);
+		if (!node.setBlobData(bytes.c_str(), bytes.size())) {
+			return InvalidNodeId;
+		}
+		return graph.emplace(core::move(node));
+	}
 };
 
 TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
@@ -199,6 +210,71 @@ TEST_F(SceneGraphScriptTest, testMoveSceneGraphPreservesScript) {
 	dst.setScriptEnabled(true);
 	EXPECT_TRUE(dst.tick(0.016, 0.048, 2));
 	EXPECT_TRUE(dst.scriptError().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
+	SceneGraph graph;
+	const int model = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, model);
+	const core::String luaMime = io::format::lua()->mimeType();
+	const int module = addData(graph, "rules", luaMime, "return { step = 2 }", "scene-module");
+	ASSERT_NE(InvalidNodeId, module);
+	const char config[] = {'a', '\0', 'b'};
+	SceneGraphNode settings(SceneGraphNodeType::Data);
+	settings.setName("settings");
+	settings.setProperty("mimetype", "application/octet-stream");
+	ASSERT_TRUE(settings.setBlobData(config, sizeof(config)));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(settings)));
+	ASSERT_NE(InvalidNodeId, addData(graph, "cooldowns", luaMime, R"(
+		return { advance = function(remaining, dt) return math.max(0, remaining - dt) end }
+	)", "scene-module"));
+	ASSERT_TRUE(graph.setScript(R"(
+		local rules = g_scenegraph.module("rules")
+		assert(g_scenegraph.module("rules") == rules)
+		local cooldowns = g_scenegraph.module("cooldowns")
+		local remaining = 1
+		assert(require == nil and load == nil and io == nil)
+		local bytes, mime = g_scenegraph.data("settings")
+		assert(#bytes == 3 and bytes:byte(2) == 0 and mime == "application/octet-stream")
+		function tick(dt)
+			remaining = cooldowns.advance(remaining, dt)
+			if remaining == 0 then
+				g_scenegraph.get():setProperty("step", tostring(rules.step))
+			end
+		end
+	)"));
+
+	EXPECT_FALSE(graph.tick(0.1));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.5)) << graph.scriptError().c_str();
+	EXPECT_TRUE(graph.node(model).property("step").empty());
+	ASSERT_TRUE(graph.tick(0.5)) << graph.scriptError().c_str();
+	EXPECT_EQ("2", graph.node(model).property("step"));
+
+	const core::String replacement = "return { step = 4 }";
+	ASSERT_TRUE(graph.node(module).setBlobData(replacement.c_str(), replacement.size()));
+	EXPECT_FALSE(graph.scriptEnabled());
+	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_EQ("2", graph.node(model).property("step"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(1.0)) << graph.scriptError().c_str();
+	EXPECT_EQ("4", graph.node(model).property("step"));
+}
+
+TEST_F(SceneGraphScriptTest, testEmbeddedModuleRejectsCyclesAndUntypedData) {
+	SceneGraph graph;
+	ASSERT_NE(InvalidNodeId, addData(graph, "cycle", io::format::lua()->mimeType(),
+									"return g_scenegraph.module('cycle')", "scene-module"));
+	ASSERT_NE(InvalidNodeId, addData(graph, "text", "text/plain", "return {}", "scene-module"));
+	ASSERT_TRUE(graph.setScript("g_scenegraph.module('cycle')"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_TRUE(graph.scriptError().contains("Cyclic scene module"));
+
+	ASSERT_TRUE(graph.setScript("g_scenegraph.module('text')"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_TRUE(graph.scriptError().contains("No unique Lua scene module"));
 }
 
 } // namespace scenegraph

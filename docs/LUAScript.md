@@ -214,9 +214,10 @@ The source is stored in a `Data` child of the scene root with `mimetype=applicat
 The scene must have exactly one child with the scene script role and MIME type to run it.
 
 Review the source, then select **Enable scene script** to run that version. A scene loaded
-from disk or received over the network starts with scripting disabled. Source changes and
-undo or redo revoke approval. In a network session the host runs the approved script and
-distributes its scene edits. Approval and Lua variables stay local.
+from disk or received over the network starts with scripting disabled. Changes to the main
+script or its embedded Lua modules, and undo or redo, revoke approval. Scene Settings shows
+the embedded module sources for review. In a network session the host runs the approved
+script and distributes its scene edits. Approval and Lua variables stay local.
 
 `init()` runs once after approval and `tick(dt, now, frame)` runs on each editor update.
 `dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs and
@@ -227,8 +228,47 @@ Model handles expose `id()`, `name()`, `property(key)`, `setProperty(key, value)
 Color index `-1` writes air. Edits from each update share one undo step. If a script
 raises an error, execution stops and edits it already made remain undoable.
 
+### Embedded Lua modules
+
+Use the voxel generator's `g_scenegraph.addData` binding to prepare a named module.
+This generator embeds a cooldown helper in the scene.
+
+```lua
+function main()
+    g_scenegraph.addData("cooldowns", "application/x-lua", [[
+        return {
+            advance = function(remaining, dt)
+                return math.max(0, remaining - dt)
+            end
+        }
+    ]], "scene-module")
+end
+```
+
+In a scene with a model, this scene script uses the helper to change a palette
+color after one second of updates.
+
+```lua
+local cooldowns = g_scenegraph.module("cooldowns")
+local remaining = 1
+
+function tick(dt)
+    if remaining == 0 then return end
+    remaining = cooldowns.advance(remaining, dt)
+    if remaining == 0 then
+        local model = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+        model:palette():setColor(1, 48, 180, 90, 255)
+    end
+end
+```
+
+A module must return a table. It is evaluated once per Lua instance, and circular
+imports are rejected. `g_scenegraph.data(name)` reads a
+uniquely named root Data node as a binary string and MIME type, or returns `nil`
+when the name is missing or ambiguous.
+
 The scene runtime provides the Lua math, string, table and UTF-8 libraries, plus a small
-set of base functions. File access, module loading, OS commands and the generator API
+set of base functions. File access, external module loading, OS commands and the generator API
 are unavailable.
 
 ## Brush scripts
