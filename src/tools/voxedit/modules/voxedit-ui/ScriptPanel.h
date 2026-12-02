@@ -5,7 +5,7 @@
 #pragma once
 
 #include "ui/Panel.h"
-#include "ui/TextEditor.h"
+#include "ui/ScriptEditor.h"
 #include "voxelgenerator/LUAApi.h"
 #include "voxelui/LUAApiWidget.h"
 namespace voxelui {
@@ -28,11 +28,10 @@ class ScriptPanel : public ui::Panel {
 private:
 	using Super = ui::Panel;
 
-	TextEditor _textEditor;
+	ui::ScriptEditor _scriptEditor;
 	SceneManagerPtr _sceneMgr;
 	voxelui::LUAApiWidget _luaApiWidget;
 	voxelui::ScriptBrowserPanel *_scriptBrowserPanel = nullptr;
-	bool _scriptEditor = false;
 	core::String _activeScriptFilename;
 	voxelgenerator::LUAScript _luaScript;
 
