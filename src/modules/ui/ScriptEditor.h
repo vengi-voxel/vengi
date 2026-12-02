@@ -27,6 +27,8 @@ private:
 	bool _open = false;
 	core::String _error;
 
+	void editMenu();
+
 public:
 	void open(const core::String &text = core::String::Empty);
 	void close();

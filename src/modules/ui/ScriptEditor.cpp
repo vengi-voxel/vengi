@@ -45,6 +45,37 @@ void ScriptEditor::setError(const core::String &error) {
 	_error = error;
 }
 
+void ScriptEditor::editMenu() {
+	if (ImGui::IconMenuItem(ICON_LC_UNDO, _("Undo"), nullptr, false, _textEditor.CanUndo())) {
+		_textEditor.Undo();
+	}
+	if (ImGui::IconMenuItem(ICON_LC_REDO, _("Redo"), nullptr, false, _textEditor.CanRedo())) {
+		_textEditor.Redo();
+	}
+
+	ImGui::Separator();
+
+	if (ImGui::IconMenuItem(ICON_LC_CLIPBOARD_COPY, _("Copy"), nullptr, false, _textEditor.HasSelection())) {
+		_textEditor.Copy();
+	}
+	if (ImGui::IconMenuItem(ICON_LC_SCISSORS, _("Cut"), nullptr, false, _textEditor.HasSelection())) {
+		_textEditor.Cut();
+	}
+	if (ImGui::IconMenuItem(ICON_LC_DELETE, _("Delete"), nullptr, false, _textEditor.HasSelection())) {
+		_textEditor.Delete();
+	}
+	if (ImGui::IconMenuItem(ICON_LC_CLIPBOARD_PASTE, _("Paste"), nullptr, false,
+							ImGui::GetClipboardText() != nullptr)) {
+		_textEditor.Paste();
+	}
+
+	ImGui::Separator();
+
+	if (ImGui::MenuItem(_("Select all"), nullptr, nullptr)) {
+		_textEditor.SelectAll();
+	}
+}
+
 bool ScriptEditor::update(const char *title, const char *editorId, const ScriptEditorCallbacks &callbacks) {
 	if (!_open) {
 		return false;
@@ -73,36 +104,7 @@ bool ScriptEditor::update(const char *title, const char *editorId, const ScriptE
 				ImGui::EndMenu();
 			}
 			if (ImGui::BeginIconMenu(ICON_LC_PENCIL, _("Edit"))) {
-				if (ImGui::IconMenuItem(ICON_LC_UNDO, _("Undo"), nullptr, false, _textEditor.CanUndo())) {
-					_textEditor.Undo();
-				}
-				if (ImGui::IconMenuItem(ICON_LC_REDO, _("Redo"), nullptr, false, _textEditor.CanRedo())) {
-					_textEditor.Redo();
-				}
-
-				ImGui::Separator();
-
-				if (ImGui::IconMenuItem(ICON_LC_CLIPBOARD_COPY, _("Copy"), nullptr, false, _textEditor.HasSelection())) {
-					_textEditor.Copy();
-				}
-				if (ImGui::IconMenuItem(ICON_LC_SCISSORS, _("Cut"), nullptr, false, _textEditor.HasSelection())) {
-					_textEditor.Cut();
-				}
-				if (ImGui::IconMenuItem(ICON_LC_DELETE, _("Delete"), nullptr, false, _textEditor.HasSelection())) {
-					_textEditor.Delete();
-				}
-				if (ImGui::IconMenuItem(ICON_LC_CLIPBOARD_PASTE, _("Paste"), nullptr, false,
-										ImGui::GetClipboardText() != nullptr)) {
-					_textEditor.Paste();
-				}
-
-				ImGui::Separator();
-
-				if (ImGui::MenuItem(_("Select all"), nullptr, nullptr)) {
-					_textEditor.SetSelection(TextEditor::Coordinates(),
-											 TextEditor::Coordinates(_textEditor.GetTotalLines(), 0));
-				}
-
+				editMenu();
 				ImGui::EndMenu();
 			}
 
@@ -126,6 +128,10 @@ bool ScriptEditor::update(const char *title, const char *editorId, const ScriptE
 		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * _fontScale);
 		_textEditor.Render(editorId);
 		ImGui::PopFont();
+		if (ImGui::BeginPopupContextItem("##scripteditcontext")) {
+			editMenu();
+			ImGui::EndPopup();
+		}
 	}
 	ImGui::End();
 	return true;
