@@ -21,6 +21,7 @@ set(SRCS
 	SceneGraph.h SceneGraph.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
+	SceneGraphLUAUtil.cpp
 	SceneGraphScript.h SceneGraphScript.cpp
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h
@@ -37,7 +38,8 @@ set(SRCS
 	SceneUtil.h SceneUtil.cpp
 	SceneGraphListener.h
 )
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} LUA_SRCS ${LUA_SRCS} DEPENDENCIES voxelutil commonlua)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} LUA_SRCS ${LUA_SRCS} DEPENDENCIES voxelutil commonlua
+	PRIVATE_DEPENDENCIES noise voxelfont)
 
 set(TEST_SRCS
 	tests/FrameTransformTest.cpp

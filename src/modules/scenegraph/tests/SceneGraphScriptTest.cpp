@@ -72,6 +72,10 @@ TEST_F(SceneGraphScriptTest, testInstalledLuaModulesLoadWithSceneGraphBindings) 
 		end
 		local json = require("modules.JSON")
 		assert(json:decode(json:encode({ role = "waypoint" })).role == "waypoint")
+		assert(type(g_noise.voronoi(1, 2, 3)) == "number")
+		assert(type(g_sculpt.erode) == "function" and type(g_font.new) == "function")
+		assert(type(g_algorithm.shadow) == "function")
+		assert(g_algorithm.genland == nil and g_shape == nil and g_lsystem == nil)
 	)")) << lua.error().c_str();
 }
 

@@ -9,7 +9,6 @@
 #include "core/collection/DynamicArray.h"
 #include "io/Filesystem.h"
 #include "io/Stream.h"
-#include "noise/Noise.h"
 #include "voxel/Face.h"
 #include "voxelgenerator/LUAApi.h"
 #include "math/Vec3i.h"
@@ -53,7 +52,6 @@ class ModifierVolumeWrapper;
  */
 class LUASelectionMode {
 private:
-	noise::Noise _noise;
 	voxelgenerator::LuaDirtyRegions _dirtyRegions;
 	io::FilesystemPtr _filesystem;
 

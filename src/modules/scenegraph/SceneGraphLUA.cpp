@@ -63,6 +63,8 @@
 
 namespace scenegraph {
 
+void registerLuaUtilityBindings(lua_State *s);
+
 SceneGraphKeyFrame &LuaKeyFrame::keyFrame() {
 	return node->keyFrame(keyFrameIdx);
 }
@@ -5934,6 +5936,7 @@ void registerLuaBindings(lua_State *s) {
 	static const clua_Reg normalPaletteGlobalsFuncs[] = {
 		{"new", luaVoxel_normalpalette_new, luaVoxel_normalpalette_new_jsonhelp}, {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, normalPaletteGlobalsFuncs, luaVoxel_metanormalpaletteglobal(), "g_normalpalette");
+	registerLuaUtilityBindings(s);
 }
 
 } // namespace scenegraph

@@ -85,6 +85,11 @@ const char *luaVoxel_metapalette_gc();
 const char *luaVoxel_metanormalpaletteglobal();
 const char *luaVoxel_metanormalpalette();
 const char *luaVoxel_metanormalpalette_gc();
+const char *luaVoxel_metanoise();
+const char *luaVoxel_metasculpt();
+const char *luaVoxel_metaalgorithm();
+const char *luaVoxel_metavoxelfontglobal();
+const char *luaVoxel_metavoxelfont();
 
 void luaVoxel_setGlobalData(lua_State *L, const char *name, void *userData);
 
@@ -149,8 +154,7 @@ voxel::SparseVolume *luaVoxel_tosparsevolume(lua_State *s, int n);
 int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
 
 /**
- * @brief Register the shared scenegraph, node, keyframe, volume, sparsevolume, region, palette, and normalpalette Lua
- * bindings.
+ * @brief Register the scene graph and utility bindings for trusted Lua states.
  */
 void registerLuaBindings(lua_State *s);
 

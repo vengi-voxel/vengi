@@ -398,10 +398,6 @@ LUABrush::LUABrush(const LUABrush &other)
 
 bool LUABrush::initLuaState() {
 	_lua.resetState();
-	if (!_noise.init()) {
-		Log::warn("Failed to initialize noise for brush script");
-	}
-	voxelgenerator::luaVoxel_setGlobalData(_lua, voxelgenerator::luaVoxel_globalnoise(), &_noise);
 	voxelgenerator::luaVoxel_setGlobalData(_lua, voxelgenerator::luaVoxel_globaldirtyregions(), &_dirtyRegions);
 	voxelgenerator::luaVoxel_prepareState(_lua);
 
@@ -436,7 +432,6 @@ bool LUABrush::init() {
 
 void LUABrush::shutdown() {
 	_lua.resetState();
-	_noise.shutdown();
 	_scriptLoaded = false;
 	_hasCalcRegion = false;
 	_hasGizmo = false;

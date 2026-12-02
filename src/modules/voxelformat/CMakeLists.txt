@@ -72,6 +72,7 @@ endforeach()
 
 set(SRCS
 	Format.h Format.cpp
+	LuaImporter.h LuaImporter.cpp
 	FormatConfig.h FormatConfig.cpp
 	FormatThumbnail.h
 	VolumeFormat.h VolumeFormat.cpp

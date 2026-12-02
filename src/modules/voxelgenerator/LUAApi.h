@@ -10,7 +10,6 @@
 #include "core/String.h"
 #include "core/collection/DynamicArray.h"
 #include "io/Filesystem.h"
-#include "noise/Noise.h"
 #include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxel/Region.h"
@@ -93,7 +92,6 @@ using LuaDirtyRegions = scenegraph::LuaDirtyRegions;
 
 class LUAApi : public core::IComponent {
 private:
-	noise::Noise _noise;
 	io::FilesystemPtr _filesystem;
 	lua::LUA _lua;
 	core::DynamicArray<LUAParameterDescription> _argsInfo;
@@ -165,12 +163,8 @@ inline const LuaDirtyRegions &LUAApi::dirtyRegions() const {
 }
 
 /**
- * @brief Register all voxelgenerator Lua bindings on the given lua_State
- *
- * This registers volume, region, palette, scene graph, noise, shape helpers,
- * and all other Lua API functions. It does NOT set up global data pointers
- * (noise, dirty regions, scenegraph) - those must be set separately via
- * @c luaVoxel_setGlobalNoise(), @c luaVoxel_setGlobalDirtyRegions(), etc.
+ * @brief Register the trusted scene graph, import and generator Lua bindings.
+ * Callers provide scene graph and dirty region pointers with @c luaVoxel_setGlobalData().
  */
 void luaVoxel_prepareState(lua_State *s);
 
@@ -186,7 +180,6 @@ bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &arg
 					   const core::DynamicArray<LUAParameterDescription> &argsInfo,
 					   const palette::Palette &palette);
 
-const char *luaVoxel_globalnoise();
 using scenegraph::luaVoxel_globaldirtyregions;
 using scenegraph::luaVoxel_globalscenegraph;
 

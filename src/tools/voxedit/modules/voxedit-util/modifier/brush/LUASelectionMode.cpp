@@ -224,10 +224,6 @@ LUASelectionMode::LUASelectionMode(const LUASelectionMode &other)
 
 bool LUASelectionMode::initLuaState() {
 	_lua.resetState();
-	if (!_noise.init()) {
-		Log::warn("Failed to initialize noise for selection mode script");
-	}
-	voxelgenerator::luaVoxel_setGlobalData(_lua, voxelgenerator::luaVoxel_globalnoise(), &_noise);
 	voxelgenerator::luaVoxel_setGlobalData(_lua, voxelgenerator::luaVoxel_globaldirtyregions(), &_dirtyRegions);
 	voxelgenerator::luaVoxel_prepareState(_lua);
 
@@ -252,7 +248,6 @@ bool LUASelectionMode::init() {
 
 void LUASelectionMode::shutdown() {
 	_lua.resetState();
-	_noise.shutdown();
 	_scriptLoaded = false;
 	_hasGizmo = false;
 	_scriptSource.clear();
