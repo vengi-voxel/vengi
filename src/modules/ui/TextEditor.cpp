@@ -4,6 +4,7 @@
 #include "TextEditor.h"
 #include "core/Common.h"
 #include "core/Unicode.h"
+#include "dearimgui/imgui_internal.h"
 #include <float.h>
 #include <limits>
 
@@ -578,10 +579,7 @@ void TextEditor::HandleKeyboardInputs() {
 		if (ImGui::IsWindowHovered()) {
 			ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
 		}
-		// ImGui::CaptureKeyboardFromApp(true);
-
 		io.WantCaptureKeyboard = true;
-		io.WantTextInput = true;
 
 		if (!IsReadOnly() && ctrl && !shift && !alt && ImGui::IsKeyPressed(ImGuiKey_Z))
 			Undo();
@@ -808,6 +806,18 @@ void TextEditor::Render() {
 	_textStart = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, -1.0f, buf, nullptr, nullptr).x +
 				 (float)_leftMargin;
 
+	const bool focused = ImGui::IsWindowFocused();
+	const Coordinates cursor = GetActualCursorCoordinates();
+	const float cursorX = focused ? TextDistanceToLineStart(cursor) : 0.0f;
+	if (_handleKeyboardInputs && focused && !IsReadOnly()) {
+		ImGuiPlatformImeData &ime = ImGui::GetCurrentContext()->PlatformImeData;
+		ime.WantVisible = true;
+		ime.WantTextInput = true;
+		ime.InputPos = ImVec2(cursorScreenPos.x + _textStart + cursorX, cursorScreenPos.y + cursor.mLine * _charAdvance.y);
+		ime.InputLineHeight = _charAdvance.y;
+		ime.ViewportId = ImGui::GetWindowViewport()->ID;
+	}
+
 	if (!_lines.empty()) {
 		float spaceSize =
 			ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, -1.0f, " ", nullptr, nullptr).x;
@@ -880,9 +890,7 @@ void TextEditor::Render() {
 			drawList->AddText(ImVec2(lineStartScreenPos.x + _textStart - lineNoWidth, lineStartScreenPos.y),
 							  _palette[(int)PaletteIndex::LineNumber], buf);
 
-			if (_state.mCursorPosition.mLine == lineNo) {
-				bool focused = ImGui::IsWindowFocused();
-
+			if (cursor.mLine == lineNo) {
 				// Highlight the current line (where the cursor is)
 				if (!HasSelection()) {
 					const ImVec2 end(start.x + contentSize.x + scrollX, start.y + _charAdvance.y);
@@ -898,8 +906,8 @@ void TextEditor::Render() {
 					const double elapsed = timeEnd - _startTime;
 					if (elapsed > 0.4) {
 						float width = 1.0f;
-						int cindex = GetCharacterIndex(_state.mCursorPosition);
-						float cx = TextDistanceToLineStart(_state.mCursorPosition);
+						const int cindex = GetCharacterIndex(cursor);
+						const float cx = cursorX;
 
 						if (_overwrite && cindex < (int)line.size()) {
 							Char c = line[cindex].mChar;
