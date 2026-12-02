@@ -241,42 +241,12 @@ math::Vec3f Region::calcCellCenterf() const {
 	return math::AlignedVec4f(_mins) + math::AlignedVec4f(_width) / 2.0f;
 }
 
-/**
- * @return The position of the lower corner.
- */
-const math::Vec3i& Region::getLowerCorner() const {
-	return *(const math::Vec3i*)&_mins.x;
-}
-
-/**
- * @return The position of the upper corner.
- */
-const math::Vec3i& Region::getUpperCorner() const {
-	return *(const math::Vec3i*)&_maxs.x;
-}
-
 math::Vec3f Region::getLowerCornerf() const {
 	return math::Vec3f((float)_mins.x, (float)_mins.y, (float)_mins.z);
 }
 
 math::Vec3f Region::getUpperCornerf() const {
 	return math::Vec3f((float)_maxs.x, (float)_maxs.y, (float)_maxs.z);
-}
-
-/**
- * @return The dimensions of the region measured in voxels.
- * @sa getDimensionsInCells()
- */
-const math::Vec3i& Region::getDimensionsInVoxels() const {
-	return *(const math::Vec3i*)&_voxels.x;
-}
-
-/**
- * @return The dimensions of the region measured in cells.
- * @sa getDimensionsInVoxels()
- */
-const math::Vec3i& Region::getDimensionsInCells() const {
-	return *(const math::Vec3i*)&_width.x;
 }
 
 /**

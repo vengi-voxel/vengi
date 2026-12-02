@@ -77,9 +77,9 @@ public:
 	math::Vec3f calcCellCenterf() const;
 
 	/** Gets the position of the lower corner. */
-	const math::Vec3i& getLowerCorner() const;
+	math::Vec3i getLowerCorner() const;
 	/** Gets the position of the upper corner. */
-	const math::Vec3i& getUpperCorner() const;
+	math::Vec3i getUpperCorner() const;
 
 	/** Gets the position of the lower corner. */
 	const math::AlignedVec4i& getLowerCorner4() const;
@@ -96,7 +96,7 @@ public:
 	/** Gets the depth of the region measured in voxels. */
 	int32_t getDepthInVoxels() const;
 	/** Gets the dimensions of the region measured in voxels. */
-	const math::Vec3i& getDimensionsInVoxels() const;
+	math::Vec3i getDimensionsInVoxels() const;
 
 	/** Gets the width of the region measured in cells. */
 	int32_t getWidthInCells() const;
@@ -105,7 +105,7 @@ public:
 	/** Gets the depth of the region measured in cells. */
 	int32_t getDepthInCells() const;
 	/** Gets the dimensions of the region measured in cells. */
-	const math::Vec3i& getDimensionsInCells() const;
+	math::Vec3i getDimensionsInCells() const;
 
 	math::Vec3i moveInto(int32_t x, int32_t y, int32_t z) const;
 
@@ -250,6 +250,22 @@ private:
 
 inline const math::AlignedVec4i& Region::getLowerCorner4() const {
 	return _mins;
+}
+
+inline math::Vec3i Region::getLowerCorner() const {
+	return math::Vec3i(_mins.x, _mins.y, _mins.z);
+}
+
+inline math::Vec3i Region::getUpperCorner() const {
+	return math::Vec3i(_maxs.x, _maxs.y, _maxs.z);
+}
+
+inline math::Vec3i Region::getDimensionsInVoxels() const {
+	return math::Vec3i(_voxels.x, _voxels.y, _voxels.z);
+}
+
+inline math::Vec3i Region::getDimensionsInCells() const {
+	return math::Vec3i(_width.x, _width.y, _width.z);
 }
 
 /**
