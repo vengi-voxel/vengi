@@ -468,4 +468,30 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 	EXPECT_EQ(color::RGBA(11, 22, 33, 255), loaded->palette().color(1));
 }
 
+TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	node.setProperty("mimetype", "application/octet-stream");
+	const uint8_t bytes[] = {42, 0, 17};
+	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
+	const core::UUID uuid = node.uuid();
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(node)));
+	const io::ArchivePtr &archive = helper_archive();
+	const core::String filename = "data-only.vengi";
+	ASSERT_TRUE(saveFormat(graph, filename, &VENGIFormat::format(), archive, testSaveCtx));
+
+	scenegraph::SceneGraph loaded;
+	io::FileDescription description;
+	description.set(filename);
+	ASSERT_TRUE(loadFormat(description, archive, loaded, testLoadCtx));
+	const auto *data = loaded.findNodeByUUID(uuid);
+	ASSERT_NE(nullptr, data);
+	EXPECT_TRUE(data->isDataNode());
+	EXPECT_EQ("application/octet-stream", data->property("mimetype"));
+	ASSERT_TRUE(data->hasBlobData());
+	ASSERT_EQ(sizeof(bytes), data->blobData()->size());
+	EXPECT_EQ(0, core_memcmp(bytes, data->blobData()->data(), sizeof(bytes)));
+	EXPECT_FALSE(loaded.hasScript());
+}
+
 } // namespace voxelformat
