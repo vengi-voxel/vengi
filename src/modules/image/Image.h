@@ -36,6 +36,11 @@ enum TextureWrap : uint8_t {
 	Max
 };
 
+enum class PrintMode : uint8_t {
+	Ansi,
+	Sixel
+};
+
 /**
  * @brief Wrapper for image loading
  */
@@ -383,6 +388,7 @@ bool writePNG(const image::ImagePtr &image, io::SeekableWriteStream &stream);
  * @brief Write PNG or JPEG based on the filename extension
  */
 bool writeImage(const image::ImagePtr &image, const core::String &filename);
-core::String print(const image::ImagePtr &image, bool limited = true);
+core::String printSixel(const image::ImagePtr &image, bool limited = true);
+core::String print(const image::ImagePtr &image, bool limited = true, PrintMode mode = PrintMode::Ansi);
 
 } // namespace image

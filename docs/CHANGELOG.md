@@ -18,6 +18,7 @@ General:
    - Added support for creating palettes from openfilamentdatabase.org
    - Bump `vengi` file version to 10
    - Implemented optional t-junction fix for mesh exports
+   - Added sixel terminal printing support
 
 VoxEdit:
 

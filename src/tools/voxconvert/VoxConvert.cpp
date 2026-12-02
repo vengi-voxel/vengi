@@ -4,6 +4,7 @@
 
 #include "VoxConvert.h"
 #include "app/I18N.h"
+#include "app/system/System.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/ProgressBar.h"
@@ -673,9 +674,10 @@ app::AppState VoxConvert::onInit() {
 
 	if (_outputImage) {
 		const bool saveToPng = !outfiles.empty() && io::isA(outfiles[0], io::format::png());
+		const bool useSixel = !saveToPng && app::systemTerminalSupportsSixel();
 		int width = -1;
 		int height = -1;
-		if (!saveToPng) {
+		if (!saveToPng && !useSixel) {
 			width = terminalWidth();
 		}
 		const color::RGBA bgColor(0, 0, 0, 255);
@@ -718,7 +720,7 @@ app::AppState VoxConvert::onInit() {
 				return state;
 			}
 		} else {
-			const core::String prt(image::print(image, false));
+			const core::String prt(image::print(image, false, useSixel ? image::PrintMode::Sixel : image::PrintMode::Ansi));
 			Log::printf("%s", prt.c_str());
 		}
 	}

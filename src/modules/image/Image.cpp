@@ -4,11 +4,16 @@
 
 #include "Image.h"
 #include "app/App.h"
+#include "app/system/System.h"
 #include "color/ColorUtil.h"
+#include "color/Quantize.h"
 #include "core/Assert.h"
 #include "core/Log.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
+#include "core/collection/DynamicMap.h"
 #include "image/ImageType.h"
 #include "image/private/JPEG.h"
 #include "image/private/PNG.h"
@@ -543,12 +548,216 @@ core::String Image::pngBase64() const {
 	return io::Base64::encode(s);
 }
 
-core::String print(const image::ImagePtr &image, bool limited) {
+static int sixelChannel(uint8_t c) {
+	return (int)(((int)c * 100 + 127) / 255);
+}
+
+static uint32_t sixelColorKey(color::RGBA c) {
+	return ((uint32_t)sixelChannel(c.r) << 16) | ((uint32_t)sixelChannel(c.g) << 8) | (uint32_t)sixelChannel(c.b);
+}
+
+static void appendSixelRun(core::String &str, char ch, int count) {
+	if (count >= 4) {
+		str += '!';
+		str.append(count);
+		str += ch;
+	} else {
+		for (int i = 0; i < count; ++i) {
+			str += ch;
+		}
+	}
+}
+
+core::String printSixel(const image::ImagePtr &image, bool limited) {
+	if (!image || !image->isLoaded()) {
+		return core::String::Empty;
+	}
+	const int maxWidth = limited ? 64 : image->width();
+	const int maxHeight = limited ? 64 : image->height();
+	const int width = math::min(image->width(), maxWidth);
+	const int height = math::min(image->height(), maxHeight);
+	if (width <= 0 || height <= 0) {
+		return core::String::Empty;
+	}
+
+	constexpr int maxSixelColors = 256;
+	core::DynamicArray<color::RGBA> palette;
+	palette.reserve(maxSixelColors);
+	core::Buffer<int16_t> indices(width * height);
+	core::DynamicMap<uint32_t, int16_t, 521> colorMap;
+	bool needsQuantize = false;
+
+	for (int y = 0; y < height && !needsQuantize; ++y) {
+		for (int x = 0; x < width; ++x) {
+			const color::RGBA c = image->colorAt(x, y);
+			const int idx = y * width + x;
+			if (c.a == 0) {
+				indices[idx] = -1;
+				continue;
+			}
+			const uint32_t key = sixelColorKey(c);
+			int16_t palIdx = -1;
+			if (!colorMap.get(key, palIdx)) {
+				if ((int)palette.size() >= maxSixelColors) {
+					needsQuantize = true;
+					break;
+				}
+				palIdx = (int16_t)palette.size();
+				palette.push_back(c);
+				colorMap.put(key, palIdx);
+			}
+			indices[idx] = palIdx;
+		}
+	}
+
+	if (needsQuantize) {
+		palette.clear();
+		colorMap.clear();
+		core::Buffer<color::RGBA> opaquePixels;
+		opaquePixels.reserve(width * height);
+		for (int y = 0; y < height; ++y) {
+			for (int x = 0; x < width; ++x) {
+				const color::RGBA c = image->colorAt(x, y);
+				if (c.a > 0) {
+					opaquePixels.push_back(c);
+				}
+			}
+		}
+		color::RGBA quantized[maxSixelColors];
+		const color::ColorReductionType reductionType =
+			app::App::getInstance() != nullptr ? color::ColorReductionType::MedianCut : color::ColorReductionType::Octree;
+		const int quantizedCount =
+			color::quantize(quantized, maxSixelColors, opaquePixels.data(), opaquePixels.size(), reductionType);
+		for (int i = 0; i < quantizedCount; ++i) {
+			const uint32_t key = sixelColorKey(quantized[i]);
+			if (!colorMap.hasKey(key)) {
+				const int16_t palIdx = (int16_t)palette.size();
+				palette.push_back(quantized[i]);
+				colorMap.put(key, palIdx);
+			}
+		}
+
+		core::DynamicMap<uint32_t, int16_t, 521> rgbCache;
+		const int palCount = (int)palette.size();
+		for (int y = 0; y < height; ++y) {
+			for (int x = 0; x < width; ++x) {
+				const color::RGBA c = image->colorAt(x, y);
+				const int idx = y * width + x;
+				if (c.a == 0 || palCount == 0) {
+					indices[idx] = -1;
+					continue;
+				}
+				const uint32_t rgbKey = c.rgba & 0x00FFFFFFu;
+				int16_t bestIdx = 0;
+				if (!rgbCache.get(rgbKey, bestIdx)) {
+					float bestDist = color::getDistance(c, palette[0], color::Distance::Approximation);
+					bestIdx = 0;
+					for (int i = 1; i < palCount; ++i) {
+						const float dist = color::getDistance(c, palette[i], color::Distance::Approximation);
+						if (dist < bestDist) {
+							bestDist = dist;
+							bestIdx = (int16_t)i;
+							if (dist == 0.0f) {
+								break;
+							}
+						}
+					}
+					rgbCache.put(rgbKey, bestIdx);
+				}
+				indices[idx] = bestIdx;
+			}
+		}
+	}
+
+	core::String str = core::String::format("\033P0;1q\"1;1;%i;%i", width, height);
+	const int paletteCount = (int)palette.size();
+	str.reserve(str.size() + paletteCount * 16 + width * ((height + 5) / 6) * 2 + 8);
+	for (int i = 0; i < paletteCount; ++i) {
+		const color::RGBA c = palette[i];
+		str += '#';
+		str.append(i);
+		str.append(";2;");
+		str.append(sixelChannel(c.r));
+		str += ';';
+		str.append(sixelChannel(c.g));
+		str += ';';
+		str.append(sixelChannel(c.b));
+	}
+
+	for (int bandY = 0; bandY < height; bandY += 6) {
+		int lastX[maxSixelColors];
+		for (int i = 0; i < paletteCount; ++i) {
+			lastX[i] = -1;
+		}
+		const int bandRows = core_min(6, height - bandY);
+		for (int dy = 0; dy < bandRows; ++dy) {
+			const int rowOffset = (bandY + dy) * width;
+			for (int x = 0; x < width; ++x) {
+				const int16_t palIdx = indices[rowOffset + x];
+				if (palIdx >= 0) {
+					lastX[palIdx] = core_max(lastX[palIdx], x);
+				}
+			}
+		}
+
+		bool firstColorInBand = true;
+		for (int c = 0; c < paletteCount; ++c) {
+			if (lastX[c] < 0) {
+				continue;
+			}
+			if (!firstColorInBand) {
+				str += '$';
+			}
+			firstColorInBand = false;
+			str += '#';
+			str.append(c);
+
+			char prevCh = '\0';
+			int runLen = 0;
+			const int endX = lastX[c];
+			for (int x = 0; x <= endX; ++x) {
+				int bits = 0;
+				for (int dy = 0; dy < bandRows; ++dy) {
+					if (indices[(bandY + dy) * width + x] == c) {
+						bits |= (1 << dy);
+					}
+				}
+				const char ch = (char)('?' + bits);
+				if (ch == prevCh) {
+					++runLen;
+				} else {
+					if (runLen > 0) {
+						appendSixelRun(str, prevCh, runLen);
+					}
+					prevCh = ch;
+					runLen = 1;
+				}
+			}
+			if (runLen > 0) {
+				appendSixelRun(str, prevCh, runLen);
+			}
+		}
+
+		if (bandY + 6 < height) {
+			str += '-';
+		}
+	}
+
+	str.append("\033\\");
+	return str;
+}
+
+core::String print(const image::ImagePtr &image, bool limited, PrintMode mode) {
 	if (!image || !image->isLoaded()) {
 		return "Image not loaded";
 	}
 	core::String str =
 		core::String::format("w: %i, h: %i, d: %i\n", image->width(), image->height(), image->components());
+	if (mode == PrintMode::Sixel && app::systemTerminalSupportsSixel()) {
+		str.append(printSixel(image, limited));
+		str += '\n';
+		return str;
+	}
 	const int maxWidth = limited ? 64 : image->width();
 	const int maxHeight = limited ? 64 : image->height();
 	const int width = math::min(image->width(), maxWidth);

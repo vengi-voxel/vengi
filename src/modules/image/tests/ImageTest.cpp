@@ -266,6 +266,90 @@ TEST_F(ImageTest, testPrint) {
 	ASSERT_TRUE(img->loadRGBA((const uint8_t *)img1, 6, 6));
 	core::String output = image::print(img);
 	EXPECT_FALSE(output.empty());
+	core::String ansiOutput = image::print(img, true, PrintMode::Ansi);
+	EXPECT_EQ(output, ansiOutput);
+	core::String sixelModeOutput = image::print(img, true, PrintMode::Sixel);
+	EXPECT_FALSE(sixelModeOutput.empty());
+}
+
+TEST_F(ImageTest, testPrintSixelBasic) {
+	const color::RGBA red(255, 0, 0, 255);
+	const color::RGBA blue(0, 0, 255, 255);
+	const color::RGBA trans(0, 0, 0, 0);
+	const color::RGBA pixels[]{
+		red, red, red, red,
+		blue, red, blue, trans
+	};
+	image::ImagePtr img = image::createEmptyImage("sixel_basic");
+	ASSERT_TRUE(img->loadRGBA((const uint8_t *)pixels, 4, 2));
+	const core::String sixel = image::printSixel(img);
+	EXPECT_EQ("\033P0;1q\"1;1;4;2#0;2;100;0;0#1;2;0;0;100#0@B@@$#1A?A\033\\", sixel);
+}
+
+TEST_F(ImageTest, testPrintSixelMultiBandAndRLE) {
+	const color::RGBA red(255, 0, 0, 255);
+	color::RGBA pixels[6 * 7];
+	for (int i = 0; i < 6 * 7; ++i) {
+		pixels[i] = red;
+	}
+	image::ImagePtr img = image::createEmptyImage("sixel_rle");
+	ASSERT_TRUE(img->loadRGBA((const uint8_t *)pixels, 6, 7));
+	const core::String sixel = image::printSixel(img);
+	EXPECT_EQ("\033P0;1q\"1;1;6;7#0;2;100;0;0#0!6~-#0!6@\033\\", sixel);
+}
+
+TEST_F(ImageTest, testPrintSixelTransparent) {
+	const color::RGBA trans(0, 0, 0, 0);
+	color::RGBA pixels[4 * 4];
+	for (int i = 0; i < 4 * 4; ++i) {
+		pixels[i] = trans;
+	}
+	image::ImagePtr img = image::createEmptyImage("sixel_trans");
+	ASSERT_TRUE(img->loadRGBA((const uint8_t *)pixels, 4, 4));
+	const core::String sixel = image::printSixel(img);
+	EXPECT_EQ("\033P0;1q\"1;1;4;4\033\\", sixel);
+}
+
+TEST_F(ImageTest, testPrintSixelQuantize) {
+	const int w = 20;
+	const int h = 20;
+	color::RGBA pixels[w * h];
+	for (int i = 0; i < w * h; ++i) {
+		const uint8_t redCh = (uint8_t)((i * 7) % 256);
+		const uint8_t greenCh = (uint8_t)(((i / 20) * 12) % 256);
+		const uint8_t blueCh = (uint8_t)(((i % 20) * 12) % 256);
+		pixels[i] = color::RGBA(redCh, greenCh, blueCh, 255);
+	}
+	image::ImagePtr img = image::createEmptyImage("sixel_quantize");
+	ASSERT_TRUE(img->loadRGBA((const uint8_t *)pixels, w, h));
+	const core::String sixel = image::printSixel(img);
+	EXPECT_EQ(0u, sixel.find("\033P0;1q\"1;1;20;20"));
+	ASSERT_GE(sixel.size(), 2u);
+	EXPECT_EQ("\033\\", sixel.substr(sixel.size() - 2));
+
+	int colorDefs = 0;
+	size_t pos = 0;
+	while ((pos = sixel.find(";2;", pos)) != core::String::npos) {
+		++colorDefs;
+		pos += 3;
+	}
+	EXPECT_GT(colorDefs, 0);
+	EXPECT_LE(colorDefs, 256);
+}
+
+TEST_F(ImageTest, testPrintSixelLimited) {
+	const int w = 80;
+	const int h = 80;
+	color::RGBA pixels[w * h];
+	for (int i = 0; i < w * h; ++i) {
+		pixels[i] = color::RGBA(0, 255, 0, 255);
+	}
+	image::ImagePtr img = image::createEmptyImage("sixel_limited");
+	ASSERT_TRUE(img->loadRGBA((const uint8_t *)pixels, w, h));
+	const core::String limitedSixel = image::printSixel(img, true);
+	EXPECT_EQ(0u, limitedSixel.find("\033P0;1q\"1;1;64;64"));
+	const core::String fullSixel = image::printSixel(img, false);
+	EXPECT_EQ(0u, fullSixel.find("\033P0;1q\"1;1;80;80"));
 }
 
 } // namespace image

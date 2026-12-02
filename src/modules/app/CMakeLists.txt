@@ -7,7 +7,7 @@ set(SRCS
 	I18N.cpp I18N.h
 	I18NMarkers.h
 	Pipe.cpp Pipe.h
-	system/System.h
+	system/System.cpp system/System.h
 
 	i18n/Dictionary.cpp i18n/Dictionary.h
 	i18n/DictionaryManager.cpp i18n/DictionaryManager.h
@@ -56,6 +56,7 @@ set(TEST_SRCS
 	tests/CommandCompleterTest.cpp
 	tests/POParserTest.cpp
 	tests/PipeTest.cpp
+	tests/SystemTest.cpp
 )
 
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
