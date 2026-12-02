@@ -129,6 +129,7 @@ struct clua_Reg {
   lua_CFunction jsonHelp;
 };
 bool clua_registerfuncs(lua_State* s, const clua_Reg* funcs, const char *name);
+bool clua_addfuncs(lua_State* s, const clua_Reg* funcs, const char *name);
 bool clua_registerfuncsglobal(lua_State* s, const clua_Reg* funcs, const char *meta, const char *name);
 
 /**

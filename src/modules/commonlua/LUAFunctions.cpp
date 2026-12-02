@@ -143,6 +143,35 @@ bool clua_registerfuncs(lua_State *s, const clua_Reg *funcs, const char *name) {
 	return true;
 }
 
+bool clua_addfuncs(lua_State *s, const clua_Reg *funcs, const char *name) {
+	luaL_getmetatable(s, name);
+	if (!lua_istable(s, -1)) {
+		lua_pop(s, 1);
+		Log::warn("Metatable %s does not exist", name);
+		return false;
+	}
+	for (const clua_Reg *f = funcs; f->name != nullptr; ++f) {
+		lua_pushcfunction(s, f->func);
+		lua_setfield(s, -2, f->name);
+	}
+	lua_pop(s, 1);
+
+	const core::String jsonHelpMetaName = clua_jsonhelpname(name);
+	if (luaL_getmetatable(s, jsonHelpMetaName.c_str()) == 0) {
+		lua_pop(s, 1);
+		luaL_newmetatable(s, jsonHelpMetaName.c_str());
+	}
+	for (const clua_Reg *f = funcs; f->name != nullptr; ++f) {
+		if (f->jsonHelp != nullptr) {
+			lua_pushcfunction(s, f->jsonHelp);
+			lua_setfield(s, -2, f->name);
+		}
+	}
+	lua_pop(s, 1);
+
+	return true;
+}
+
 bool clua_registerfuncsglobal(lua_State* s, const luaL_Reg* funcs, const char *meta, const char *name) {
 	if (luaL_newmetatable(s, meta) == 0) {
 		Log::warn("Metatable %s already exists", meta);
