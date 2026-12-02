@@ -5,6 +5,7 @@
 #include "../ScriptPanel.h"
 #include "TestUtil.h"
 #include "core/String.h"
+#include "ui/IMGUIApp.h"
 #include "voxedit-ui/WindowTitles.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
@@ -38,8 +39,16 @@ void ScriptPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->MenuClick("File/Edit script");
 
 		IM_CHECK(focusWindow(ctx, TITLE_SCRIPT_EDITOR));
+		const auto &filesystem = _app->filesystem();
+		const core::String original = filesystem->load(filesystem->homeWritePath("scripts/test.lua"));
+		IM_CHECK(!original.empty());
+		const core::String filename = "script-ui-" + core::UUID::generate().str() + ".lua";
+		const core::String path = filesystem->homeWritePath("scripts/" + filename);
 		ctx->MenuClick("File/Save as");
-		IM_CHECK(cancelSaveFile(ctx));
+		IM_CHECK(saveFile(ctx, filename.c_str()));
+		const core::String saved = filesystem->load(path);
+		IM_CHECK(saved.trim() == original.trim());
+		IM_CHECK(filesystem->sysRemoveFile(path));
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "execute script")->TestFunc = [=](ImGuiTestContext *ctx) {

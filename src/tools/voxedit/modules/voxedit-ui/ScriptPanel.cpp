@@ -131,8 +131,8 @@ bool ScriptPanel::updateEditor(const char *id) {
 		core::getVar(cfg::UILastDirectory)->setVal("scripts/");
 		const core::String savePath = _app->filesystem()->homeWritePath("scripts");
 		_app->saveDialog(
-			[&](const core::String &file, const io::FormatDescription *desc) {
-				if (_app->filesystem()->homeWrite(file, text)) {
+			[this, text](const core::String &file, const io::FormatDescription *desc) {
+				if (_app->filesystem()->sysWrite(file, text)) {
 					_luaApiWidget.clear();
 					Log::info("Saved script to %s", file.c_str());
 				} else {
