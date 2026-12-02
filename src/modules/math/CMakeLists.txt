@@ -1,25 +1,59 @@
 set(SRCS
 	AABB.h
-	Axis.cpp Axis.h
+	AlignedVec4f.h
+	AlignedVec4i.h
+	Axes.h
+	Axis.h Axis.cpp
 	Bezier.h
+	BVec2.h
+	BVec3.h
+	BVec4.h
 	Constants.h
+	Conversions.h
 	CoordinateSystem.h
-	CoordinateSystemUtil.cpp CoordinateSystemUtil.h
+	CoordinateSystemUtil.h CoordinateSystemUtil.cpp
 	Easing.h
-	Frustum.cpp Frustum.h
-	Functions.cpp Functions.h
+	Frustum.h Frustum.cpp
+	Functions.h Functions.cpp
+	Mat2f.h
+	Mat3d.h
+	Mat3f.h
+	Mat3x4f.h
+	Mat4f.h
+	Mat4Ops.h
+	Mat4x3f.h
+	Math.cpp
 	OBB.h
 	Octree.h Octree.cpp
 	Plane.h Plane.cpp
+	Polar.h
+	Print.h
 	QuadTree.h
-	Random.cpp Random.h
+	Quatf.h Quatf.cpp
+	QuatOps.h
+	Random.h Random.cpp
 	Ray.h
 	Rect.h
+	Scalar.h
 	SDF.h SDF.cpp
 	Tri.h Tri.cpp
 	TriangleAABB.h TriangleAABB.cpp
-	Polar.h
-	Math.cpp
+	U8Vec3.h
+	U8Vec4.h
+	U16Vec3.h
+	Vec2d.h
+	Vec2f.h
+	Vec2i.h
+	Vec2u.h
+	Vec3d.h
+	Vec3f.h
+	Vec3i.h
+	Vec3u.h
+	Vec4d.h
+	Vec4f.h
+	Vec4i.h
+	Vec4u.h
+	VecOf.h
 )
 engine_source_optimize(TriangleAABB.cpp)
 set(LIB math)

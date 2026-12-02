@@ -201,3 +201,49 @@ TEST(MathTest, testLogBase) {
 	EXPECT_EQ(2, math::logBase(10, 100));
 	EXPECT_EQ(3, math::logBase(10, 1000));
 }
+
+TEST(MathTest, testQuatfConstructors) {
+	const math::Quatf expected = math::angleAxis(math::halfPi, math::Vec3f(0.0f, 1.0f, 0.0f));
+	const math::Quatf fromEuler(math::Vec3f(0.0f, math::halfPi, 0.0f));
+	const math::Mat4f rot4 = math::eulerAngleY(math::halfPi);
+	const math::Quatf fromMat4(rot4);
+	const math::Mat3f rot3(rot4);
+	const math::Quatf fromMat3(rot3);
+	EXPECT_NEAR(1.0f, math::abs(math::dot(expected, fromEuler)), 0.0001f);
+	EXPECT_NEAR(1.0f, math::abs(math::dot(expected, fromMat4)), 0.0001f);
+	EXPECT_NEAR(1.0f, math::abs(math::dot(expected, fromMat3)), 0.0001f);
+}
+
+TEST(MathTest, testQuatOps) {
+	const math::Quatf expected = math::angleAxis(math::halfPi, math::Vec3f(0.0f, 1.0f, 0.0f));
+	const math::Mat4f rot4 = math::eulerAngleY(math::halfPi);
+	const math::Mat3f rot3(rot4);
+	EXPECT_NEAR(1.0f, math::abs(math::dot(expected, math::quat_cast(rot3))), 0.0001f);
+	EXPECT_NEAR(1.0f, math::abs(math::dot(expected, math::quat_cast(rot4))), 0.0001f);
+
+	const math::Quatf qx = math::angleAxis(0.3f, math::Vec3f(1.0f, 0.0f, 0.0f));
+	EXPECT_NEAR(0.3f, math::pitch(qx), 0.0001f);
+	const math::Quatf qy = math::angleAxis(0.4f, math::Vec3f(0.0f, 1.0f, 0.0f));
+	EXPECT_NEAR(0.4f, math::yaw(qy), 0.0001f);
+	const math::Quatf qz = math::angleAxis(0.5f, math::Vec3f(0.0f, 0.0f, 1.0f));
+	EXPECT_NEAR(0.5f, math::roll(qz), 0.0001f);
+	const math::Vec3f angles = math::eulerAngles(qx);
+	EXPECT_NEAR(0.3f, angles.x, 0.0001f);
+	EXPECT_NEAR(0.0f, angles.y, 0.0001f);
+	EXPECT_NEAR(0.0f, angles.z, 0.0001f);
+
+	const math::Quatf rotSame = math::rotation(math::Vec3f(0.0f, 0.0f, 1.0f), math::Vec3f(0.0f, 0.0f, 1.0f));
+	EXPECT_NEAR(1.0f, math::abs(math::dot(rotSame, math::Quatf::identity())), 0.0001f);
+
+	const math::Quatf rot90 = math::rotation(math::Vec3f(1.0f, 0.0f, 0.0f), math::Vec3f(0.0f, 1.0f, 0.0f));
+	const math::Vec3f rotated = rot90 * math::Vec3f(1.0f, 0.0f, 0.0f);
+	EXPECT_NEAR(0.0f, rotated.x, 0.0001f);
+	EXPECT_NEAR(1.0f, rotated.y, 0.0001f);
+	EXPECT_NEAR(0.0f, rotated.z, 0.0001f);
+
+	const math::Quatf rot180 = math::rotation(math::Vec3f(0.0f, 0.0f, 1.0f), math::Vec3f(0.0f, 0.0f, -1.0f));
+	const math::Vec3f flipped = rot180 * math::Vec3f(0.0f, 0.0f, 1.0f);
+	EXPECT_NEAR(0.0f, flipped.x, 0.0001f);
+	EXPECT_NEAR(0.0f, flipped.y, 0.0001f);
+	EXPECT_NEAR(-1.0f, flipped.z, 0.0001f);
+}
