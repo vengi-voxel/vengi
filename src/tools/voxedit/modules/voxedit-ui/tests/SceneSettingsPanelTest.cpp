@@ -4,6 +4,7 @@
 
 #include "../SceneSettingsPanel.h"
 #include "TestUtil.h"
+#include "voxedit-ui/WindowTitles.h"
 #include "voxedit-util/SceneManager.h"
 
 namespace voxedit {
@@ -73,6 +74,24 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		ctx->Yield();
 		IM_CHECK_STR_EQ(_sunAngle->strVal().c_str(), previousAngle.c_str());
 
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "scene script editor")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+
+		ctx->ItemClick("Enable scene script");
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), false);
+		ctx->ItemClick("Enable scene script");
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), true);
+
+		ctx->ItemClick("Edit scene script");
+		ctx->Yield();
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SCRIPT_EDITOR));
+		ctx->MenuClick("File/Close");
+		ctx->Yield();
 	};
 }
 

@@ -149,7 +149,8 @@ voxel::SparseVolume *luaVoxel_tosparsevolume(lua_State *s, int n);
 int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
 
 /**
- * @brief Register the shared scenegraph, node, keyframe, volume, sparsevolume, region, palette, and normalpalette Lua bindings.
+ * @brief Register the shared scenegraph, node, keyframe, volume, sparsevolume, region, palette, and normalpalette Lua
+ * bindings.
  */
 void registerLuaBindings(lua_State *s);
 

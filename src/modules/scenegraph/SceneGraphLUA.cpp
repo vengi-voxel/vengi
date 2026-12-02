@@ -4,19 +4,14 @@
 
 #include "SceneGraphLUA.h"
 #include "app/App.h"
-#include "color/Color.h"
 #include "color/ColorUtil.h"
 #include "core/StringUtil.h"
 #include "image/Image.h"
-#include "io/FilesystemArchive.h"
 #include "io/Stream.h"
 #include "math/Axis.h"
-#include "math/Conversions.h"
 #include "math/Mat3f.h"
 #include "math/Quatf.h"
-#include "math/Scalar.h"
 #include "math/Vec2f.h"
-#include "math/Vec2i.h"
 #include "math/Vec3f.h"
 #include "math/Vec3i.h"
 #include "math/Vec4f.h"
@@ -187,23 +182,23 @@ bool luaVoxel_isregion(lua_State *s, int n) {
 		   luaL_testudata(s, n, luaVoxel_metaregion_gc()) != nullptr;
 }
 
-voxel::Region* luaVoxel_toregion(lua_State* s, int n) {
-	voxel::Region** region = (voxel::Region**)luaL_testudata(s, n, luaVoxel_metaregion_gc());
+voxel::Region *luaVoxel_toregion(lua_State *s, int n) {
+	voxel::Region **region = (voxel::Region **)luaL_testudata(s, n, luaVoxel_metaregion_gc());
 	if (region != nullptr) {
 		return *region;
 	}
-	return *(voxel::Region**)clua_getudata<voxel::Region*>(s, n, luaVoxel_metaregion());
+	return *(voxel::Region **)clua_getudata<voxel::Region *>(s, n, luaVoxel_metaregion());
 }
 
-int luaVoxel_pushregion(lua_State* s, const voxel::Region& region) {
+int luaVoxel_pushregion(lua_State *s, const voxel::Region &region) {
 	return clua_pushudata(s, new voxel::Region(region), luaVoxel_metaregion_gc());
 }
 
-LuaSceneGraphNode* luaVoxel_toscenegraphnode(lua_State* s, int n) {
-	return *(LuaSceneGraphNode**)clua_getudata<LuaSceneGraphNode*>(s, n, luaVoxel_metascenegraphnode());
+LuaSceneGraphNode *luaVoxel_toscenegraphnode(lua_State *s, int n) {
+	return *(LuaSceneGraphNode **)clua_getudata<LuaSceneGraphNode *>(s, n, luaVoxel_metascenegraphnode());
 }
 
-int luaVoxel_pushscenegraphnode(lua_State* s, scenegraph::SceneGraphNode& node) {
+int luaVoxel_pushscenegraphnode(lua_State *s, scenegraph::SceneGraphNode &node) {
 	LuaSceneGraphNode *wrapper = new LuaSceneGraphNode(&node);
 	return clua_pushudata(s, wrapper, luaVoxel_metascenegraphnode());
 }
@@ -213,66 +208,66 @@ bool luaVoxel_ispalette(lua_State *s, int n) {
 		   luaL_testudata(s, n, luaVoxel_metapalette_gc()) != nullptr;
 }
 
-palette::Palette* luaVoxel_toPalette(lua_State* s, int n) {
-	palette::Palette** palette = (palette::Palette**)luaL_testudata(s, n, luaVoxel_metapalette_gc());
+palette::Palette *luaVoxel_toPalette(lua_State *s, int n) {
+	palette::Palette **palette = (palette::Palette **)luaL_testudata(s, n, luaVoxel_metapalette_gc());
 	if (palette != nullptr) {
 		return *palette;
 	}
-	return *(palette::Palette**)clua_getudata<palette::Palette*>(s, n, luaVoxel_metapalette());
+	return *(palette::Palette **)clua_getudata<palette::Palette *>(s, n, luaVoxel_metapalette());
 }
 
-int luaVoxel_pushpalette(lua_State* s, palette::Palette& palette) {
+int luaVoxel_pushpalette(lua_State *s, palette::Palette &palette) {
 	return clua_pushudata(s, &palette, luaVoxel_metapalette());
 }
 
-int luaVoxel_pushpalette(lua_State* s, palette::Palette* palette) {
+int luaVoxel_pushpalette(lua_State *s, palette::Palette *palette) {
 	if (palette == nullptr) {
 		return clua_error(s, "No palette given - can't push");
 	}
 	return clua_pushudata(s, palette, luaVoxel_metapalette_gc());
 }
 
-palette::NormalPalette* luaVoxel_toNormalPalette(lua_State* s, int n) {
-	palette::NormalPalette** pal = (palette::NormalPalette**)luaL_testudata(s, n, luaVoxel_metanormalpalette_gc());
+palette::NormalPalette *luaVoxel_toNormalPalette(lua_State *s, int n) {
+	palette::NormalPalette **pal = (palette::NormalPalette **)luaL_testudata(s, n, luaVoxel_metanormalpalette_gc());
 	if (pal != nullptr) {
 		return *pal;
 	}
-	return *(palette::NormalPalette**)clua_getudata<palette::NormalPalette*>(s, n, luaVoxel_metanormalpalette());
+	return *(palette::NormalPalette **)clua_getudata<palette::NormalPalette *>(s, n, luaVoxel_metanormalpalette());
 }
 
-int luaVoxel_pushnormalpalette(lua_State* s, palette::NormalPalette& palette) {
+int luaVoxel_pushnormalpalette(lua_State *s, palette::NormalPalette &palette) {
 	return clua_pushudata(s, &palette, luaVoxel_metanormalpalette());
 }
 
-int luaVoxel_pushnormalpalette(lua_State* s, palette::NormalPalette* palette) {
+int luaVoxel_pushnormalpalette(lua_State *s, palette::NormalPalette *palette) {
 	if (palette == nullptr) {
 		return clua_error(s, "No normal palette given - can't push");
 	}
 	return clua_pushudata(s, palette, luaVoxel_metanormalpalette_gc());
 }
 
-
 voxel::FaceNames luaVoxel_getFace(lua_State *s, int index) {
-	const char* face = luaL_checkstring(s, index);
+	const char *face = luaL_checkstring(s, index);
 	return voxel::toFaceNames(face);
 }
 
-int luaVoxel_pushkeyframe(lua_State* s, scenegraph::SceneGraphNode& node, scenegraph::KeyFrameIndex keyFrameIdx) {
+int luaVoxel_pushkeyframe(lua_State *s, scenegraph::SceneGraphNode &node, scenegraph::KeyFrameIndex keyFrameIdx) {
 	LuaKeyFrame *keyframe = new LuaKeyFrame(&node, keyFrameIdx);
 	return clua_pushudata(s, keyframe, luaVoxel_metakeyframe());
 }
 
-LuaKeyFrame* luaVoxel_tokeyframe(lua_State* s, int n) {
-	return *(LuaKeyFrame**)clua_getudata<LuaKeyFrame*>(s, n, luaVoxel_metakeyframe());
+LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n) {
+	return *(LuaKeyFrame **)clua_getudata<LuaKeyFrame *>(s, n, luaVoxel_metakeyframe());
 }
 
-LuaRawVolumeWrapper* luaVoxel_tovolumewrapper(lua_State* s, int n) {
-	LuaRawVolumeWrapper *wrapper = *(LuaRawVolumeWrapper**)clua_getudata<LuaRawVolumeWrapper*>(s, n, luaVoxel_metavolumewrapper());
+LuaRawVolumeWrapper *luaVoxel_tovolumewrapper(lua_State *s, int n) {
+	LuaRawVolumeWrapper *wrapper =
+		*(LuaRawVolumeWrapper **)clua_getudata<LuaRawVolumeWrapper *>(s, n, luaVoxel_metavolumewrapper());
 	wrapper->update();
 	return wrapper;
 }
 
-int luaVoxel_pushvolumewrapper(lua_State* s, LuaSceneGraphNode* node) {
+int luaVoxel_pushvolumewrapper(lua_State *s, LuaSceneGraphNode *node) {
 	if (node == nullptr) {
 		return clua_error(s, "No node given - can't push");
 	}
@@ -281,13 +276,12 @@ int luaVoxel_pushvolumewrapper(lua_State* s, LuaSceneGraphNode* node) {
 	return clua_pushudata(s, wrapper, luaVoxel_metavolumewrapper());
 }
 
-
-static int luaVoxel_volumewrapper_voxel(lua_State* s) {
-	const LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_voxel(lua_State *s) {
+	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel& voxel = volume->voxel(x, y, z);
+	const voxel::Voxel &voxel = volume->voxel(x, y, z);
 	if (voxel::isAir(voxel.getMaterial())) {
 		lua_pushinteger(s, -1);
 	} else {
@@ -296,7 +290,7 @@ static int luaVoxel_volumewrapper_voxel(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_voxel_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_voxel_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "voxel",
 		"summary": "Get the voxel at the specified coordinates.",
@@ -313,22 +307,22 @@ static int luaVoxel_volumewrapper_voxel_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_flags(lua_State* s) {
-	const LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_flags(lua_State *s) {
+	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel& voxel = volume->voxel(x, y, z);
+	const voxel::Voxel &voxel = volume->voxel(x, y, z);
 	lua_pushinteger(s, voxel.getFlags());
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_region(lua_State* s) {
-	const LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_region(lua_State *s) {
+	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	return luaVoxel_pushregion(s, volume->region());
 }
 
-static int luaVoxel_volumewrapper_region_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_region_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "region",
 		"summary": "Get the region of the volume.",
@@ -341,8 +335,8 @@ static int luaVoxel_volumewrapper_region_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_translate(lua_State* s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_translate(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_optinteger(s, 3, 0);
 	const int z = (int)luaL_optinteger(s, 4, 0);
@@ -350,7 +344,7 @@ static int luaVoxel_volumewrapper_translate(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_volumewrapper_translate_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_translate_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "translate",
 		"summary": "Translate the region of the volume without moving the voxels.",
@@ -365,13 +359,13 @@ static int luaVoxel_volumewrapper_translate_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_move(lua_State* s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_move(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_optinteger(s, 3, 0);
 	const int z = (int)luaL_optinteger(s, 4, 0);
 
-	voxel::RawVolume* newVolume = new voxel::RawVolume(volume->region());
+	voxel::RawVolume *newVolume = new voxel::RawVolume(volume->region());
 	voxel::RawVolumeMoveWrapper wrapper(newVolume);
 	math::Vec3i offsets(x, y, z);
 	voxelutil::moveVolume(&wrapper, volume, offsets);
@@ -379,7 +373,7 @@ static int luaVoxel_volumewrapper_move(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_volumewrapper_move_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_move_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "move",
 		"summary": "Move the voxels within the volume by the specified offset.",
@@ -409,7 +403,7 @@ static int luaVoxel_volumewrapper_resize(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_volumewrapper_resize_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_resize_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "resize",
 		"summary": "Resize the volume by the specified amounts.",
@@ -441,14 +435,13 @@ voxel::Voxel luaVoxel_getVoxel(lua_State *s, int index, int defaultColor) {
 }
 
 math::Axis luaVoxel_getAxis(lua_State *s, int index) {
-	const char* axis = luaL_optstring(s, index, "y");
+	const char *axis = luaL_optstring(s, index, "y");
 	return math::toAxis(axis);
 }
 
-
 static int luaVoxel_volumewrapper_mirroraxis(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	voxel::RawVolume* v = voxelutil::mirrorAxis(volume->volume(), luaVoxel_getAxis(s, 2));
+	voxel::RawVolume *v = voxelutil::mirrorAxis(volume->volume(), luaVoxel_getAxis(s, 2));
 	if (v != nullptr) {
 		volume->setVolume(v);
 		volume->update();
@@ -458,7 +451,7 @@ static int luaVoxel_volumewrapper_mirroraxis(lua_State *s) {
 
 static int luaVoxel_volumewrapper_rotateaxis(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	voxel::RawVolume* v = voxelutil::rotateAxis(volume->volume(), luaVoxel_getAxis(s, 2));
+	voxel::RawVolume *v = voxelutil::rotateAxis(volume->volume(), luaVoxel_getAxis(s, 2));
 	if (v != nullptr) {
 		volume->setVolume(v);
 		volume->update();
@@ -530,7 +523,7 @@ static int luaVoxel_volumewrapper_importcoloredheightmap(lua_State *s) {
 
 static int luaVoxel_volumewrapper_crop(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	voxel::RawVolume* v = voxelutil::cropVolume(volume->volume());
+	voxel::RawVolume *v = voxelutil::cropVolume(volume->volume());
 	if (v != nullptr) {
 		volume->setVolume(v);
 		volume->update();
@@ -538,9 +531,8 @@ static int luaVoxel_volumewrapper_crop(lua_State *s) {
 	return 0;
 }
 
-
-static int luaVoxel_volumewrapper_setvoxel(lua_State* s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_setvoxel(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
@@ -552,8 +544,8 @@ static int luaVoxel_volumewrapper_setvoxel(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setnormal(lua_State* s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_setnormal(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
@@ -569,28 +561,28 @@ static int luaVoxel_volumewrapper_setnormal(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_normal(lua_State* s) {
-	const LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_normal(lua_State *s) {
+	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel& voxel = volume->voxel(x, y, z);
+	const voxel::Voxel &voxel = volume->voxel(x, y, z);
 	lua_pushinteger(s, voxel.getNormal());
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_isselected(lua_State* s) {
-	const LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_isselected(lua_State *s) {
+	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel& voxel = volume->voxel(x, y, z);
+	const voxel::Voxel &voxel = volume->voxel(x, y, z);
 	lua_pushboolean(s, (voxel.getFlags() & voxel::FlagOutline) != 0 ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setselected(lua_State* s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+static int luaVoxel_volumewrapper_setselected(lua_State *s) {
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
@@ -622,13 +614,13 @@ static int luaVoxel_volumewrapper_visitslopesurface(lua_State *s) {
 	const math::Vec3i position(x, y, z);
 	const voxel::RawVolumeWrapper &wrapper = static_cast<const voxel::RawVolumeWrapper &>(*volume);
 	int cnt = voxelutil::visitSlopeSurface(wrapper, position, face, maxDeviation, sampleDistance,
-		[s](int vx, int vy, int vz, const voxel::Voxel &) {
-			lua_pushvalue(s, 8);
-			lua_pushinteger(s, vx);
-			lua_pushinteger(s, vy);
-			lua_pushinteger(s, vz);
-			lua_pcall(s, 3, 0, 0);
-		});
+										   [s](int vx, int vy, int vz, const voxel::Voxel &) {
+											   lua_pushvalue(s, 8);
+											   lua_pushinteger(s, vx);
+											   lua_pushinteger(s, vy);
+											   lua_pushinteger(s, vz);
+											   lua_pcall(s, 3, 0, 0);
+										   });
 	lua_pushinteger(s, cnt);
 	return 1;
 }
@@ -787,14 +779,13 @@ static int luaVoxel_volumewrapper_visitsurface(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	luaL_checktype(s, 2, LUA_TFUNCTION);
 	const voxel::RawVolumeWrapper &wrapper = (const voxel::RawVolumeWrapper &)*volume;
-	int cnt = voxelutil::visitSurfaceVolume(wrapper,
-		[s](int vx, int vy, int vz, const voxel::Voxel &) {
-			lua_pushvalue(s, 2);
-			lua_pushinteger(s, vx);
-			lua_pushinteger(s, vy);
-			lua_pushinteger(s, vz);
-			lua_pcall(s, 3, 0, 0);
-		});
+	int cnt = voxelutil::visitSurfaceVolume(wrapper, [s](int vx, int vy, int vz, const voxel::Voxel &) {
+		lua_pushvalue(s, 2);
+		lua_pushinteger(s, vx);
+		lua_pushinteger(s, vy);
+		lua_pushinteger(s, vz);
+		lua_pcall(s, 3, 0, 0);
+	});
 	lua_pushinteger(s, cnt);
 	return 1;
 }
@@ -859,8 +850,8 @@ static int luaVoxel_volumewrapper_pathfinder(lua_State *s) {
 		}
 		return voxelutil::isTouching(*v, pos, connectivity);
 	};
-	voxelutil::AStarPathfinderParams<voxel::RawVolume> params(vol, start, end, &listResult,
-															  func, hBias, (uint32_t)maxNodes, connectivity);
+	voxelutil::AStarPathfinderParams<voxel::RawVolume> params(vol, start, end, &listResult, func, hBias,
+															  (uint32_t)maxNodes, connectivity);
 	voxelutil::AStarPathfinder pathfinder(params);
 	if (!pathfinder.execute()) {
 		lua_pushnil(s);
@@ -905,7 +896,8 @@ static int luaVoxel_volumewrapper_extrudePlane(lua_State *s) {
 	const voxel::Voxel groundVoxel = luaVoxel_getVoxel(s, 6);
 	const voxel::Voxel newPlaneVoxel = luaVoxel_getVoxel(s, 7);
 	const int thickness = (int)luaL_optinteger(s, 8, 1);
-	const int count = voxelutil::extrudePlane(*volume, math::Vec3i(x, y, z), face, groundVoxel, newPlaneVoxel, thickness);
+	const int count =
+		voxelutil::extrudePlane(*volume, math::Vec3i(x, y, z), face, groundVoxel, newPlaneVoxel, thickness);
 	lua_pushinteger(s, count);
 	return 1;
 }
@@ -952,7 +944,8 @@ static int luaVoxel_volumewrapper_rotateVolumeDegrees(lua_State *s) {
 	const float px = (float)luaL_optnumber(s, 5, 0.5);
 	const float py = (float)luaL_optnumber(s, 6, 0.5);
 	const float pz = (float)luaL_optnumber(s, 7, 0.5);
-	voxel::RawVolume *v = voxelutil::rotateVolumeDegrees(volume->volume(), math::Vec3i(angx, angy, angz), math::Vec3f(px, py, pz));
+	voxel::RawVolume *v =
+		voxelutil::rotateVolumeDegrees(volume->volume(), math::Vec3i(angx, angy, angz), math::Vec3f(px, py, pz));
 	if (v == nullptr) {
 		return clua_error(s, "Failed to rotate volume");
 	}
@@ -1100,9 +1093,9 @@ static int luaVoxel_volumewrapper_renderIsometricImage(lua_State *s) {
 }
 
 static int luaVoxel_volumewrapper_gc(lua_State *s) {
-	LuaRawVolumeWrapper* volume = luaVoxel_tovolumewrapper(s, 1);
+	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	if (volume->dirtyRegion().isValid()) {
-		LuaDirtyRegions* dirtyRegions = luaVoxel_globalData<LuaDirtyRegions>(s, luaVoxel_globaldirtyregions());
+		LuaDirtyRegions *dirtyRegions = luaVoxel_globalData<LuaDirtyRegions>(s, luaVoxel_globaldirtyregions());
 		if (dirtyRegions != nullptr) {
 			const int nodeId = volume->node()->id();
 			if (dirtyRegions->hasKey(nodeId)) {
@@ -1349,8 +1342,7 @@ static int luaVoxel_sparsevolume_tostring(lua_State *s) {
 	return 1;
 }
 
-
-static int luaVoxel_palette_eq(lua_State* s) {
+static int luaVoxel_palette_eq(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const palette::Palette *palette2 = luaVoxel_toPalette(s, 2);
 	lua_pushboolean(s, palette->hash() == palette2->hash());
@@ -1363,17 +1355,17 @@ static int luaVoxel_palette_gc(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_palette_size(lua_State* s) {
+static int luaVoxel_palette_size(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_pushinteger(s, palette->colorCount());
 	return 1;
 }
 
-static int luaVoxel_palette_colors(lua_State* s) {
+static int luaVoxel_palette_colors(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_createtable(s, palette->colorCount(), 0);
 	for (int i = 0; i < palette->colorCount(); ++i) {
-		const math::Vec4f& c = color::fromRGBA(palette->color(i));
+		const math::Vec4f &c = color::fromRGBA(palette->color(i));
 		lua_pushinteger(s, i + 1);
 		clua_push(s, c);
 		lua_settable(s, -3);
@@ -1381,7 +1373,7 @@ static int luaVoxel_palette_colors(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_load(lua_State* s) {
+static int luaVoxel_palette_load(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const char *filename = luaL_checkstring(s, 2);
 	if (!palette->load(filename)) {
@@ -1394,7 +1386,7 @@ static int luaVoxel_palette_load(lua_State* s) {
 		}
 		core::String supportedPaletteFormats;
 		for (const io::FormatDescription *desc = palette::palettes(); desc->valid(); ++desc) {
-			for (const core::String& ext : desc->exts) {
+			for (const core::String &ext : desc->exts) {
 				if (!supportedPaletteFormats.empty()) {
 					supportedPaletteFormats.append(", ");
 				}
@@ -1407,7 +1399,7 @@ static int luaVoxel_palette_load(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_rgba(lua_State* s) {
+static int luaVoxel_palette_rgba(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t color = luaL_checkinteger(s, 2);
 	const color::RGBA rgba = palette->color(color);
@@ -1418,14 +1410,14 @@ static int luaVoxel_palette_rgba(lua_State* s) {
 	return 4;
 }
 
-static int luaVoxel_palette_color(lua_State* s) {
+static int luaVoxel_palette_color(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t color = luaL_checkinteger(s, 2);
-	const math::Vec4f& rgba = color::fromRGBA(palette->color(color));
+	const math::Vec4f &rgba = color::fromRGBA(palette->color(color));
 	return clua_push(s, rgba);
 }
 
-static int luaVoxel_palette_setcolor(lua_State* s) {
+static int luaVoxel_palette_setcolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t color = luaL_checkinteger(s, 2);
 	const uint8_t r = luaL_checkinteger(s, 3);
@@ -1436,7 +1428,7 @@ static int luaVoxel_palette_setcolor(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_setmaterialproperty(lua_State* s) {
+static int luaVoxel_palette_setmaterialproperty(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const char *name = luaL_checkstring(s, 3);
@@ -1445,7 +1437,7 @@ static int luaVoxel_palette_setmaterialproperty(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_setmaterialtype(lua_State* s) {
+static int luaVoxel_palette_setmaterialtype(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	palette::MaterialType type = palette::MaterialType::Diffuse;
@@ -1465,14 +1457,14 @@ static int luaVoxel_palette_setmaterialtype(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_materialtype(lua_State* s) {
+static int luaVoxel_palette_materialtype(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	lua_pushstring(s, palette::MaterialTypeName(palette->material(idx).type));
 	return 1;
 }
 
-static int luaVoxel_palette_materialproperty(lua_State* s) {
+static int luaVoxel_palette_materialproperty(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const char *name = luaL_checkstring(s, 3);
@@ -1481,7 +1473,7 @@ static int luaVoxel_palette_materialproperty(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_delta_e(lua_State* s) {
+static int luaVoxel_palette_delta_e(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const uint8_t idx2 = luaL_checkinteger(s, 3);
@@ -1495,7 +1487,7 @@ static int luaVoxel_palette_delta_e(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_color_to_string(lua_State* s) {
+static int luaVoxel_palette_color_to_string(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const core::String c = color::print(palette->color(idx));
@@ -1503,14 +1495,14 @@ static int luaVoxel_palette_color_to_string(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_tostring(lua_State* s) {
+static int luaVoxel_palette_tostring(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const core::String pal = palette::toString(*palette);
 	lua_pushfstring(s, "%s", pal.c_str());
 	return 1;
 }
 
-static int luaVoxel_palette_closestmatch(lua_State* s) {
+static int luaVoxel_palette_closestmatch(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const float r = (float)luaL_checkinteger(s, 2) / 255.0f;
 	const float g = (float)luaL_checkinteger(s, 3) / 255.0f;
@@ -1525,11 +1517,11 @@ static int luaVoxel_palette_closestmatch(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_new(lua_State* s) {
+static int luaVoxel_palette_new(lua_State *s) {
 	return luaVoxel_pushpalette(s, new palette::Palette());
 }
 
-static int luaVoxel_palette_similar(lua_State* s) {
+static int luaVoxel_palette_similar(lua_State *s) {
 	const palette::Palette *pal = luaVoxel_toPalette(s, 1);
 	palette::Palette palette = *pal;
 	const int paletteIndex = lua_tointeger(s, 2);
@@ -1563,7 +1555,7 @@ static int luaVoxel_palette_similar(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hascolor(lua_State* s) {
+static int luaVoxel_palette_hascolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t r = luaL_checkinteger(s, 2);
 	const uint8_t g = luaL_checkinteger(s, 3);
@@ -1572,7 +1564,7 @@ static int luaVoxel_palette_hascolor(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_tryadd(lua_State* s) {
+static int luaVoxel_palette_tryadd(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t r = luaL_checkinteger(s, 2);
 	const uint8_t g = luaL_checkinteger(s, 3);
@@ -1586,89 +1578,89 @@ static int luaVoxel_palette_tryadd(lua_State* s) {
 	return 2;
 }
 
-static int luaVoxel_palette_removecolor(lua_State* s) {
+static int luaVoxel_palette_removecolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	lua_pushboolean(s, palette->removeColor(idx));
 	return 1;
 }
 
-static int luaVoxel_palette_duplicatecolor(lua_State* s) {
+static int luaVoxel_palette_duplicatecolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	lua_pushinteger(s, palette->duplicateColor(idx));
 	return 1;
 }
 
-static int luaVoxel_palette_hasfreeslot(lua_State* s) {
+static int luaVoxel_palette_hasfreeslot(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_pushboolean(s, palette->hasFreeSlot());
 	return 1;
 }
 
-static int luaVoxel_palette_hasalpha(lua_State* s) {
+static int luaVoxel_palette_hasalpha(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	lua_pushboolean(s, palette->hasAlpha(idx));
 	return 1;
 }
 
-static int luaVoxel_palette_hasemit(lua_State* s) {
+static int luaVoxel_palette_hasemit(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	lua_pushboolean(s, palette->hasEmit(idx));
 	return 1;
 }
 
-static int luaVoxel_palette_hasmaterials(lua_State* s) {
+static int luaVoxel_palette_hasmaterials(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_pushboolean(s, palette->hasMaterials());
 	return 1;
 }
 
-static int luaVoxel_palette_changeintensity(lua_State* s) {
+static int luaVoxel_palette_changeintensity(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const float scale = (float)luaL_checknumber(s, 2);
 	palette->changeIntensity(scale);
 	return 0;
 }
 
-static int luaVoxel_palette_changebrighter(lua_State* s) {
+static int luaVoxel_palette_changebrighter(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const float factor = (float)luaL_optnumber(s, 2, 0.2f);
 	palette->changeBrighter(factor);
 	return 0;
 }
 
-static int luaVoxel_palette_changedarker(lua_State* s) {
+static int luaVoxel_palette_changedarker(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const float factor = (float)luaL_optnumber(s, 2, 0.2f);
 	palette->changeDarker(factor);
 	return 0;
 }
 
-static int luaVoxel_palette_changewarmer(lua_State* s) {
+static int luaVoxel_palette_changewarmer(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t value = luaL_optinteger(s, 2, 10);
 	palette->changeWarmer(value);
 	return 0;
 }
 
-static int luaVoxel_palette_changecolder(lua_State* s) {
+static int luaVoxel_palette_changecolder(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t value = luaL_optinteger(s, 2, 10);
 	palette->changeColder(value);
 	return 0;
 }
 
-static int luaVoxel_palette_reduce(lua_State* s) {
+static int luaVoxel_palette_reduce(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t targetColors = luaL_checkinteger(s, 2);
 	palette->reduce(targetColors);
 	return 0;
 }
 
-static int luaVoxel_palette_colorname(lua_State* s) {
+static int luaVoxel_palette_colorname(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const core::String &name = palette->colorName(idx);
@@ -1676,7 +1668,7 @@ static int luaVoxel_palette_colorname(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setcolorname(lua_State* s) {
+static int luaVoxel_palette_setcolorname(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const char *name = luaL_checkstring(s, 3);
@@ -1684,40 +1676,40 @@ static int luaVoxel_palette_setcolorname(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_name(lua_State* s) {
+static int luaVoxel_palette_name(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_pushstring(s, palette->name().c_str());
 	return 1;
 }
 
-static int luaVoxel_palette_setname(lua_State* s) {
+static int luaVoxel_palette_setname(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const char *name = luaL_checkstring(s, 2);
 	palette->setName(name);
 	return 0;
 }
 
-static int luaVoxel_palette_fill(lua_State* s) {
+static int luaVoxel_palette_fill(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	palette->fill();
 	return 0;
 }
 
-static int luaVoxel_palette_setsize(lua_State* s) {
+static int luaVoxel_palette_setsize(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const int cnt = (int)luaL_checkinteger(s, 2);
 	palette->setSize(cnt);
 	return 0;
 }
 
-static int luaVoxel_palette_save(lua_State* s) {
+static int luaVoxel_palette_save(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const char *name = luaL_optstring(s, 2, nullptr);
 	lua_pushboolean(s, palette->save(name));
 	return 1;
 }
 
-static int luaVoxel_palette_exchange(lua_State* s) {
+static int luaVoxel_palette_exchange(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t idx1 = luaL_checkinteger(s, 2);
 	const uint8_t idx2 = luaL_checkinteger(s, 3);
@@ -1725,7 +1717,7 @@ static int luaVoxel_palette_exchange(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_copy(lua_State* s) {
+static int luaVoxel_palette_copy(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	const uint8_t from = luaL_checkinteger(s, 2);
 	const uint8_t to = luaL_checkinteger(s, 3);
@@ -1733,19 +1725,19 @@ static int luaVoxel_palette_copy(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_palette_hash(lua_State* s) {
+static int luaVoxel_palette_hash(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	lua_pushinteger(s, (lua_Integer)palette->hash());
 	return 1;
 }
 
-static int luaVoxel_palette_contraststretching(lua_State* s) {
+static int luaVoxel_palette_contraststretching(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	palette->constrastStretching();
 	return 0;
 }
 
-static int luaVoxel_palette_whitebalance(lua_State* s) {
+static int luaVoxel_palette_whitebalance(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
 	palette->whiteBalance();
 	return 0;
@@ -1753,7 +1745,7 @@ static int luaVoxel_palette_whitebalance(lua_State* s) {
 
 // Normal palette functions
 
-static int luaVoxel_normalpalette_eq(lua_State* s) {
+static int luaVoxel_normalpalette_eq(lua_State *s) {
 	const palette::NormalPalette *pal1 = luaVoxel_toNormalPalette(s, 1);
 	const palette::NormalPalette *pal2 = luaVoxel_toNormalPalette(s, 2);
 	lua_pushboolean(s, pal1->hash() == pal2->hash());
@@ -1766,20 +1758,20 @@ static int luaVoxel_normalpalette_gc(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_normalpalette_size(lua_State* s) {
+static int luaVoxel_normalpalette_size(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	lua_pushinteger(s, (int)pal->size());
 	return 1;
 }
 
-static int luaVoxel_normalpalette_normal(lua_State* s) {
+static int luaVoxel_normalpalette_normal(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const math::Vec3f n = pal->normal3f(idx);
 	return clua_push(s, n);
 }
 
-static int luaVoxel_normalpalette_setnormal(lua_State* s) {
+static int luaVoxel_normalpalette_setnormal(lua_State *s) {
 	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const uint8_t idx = luaL_checkinteger(s, 2);
 	const math::Vec3f &n = luaVoxel_getvec<math::Vec3f>(s, 3);
@@ -1787,7 +1779,7 @@ static int luaVoxel_normalpalette_setnormal(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_normalpalette_closestmatch(lua_State* s) {
+static int luaVoxel_normalpalette_closestmatch(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const math::Vec3f &n = luaVoxel_getvec<math::Vec3f>(s, 2);
 	const int match = pal->getClosestMatch(n);
@@ -1798,7 +1790,7 @@ static int luaVoxel_normalpalette_closestmatch(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_load(lua_State* s) {
+static int luaVoxel_normalpalette_load(lua_State *s) {
 	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const char *name = luaL_checkstring(s, 2);
 	if (!pal->load(name)) {
@@ -1809,152 +1801,152 @@ static int luaVoxel_normalpalette_load(lua_State* s) {
 			}
 			builtInPalettes.append(palette::NormalPalette::builtIn[i]);
 		}
-		return clua_error(s, "Could not load normal palette %s, built-in palettes are: %s", name, builtInPalettes.c_str());
+		return clua_error(s, "Could not load normal palette %s, built-in palettes are: %s", name,
+						  builtInPalettes.c_str());
 	}
 	return 0;
 }
 
-static int luaVoxel_normalpalette_save(lua_State* s) {
+static int luaVoxel_normalpalette_save(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const char *name = luaL_optstring(s, 2, nullptr);
 	lua_pushboolean(s, pal->save(name));
 	return 1;
 }
 
-static int luaVoxel_normalpalette_name(lua_State* s) {
+static int luaVoxel_normalpalette_name(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	lua_pushstring(s, pal->name().c_str());
 	return 1;
 }
 
-static int luaVoxel_normalpalette_setname(lua_State* s) {
+static int luaVoxel_normalpalette_setname(lua_State *s) {
 	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	const char *name = luaL_checkstring(s, 2);
 	pal->setName(name);
 	return 0;
 }
 
-static int luaVoxel_normalpalette_hash(lua_State* s) {
+static int luaVoxel_normalpalette_hash(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	lua_pushinteger(s, (lua_Integer)pal->hash());
 	return 1;
 }
 
-static int luaVoxel_normalpalette_new(lua_State* s) {
+static int luaVoxel_normalpalette_new(lua_State *s) {
 	return luaVoxel_pushnormalpalette(s, new palette::NormalPalette());
 }
 
-static int luaVoxel_normalpalette_tostring(lua_State* s) {
+static int luaVoxel_normalpalette_tostring(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
 	lua_pushfstring(s, "normalpalette: %s [size: %d]", pal->name().c_str(), (int)pal->size());
 	return 1;
 }
 
-static int luaVoxel_region_width(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_width(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getWidthInVoxels());
 	return 1;
 }
 
-static int luaVoxel_region_height(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_height(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getHeightInVoxels());
 	return 1;
 }
 
-static int luaVoxel_region_depth(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_depth(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getDepthInVoxels());
 	return 1;
 }
 
-static int luaVoxel_region_x(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_x(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getLowerX());
 	return 1;
 }
 
-static int luaVoxel_region_y(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_y(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getLowerY());
 	return 1;
 }
 
-static int luaVoxel_region_z(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_z(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	lua_pushinteger(s, region->getLowerZ());
 	return 1;
 }
 
-static int luaVoxel_region_center(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_center(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	clua_push(s, region->getCenter());
 	return 1;
 }
 
-static int luaVoxel_region_isonborder(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
-	const math::Vec3i& pos = clua_tovec<math::Vec3i>(s, 2);
+static int luaVoxel_region_isonborder(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
+	const math::Vec3i &pos = clua_tovec<math::Vec3i>(s, 2);
 	lua_pushboolean(s, region->isOnBorder(pos));
 	return 1;
 }
 
-static int luaVoxel_region_mins(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_mins(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	clua_push(s, region->getLowerCorner());
 	return 1;
 }
 
-static int luaVoxel_region_maxs(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_maxs(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	clua_push(s, region->getUpperCorner());
 	return 1;
 }
 
-static int luaVoxel_region_size(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
+static int luaVoxel_region_size(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	clua_push(s, region->getDimensionsInVoxels());
 	return 1;
 }
 
-static int luaVoxel_region_intersects(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
-	const voxel::Region* region2 = luaVoxel_toregion(s, 2);
+static int luaVoxel_region_intersects(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
+	const voxel::Region *region2 = luaVoxel_toregion(s, 2);
 	lua_pushboolean(s, voxel::intersects(*region, *region2));
 	return 1;
 }
 
-static int luaVoxel_region_contains(lua_State* s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
-	const voxel::Region* region2 = luaVoxel_toregion(s, 2);
+static int luaVoxel_region_contains(lua_State *s) {
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
+	const voxel::Region *region2 = luaVoxel_toregion(s, 2);
 	lua_pushboolean(s, region->containsRegion(*region2));
 	return 1;
 }
 
-static int luaVoxel_region_setmins(lua_State* s) {
-	voxel::Region* region = luaVoxel_toregion(s, 1);
-	const math::Vec3i& mins = clua_tovec<math::Vec3i>(s, 2);
+static int luaVoxel_region_setmins(lua_State *s) {
+	voxel::Region *region = luaVoxel_toregion(s, 1);
+	const math::Vec3i &mins = clua_tovec<math::Vec3i>(s, 2);
 	region->setLowerCorner(mins);
 	return 0;
 }
 
-static int luaVoxel_region_setmaxs(lua_State* s) {
-	voxel::Region* region = luaVoxel_toregion(s, 1);
-	const math::Vec3i& maxs = clua_tovec<math::Vec3i>(s, 2);
+static int luaVoxel_region_setmaxs(lua_State *s) {
+	voxel::Region *region = luaVoxel_toregion(s, 1);
+	const math::Vec3i &maxs = clua_tovec<math::Vec3i>(s, 2);
 	region->setUpperCorner(maxs);
 	return 0;
 }
 
 static int luaVoxel_region_tostring(lua_State *s) {
-	const voxel::Region* region = luaVoxel_toregion(s, 1);
-	const math::Vec3i& mins = region->getLowerCorner();
-	const math::Vec3i& maxs = region->getUpperCorner();
+	const voxel::Region *region = luaVoxel_toregion(s, 1);
+	const math::Vec3i &mins = region->getLowerCorner();
+	const math::Vec3i &maxs = region->getUpperCorner();
 	lua_pushfstring(s, "region: [%d:%d:%d]/[%d:%d:%d]", mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z);
 	return 1;
 }
 
-
-static int luaVoxel_region_new(lua_State* s) {
+static int luaVoxel_region_new(lua_State *s) {
 	const int minsx = (int)luaL_checkinteger(s, 1);
 	const int minsy = (int)luaL_checkinteger(s, 2);
 	const int minsz = (int)luaL_checkinteger(s, 3);
@@ -1964,7 +1956,7 @@ static int luaVoxel_region_new(lua_State* s) {
 	return luaVoxel_pushregion(s, voxel::Region(minsx, minsy, minsz, maxsx, maxsy, maxsz));
 }
 
-static int luaVoxel_region_eq(lua_State* s) {
+static int luaVoxel_region_eq(lua_State *s) {
 	const voxel::Region *region = luaVoxel_toregion(s, 1);
 	const voxel::Region *region2 = luaVoxel_toregion(s, 2);
 	lua_pushboolean(s, *region == *region2);
@@ -1977,7 +1969,7 @@ static int luaVoxel_region_gc(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_scenegraph_updatetransforms(lua_State* s) {
+static int luaVoxel_scenegraph_updatetransforms(lua_State *s) {
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	sceneGraph->updateTransforms();
 	return 0;
@@ -2001,7 +1993,7 @@ static int luaVoxel_scenegraph_get_all_node_ids(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_align(lua_State* s) {
+static int luaVoxel_scenegraph_align(lua_State *s) {
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	int padding = (int)luaL_optinteger(s, 1, 2);
 	sceneGraph->align(padding);
@@ -2044,19 +2036,20 @@ static scenegraph::SceneGraphNodeType toNodeType(const char *type) {
 	return scenegraph::SceneGraphNodeType::Unknown;
 }
 
-static int luaVoxel_scenegraph_new_node(lua_State* s) {
+static int luaVoxel_scenegraph_new_node(lua_State *s) {
 	const char *name = lua_tostring(s, 1);
 	voxel::RawVolume *v = nullptr;
 	bool visible = true;
 	scenegraph::SceneGraphNodeType type;
 	if (luaVoxel_isregion(s, 2)) {
-		const voxel::Region* region = luaVoxel_toregion(s, 2);
+		const voxel::Region *region = luaVoxel_toregion(s, 2);
 		visible = clua_optboolean(s, 3, true);
 		v = new voxel::RawVolume(*region);
 		type = scenegraph::SceneGraphNodeType::Model;
 	} else {
 		visible = clua_optboolean(s, 2, true);
-		const char *nodeTypeStr = luaL_optstring(s, 3, scenegraph::SceneGraphNodeTypeStr[(int)scenegraph::SceneGraphNodeType::Group]);
+		const char *nodeTypeStr =
+			luaL_optstring(s, 3, scenegraph::SceneGraphNodeTypeStr[(int)scenegraph::SceneGraphNodeType::Group]);
 		type = toNodeType(nodeTypeStr);
 		if (type == scenegraph::SceneGraphNodeType::Root) {
 			return clua_error(s, "Root node can not be created");
@@ -2078,7 +2071,7 @@ static int luaVoxel_scenegraph_new_node(lua_State* s) {
 	}
 	node.setName(name);
 	node.setVisible(visible);
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	lua_getglobal(s, luaVoxel_globalnodeid());
 	int currentNodeId = lua_tointeger(s, -1);
 	lua_pop(s, 1);
@@ -2090,9 +2083,9 @@ static int luaVoxel_scenegraph_new_node(lua_State* s) {
 	return luaVoxel_pushscenegraphnode(s, sceneGraph->node(nodeId));
 }
 
-static int luaVoxel_scenegraph_get_node_by_name(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_name(lua_State *s) {
 	const char *name = luaL_checkstring(s, 1);
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	if (scenegraph::SceneGraphNode *node = sceneGraph->findNodeByName(name)) {
 		return luaVoxel_pushscenegraphnode(s, *node);
 	}
@@ -2100,10 +2093,10 @@ static int luaVoxel_scenegraph_get_node_by_name(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_node_by_uuid(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_uuid(lua_State *s) {
 	const char *uuidStr = luaL_checkstring(s, 1);
 	core::UUID uuid(uuidStr);
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	if (scenegraph::SceneGraphNode *node = sceneGraph->findNodeByUUID(uuid)) {
 		return luaVoxel_pushscenegraphnode(s, *node);
 	}
@@ -2111,48 +2104,48 @@ static int luaVoxel_scenegraph_get_node_by_uuid(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_node_by_id(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_id(lua_State *s) {
 	int nodeId = (int)luaL_optinteger(s, 1, InvalidNodeId);
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	if (nodeId == InvalidNodeId) {
 		nodeId = sceneGraph->activeNode();
 	}
 	if (!sceneGraph->hasNode(nodeId)) {
 		return clua_error(s, "Could not find node for id %d", nodeId);
 	}
-	scenegraph::SceneGraphNode& node = sceneGraph->node(nodeId);
+	scenegraph::SceneGraphNode &node = sceneGraph->node(nodeId);
 	return luaVoxel_pushscenegraphnode(s, node);
 }
 
-static int luaVoxel_scenegraph_addanimation(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_addanimation(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const char *name = luaL_checkstring(s, 1);
 	lua_pushboolean(s, sceneGraph->addAnimation(name));
 	return 1;
 }
 
-static int luaVoxel_scenegraph_hasanimation(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_hasanimation(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const char *name = luaL_checkstring(s, 1);
 	lua_pushboolean(s, sceneGraph->hasAnimation(name));
 	return 1;
 }
 
-static int luaVoxel_scenegraph_setanimation(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_setanimation(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const char *name = luaL_checkstring(s, 1);
 	lua_pushboolean(s, sceneGraph->setAnimation(name));
 	return 1;
 }
 
-static int luaVoxel_scenegraph_activeanimation(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_activeanimation(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	lua_pushstring(s, sceneGraph->activeAnimation().c_str());
 	return 1;
 }
 
-static int luaVoxel_scenegraph_animations(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_animations(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const scenegraph::SceneGraphAnimationIds &animations = sceneGraph->animations();
 	lua_newtable(s);
 	for (size_t i = 0; i < animations.size(); ++i) {
@@ -2162,36 +2155,36 @@ static int luaVoxel_scenegraph_animations(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_duplicateanimation(lua_State* s) {
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+static int luaVoxel_scenegraph_duplicateanimation(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	const char *animation = luaL_checkstring(s, 1);
 	const char *newName = luaL_checkstring(s, 2);
 	lua_pushboolean(s, sceneGraph->duplicateAnimation(animation, newName));
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_volume(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_volume(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	if (!node->node->isModelNode()) {
 		return clua_error(s, "Node is no model node");
 	}
 	return luaVoxel_pushvolumewrapper(s, node);
 }
 
-static int luaVoxel_scenegraphnode_palette(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_palette(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	palette::Palette &palette = node->node->palette();
 	return luaVoxel_pushpalette(s, palette);
 }
 
-static int luaVoxel_scenegraphnode_is_point(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_is_point(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Point ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_camera(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_is_camera(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Camera ? 1 : 0);
 	return 1;
 }
@@ -2202,40 +2195,41 @@ static int luaVoxel_scenegraphnode_is_particle_emitter(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_group(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_is_group(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Group ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_model(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_is_model(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->isModelNode() ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_modelref(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_is_modelref(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->isReferenceNode() ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_name(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_name(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushstring(s, node->node->name().c_str());
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_id(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_id(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushinteger(s, node->node->id());
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_clone(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
-	const int nodeId = scenegraph::copyNodeToSceneGraph(*sceneGraph, *node->node, sceneGraph->parentId(*node->node), false);
+static int luaVoxel_scenegraphnode_clone(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
+	const int nodeId =
+		scenegraph::copyNodeToSceneGraph(*sceneGraph, *node->node, sceneGraph->parentId(*node->node), false);
 	if (nodeId == InvalidNodeId) {
 		return clua_error(s, "Failed to clone node %d", node->node->id());
 	}
@@ -2260,29 +2254,29 @@ static int luaVoxel_scenegraphnode_createreference(lua_State *s) {
 	return luaVoxel_pushscenegraphnode(s, sceneGraph->node(refId));
 }
 
-static int luaVoxel_scenegraphnode_uuid(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_uuid(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const core::String &uuidStr = node->node->uuid().str();
 	lua_pushstring(s, uuidStr.c_str());
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_parent(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_parent(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const core::String &parentUUID = node->node->parentUUID().str();
 	lua_pushstring(s, parentUUID.c_str());
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setname(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_setname(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *newName = lua_tostring(s, 2);
 	node->node->setName(newName);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_keyframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_keyframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::KeyFrameIndex keyFrameIdx = (scenegraph::KeyFrameIndex)luaL_checkinteger(s, 2);
 	scenegraph::SceneGraphKeyFrames *keyFrames = node->node->keyFrames();
 	if ((int)keyFrameIdx < 0 || (int)keyFrameIdx >= (int)keyFrames->size()) {
@@ -2292,8 +2286,8 @@ static int luaVoxel_scenegraphnode_keyframe(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_keyframeforframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_keyframeforframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
 	scenegraph::KeyFrameIndex keyFrameIdx = node->node->keyFrameForFrame(frame);
 	if (keyFrameIdx == InvalidKeyFrame) {
@@ -2303,15 +2297,15 @@ static int luaVoxel_scenegraphnode_keyframeforframe(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_hasframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_hasframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
 	lua_pushboolean(s, node->node->hasKeyFrameForFrame(frame));
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_removekeyframeforframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_removekeyframeforframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
 	scenegraph::KeyFrameIndex existingIndex = InvalidKeyFrame;
 	if (!node->node->hasKeyFrameForFrame(frame, &existingIndex)) {
@@ -2320,26 +2314,27 @@ static int luaVoxel_scenegraphnode_removekeyframeforframe(lua_State* s) {
 	if (!node->node->removeKeyFrame(existingIndex)) {
 		return clua_error(s, "Failed to remove keyframe %d", existingIndex);
 	}
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	sceneGraph->markKeyFramesDirty(node->node->id());
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_removekeyframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_removekeyframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::KeyFrameIndex keyFrameIdx = (scenegraph::KeyFrameIndex)luaL_checkinteger(s, 2);
 	if (!node->node->removeKeyFrameByIndex(keyFrameIdx)) {
 		return clua_error(s, "Failed to remove keyframe %d", keyFrameIdx);
 	}
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
 	sceneGraph->markKeyFramesDirty(node->node->id());
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_addframe(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_addframe(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const int frameIdx = (int)luaL_checkinteger(s, 2);
-	scenegraph::InterpolationType interpolation = (scenegraph::InterpolationType)luaL_optinteger(s, 3, (int)scenegraph::InterpolationType::Linear);
+	scenegraph::InterpolationType interpolation =
+		(scenegraph::InterpolationType)luaL_optinteger(s, 3, (int)scenegraph::InterpolationType::Linear);
 	scenegraph::KeyFrameIndex existingIndex = InvalidKeyFrame;
 	if (node->node->hasKeyFrameForFrame(frameIdx, &existingIndex)) {
 		return clua_error(s, "Keyframe for frame %d already exists (%d)", frameIdx, (int)existingIndex);
@@ -2548,8 +2543,8 @@ static int luaVoxel_keyframe_tostring(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setpalette(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_setpalette(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	palette::Palette *palette = luaVoxel_toPalette(s, 2);
 	if (clua_optboolean(s, 3, false)) {
 		node->node->remapToPalette(*palette);
@@ -2565,27 +2560,27 @@ static int luaVoxel_scenegraphnode_removeunusedcolors(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_normalpalette(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_normalpalette(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	palette::NormalPalette &pal = node->node->normalPalette();
 	return luaVoxel_pushnormalpalette(s, pal);
 }
 
-static int luaVoxel_scenegraphnode_setnormalpalette(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_setnormalpalette(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 2);
 	node->node->setNormalPalette(*pal);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_hasnormalpalette(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_hasnormalpalette(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->hasNormalPalette());
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setpivot(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_setpivot(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const math::Vec3f &val = luaVoxel_getvec<math::Vec3f>(s, 2);
 	const bool translate = clua_optboolean(s, 3, true);
 	const math::Vec3f oldPivot = node->node->pivot();
@@ -2608,13 +2603,13 @@ static int luaVoxel_scenegraphnode_setpivot(lua_State* s) {
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_pivot(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_pivot(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	return clua_push(s, node->node->pivot());
 }
 
-static int luaVoxel_scenegraphnode_numkeyframes(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_numkeyframes(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const scenegraph::SceneGraphKeyFrames *keyFrames = node->node->keyFrames();
 	if (keyFrames == nullptr) {
 		lua_pushinteger(s, 0);
@@ -2624,8 +2619,8 @@ static int luaVoxel_scenegraphnode_numkeyframes(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_children(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_children(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const auto &children = node->node->children();
 	lua_newtable(s);
 	int outIdx = 1;
@@ -2639,8 +2634,8 @@ static int luaVoxel_scenegraphnode_children(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_region(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_region(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	if (!node->node->isAnyModelNode()) {
 		return clua_error(s, "Node is not a model node");
 	}
@@ -2685,50 +2680,50 @@ static int luaVoxel_scenegraphnode_bounds(lua_State *s) {
 	return 2;
 }
 
-static int luaVoxel_scenegraphnode_clearselection(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_clearselection(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->clearSelection();
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_hide(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_hide(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setVisible(false);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_show(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_show(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setVisible(true);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_lock(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_lock(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setLocked(true);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_unlock(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_unlock(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setLocked(false);
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_isvisible(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_isvisible(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->visible() ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_islocked(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->locked() ? 1 : 0);
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setproperty(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *key = luaL_checkstring(s, 2);
 	if (key == nullptr) {
 		return clua_error(s, "Key is nil");
@@ -2742,8 +2737,8 @@ static int luaVoxel_scenegraphnode_setproperty(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_property(lua_State* s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+static int luaVoxel_scenegraphnode_property(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *key = luaL_checkstring(s, 2);
 	if (key == nullptr) {
 		return clua_error(s, "Key is nil");
@@ -2754,7 +2749,7 @@ static int luaVoxel_scenegraphnode_property(lua_State* s) {
 }
 
 static int luaVoxel_scenegraphnode_tostring(lua_State *s) {
-	LuaSceneGraphNode* node = luaVoxel_toscenegraphnode(s, 1);
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushfstring(s, "node: [%d, %s]", node->node->id(), node->node->name().c_str());
 	return 1;
 }
@@ -2765,7 +2760,7 @@ static int luaVoxel_scenegraphnode_gc(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_volumewrapper_crop_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_crop_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "crop",
 		"summary": "Crop the volume to remove empty space around the voxels.",
@@ -2775,8 +2770,7 @@ static int luaVoxel_volumewrapper_crop_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-
-static int luaVoxel_volumewrapper_fillhollow_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_fillhollow_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "fillHollow",
 		"summary": "Fill hollow areas in the volume with the specified voxel color.",
@@ -2788,7 +2782,7 @@ static int luaVoxel_volumewrapper_fillhollow_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_hollow_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_hollow_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hollow",
 		"summary": "Make the volume hollow by removing interior voxels.",
@@ -2798,7 +2792,7 @@ static int luaVoxel_volumewrapper_hollow_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_importheightmap_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_importheightmap_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "importHeightmap",
 		"summary": "Import a heightmap image into the volume.",
@@ -2812,7 +2806,7 @@ static int luaVoxel_volumewrapper_importheightmap_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_importcoloredheightmap_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_importcoloredheightmap_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "importColoredHeightmap",
 		"summary": "Import a colored heightmap image into the volume.",
@@ -2825,7 +2819,7 @@ static int luaVoxel_volumewrapper_importcoloredheightmap_jsonhelp(lua_State* s) 
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_importimageasvolume_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_importimageasvolume_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "importImageAsVolume",
 		"summary": "Import an image as a 3D volume using depth information.",
@@ -2841,7 +2835,7 @@ static int luaVoxel_volumewrapper_importimageasvolume_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_mirroraxis_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_mirroraxis_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "mirrorAxis",
 		"summary": "Mirror the volume along the specified axis.",
@@ -2853,7 +2847,7 @@ static int luaVoxel_volumewrapper_mirroraxis_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_rotateaxis_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_rotateaxis_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "rotateAxis",
 		"summary": "Rotate the volume 90 degrees around the specified axis.",
@@ -2865,7 +2859,7 @@ static int luaVoxel_volumewrapper_rotateaxis_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setvoxel_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_setvoxel_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setVoxel",
 		"summary": "Set a voxel at the specified coordinates.",
@@ -2883,7 +2877,7 @@ static int luaVoxel_volumewrapper_setvoxel_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setnormal_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_setnormal_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setNormal",
 		"summary": "Set the normal index on an existing voxel at the specified coordinates.",
@@ -2900,7 +2894,7 @@ static int luaVoxel_volumewrapper_setnormal_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_normal_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_normal_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "normal",
 		"summary": "Get the normal palette index of the voxel at the specified coordinates.",
@@ -2916,7 +2910,7 @@ static int luaVoxel_volumewrapper_normal_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_flags_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_flags_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "flags",
 		"summary": "Get the flags of the voxel at the specified coordinates.",
@@ -2932,7 +2926,7 @@ static int luaVoxel_volumewrapper_flags_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_isselected_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_isselected_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isSelected",
 		"summary": "Check whether the voxel at the specified coordinates is selected (has the outline flag).",
@@ -2948,7 +2942,7 @@ static int luaVoxel_volumewrapper_isselected_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setselected_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_setselected_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setSelected",
 		"summary": "Set or clear the selection (outline flag) on a solid voxel at the specified coordinates. Air voxels cannot be selected.",
@@ -3062,7 +3056,7 @@ static int luaVoxel_volumewrapper_findsurfacenear_jsonhelp(lua_State *s) {
 
 // Region jsonhelp functions
 
-static int luaVoxel_volumewrapper_fill_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_fill_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "fill",
 		"summary": "Fill the entire volume with the specified color index.",
@@ -3075,7 +3069,7 @@ static int luaVoxel_volumewrapper_fill_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_clear_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_clear_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "clear",
 		"summary": "Clear all voxels in the volume (set to air).",
@@ -3085,7 +3079,7 @@ static int luaVoxel_volumewrapper_clear_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_isempty_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_isempty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isEmpty",
 		"summary": "Check if a region is empty (contains only air).",
@@ -3104,7 +3098,7 @@ static int luaVoxel_volumewrapper_isempty_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_istouching_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_istouching_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isTouching",
 		"summary": "Check if a position is touching (adjacent to) a solid voxel.",
@@ -3183,7 +3177,7 @@ static int luaVoxel_volumewrapper_containspoint_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_pathfinder_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_pathfinder_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "pathfinder",
 		"summary": "Find a path over existing voxels between two points using A* pathfinding. The path walks over the surface of solid voxels.",
@@ -3205,7 +3199,7 @@ static int luaVoxel_volumewrapper_pathfinder_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_erasePlane_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_erasePlane_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "erasePlane",
 		"summary": "Erase connected voxels on a plane starting from a position.",
@@ -3224,7 +3218,7 @@ static int luaVoxel_volumewrapper_erasePlane_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_extrudePlane_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_extrudePlane_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "extrudePlane",
 		"summary": "Extrude a plane of connected voxels from a position.",
@@ -3244,7 +3238,7 @@ static int luaVoxel_volumewrapper_extrudePlane_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_overridePlane_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_overridePlane_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "overridePlane",
 		"summary": "Override existing voxels on a plane with a new color.",
@@ -3263,7 +3257,7 @@ static int luaVoxel_volumewrapper_overridePlane_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_paintPlane_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_paintPlane_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "paintPlane",
 		"summary": "Paint connected voxels on a plane with a new color.",
@@ -3282,7 +3276,7 @@ static int luaVoxel_volumewrapper_paintPlane_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_merge_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_merge_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "merge",
 		"summary": "Merge another volume into this one.",
@@ -3296,7 +3290,7 @@ static int luaVoxel_volumewrapper_merge_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "rotateDegrees",
 		"summary": "Rotate the volume by the given angles in degrees.",
@@ -3312,7 +3306,7 @@ static int luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_scaleUp_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_scaleUp_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "scaleUp",
 		"summary": "Scale the volume up by a factor of 2."
@@ -3321,7 +3315,7 @@ static int luaVoxel_volumewrapper_scaleUp_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_scaleDown_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_scaleDown_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "scaleDown",
 		"summary": "Scale the volume down by a factor of 2, averaging the colors."
@@ -3330,7 +3324,7 @@ static int luaVoxel_volumewrapper_scaleDown_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_downsampleOpaque_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_downsampleOpaque_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "downsampleOpaque",
 		"summary": "Downsample opaque (non-transparent) voxels of the volume by a power-of-two factor (1 << lod).",
@@ -3341,7 +3335,7 @@ static int luaVoxel_volumewrapper_downsampleOpaque_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_scaleVolume_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_scaleVolume_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "scale",
 		"summary": "Scale the volume by the given scale factors.",
@@ -3357,7 +3351,7 @@ static int luaVoxel_volumewrapper_scaleVolume_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_remapToPalette_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_remapToPalette_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "remapToPalette",
 		"summary": "Remap all voxel colors from an old palette to a new palette.",
@@ -3370,7 +3364,7 @@ static int luaVoxel_volumewrapper_remapToPalette_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_fillPlane_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_fillPlane_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "fillPlane",
 		"summary": "Fill a plane at the given position using colors from an image.",
@@ -3389,7 +3383,7 @@ static int luaVoxel_volumewrapper_fillPlane_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_renderToImage_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_renderToImage_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "renderToImage",
 		"summary": "Render the volume to a 2D image from the given face direction.",
@@ -3403,7 +3397,7 @@ static int luaVoxel_volumewrapper_renderToImage_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_renderIsometricImage_jsonhelp(lua_State* s) {
+static int luaVoxel_volumewrapper_renderIsometricImage_jsonhelp(lua_State *s) {
 	const char *json = R"json({
 		"name": "renderIsometricImage",
 		"summary": "Render an isometric view of the volume to an image. Voxels with a normal index use the node normal palette for shading.",
@@ -3417,8 +3411,7 @@ static int luaVoxel_volumewrapper_renderIsometricImage_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-
-static int luaVoxel_region_width_jsonhelp(lua_State* s) {
+static int luaVoxel_region_width_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "width",
 		"summary": "Get the width of the region in voxels.",
@@ -3430,7 +3423,7 @@ static int luaVoxel_region_width_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_height_jsonhelp(lua_State* s) {
+static int luaVoxel_region_height_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "height",
 		"summary": "Get the height of the region in voxels.",
@@ -3442,7 +3435,7 @@ static int luaVoxel_region_height_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_depth_jsonhelp(lua_State* s) {
+static int luaVoxel_region_depth_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "depth",
 		"summary": "Get the depth of the region in voxels.",
@@ -3454,7 +3447,7 @@ static int luaVoxel_region_depth_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_x_jsonhelp(lua_State* s) {
+static int luaVoxel_region_x_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "x",
 		"summary": "Get the lower x coordinate of the region.",
@@ -3466,7 +3459,7 @@ static int luaVoxel_region_x_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_y_jsonhelp(lua_State* s) {
+static int luaVoxel_region_y_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "y",
 		"summary": "Get the lower y coordinate of the region.",
@@ -3478,7 +3471,7 @@ static int luaVoxel_region_y_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_z_jsonhelp(lua_State* s) {
+static int luaVoxel_region_z_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "z",
 		"summary": "Get the lower z coordinate of the region.",
@@ -3490,7 +3483,7 @@ static int luaVoxel_region_z_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_center_jsonhelp(lua_State* s) {
+static int luaVoxel_region_center_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "center",
 		"summary": "Get the center point of the region.",
@@ -3502,7 +3495,7 @@ static int luaVoxel_region_center_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_mins_jsonhelp(lua_State* s) {
+static int luaVoxel_region_mins_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "mins",
 		"summary": "Get the lower corner of the region.",
@@ -3514,7 +3507,7 @@ static int luaVoxel_region_mins_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_maxs_jsonhelp(lua_State* s) {
+static int luaVoxel_region_maxs_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "maxs",
 		"summary": "Get the upper corner of the region.",
@@ -3526,7 +3519,7 @@ static int luaVoxel_region_maxs_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_size_jsonhelp(lua_State* s) {
+static int luaVoxel_region_size_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "size",
 		"summary": "Get the dimensions of the region.",
@@ -3538,7 +3531,7 @@ static int luaVoxel_region_size_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_isonborder_jsonhelp(lua_State* s) {
+static int luaVoxel_region_isonborder_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isOnBorder",
 		"summary": "Check if a position is on the border of the region.",
@@ -3552,7 +3545,7 @@ static int luaVoxel_region_isonborder_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_intersects_jsonhelp(lua_State* s) {
+static int luaVoxel_region_intersects_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "intersects",
 		"summary": "Check if this region intersects with another region.",
@@ -3566,7 +3559,7 @@ static int luaVoxel_region_intersects_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_contains_jsonhelp(lua_State* s) {
+static int luaVoxel_region_contains_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "contains",
 		"summary": "Check if this region fully contains another region.",
@@ -3580,7 +3573,7 @@ static int luaVoxel_region_contains_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_setmins_jsonhelp(lua_State* s) {
+static int luaVoxel_region_setmins_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setMins",
 		"summary": "Set the lower corner of the region.",
@@ -3592,7 +3585,7 @@ static int luaVoxel_region_setmins_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_setmaxs_jsonhelp(lua_State* s) {
+static int luaVoxel_region_setmaxs_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setMaxs",
 		"summary": "Set the upper corner of the region.",
@@ -3604,7 +3597,7 @@ static int luaVoxel_region_setmaxs_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_region_new_jsonhelp(lua_State* s) {
+static int luaVoxel_region_new_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
 		"summary": "Create a new region with the specified bounds.",
@@ -3623,8 +3616,7 @@ static int luaVoxel_region_new_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-
-static int luaVoxel_palette_colors_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_colors_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "colors",
 		"summary": "Get all colors in the palette as a table of vec4.",
@@ -3636,7 +3628,7 @@ static int luaVoxel_palette_colors_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_color_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_color_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "color",
 		"summary": "Get a color from the palette as vec4.",
@@ -3650,7 +3642,7 @@ static int luaVoxel_palette_color_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_size_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_size_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "size",
 		"summary": "Get the number of colors in the palette.",
@@ -3662,7 +3654,7 @@ static int luaVoxel_palette_size_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_rgba_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_rgba_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "rgba",
 		"summary": "Get a color from the palette as separate RGBA components.",
@@ -3679,7 +3671,7 @@ static int luaVoxel_palette_rgba_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_load_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_load_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "load",
 		"summary": "Load a palette from a file or built-in name.",
@@ -3691,7 +3683,7 @@ static int luaVoxel_palette_load_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setcolor_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setcolor_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setColor",
 		"summary": "Set a color in the palette.",
@@ -3707,7 +3699,7 @@ static int luaVoxel_palette_setcolor_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_closestmatch_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_closestmatch_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "match",
 		"summary": "Find the closest matching color in the palette.",
@@ -3724,7 +3716,7 @@ static int luaVoxel_palette_closestmatch_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_similar_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_similar_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "similar",
 		"summary": "Find similar colors in the palette.",
@@ -3739,7 +3731,7 @@ static int luaVoxel_palette_similar_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setmaterialproperty_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setmaterialproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setMaterial",
 		"summary": "Set a material property for a palette color.",
@@ -3753,7 +3745,7 @@ static int luaVoxel_palette_setmaterialproperty_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setmaterialtype_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setmaterialtype_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setMaterialType",
 		"summary": "Set the material type for a palette color and apply that type's property defaults.",
@@ -3766,7 +3758,7 @@ static int luaVoxel_palette_setmaterialtype_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_materialtype_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_materialtype_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "materialType",
 		"summary": "Get the material type name for a palette color.",
@@ -3780,7 +3772,7 @@ static int luaVoxel_palette_materialtype_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_materialproperty_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_materialproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "material",
 		"summary": "Get a material property for a palette color.",
@@ -3795,7 +3787,7 @@ static int luaVoxel_palette_materialproperty_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_delta_e_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_delta_e_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "deltaE",
 		"summary": "Calculate the perceptual color difference (Delta E 76) between two palette colors.",
@@ -3810,7 +3802,7 @@ static int luaVoxel_palette_delta_e_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_color_to_string_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_color_to_string_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "colorString",
 		"summary": "Get a string representation of a palette color.",
@@ -3824,7 +3816,7 @@ static int luaVoxel_palette_color_to_string_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_new_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_new_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
 		"summary": "Create a new empty palette.",
@@ -3836,7 +3828,7 @@ static int luaVoxel_palette_new_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hascolor_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hascolor_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasColor",
 		"summary": "Check if a color exists in the palette.",
@@ -3852,7 +3844,7 @@ static int luaVoxel_palette_hascolor_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_tryadd_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_tryadd_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "tryAdd",
 		"summary": "Try to add a color to the palette.",
@@ -3871,7 +3863,7 @@ static int luaVoxel_palette_tryadd_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_removecolor_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_removecolor_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "removeColor",
 		"summary": "Remove a color from the palette.",
@@ -3885,7 +3877,7 @@ static int luaVoxel_palette_removecolor_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_duplicatecolor_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_duplicatecolor_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "duplicateColor",
 		"summary": "Duplicate a color to a new slot in the palette.",
@@ -3899,7 +3891,7 @@ static int luaVoxel_palette_duplicatecolor_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hasfreeslot_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hasfreeslot_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasFreeSlot",
 		"summary": "Check if the palette has a free slot for a new color.",
@@ -3911,7 +3903,7 @@ static int luaVoxel_palette_hasfreeslot_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hasalpha_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hasalpha_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasAlpha",
 		"summary": "Check if a palette color has alpha transparency.",
@@ -3925,7 +3917,7 @@ static int luaVoxel_palette_hasalpha_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hasemit_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hasemit_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasEmit",
 		"summary": "Check if a palette color is emissive.",
@@ -3939,7 +3931,7 @@ static int luaVoxel_palette_hasemit_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hasmaterials_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hasmaterials_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasMaterials",
 		"summary": "Check if the palette has any materials set.",
@@ -3951,7 +3943,7 @@ static int luaVoxel_palette_hasmaterials_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_changeintensity_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_changeintensity_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "changeIntensity",
 		"summary": "Change the color intensity of the palette.",
@@ -3963,7 +3955,7 @@ static int luaVoxel_palette_changeintensity_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_changebrighter_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_changebrighter_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "brighter",
 		"summary": "Make the palette colors brighter.",
@@ -3975,7 +3967,7 @@ static int luaVoxel_palette_changebrighter_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_changedarker_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_changedarker_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "darker",
 		"summary": "Make the palette colors darker.",
@@ -3987,7 +3979,7 @@ static int luaVoxel_palette_changedarker_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_changewarmer_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_changewarmer_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "warmer",
 		"summary": "Make the palette colors warmer.",
@@ -3999,7 +3991,7 @@ static int luaVoxel_palette_changewarmer_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_changecolder_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_changecolder_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "colder",
 		"summary": "Make the palette colors colder.",
@@ -4011,7 +4003,7 @@ static int luaVoxel_palette_changecolder_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_reduce_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_reduce_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "reduce",
 		"summary": "Reduce the palette to a target number of colors.",
@@ -4023,7 +4015,7 @@ static int luaVoxel_palette_reduce_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_colorname_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_colorname_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "colorName",
 		"summary": "Get the name of a color in the palette.",
@@ -4037,7 +4029,7 @@ static int luaVoxel_palette_colorname_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setcolorname_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setcolorname_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setColorName",
 		"summary": "Set the name of a color in the palette.",
@@ -4050,7 +4042,7 @@ static int luaVoxel_palette_setcolorname_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_name_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_name_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "name",
 		"summary": "Get the name of the palette.",
@@ -4062,7 +4054,7 @@ static int luaVoxel_palette_name_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setname_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setname_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setName",
 		"summary": "Set the name of the palette.",
@@ -4074,7 +4066,7 @@ static int luaVoxel_palette_setname_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_fill_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_fill_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "fill",
 		"summary": "Fill the remaining palette slots with black.",
@@ -4084,7 +4076,7 @@ static int luaVoxel_palette_fill_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_setsize_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_setsize_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setSize",
 		"summary": "Set the number of colors in the palette.",
@@ -4096,7 +4088,7 @@ static int luaVoxel_palette_setsize_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_save_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_save_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "save",
 		"summary": "Save the palette to a file.",
@@ -4110,7 +4102,7 @@ static int luaVoxel_palette_save_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_exchange_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_exchange_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "exchange",
 		"summary": "Exchange (swap) two colors in the palette.",
@@ -4123,7 +4115,7 @@ static int luaVoxel_palette_exchange_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_copy_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_copy_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "copy",
 		"summary": "Copy a color from one slot to another.",
@@ -4136,7 +4128,7 @@ static int luaVoxel_palette_copy_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_hash_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_hash_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hash",
 		"summary": "Get the hash of the palette.",
@@ -4148,7 +4140,7 @@ static int luaVoxel_palette_hash_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_contraststretching_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_contraststretching_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "contrastStretching",
 		"summary": "Apply contrast stretching to the palette.",
@@ -4158,7 +4150,7 @@ static int luaVoxel_palette_contraststretching_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_palette_whitebalance_jsonhelp(lua_State* s) {
+static int luaVoxel_palette_whitebalance_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "whiteBalance",
 		"summary": "Apply white balance correction to the palette.",
@@ -4170,7 +4162,7 @@ static int luaVoxel_palette_whitebalance_jsonhelp(lua_State* s) {
 
 // Normal palette jsonhelp functions
 
-static int luaVoxel_normalpalette_size_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_size_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "size",
 		"summary": "Get the number of normals in the normal palette.",
@@ -4182,7 +4174,7 @@ static int luaVoxel_normalpalette_size_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_normal_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_normal_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "normal",
 		"summary": "Get a normal from the palette as vec3.",
@@ -4196,7 +4188,7 @@ static int luaVoxel_normalpalette_normal_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_setnormal_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_setnormal_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setNormal",
 		"summary": "Set a normal in the palette.",
@@ -4211,7 +4203,7 @@ static int luaVoxel_normalpalette_setnormal_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_closestmatch_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_closestmatch_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "match",
 		"summary": "Find the closest matching normal in the palette.",
@@ -4227,7 +4219,7 @@ static int luaVoxel_normalpalette_closestmatch_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_load_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_load_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "load",
 		"summary": "Load a normal palette from a file or built-in name.",
@@ -4239,7 +4231,7 @@ static int luaVoxel_normalpalette_load_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_save_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_save_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "save",
 		"summary": "Save the normal palette to a file.",
@@ -4253,7 +4245,7 @@ static int luaVoxel_normalpalette_save_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_name_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_name_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "name",
 		"summary": "Get the name of the normal palette.",
@@ -4265,7 +4257,7 @@ static int luaVoxel_normalpalette_name_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_setname_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_setname_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setName",
 		"summary": "Set the name of the normal palette.",
@@ -4277,7 +4269,7 @@ static int luaVoxel_normalpalette_setname_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_hash_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_hash_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hash",
 		"summary": "Get the hash of the normal palette.",
@@ -4289,7 +4281,7 @@ static int luaVoxel_normalpalette_hash_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_normalpalette_new_jsonhelp(lua_State* s) {
+static int luaVoxel_normalpalette_new_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
 		"summary": "Create a new empty normal palette.",
@@ -4301,7 +4293,7 @@ static int luaVoxel_normalpalette_new_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_normalpalette_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_normalpalette_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "normalPalette",
 		"summary": "Get the normal palette of the node.",
@@ -4313,7 +4305,7 @@ static int luaVoxel_scenegraphnode_normalpalette_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setnormalpalette_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_setnormalpalette_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setNormalPalette",
 		"summary": "Set the normal palette of the node.",
@@ -4325,7 +4317,7 @@ static int luaVoxel_scenegraphnode_setnormalpalette_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_hasnormalpalette_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_hasnormalpalette_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasNormalPalette",
 		"summary": "Check if the node has a normal palette.",
@@ -4337,7 +4329,7 @@ static int luaVoxel_scenegraphnode_hasnormalpalette_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_align_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_align_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "align",
 		"summary": "Align all nodes in the scene graph.",
@@ -4389,7 +4381,7 @@ static int luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp(lua_State *s
 	return 1;
 }
 
-static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
 		"summary": "Create a new node in the scene graph for model nodes the parameters differ.",
@@ -4406,7 +4398,7 @@ static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_node_by_id_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_id_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "get",
 		"summary": "Get a node by its ID.",
@@ -4420,7 +4412,7 @@ static int luaVoxel_scenegraph_get_node_by_id_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_node_by_name_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_name_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "getByName",
 		"summary": "Get a node by its name.",
@@ -4434,7 +4426,7 @@ static int luaVoxel_scenegraph_get_node_by_name_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_node_by_uuid_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_get_node_by_uuid_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "getByUUID",
 		"summary": "Get a node by its UUID.",
@@ -4448,7 +4440,7 @@ static int luaVoxel_scenegraph_get_node_by_uuid_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_get_all_node_ids_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_get_all_node_ids_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "nodeIds",
 		"summary": "Get all node IDs in the scene graph.",
@@ -4460,7 +4452,7 @@ static int luaVoxel_scenegraph_get_all_node_ids_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_updatetransforms_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_updatetransforms_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "updateTransforms",
 		"summary": "Update all transforms in the scene graph.",
@@ -4470,7 +4462,7 @@ static int luaVoxel_scenegraph_updatetransforms_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_addanimation_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_addanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "addAnimation",
 		"summary": "Add a new animation to the scene graph.",
@@ -4484,7 +4476,7 @@ static int luaVoxel_scenegraph_addanimation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_setanimation_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_setanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setAnimation",
 		"summary": "Set the active animation.",
@@ -4498,7 +4490,7 @@ static int luaVoxel_scenegraph_setanimation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_duplicateanimation_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_duplicateanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "duplicateAnimation",
 		"summary": "Duplicate an existing animation.",
@@ -4513,7 +4505,7 @@ static int luaVoxel_scenegraph_duplicateanimation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_hasanimation_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_hasanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasAnimation",
 		"summary": "Check if an animation exists.",
@@ -4527,7 +4519,7 @@ static int luaVoxel_scenegraph_hasanimation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_activeanimation_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_activeanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "activeAnimation",
 		"summary": "Get the name of the active animation.",
@@ -4539,7 +4531,7 @@ static int luaVoxel_scenegraph_activeanimation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraph_animations_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraph_animations_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "animations",
 		"summary": "Get all animation names.",
@@ -4551,7 +4543,7 @@ static int luaVoxel_scenegraph_animations_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_name_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_name_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "name",
 		"summary": "Get the name of the node.",
@@ -4563,7 +4555,7 @@ static int luaVoxel_scenegraphnode_name_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_id_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_id_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "id",
 		"summary": "Get the ID of the node.",
@@ -4575,7 +4567,7 @@ static int luaVoxel_scenegraphnode_id_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_uuid_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_uuid_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "uuid",
 		"summary": "Get the UUID of the node.",
@@ -4587,7 +4579,7 @@ static int luaVoxel_scenegraphnode_uuid_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_clone_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_clone_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "clone",
 		"summary": "Create a copy of the node.",
@@ -4613,7 +4605,7 @@ static int luaVoxel_scenegraphnode_createreference_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_parent_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_parent_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "parent",
 		"summary": "Get the parent node UUID.",
@@ -4625,7 +4617,7 @@ static int luaVoxel_scenegraphnode_parent_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_volume_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_volume_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "volume",
 		"summary": "Get the volume of a model node.",
@@ -4637,7 +4629,7 @@ static int luaVoxel_scenegraphnode_volume_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_model_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_is_model_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isModel",
 		"summary": "Check if the node is a model node.",
@@ -4649,7 +4641,7 @@ static int luaVoxel_scenegraphnode_is_model_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_modelref_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_is_modelref_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isReference",
 		"summary": "Check if the node is a model reference node.",
@@ -4661,7 +4653,7 @@ static int luaVoxel_scenegraphnode_is_modelref_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_point_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_is_point_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isPoint",
 		"summary": "Check if the node is a point node.",
@@ -4673,7 +4665,7 @@ static int luaVoxel_scenegraphnode_is_point_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_camera_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_is_camera_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isCamera",
 		"summary": "Check if the node is a camera node.",
@@ -4697,7 +4689,7 @@ static int luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_group_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_is_group_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isGroup",
 		"summary": "Check if the node is a group node.",
@@ -4709,7 +4701,7 @@ static int luaVoxel_scenegraphnode_is_group_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_palette_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_palette_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "palette",
 		"summary": "Get the palette of the node.",
@@ -4721,7 +4713,7 @@ static int luaVoxel_scenegraphnode_palette_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setname_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_setname_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setName",
 		"summary": "Set the name of the node.",
@@ -4733,7 +4725,7 @@ static int luaVoxel_scenegraphnode_setname_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setpalette_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_setpalette_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setPalette",
 		"summary": "Set the palette of the node.",
@@ -4760,7 +4752,7 @@ static int luaVoxel_scenegraphnode_removeunusedcolors_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setpivot_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_setpivot_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setPivot",
 		"summary": "Set the pivot point of the node.",
@@ -4773,7 +4765,7 @@ static int luaVoxel_scenegraphnode_setpivot_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_pivot_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_pivot_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "pivot",
 		"summary": "Get the normalized pivot point of the node.",
@@ -4785,7 +4777,7 @@ static int luaVoxel_scenegraphnode_pivot_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_numkeyframes_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_numkeyframes_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "numKeyFrames",
 		"summary": "Get the number of keyframes for the current animation.",
@@ -4797,7 +4789,7 @@ static int luaVoxel_scenegraphnode_numkeyframes_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_children_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_children_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "children",
 		"summary": "Get the child node UUIDs.",
@@ -4809,7 +4801,7 @@ static int luaVoxel_scenegraphnode_children_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_region_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_region_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "region",
 		"summary": "Get the region of the model node.",
@@ -4821,7 +4813,7 @@ static int luaVoxel_scenegraphnode_region_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_keyframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_keyframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "keyFrame",
 		"summary": "Get a keyframe by index.",
@@ -4835,7 +4827,7 @@ static int luaVoxel_scenegraphnode_keyframe_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_keyframeforframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_keyframeforframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "keyFrameForFrame",
 		"summary": "Get the keyframe for a specific frame number.",
@@ -4849,7 +4841,7 @@ static int luaVoxel_scenegraphnode_keyframeforframe_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_addframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_addframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "addKeyFrame",
 		"summary": "Add a new keyframe at the specified frame.",
@@ -4864,7 +4856,7 @@ static int luaVoxel_scenegraphnode_addframe_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_hasframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_hasframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hasKeyFrameForFrame",
 		"summary": "Check if a keyframe exists at the specified frame.",
@@ -4878,7 +4870,7 @@ static int luaVoxel_scenegraphnode_hasframe_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_removekeyframeforframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_removekeyframeforframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "removeKeyFrameForFrame",
 		"summary": "Remove the keyframe at the specified frame.",
@@ -4890,7 +4882,7 @@ static int luaVoxel_scenegraphnode_removekeyframeforframe_jsonhelp(lua_State* s)
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_removekeyframe_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_removekeyframe_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "removeKeyFrame",
 		"summary": "Remove a keyframe by index.",
@@ -4902,7 +4894,7 @@ static int luaVoxel_scenegraphnode_removekeyframe_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_clearselection_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_clearselection_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "clearSelection",
 		"summary": "Clear all selection flags from the node's volume.",
@@ -4912,7 +4904,7 @@ static int luaVoxel_scenegraphnode_clearselection_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_hide_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_hide_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "hide",
 		"summary": "Hide the node.",
@@ -4922,7 +4914,7 @@ static int luaVoxel_scenegraphnode_hide_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_show_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_show_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "show",
 		"summary": "Show the node.",
@@ -4932,7 +4924,7 @@ static int luaVoxel_scenegraphnode_show_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_lock_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_lock_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "lock",
 		"summary": "Lock the node.",
@@ -4942,7 +4934,7 @@ static int luaVoxel_scenegraphnode_lock_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_unlock_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_unlock_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "unlock",
 		"summary": "Unlock the node.",
@@ -4952,7 +4944,7 @@ static int luaVoxel_scenegraphnode_unlock_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_isvisible_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_isvisible_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isVisible",
 		"summary": "Check if the node is visible.",
@@ -4964,7 +4956,7 @@ static int luaVoxel_scenegraphnode_isvisible_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isLocked",
 		"summary": "Check if the node is locked.",
@@ -4976,7 +4968,7 @@ static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
 		"summary": "Set a custom property on the node.",
@@ -4991,7 +4983,7 @@ static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_property_jsonhelp(lua_State* s) {
+static int luaVoxel_scenegraphnode_property_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "property",
 		"summary": "Get a custom property from the node.",
@@ -5005,7 +4997,7 @@ static int luaVoxel_scenegraphnode_property_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_index_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_index_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "index",
 		"summary": "Get the keyframe index.",
@@ -5017,7 +5009,7 @@ static int luaVoxel_keyframe_index_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_frame_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_frame_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "frame",
 		"summary": "Get the frame number of this keyframe.",
@@ -5029,7 +5021,7 @@ static int luaVoxel_keyframe_frame_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_interpolation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_interpolation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "interpolation",
 		"summary": "Get the interpolation type.",
@@ -5041,7 +5033,7 @@ static int luaVoxel_keyframe_interpolation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setinterpolation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setinterpolation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setInterpolation",
 		"summary": "Set the interpolation type.",
@@ -5053,7 +5045,7 @@ static int luaVoxel_keyframe_setinterpolation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_localscale_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_localscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "localScale",
 		"summary": "Get the local scale.",
@@ -5065,7 +5057,7 @@ static int luaVoxel_keyframe_localscale_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setlocalscale_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setlocalscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setLocalScale",
 		"summary": "Set the local scale.",
@@ -5077,7 +5069,7 @@ static int luaVoxel_keyframe_setlocalscale_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_localorientation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_localorientation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "localOrientation",
 		"summary": "Get the local orientation quaternion.",
@@ -5089,7 +5081,7 @@ static int luaVoxel_keyframe_localorientation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setlocalorientation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setlocalorientation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setLocalOrientation",
 		"summary": "Set the local orientation.",
@@ -5101,7 +5093,7 @@ static int luaVoxel_keyframe_setlocalorientation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_localtranslation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_localtranslation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "localTranslation",
 		"summary": "Get the local translation.",
@@ -5113,7 +5105,7 @@ static int luaVoxel_keyframe_localtranslation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setlocaltranslation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setlocaltranslation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setLocalTranslation",
 		"summary": "Set the local translation.",
@@ -5125,7 +5117,7 @@ static int luaVoxel_keyframe_setlocaltranslation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_worldscale_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_worldscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "worldScale",
 		"summary": "Get the world scale.",
@@ -5137,7 +5129,7 @@ static int luaVoxel_keyframe_worldscale_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setworldscale_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setworldscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setWorldScale",
 		"summary": "Set the world scale.",
@@ -5149,7 +5141,7 @@ static int luaVoxel_keyframe_setworldscale_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_worldorientation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_worldorientation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "worldOrientation",
 		"summary": "Get the world orientation quaternion.",
@@ -5161,7 +5153,7 @@ static int luaVoxel_keyframe_worldorientation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setworldorientation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setworldorientation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setWorldOrientation",
 		"summary": "Set the world orientation.",
@@ -5173,7 +5165,7 @@ static int luaVoxel_keyframe_setworldorientation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_worldtranslation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_worldtranslation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "worldTranslation",
 		"summary": "Get the world translation.",
@@ -5185,7 +5177,7 @@ static int luaVoxel_keyframe_worldtranslation_jsonhelp(lua_State* s) {
 	return 1;
 }
 
-static int luaVoxel_keyframe_setworldtranslation_jsonhelp(lua_State* s) {
+static int luaVoxel_keyframe_setworldtranslation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setWorldTranslation",
 		"summary": "Set the world translation.",
@@ -5196,7 +5188,6 @@ static int luaVoxel_keyframe_setworldtranslation_jsonhelp(lua_State* s) {
 	lua_pushstring(s, json);
 	return 1;
 }
-
 
 static int luaVoxel_scenegraphnode_bounds_jsonhelp(lua_State *s) {
 	const char *json = R"({
@@ -5214,7 +5205,6 @@ static int luaVoxel_scenegraphnode_bounds_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-
 void registerLuaBindings(lua_State *s) {
 	static const clua_Reg volumeFuncs[] = {
 		{"voxel", luaVoxel_volumewrapper_voxel, luaVoxel_volumewrapper_voxel_jsonhelp},
@@ -5226,8 +5216,10 @@ void registerLuaBindings(lua_State *s) {
 		{"fillHollow", luaVoxel_volumewrapper_fillhollow, luaVoxel_volumewrapper_fillhollow_jsonhelp},
 		{"hollow", luaVoxel_volumewrapper_hollow, luaVoxel_volumewrapper_hollow_jsonhelp},
 		{"importHeightmap", luaVoxel_volumewrapper_importheightmap, luaVoxel_volumewrapper_importheightmap_jsonhelp},
-		{"importColoredHeightmap", luaVoxel_volumewrapper_importcoloredheightmap, luaVoxel_volumewrapper_importcoloredheightmap_jsonhelp},
-		{"importImageAsVolume", luaVoxel_volumewrapper_importimageasvolume, luaVoxel_volumewrapper_importimageasvolume_jsonhelp},
+		{"importColoredHeightmap", luaVoxel_volumewrapper_importcoloredheightmap,
+		 luaVoxel_volumewrapper_importcoloredheightmap_jsonhelp},
+		{"importImageAsVolume", luaVoxel_volumewrapper_importimageasvolume,
+		 luaVoxel_volumewrapper_importimageasvolume_jsonhelp},
 		{"mirrorAxis", luaVoxel_volumewrapper_mirroraxis, luaVoxel_volumewrapper_mirroraxis_jsonhelp},
 		{"rotateAxis", luaVoxel_volumewrapper_rotateaxis, luaVoxel_volumewrapper_rotateaxis_jsonhelp},
 		{"setVoxel", luaVoxel_volumewrapper_setvoxel, luaVoxel_volumewrapper_setvoxel_jsonhelp},
@@ -5236,7 +5228,8 @@ void registerLuaBindings(lua_State *s) {
 		{"flags", luaVoxel_volumewrapper_flags, luaVoxel_volumewrapper_flags_jsonhelp},
 		{"isSelected", luaVoxel_volumewrapper_isselected, luaVoxel_volumewrapper_isselected_jsonhelp},
 		{"setSelected", luaVoxel_volumewrapper_setselected, luaVoxel_volumewrapper_setselected_jsonhelp},
-		{"visitSlopeSurface", luaVoxel_volumewrapper_visitslopesurface, luaVoxel_volumewrapper_visitslopesurface_jsonhelp},
+		{"visitSlopeSurface", luaVoxel_volumewrapper_visitslopesurface,
+		 luaVoxel_volumewrapper_visitslopesurface_jsonhelp},
 		{"lassoContains", luaVoxel_volumewrapper_lassocontains, luaVoxel_volumewrapper_lassocontains_jsonhelp},
 		{"lineDrapeSurface", luaVoxel_volumewrapper_linedrapesurface, luaVoxel_volumewrapper_linedrapesurface_jsonhelp},
 		{"lineMarkSolid", luaVoxel_volumewrapper_linemarksolid, luaVoxel_volumewrapper_linemarksolid_jsonhelp},
@@ -5255,7 +5248,8 @@ void registerLuaBindings(lua_State *s) {
 		{"overridePlane", luaVoxel_volumewrapper_overridePlane, luaVoxel_volumewrapper_overridePlane_jsonhelp},
 		{"paintPlane", luaVoxel_volumewrapper_paintPlane, luaVoxel_volumewrapper_paintPlane_jsonhelp},
 		{"merge", luaVoxel_volumewrapper_merge, luaVoxel_volumewrapper_merge_jsonhelp},
-		{"rotateDegrees", luaVoxel_volumewrapper_rotateVolumeDegrees, luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp},
+		{"rotateDegrees", luaVoxel_volumewrapper_rotateVolumeDegrees,
+		 luaVoxel_volumewrapper_rotateVolumeDegrees_jsonhelp},
 		{"scaleUp", luaVoxel_volumewrapper_scaleUp, luaVoxel_volumewrapper_scaleUp_jsonhelp},
 		{"scaleDown", luaVoxel_volumewrapper_scaleDown, luaVoxel_volumewrapper_scaleDown_jsonhelp},
 		{"downsampleOpaque", luaVoxel_volumewrapper_downsampleOpaque, luaVoxel_volumewrapper_downsampleOpaque_jsonhelp},
@@ -5263,10 +5257,10 @@ void registerLuaBindings(lua_State *s) {
 		{"remapToPalette", luaVoxel_volumewrapper_remapToPalette, luaVoxel_volumewrapper_remapToPalette_jsonhelp},
 		{"fillPlane", luaVoxel_volumewrapper_fillPlane, luaVoxel_volumewrapper_fillPlane_jsonhelp},
 		{"renderToImage", luaVoxel_volumewrapper_renderToImage, luaVoxel_volumewrapper_renderToImage_jsonhelp},
-		{"renderIsometricImage", luaVoxel_volumewrapper_renderIsometricImage, luaVoxel_volumewrapper_renderIsometricImage_jsonhelp},
+		{"renderIsometricImage", luaVoxel_volumewrapper_renderIsometricImage,
+		 luaVoxel_volumewrapper_renderIsometricImage_jsonhelp},
 		{"__gc", luaVoxel_volumewrapper_gc, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, volumeFuncs, luaVoxel_metavolumewrapper());
 
 	static const clua_Reg sparseVolumeFuncs[] = {
@@ -5280,30 +5274,25 @@ void registerLuaBindings(lua_State *s) {
 		{"copyFromVolume", luaVoxel_sparsevolume_copyfromvolume, luaVoxel_sparsevolume_copyfromvolume_jsonhelp},
 		{"__tostring", luaVoxel_sparsevolume_tostring, nullptr},
 		{"__gc", luaVoxel_sparsevolume_gc, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, sparseVolumeFuncs, luaVoxel_metasparsevolume());
 
 	static const clua_Reg sparseVolumeGlobalFuncs[] = {
-		{"new", luaVoxel_sparsevolume_new, luaVoxel_sparsevolume_new_jsonhelp},
-		{nullptr, nullptr, nullptr}
-	};
+		{"new", luaVoxel_sparsevolume_new, luaVoxel_sparsevolume_new_jsonhelp}, {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, sparseVolumeGlobalFuncs, luaVoxel_metasparsevolumeglobal(), "g_sparsevolume");
 
-	static const clua_Reg regionFuncs[] = {
-		{"width", luaVoxel_region_width, luaVoxel_region_width_jsonhelp},
-		{"height", luaVoxel_region_height, luaVoxel_region_height_jsonhelp},
-		{"depth", luaVoxel_region_depth, luaVoxel_region_depth_jsonhelp},
-		{"x", luaVoxel_region_x, luaVoxel_region_x_jsonhelp},
-		{"y", luaVoxel_region_y, luaVoxel_region_y_jsonhelp},
-		{"z", luaVoxel_region_z, luaVoxel_region_z_jsonhelp},
-		{"center", luaVoxel_region_center, luaVoxel_region_center_jsonhelp},
-		{"mins", luaVoxel_region_mins, luaVoxel_region_mins_jsonhelp},
-		{"maxs", luaVoxel_region_maxs, luaVoxel_region_maxs_jsonhelp},
-		{"size", luaVoxel_region_size, luaVoxel_region_size_jsonhelp},
-		{"__tostring", luaVoxel_region_tostring, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+	static const clua_Reg regionFuncs[] = {{"width", luaVoxel_region_width, luaVoxel_region_width_jsonhelp},
+										   {"height", luaVoxel_region_height, luaVoxel_region_height_jsonhelp},
+										   {"depth", luaVoxel_region_depth, luaVoxel_region_depth_jsonhelp},
+										   {"x", luaVoxel_region_x, luaVoxel_region_x_jsonhelp},
+										   {"y", luaVoxel_region_y, luaVoxel_region_y_jsonhelp},
+										   {"z", luaVoxel_region_z, luaVoxel_region_z_jsonhelp},
+										   {"center", luaVoxel_region_center, luaVoxel_region_center_jsonhelp},
+										   {"mins", luaVoxel_region_mins, luaVoxel_region_mins_jsonhelp},
+										   {"maxs", luaVoxel_region_maxs, luaVoxel_region_maxs_jsonhelp},
+										   {"size", luaVoxel_region_size, luaVoxel_region_size_jsonhelp},
+										   {"__tostring", luaVoxel_region_tostring, nullptr},
+										   {nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, regionFuncs, luaVoxel_metaregion());
 
 	static const clua_Reg regionFuncs_gc[] = {
@@ -5325,21 +5314,19 @@ void registerLuaBindings(lua_State *s) {
 		{"__tostring", luaVoxel_region_tostring, nullptr},
 		{"__eq", luaVoxel_region_eq, nullptr},
 		{"__gc", luaVoxel_region_gc, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, regionFuncs_gc, luaVoxel_metaregion_gc());
 
-	static const clua_Reg globalRegionFuncs[] = {
-		{"new", luaVoxel_region_new, luaVoxel_region_new_jsonhelp},
-		{nullptr, nullptr, nullptr}
-	};
+	static const clua_Reg globalRegionFuncs[] = {{"new", luaVoxel_region_new, luaVoxel_region_new_jsonhelp},
+												 {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, globalRegionFuncs, luaVoxel_metaregionglobal(), "g_region");
 
 	static const clua_Reg sceneGraphFuncs[] = {
 		{"align", luaVoxel_scenegraph_align, luaVoxel_scenegraph_align_jsonhelp},
 		{"identifyBodyPart", luaVoxel_scenegraph_identifybodypart, luaVoxel_scenegraph_identifybodypart_jsonhelp},
 		{"detectBodyPartSide", luaVoxel_scenegraph_detectbodypartside, luaVoxel_scenegraph_detectbodypartside_jsonhelp},
-		{"identifyBodyPartSkipMessage", luaVoxel_scenegraph_identifybodypartskipmessage, luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp},
+		{"identifyBodyPartSkipMessage", luaVoxel_scenegraph_identifybodypartskipmessage,
+		 luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp},
 		{"new", luaVoxel_scenegraph_new_node, luaVoxel_scenegraph_new_node_jsonhelp},
 		{"get", luaVoxel_scenegraph_get_node_by_id, luaVoxel_scenegraph_get_node_by_id_jsonhelp},
 		{"getByName", luaVoxel_scenegraph_get_node_by_name, luaVoxel_scenegraph_get_node_by_name_jsonhelp},
@@ -5352,8 +5339,7 @@ void registerLuaBindings(lua_State *s) {
 		{"hasAnimation", luaVoxel_scenegraph_hasanimation, luaVoxel_scenegraph_hasanimation_jsonhelp},
 		{"activeAnimation", luaVoxel_scenegraph_activeanimation, luaVoxel_scenegraph_activeanimation_jsonhelp},
 		{"animations", luaVoxel_scenegraph_animations, luaVoxel_scenegraph_animations_jsonhelp},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, sceneGraphFuncs, luaVoxel_metascenegraph(), "g_scenegraph");
 
 	static const clua_Reg sceneGraphNodeFuncs[] = {
@@ -5373,11 +5359,14 @@ void registerLuaBindings(lua_State *s) {
 		{"isGroup", luaVoxel_scenegraphnode_is_group, luaVoxel_scenegraphnode_is_group_jsonhelp},
 		{"palette", luaVoxel_scenegraphnode_palette, luaVoxel_scenegraphnode_palette_jsonhelp},
 		{"normalPalette", luaVoxel_scenegraphnode_normalpalette, luaVoxel_scenegraphnode_normalpalette_jsonhelp},
-		{"setNormalPalette", luaVoxel_scenegraphnode_setnormalpalette, luaVoxel_scenegraphnode_setnormalpalette_jsonhelp},
-		{"hasNormalPalette", luaVoxel_scenegraphnode_hasnormalpalette, luaVoxel_scenegraphnode_hasnormalpalette_jsonhelp},
+		{"setNormalPalette", luaVoxel_scenegraphnode_setnormalpalette,
+		 luaVoxel_scenegraphnode_setnormalpalette_jsonhelp},
+		{"hasNormalPalette", luaVoxel_scenegraphnode_hasnormalpalette,
+		 luaVoxel_scenegraphnode_hasnormalpalette_jsonhelp},
 		{"setName", luaVoxel_scenegraphnode_setname, luaVoxel_scenegraphnode_setname_jsonhelp},
 		{"setPalette", luaVoxel_scenegraphnode_setpalette, luaVoxel_scenegraphnode_setpalette_jsonhelp},
-		{"removeUnusedColors", luaVoxel_scenegraphnode_removeunusedcolors, luaVoxel_scenegraphnode_removeunusedcolors_jsonhelp},
+		{"removeUnusedColors", luaVoxel_scenegraphnode_removeunusedcolors,
+		 luaVoxel_scenegraphnode_removeunusedcolors_jsonhelp},
 		{"setPivot", luaVoxel_scenegraphnode_setpivot, luaVoxel_scenegraphnode_setpivot_jsonhelp},
 		{"pivot", luaVoxel_scenegraphnode_pivot, luaVoxel_scenegraphnode_pivot_jsonhelp},
 		{"numKeyFrames", luaVoxel_scenegraphnode_numkeyframes, luaVoxel_scenegraphnode_numkeyframes_jsonhelp},
@@ -5394,15 +5383,16 @@ void registerLuaBindings(lua_State *s) {
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"property", luaVoxel_scenegraphnode_property, luaVoxel_scenegraphnode_property_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},
-		{"keyFrameForFrame", luaVoxel_scenegraphnode_keyframeforframe, luaVoxel_scenegraphnode_keyframeforframe_jsonhelp},
+		{"keyFrameForFrame", luaVoxel_scenegraphnode_keyframeforframe,
+		 luaVoxel_scenegraphnode_keyframeforframe_jsonhelp},
 		{"addKeyFrame", luaVoxel_scenegraphnode_addframe, luaVoxel_scenegraphnode_addframe_jsonhelp},
 		{"hasKeyFrameForFrame", luaVoxel_scenegraphnode_hasframe, luaVoxel_scenegraphnode_hasframe_jsonhelp},
-		{"removeKeyFrameForFrame", luaVoxel_scenegraphnode_removekeyframeforframe, luaVoxel_scenegraphnode_removekeyframeforframe_jsonhelp},
+		{"removeKeyFrameForFrame", luaVoxel_scenegraphnode_removekeyframeforframe,
+		 luaVoxel_scenegraphnode_removekeyframeforframe_jsonhelp},
 		{"removeKeyFrame", luaVoxel_scenegraphnode_removekeyframe, luaVoxel_scenegraphnode_removekeyframe_jsonhelp},
 		{"__tostring", luaVoxel_scenegraphnode_tostring, nullptr},
 		{"__gc", luaVoxel_scenegraphnode_gc, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, sceneGraphNodeFuncs, luaVoxel_metascenegraphnode());
 
 	static const clua_Reg keyframeFuncs[] = {
@@ -5424,8 +5414,7 @@ void registerLuaBindings(lua_State *s) {
 		{"setWorldTranslation", luaVoxel_keyframe_setworldtranslation, luaVoxel_keyframe_setworldtranslation_jsonhelp},
 		{"__tostring", luaVoxel_keyframe_tostring, nullptr},
 		{"__gc", luaVoxel_keyframe_gc, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, keyframeFuncs, luaVoxel_metakeyframe());
 
 	static const clua_Reg paletteFuncs[] = {
@@ -5471,8 +5460,7 @@ void registerLuaBindings(lua_State *s) {
 		{"whiteBalance", luaVoxel_palette_whitebalance, luaVoxel_palette_whitebalance_jsonhelp},
 		{"__tostring", luaVoxel_palette_tostring, nullptr},
 		{"__eq", luaVoxel_palette_eq, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, paletteFuncs, luaVoxel_metapalette());
 
 	static const clua_Reg paletteFuncs_gc[] = {
@@ -5519,14 +5507,11 @@ void registerLuaBindings(lua_State *s) {
 		{"__tostring", luaVoxel_palette_tostring, nullptr},
 		{"__gc", luaVoxel_palette_gc, nullptr},
 		{"__eq", luaVoxel_palette_eq, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, paletteFuncs_gc, luaVoxel_metapalette_gc());
 
-	static const clua_Reg paletteGlobalsFuncs[] = {
-		{"new", luaVoxel_palette_new, luaVoxel_palette_new_jsonhelp},
-		{nullptr, nullptr, nullptr}
-	};
+	static const clua_Reg paletteGlobalsFuncs[] = {{"new", luaVoxel_palette_new, luaVoxel_palette_new_jsonhelp},
+												   {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, paletteGlobalsFuncs, luaVoxel_metapaletteglobal(), "g_palette");
 
 	static const clua_Reg normalPaletteFuncs[] = {
@@ -5541,8 +5526,7 @@ void registerLuaBindings(lua_State *s) {
 		{"hash", luaVoxel_normalpalette_hash, luaVoxel_normalpalette_hash_jsonhelp},
 		{"__tostring", luaVoxel_normalpalette_tostring, nullptr},
 		{"__eq", luaVoxel_normalpalette_eq, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, normalPaletteFuncs, luaVoxel_metanormalpalette());
 
 	static const clua_Reg normalPaletteFuncs_gc[] = {
@@ -5558,16 +5542,12 @@ void registerLuaBindings(lua_State *s) {
 		{"__tostring", luaVoxel_normalpalette_tostring, nullptr},
 		{"__gc", luaVoxel_normalpalette_gc, nullptr},
 		{"__eq", luaVoxel_normalpalette_eq, nullptr},
-		{nullptr, nullptr, nullptr}
-	};
+		{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, normalPaletteFuncs_gc, luaVoxel_metanormalpalette_gc());
 
 	static const clua_Reg normalPaletteGlobalsFuncs[] = {
-		{"new", luaVoxel_normalpalette_new, luaVoxel_normalpalette_new_jsonhelp},
-		{nullptr, nullptr, nullptr}
-	};
+		{"new", luaVoxel_normalpalette_new, luaVoxel_normalpalette_new_jsonhelp}, {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, normalPaletteGlobalsFuncs, luaVoxel_metanormalpaletteglobal(), "g_normalpalette");
-
 }
 
 } // namespace scenegraph

@@ -460,6 +460,7 @@ void MainWindow::mainWidget(double nowSeconds, ImGuiID dockSpace) {
 
 	// bottom
 	_scriptPanel.updateEditor(TITLE_SCRIPT_EDITOR);
+	_sceneSettingsPanel.updateEditor(TITLE_SCENE_SCRIPT_EDITOR);
 	_helpPanel.update(TITLE_HELP);
 	_modelAssetPanel.update(TITLE_ASSET_MODELS, listener);
 	_imageAssetPanel.update(TITLE_ASSET_IMAGES);

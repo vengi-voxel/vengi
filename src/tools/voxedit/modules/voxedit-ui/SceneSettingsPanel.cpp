@@ -4,6 +4,10 @@
 
 #include "SceneSettingsPanel.h"
 #include "SunAngleSettings.h"
+#include "core/Log.h"
+#include "core/StringUtil.h"
+#include "io/FormatDescription.h"
+#include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "ui/ScopedPanel.h"
@@ -94,7 +98,76 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 
 		sceneColors(shadingMode);
 		sceneShadowAndSun(shadingMode);
+
+		ImGui::Separator();
+		ImGui::TextUnformatted(_("Scene Script"));
+
+		bool scriptEnabled = _sceneMgr->sceneScriptEnabled();
+		if (ImGui::Checkbox(_("Enable scene script"), &scriptEnabled)) {
+			_sceneMgr->setSceneScriptEnabled(scriptEnabled);
+		}
+
+		if (ImGui::IconButton(ICON_LC_CODE, _("Edit scene script"))) {
+			core::String script = _sceneMgr->sceneScript();
+			if (script.empty()) {
+				script =
+					"function init()\n"
+					"end\n\n"
+					"function tick(dt, now, frame)\n"
+					"end\n";
+			}
+			_sceneScriptEditor.open(script);
+		}
+		if (_sceneMgr->hasSceneScript()) {
+			ImGui::SameLine();
+			if (ImGui::IconButton(ICON_LC_ROTATE_CCW, _("Reset"))) {
+				_sceneMgr->resetSceneScript();
+			}
+			ImGui::SameLine();
+			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear"))) {
+				_sceneMgr->setSceneScript("");
+				_sceneScriptEditor.setText("");
+			}
+		}
+
+		const core::String &err = _sceneMgr->sceneScriptError();
+		if (!err.empty()) {
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+			ImGui::TextWrapped("%s", err.c_str());
+			ImGui::PopStyleColor();
+		}
 	}
+}
+
+bool SceneSettingsPanel::updateEditor(const char *id) {
+	if (!_sceneScriptEditor.isOpen()) {
+		return false;
+	}
+	_sceneScriptEditor.setError(_sceneMgr->sceneScriptError());
+	const core::String &title = makeTitle(ICON_LC_CODE, _("Scene Script Editor"), id);
+	ui::ScriptEditorCallbacks callbacks;
+	callbacks.saveTooltip = _("Store Lua script in the scene root node");
+	callbacks.onReload = [&]() {
+		_sceneScriptEditor.setText(_sceneMgr->sceneScript());
+		_sceneMgr->resetSceneScript();
+	};
+	callbacks.onSave = [&](const core::String &text) {
+		_sceneMgr->setSceneScript(text);
+	};
+	callbacks.onSaveAs = [&](const core::String &text) {
+		core::getVar(cfg::UILastDirectory)->setVal("scripts/");
+		const core::String savePath = _app->filesystem()->homeWritePath("scripts");
+		_app->saveDialog(
+			[&](const core::String &file, const io::FormatDescription *desc) {
+				if (_app->filesystem()->sysWrite(file, text)) {
+					Log::info("Saved scene script to %s", file.c_str());
+				} else {
+					Log::warn("Failed to save scene script %s", file.c_str());
+				}
+			},
+			{}, io::format::lua(), core::string::path(savePath, "scene_script.lua"));
+	};
+	return _sceneScriptEditor.update(title.c_str(), id, callbacks);
 }
 
 } // namespace voxedit

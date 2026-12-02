@@ -8,6 +8,7 @@
 #include "command/CommandHandler.h"
 #include "core/SharedPtr.h"
 #include "ui/Panel.h"
+#include "ui/ScriptEditor.h"
 
 namespace voxedit {
 
@@ -29,6 +30,7 @@ private:
 	core::VarPtr _diffuseColor;
 	core::VarPtr _sunAngle;
 	core::VarPtr _shadingMode;
+	ui::ScriptEditor _sceneScriptEditor;
 	void sceneColors(ShadingMode shadingMode);
 	void sceneShadowAndSun(ShadingMode shadingMode);
 
@@ -36,6 +38,7 @@ public:
 	SceneSettingsPanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr);
 	void init();
 	void update(const char *id, command::CommandExecutionListener &listener);
+	bool updateEditor(const char *id);
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 	void registerUITests(ImGuiTestEngine *engine, const char *id) override;
 #endif
