@@ -305,4 +305,44 @@ TEST_F(SceneGraphScriptTest, testNamedPoints) {
 	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testWorldRaycast) {
+	SceneGraph graph;
+	const int model = addModelNode(graph, "terrain");
+	ASSERT_NE(InvalidNodeId, model);
+	SceneGraphNode &terrain = graph.node(model);
+	terrain.transform().setLocalTranslation(math::Vec3f(8, 0, 0));
+	ASSERT_TRUE(terrain.volume()->setVoxel(1, 1, 1, voxel::createVoxel(voxel::VoxelType::Generic, 1)));
+	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(reference.setReference(terrain));
+	reference.setName("reference");
+	reference.transform().setLocalTranslation(math::Vec3f(12, 0, 0));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(reference)));
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local hit, fraction, x, y, z, nx, ny, nz = g_scenegraph.raycast(-2, 1.5, 1.5, 20, 1.5, 1.5)
+			assert(hit and hit:name() == "terrain")
+			assert(math.abs(fraction - 0.5) < 0.0001 and x == 9 and y == 1.5 and z == 1.5)
+			assert(nx == -1 and ny == 0 and nz == 0)
+			local nextHit = g_scenegraph.raycast(-2, 1.5, 1.5, 20, 1.5, 1.5, hit:id())
+			assert(nextHit and nextHit:name() == "reference")
+			assert(g_scenegraph.raycast(-2, 3.5, 3.5, 20, 3.5, 3.5) == nil)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testRaycastWorkLimit) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(0, 0, 0, 70000, 0, 0));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(node)));
+	ASSERT_TRUE(graph.setScript("g_scenegraph.raycast(0, 0.5, 0.5, 70000, 0.5, 0.5)"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_TRUE(graph.scriptError().contains("query budget exceeded"));
+}
+
 } // namespace scenegraph

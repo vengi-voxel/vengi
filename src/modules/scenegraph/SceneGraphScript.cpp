@@ -7,8 +7,12 @@
 #include "core/Log.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "math/Mat4Ops.h"
+#include "math/Scalar.h"
+#include "math/Vec4f.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
+#include "voxelutil/Raycast.h"
 #include <limits.h>
 
 namespace scenegraph {
@@ -351,9 +355,86 @@ int embeddedModule(lua_State *s) {
 	return 1;
 }
 
+bool validRayPoint(double x, double y, double z) {
+	// The DDA floors points to integer voxel coordinates.
+	constexpr double Limit = 1 << 20;
+	return math::abs(x) <= Limit && math::abs(y) <= Limit && math::abs(z) <= Limit;
+}
+
+math::Vec3f rayPoint(lua_State *s, int arg) {
+	const double x = luaL_checknumber(s, arg);
+	const double y = luaL_checknumber(s, arg + 1);
+	const double z = luaL_checknumber(s, arg + 2);
+	luaL_argcheck(s, validRayPoint(x, y, z), arg, "ray coordinates must be finite and within 1048576 units");
+	return math::Vec3f((float)x, (float)y, (float)z);
+}
+
+int raycast(lua_State *s) {
+	const math::Vec3f from = rayPoint(s, 1), to = rayPoint(s, 4);
+	const int ignore = lua_isnoneornil(s, 7) ? InvalidNodeId : checkedInt(s, 7, 0, INT_MAX);
+	ScriptContext &ctx = context(s);
+	const SceneGraphNode *hit = nullptr;
+	float fraction = 1.0f;
+	math::Vec3f normal(0.0f);
+	for (const auto *entry : ctx.graph.nodes()) {
+		if (!ctx.spendWork()) {
+			return luaL_error(s, "Scene script query budget exceeded");
+		}
+		const SceneGraphNode &node = entry->value;
+		if (!node.isAnyModelNode() || !node.visible() || node.opacity() <= 0.0f || node.id() == ignore) {
+			continue;
+		}
+		const voxel::RawVolume *volume = ctx.graph.resolveVolume(node);
+		if (!volume || !volume->valid()) {
+			continue;
+		}
+		const math::Mat4f world = ctx.graph.worldMatrix(node, ctx.frame);
+		const float determinant = math::determinant(world);
+		if (!math::isfinite(determinant) || math::abs(determinant) < math::epsilonf) {
+			continue;
+		}
+		const math::Mat4f inverse = math::inverse(world);
+		const math::Vec3f start(inverse * math::Vec4f(from, 1.0f)), end(inverse * math::Vec4f(to, 1.0f));
+		if (!validRayPoint(start.x, start.y, start.z) || !validRayPoint(end.x, end.y, end.z)) {
+			continue;
+		}
+		bool exhausted = false;
+		const auto result = voxelutil::raycastWithEndpoints(volume, start, end, [&](const voxel::RawVolume::Sampler &sampler) {
+			exhausted = !ctx.spendWork();
+			return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
+		});
+		if (exhausted) {
+			return luaL_error(s, "Scene script query budget exceeded");
+		}
+		if (result.isInterrupted() && (result.fract < fraction ||
+									   (result.fract == fraction && (!hit || node.id() < hit->id())))) {
+			hit = &node;
+			fraction = result.fract;
+			normal = math::Vec3f(math::transpose(inverse) * math::Vec4f(math::Vec3f(result.normal), 0.0f));
+		}
+	}
+	if (!hit) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const math::Vec3f point = from + (to - from) * fraction;
+	const float length = math::length(normal);
+	normal = length > 0.0f && math::isfinite(length) ? normal / length : math::Vec3f(0.0f);
+	pushNode(s, hit);
+	lua_pushnumber(s, fraction);
+	lua_pushnumber(s, point.x);
+	lua_pushnumber(s, point.y);
+	lua_pushnumber(s, point.z);
+	lua_pushnumber(s, normal.x);
+	lua_pushnumber(s, normal.y);
+	lua_pushnumber(s, normal.z);
+	return 8;
+}
+
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
-		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)"],"node":["id()","name()","uuid()","worldPosition()",
+		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
+		"raycast(x0,y0,z0,x1,y1,z1[,ignore])"],"node":["id()","name()","uuid()","worldPosition()",
 		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
 	return 1;
 }
@@ -397,7 +478,7 @@ void registerEnvironment(lua_State *s) {
 	}
 
 	const luaL_Reg graph[] = {{"get", getById}, {"getByName", getByName}, {"getByUUID", getByUUID}, {"nodeIds", nodeIds},
-							  {"data", embeddedData}, {"module", embeddedModule},
+							  {"data", embeddedData}, {"module", embeddedModule}, {"raycast", raycast},
 							  {"_jsonhelp", sceneScriptJsonHelp}, {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");

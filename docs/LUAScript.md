@@ -231,6 +231,12 @@ Model handles also support `setProperty(key, value)`,
 Color index `-1` writes air. Edits from each update share one undo step. If a script
 raises an error, execution stops and edits it already made remain undoable.
 
+`g_scenegraph.raycast(x0, y0, z0, x1, y1, z1[, ignoreId])` tests a world-space segment
+against visible models and references with nonzero opacity. It returns the nearest node,
+the fraction along the segment, the hit position as three numbers and the world-space
+normal as three numbers. A miss returns `nil`. Scene queries have a shared per-update
+work budget.
+
 ### Embedded Lua modules
 
 Use the voxel generator's `g_scenegraph.addData` binding to prepare a named module.
