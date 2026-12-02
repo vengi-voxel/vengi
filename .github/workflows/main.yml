@@ -468,9 +468,15 @@ jobs:
               - buildType: Release
                 sanitizers: OFF
                 artifactsPostfix: ""
+                unittests: OFF
+                benchmarks: OFF
+                visualtests: OFF
               - buildType: Debug
                 sanitizers: OFF
                 artifactsPostfix: -debug
+                unittests: ON
+                benchmarks: ON
+                visualtests: ON
 
         steps:
         - uses: actions/checkout@v5
@@ -495,10 +501,11 @@ jobs:
           run: |
             mkdir build
             cd build
-            cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} -DUSE_SANITIZERS=${{ matrix.sanitizers }}
+            cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} -DUSE_SANITIZERS=${{ matrix.sanitizers }} -DUNITTESTS=${{ matrix.unittests }} -DUSE_BENCHMARKS=${{ matrix.benchmarks }} -DVISUALTESTS=${{ matrix.visualtests }}
             cmake --build . --config ${{ matrix.buildType }}
 
         - name: Test
+          if: matrix.unittests == 'ON'
           run: |
             cd build
             ctest -V -C ${{ matrix.buildType }} .
@@ -543,7 +550,7 @@ jobs:
 
         - name: Upload the tests artifacts
           uses: actions/upload-artifact@v7
-          if: ${{ failure() }}
+          if: ${{ failure() && matrix.unittests == 'ON' }}
           with:
             name: windows-tests${{ matrix.artifactsPostfix }}
             path: build/tests-*/*
