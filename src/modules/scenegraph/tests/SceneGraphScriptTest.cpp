@@ -294,9 +294,12 @@ TEST_F(SceneGraphScriptTest, testNamedPoints) {
 	ASSERT_TRUE(graph.setScript(R"(
 		function tick()
 			local start = g_scenegraph.getByName("start")
+			local models = g_scenegraph.nodeIds()
+			assert(#models == 1 and g_scenegraph.get(models[1]):name() == "terrain")
 			assert(g_scenegraph.nodeIds("waypoint")[1] == start:id())
 			assert(g_scenegraph.getByUUID(start:uuid()):id() == start:id())
 			assert(g_scenegraph.getByName("missing") == nil)
+			assert(g_scenegraph.getByUUID("missing") == nil)
 			local wx, wy, wz = start:worldPosition()
 			assert(wx == 8 and wy == 2 and wz == 3)
 		end

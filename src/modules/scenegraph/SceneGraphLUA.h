@@ -154,4 +154,7 @@ int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
  */
 void registerLuaBindings(lua_State *s);
 
+/** Register the bindings available to the isolated scene-script runtime. */
+void registerSceneScriptLuaBindings(lua_State *s);
+
 } // namespace scenegraph

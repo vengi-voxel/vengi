@@ -118,6 +118,25 @@ TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
 	EXPECT_EQ(0u, asset->blobData()->data()[1]);
 }
 
+TEST_F(LUAApiTest, testSceneGraphLookupsIncludePoints) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node)
+			assert(g_scenegraph.get(-1):id() == node:id())
+			assert(g_scenegraph.getByUUID(node:uuid()):id() == node:id())
+			assert(g_scenegraph.getByName(node:name()):id() == node:id())
+			assert(g_scenegraph.getByUUID("missing") == nil and g_scenegraph.getByName("missing") == nil)
+			local point = g_scenegraph.new("waypoint", true, "Point")
+			point:setProperty("role", "start")
+			assert(g_scenegraph.get(point:id()):property("role") == "start")
+			for _, id in ipairs(g_scenegraph.nodeIds()) do
+				if id == point:id() then return end
+			end
+			error("point missing from nodeIds")
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testExecute) {
 	const core::String script = R"(
 		function main(node, region, color)
