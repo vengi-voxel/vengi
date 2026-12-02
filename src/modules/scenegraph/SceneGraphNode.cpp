@@ -8,6 +8,7 @@
 #include "core/UUID.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
+#include "io/FormatDescription.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
@@ -992,6 +993,16 @@ core::DynamicArray<ColorHistogramEntry> SceneGraphNode::colorHistogram(bool incl
 		result.emplace_back(core::move(entry));
 	}
 	return result;
+}
+
+bool SceneGraphNode::isSceneScriptModule() const {
+	if (!isDataNode() || !hasBlobData()) {
+		return false;
+	}
+	const auto role = _properties.find("role");
+	const auto mime = _properties.find("mimetype");
+	return role != _properties.end() && role->value == "scene-module" &&
+		   mime != _properties.end() && mime->value == io::format::lua()->mimeType();
 }
 
 bool SceneGraphNode::setBlobData(const void *bytes, size_t size) {

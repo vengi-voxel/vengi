@@ -6591,6 +6591,9 @@ bool SceneManager::update(double nowSeconds) {
 	updateSceneJob();
 
 	voxelgenerator::ScriptState state = _luaApi->update(nowSeconds);
+	if (state == voxelgenerator::ScriptState::Error || state == voxelgenerator::ScriptState::Finished) {
+		_sceneGraph.invalidateScriptApproval();
+	}
 	if (state == voxelgenerator::ScriptState::Error) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
@@ -7867,6 +7870,9 @@ bool SceneManager::nodeRename(scenegraph::SceneGraphNode &node, const core::Stri
 		return true;
 	}
 	node.setName(name);
+	if (node.isDataNode()) {
+		_sceneGraph.invalidateScriptApproval();
+	}
 	_mementoHandler->markNodeRenamed(_sceneGraph, node);
 	markDirty();
 	return true;

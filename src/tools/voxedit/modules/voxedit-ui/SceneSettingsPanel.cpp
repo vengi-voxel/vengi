@@ -73,7 +73,7 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
 			ImGui::SetTooltip("%s", _sceneMgr->canRunSceneScript()
-									? _("Enable only scripts you trust. Changes to the script require approval again.")
+									? _("Enable only scripts and embedded modules you trust. Changes require approval again.")
 									: _("Scene scripts run on the host."));
 		}
 
@@ -97,6 +97,26 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear")) && _sceneMgr->setSceneScript("")) {
 				_sceneScriptEditor.setText("");
 			}
+		}
+
+		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		for (const core::UUID &uuid : graph.root().children()) {
+			const scenegraph::SceneGraphNode *module = graph.findNodeByUUID(uuid);
+			if (!module || !module->isSceneScriptModule()) {
+				continue;
+			}
+			ImGui::PushID(module->id());
+			if (ImGui::TreeNode("module", _("Lua module: %s"), module->name().c_str())) {
+				if (ImGui::BeginChild("source", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 12.0f),
+									 ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
+					const auto &blob = module->blobData();
+					const char *source = (const char *)blob->data();
+					ImGui::TextUnformatted(source, source + blob->size());
+				}
+				ImGui::EndChild();
+				ImGui::TreePop();
+			}
+			ImGui::PopID();
 		}
 
 		const core::String &err = _sceneMgr->sceneScriptError();
