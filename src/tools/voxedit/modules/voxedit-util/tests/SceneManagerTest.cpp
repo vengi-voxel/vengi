@@ -233,6 +233,41 @@ TEST_F(SceneManagerTest, testRemoteNodePropertiesBecomeUndoBaseline) {
 	EXPECT_EQ("remote", node->property("test"));
 }
 
+TEST_F(SceneManagerTest, testSceneSetScriptCommand) {
+	const io::FilesystemPtr &filesystem = _testApp->filesystem();
+	const core::String filename = "scene script " + core::UUID::generate().str() + ".lua";
+	const core::String path = filesystem->homeWritePath(filename);
+	const core::String commandLine = core::String::format("scenesetscript \"%s\"", path.c_str());
+	const core::String original = "function tick() end";
+	const core::String source = "function tick()\n\tlocal n = 1; n = n + 1\nend\n";
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript(original));
+	_sceneMgr->setSceneScriptEnabled(true);
+	ASSERT_TRUE(_sceneMgr->sceneScriptEnabled());
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	ASSERT_TRUE(filesystem->homeWrite(filename, core::String::Empty));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	const uint8_t binary[] = {'-', '-', '\0', 'x'};
+	ASSERT_TRUE(filesystem->homeWrite(filename, binary, sizeof(binary)));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	const core::Buffer<uint8_t> oversized(scenegraph::SceneGraphNode::MaxBlobBytes + 1, 'a');
+	ASSERT_TRUE(filesystem->homeWrite(filename, oversized.data(), oversized.size()));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	EXPECT_TRUE(_sceneMgr->sceneScriptEnabled());
+
+	ASSERT_TRUE(filesystem->homeWrite(filename, source));
+	EXPECT_EQ(1, command::executeCommands(commandLine));
+	EXPECT_TRUE(filesystem->sysRemoveFile(path));
+	EXPECT_EQ(source, _sceneMgr->sceneScript());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+}
+
 TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
 	ASSERT_TRUE(_sceneMgr->setSceneScript("-- original"));
 	const auto *script = _sceneMgr->sceneGraph().scriptNode();
