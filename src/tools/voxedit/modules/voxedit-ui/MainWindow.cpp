@@ -273,6 +273,7 @@ void MainWindow::shutdown() {
 		_viewports[i]->shutdown();
 	}
 	_particlePanel.shutdown();
+	_sceneGraphPanel.shutdown();
 	_renderPanel.shutdown();
 	_lsystemPanel.shutdown();
 	_nodeInspectorPanel.shutdown();

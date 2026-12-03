@@ -7,3 +7,8 @@ The node inspector in edit mode can change the size and the position of the voxe
 ![voxedit-nodeinspector-scene](../../img/voxedit-nodeinspector-scene.png)
 
 The node inspector in scene mode allows one to change the transforms of the scene graph node. You can rotate, scale and move the node in the world to arrange your objects in your scene.
+
+Double-click an embedded image Data node in the Scene panel to preview it. VoxEdit
+uses the MIME type to identify the image, so a PNG sprite can be previewed even
+when its node name has no file extension. Images up to 2048 pixels per side can
+be previewed. The Data node stays selected for the Scene View gizmo.
