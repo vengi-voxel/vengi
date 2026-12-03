@@ -5,6 +5,7 @@
 #pragma once
 
 #include "ui/Panel.h"
+#include "ui/ScriptEditor.h"
 #include "command/CommandHandler.h"
 #include "core/UUID.h"
 #include "core/Var.h"
@@ -41,6 +42,11 @@ private:
 	core::UUID _dragDropTargetNodeUUID;
 	core::UUID _lastActivedNodeUUID;
 	SceneManagerPtr _sceneMgr;
+	ui::ScriptEditor _luaEditor;
+	core::UUID _luaNode;
+	scenegraph::SceneGraphNodeBlobData _luaBlob;
+	core::String _savedLuaText;
+	bool _focusLuaEditor = false;
 
 	struct DisplayNode {
 		DisplayNode(int _nodeId, int _depth, bool _hasChildren) :
@@ -62,6 +68,9 @@ private:
 	bool isFiltered(const scenegraph::SceneGraphNode &node) const;
 
 	void registerPopups();
+	bool loadLuaSource(const scenegraph::SceneGraphNode &node);
+	void openLuaEditor(const scenegraph::SceneGraphNode &node);
+	void updateLuaEditor();
 	void detailView(scenegraph::SceneGraphNode &node);
 	void renderNode(video::Camera &camera, const scenegraph::SceneGraph &sceneGraph, const DisplayNode &displayNode,
 					ModelNodeSettings *modelNodeSettings, command::CommandExecutionListener &listener,
