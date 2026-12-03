@@ -367,6 +367,8 @@ ImageType getImageType(const core::String &filename);
 
 ImagePtr loadImage(const io::FilePtr &file);
 ImagePtr loadImage(const core::String &name, io::SeekableReadStream &stream, int length = -1);
+/** Load an in-memory image only if its header dimensions fit the given limit. */
+ImagePtr loadImageLimited(const core::String &name, const uint8_t *bytes, int length, int maxDimension);
 ImagePtr loadRGBAImageFromStream(const core::String &name, io::ReadStream &stream, int w, int h);
 
 /**

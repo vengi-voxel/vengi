@@ -6,6 +6,7 @@
 
 #include "ui/Panel.h"
 #include "ui/ScriptEditor.h"
+#include "video/Texture.h"
 #include "command/CommandHandler.h"
 #include "core/UUID.h"
 #include "core/Var.h"
@@ -14,6 +15,9 @@
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
+namespace io {
+struct FormatDescription;
+}
 namespace video {
 class Camera;
 }
@@ -48,6 +52,12 @@ private:
 	core::String _savedLuaText;
 	bool _focusLuaEditor = false;
 	core::String _dataImportError;
+	core::UUID _imageNode;
+	scenegraph::SceneGraphNodeBlobData _imageBlob;
+	const io::FormatDescription *_imageFormat = nullptr;
+	video::TexturePtr _imageTexture;
+	bool _imagePreviewOpen = false;
+	bool _focusImagePreview = false;
 
 	struct DisplayNode {
 		DisplayNode(int _nodeId, int _depth, bool _hasChildren) :
@@ -73,6 +83,7 @@ private:
 	void openLuaEditor(const scenegraph::SceneGraphNode &node);
 	void updateLuaEditor();
 	void importData();
+	void updateImagePreview();
 	void detailView(scenegraph::SceneGraphNode &node);
 	void renderNode(video::Camera &camera, const scenegraph::SceneGraph &sceneGraph, const DisplayNode &displayNode,
 					ModelNodeSettings *modelNodeSettings, command::CommandExecutionListener &listener,
@@ -102,6 +113,7 @@ public:
 	bool _rescaleMaintainAspectRatio = true;
 	bool _rescaleUseVoxelSize = true;
 	bool init();
+	void shutdown();
 	void update(video::Camera &camera, const char *id, ModelNodeSettings *modelNodeSettings,
 				command::CommandExecutionListener &listener);
 	bool hasFocus() const;

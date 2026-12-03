@@ -10,6 +10,7 @@
 #include "core/Log.h"
 #include "core/Optional.h"
 #include "core/StringUtil.h"
+#include "image/Image.h"
 #include "io/File.h"
 #include "io/Filesystem.h"
 #include "io/FormatDescription.h"
@@ -35,6 +36,19 @@
 #include "math/Vec4f.h"
 
 namespace voxedit {
+
+static const io::FormatDescription *dataImageFormat(const scenegraph::SceneGraphNode &node) {
+	if (!node.isDataNode()) {
+		return nullptr;
+	}
+	const core::String &mime = node.property("mimetype");
+	for (const io::FormatDescription *format = io::format::images(); format->valid(); ++format) {
+		if (mime == format->mimetype) {
+			return format;
+		}
+	}
+	return nullptr;
+}
 
 static void commandNodeMenu(const char *icon, const char *title, const char *command, int nodeId,
 							bool enabled, command::CommandExecutionListener *listener) {
@@ -296,6 +310,54 @@ void SceneGraphPanel::updateLuaEditor() {
 	_luaEditor.update(title.c_str(), "##dataLuaSource", callbacks);
 }
 
+void SceneGraphPanel::updateImagePreview() {
+	const scenegraph::SceneGraphNode *node = _imagePreviewOpen ? _sceneMgr->sceneGraphNodeByUUID(_imageNode) : nullptr;
+	const io::FormatDescription *format = node ? dataImageFormat(*node) : nullptr;
+	if (!format) {
+		_imagePreviewOpen = false;
+		_imageFormat = nullptr;
+		_imageTexture.release();
+		_imageBlob.release();
+		return;
+	}
+	constexpr int MaxImageDimension = 2048;
+	const auto &blob = node->blobData();
+	if (_imageFormat != format || _imageBlob != blob) {
+		_imageTexture.release();
+		_imageFormat = format;
+		_imageBlob = blob;
+		if (blob && blob->size() <= scenegraph::SceneGraphNode::MaxBlobBytes) {
+			const core::String filename = "preview" + format->mainExtension(true);
+			const image::ImagePtr image =
+				image::loadImageLimited(filename, blob->data(), (int)blob->size(), MaxImageDimension);
+			if (image) {
+				_imageTexture = video::createTextureFromImage(image);
+			}
+		}
+	}
+	if (_focusImagePreview) {
+		ImGui::SetNextWindowFocus();
+		_focusImagePreview = false;
+	}
+	ImGui::SetNextWindowSize(ImVec2(ImGui::Size(30.0f), ImGui::Size(22.0f)), ImGuiCond_FirstUseEver);
+	const core::String title =
+		core::String::format(ICON_LC_FILE_IMAGE " %s: %s###dataImagePreview", _("Image Data"), node->name().c_str());
+	if (ImGui::Begin(title.c_str(), &_imagePreviewOpen)) {
+		if (_imageTexture) {
+			const float width = (float)_imageTexture->width();
+			const float height = (float)_imageTexture->height();
+			const ImVec2 avail = ImGui::GetContentRegionAvail();
+			if (avail.x > 0.0f && avail.y > 0.0f && width > 0.0f && height > 0.0f) {
+				const float scale = core_min(avail.x / width, avail.y / height);
+				ImGui::Image(_imageTexture->handle(), ImVec2(width * scale, height * scale));
+			}
+		} else {
+			ImGui::TextWrapped(_("Could not preview the image. Maximum size is %d pixels per side."), MaxImageDimension);
+		}
+	}
+	ImGui::End();
+}
+
 // see filterTypes array
 bool SceneGraphPanel::isFiltered(const scenegraph::SceneGraphNode &node) const {
 	if (_filterType != scenegraph::SceneGraphNodeType::All) {
@@ -398,7 +460,8 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		ImGui::TableNextColumn();
 
 		const bool luaData = node.isLuaDataNode();
-		const char *icon = luaData ? ICON_LC_FILE_CODE : nodeIcon(node.type());
+		const bool imageData = dataImageFormat(node) != nullptr;
+		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE : nodeIcon(node.type());
 		char name[256];
 		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
 		const bool selected = nodeId == activeNode;
@@ -443,10 +506,16 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 			ImGui::Unindent(indent);
 		}
 
-		if (luaData && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+		if ((luaData || imageData) && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
 			if (_sceneMgr->nodeActivate(node.uuid())) {
 				_lastActivedNodeUUID = node.uuid();
-				openLuaEditor(node);
+				if (luaData) {
+					openLuaEditor(node);
+				} else {
+					_imageNode = node.uuid();
+					_imagePreviewOpen = true;
+					_focusImagePreview = true;
+				}
 			}
 		}
 
@@ -499,6 +568,11 @@ bool SceneGraphPanel::init() {
 	scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 	_lastActivedNodeUUID = sceneGraph.activeNodeUUID();
 	return true;
+}
+
+void SceneGraphPanel::shutdown() {
+	_imageTexture.release();
+	_imageBlob.release();
 }
 
 void SceneGraphPanel::rebuildDisplayList(const scenegraph::SceneGraph &sceneGraph, int nodeId, int depth) {
@@ -695,6 +769,7 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 
 	registerPopups();
 	updateLuaEditor();
+	updateImagePreview();
 }
 
 void SceneGraphPanel::registerPopups() {

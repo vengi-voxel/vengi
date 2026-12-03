@@ -218,6 +218,18 @@ ImagePtr loadImage(const core::String &name, io::SeekableReadStream &stream, int
 	return i;
 }
 
+ImagePtr loadImageLimited(const core::String &name, const uint8_t *bytes, int length, int maxDimension) {
+	int width, height, components;
+	if (!bytes || length <= 0 ||
+		!stbi_info_from_memory(bytes, length, &width, &height, &components) ||
+		width <= 0 || height <= 0 || width > maxDimension || height > maxDimension) {
+		return {};
+	}
+	io::MemoryReadStream stream(bytes, length);
+	const ImagePtr result = loadImage(name, stream, length);
+	return result->isLoaded() ? result : ImagePtr{};
+}
+
 ImagePtr loadRGBAImageFromStream(const core::String &name, io::ReadStream &stream, int w, int h) {
 	const ImagePtr &i = createEmptyImage(name);
 	if (!i->loadRGBA(stream, w, h)) {

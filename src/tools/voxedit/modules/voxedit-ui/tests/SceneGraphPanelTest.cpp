@@ -5,6 +5,8 @@
 #include "../SceneGraphPanel.h"
 #include "command/CommandHandler.h"
 #include "core/Var.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
 #include "io/Filesystem.h"
 #include "io/FormatDescription.h"
 #include "util/VarUtil.h"
@@ -32,6 +34,36 @@ static void contextMenuForNode(const SceneManagerPtr &sceneMgr, ImGuiTestContext
 }
 
 void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "preview embedded image data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		const uint8_t pixels[] = {255, 80, 20, 255, 20, 80, 255, 255};
+		io::BufferedReadWriteStream png;
+		IM_CHECK(image::Image::writePNG(png, pixels, 2, 1, 4));
+		IM_CHECK(!image::loadImageLimited("preview.png", png.getBuffer(), (int)png.size(), 1));
+		scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+		sprite.setName("test sprite");
+		sprite.setProperty("mimetype", io::format::png().mimeType());
+		IM_CHECK(sprite.setBlobData(png.getBuffer(), png.size()));
+		const int nodeId = _sceneMgr->moveNodeToSceneGraph(sprite, 0);
+		IM_CHECK_NE(nodeId, InvalidNodeId);
+		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
+		ctx->Yield();
+		const core::String row = "##nodelist/test sprite##" + uuid.str();
+		ctx->ItemDoubleClick(row.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
+		IM_CHECK(focusWindow(ctx, "###dataImagePreview"));
+		IM_CHECK(_imageTexture);
+		IM_CHECK_EQ(_imageTexture->width(), 2);
+		IM_CHECK_EQ(_imageTexture->height(), 1);
+		IM_CHECK_EQ(_imageTexture->image()->colorAt(1, 0), color::RGBA(20, 80, 255, 255));
+		IM_CHECK(_sceneMgr->undo());
+		ctx->Yield();
+		IM_CHECK(!_imagePreviewOpen);
+		IM_CHECK(!_imageTexture);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "import embedded data file")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
