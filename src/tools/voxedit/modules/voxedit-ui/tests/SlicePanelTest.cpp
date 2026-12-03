@@ -56,7 +56,6 @@ void SlicePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 			ctx->Yield();
 			IM_CHECK_EQ(_sceneMgr->modifier().cursorVoxel().getColor(), 42);
 		}
-		SDL_CleanupTLS();
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "select and translate on each plane")->TestFunc =

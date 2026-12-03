@@ -415,7 +415,6 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 			ctx->Yield(2);
 			event.type = SDL_EVENT_KEY_UP;
 			SDL_PushEvent(&event);
-			SDL_CleanupTLS();
 			ctx->Yield();
 		};
 		IM_CHECK(_sceneMgr->load(source));

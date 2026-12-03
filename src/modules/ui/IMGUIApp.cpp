@@ -54,6 +54,8 @@
 #include "dearimgui/imgui_test_engine/imgui_te_engine.h"
 #include "dearimgui/imgui_test_engine/imgui_te_context.h"
 #include "dearimgui/imgui_test_engine/imgui_te_exporters.h"
+#include "dearimgui/imgui_test_engine/imgui_te_coroutine.h"
+#include <SDL3/SDL_thread.h>
 #endif
 
 #include "ArimoRegular.h"
@@ -359,6 +361,24 @@ static void _imguiFree(void *mem, void *) {
 static void ImGui_ImplSDL3_NoShowWindow(ImGuiViewport *) {
 }
 
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+static ImGuiTestCoroutineHandle createSDLTestCoroutine(ImGuiTestCoroutineMainFunc *func, const char *name, void *data) {
+	struct Task {
+		ImGuiTestCoroutineMainFunc *func;
+		void *data;
+	};
+	auto *start = new Task{func, data};
+	return Coroutine_ImplStdThread_GetInterface()->CreateFunc([](void *opaque) {
+		auto *task = (Task *)opaque;
+		const Task run = *task;
+		delete task;
+		run.func(run.data);
+		// SDL_Quit runs on the main thread after this externally created thread exits.
+		SDL_CleanupTLS();
+	}, name, start);
+}
+#endif
+
 app::AppState IMGUIApp::onInit() {
 	const app::AppState state = Super::onInit();
 	video::checkError();
@@ -375,6 +395,12 @@ app::AppState IMGUIApp::onInit() {
 	// Initialize Test Engine
 	_imguiTestEngine = ImGuiTestEngine_CreateContext();
 	ImGuiTestEngineIO& test_io = ImGuiTestEngine_GetIO(_imguiTestEngine);
+	static ImGuiTestCoroutineInterface testCoroutines = [] {
+		ImGuiTestCoroutineInterface coroutines = *Coroutine_ImplStdThread_GetInterface();
+		coroutines.CreateFunc = createSDLTestCoroutine;
+		return coroutines;
+	}();
+	test_io.CoroutineFuncs = &testCoroutines;
 	test_io.ConfigLogToTTY = false;
 	test_io.ConfigLogToFunc = [](ImGuiTestEngine* engine, ImGuiTestContext* test_ctx, ImGuiTestVerboseLevel level, const char* message, void* user_data) {
 		core::String msg = message;
