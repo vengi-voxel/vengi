@@ -252,6 +252,11 @@ the fraction along the segment, the hit position as three numbers and the world-
 normal as three numbers. A miss returns `nil`. Scene queries have a shared per-update
 work budget.
 
+`node:childIds([role[, recursive]])` returns the node IDs of direct children. Pass
+`true` for `recursive` to include descendants, visiting each level in scene order
+before the next. A nonempty role filters the results by the `role` property.
+The query counts every visited child against the work budget.
+
 `model:moveBody(body, dt[, gravity[, sceneCollisions]])` advances a kinematic body
 in the model's local voxel coordinates. Pass the body's base position as `x`, `y`,
 `z` and its velocity as `vx`, `vy`, `vz`. Missing components default to zero.

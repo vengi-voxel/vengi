@@ -475,4 +475,53 @@ TEST_F(SceneGraphScriptTest, testRaycastWorkLimit) {
 	EXPECT_TRUE(graph.scriptError().contains("query budget exceeded"));
 }
 
+TEST_F(SceneGraphScriptTest, testChildIds) {
+	SceneGraph graph;
+	SceneGraphNode group(SceneGraphNodeType::Group);
+	group.setName("branch");
+	const int groupId = graph.emplace(core::move(group));
+	ASSERT_NE(InvalidNodeId, groupId);
+	SceneGraphNode nested(SceneGraphNodeType::Point);
+	nested.setName("nested");
+	nested.setProperty("role", "marker");
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(nested), groupId));
+	SceneGraphNode direct(SceneGraphNodeType::Point);
+	direct.setName("direct");
+	direct.setProperty("role", "marker");
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(direct)));
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local root = g_scenegraph.get(0)
+			local direct = g_scenegraph.getByName("direct")
+			local nested = g_scenegraph.getByName("nested")
+			assert(#root:childIds() == 3) -- Includes the embedded scene script.
+			local children = root:childIds("marker")
+			assert(#children == 1 and children[1] == direct:id())
+			local descendants = root:childIds("marker", true)
+			assert(#descendants == 2 and descendants[1] == direct:id() and descendants[2] == nested:id())
+			assert(#nested:childIds() == 0)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testChildIdsWorkLimitCountsUnmatchedNodes) {
+	SceneGraph graph;
+	for (int i = 0; i < 256; ++i) {
+		SceneGraphNode point(SceneGraphNodeType::Point);
+		ASSERT_NE(InvalidNodeId, graph.emplace(core::move(point)));
+	}
+	ASSERT_TRUE(graph.setScript(R"(
+		local root = g_scenegraph.get(0)
+		for i = 1, 257 do
+			assert(#root:childIds("absent", true) == 0)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.1, 0.1, 0, 1000));
+	EXPECT_TRUE(graph.scriptError().contains("query budget exceeded"));
+}
+
 } // namespace scenegraph

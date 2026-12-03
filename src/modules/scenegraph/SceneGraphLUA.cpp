@@ -5363,6 +5363,50 @@ int nodeProperty(lua_State *s) {
 	return 1;
 }
 
+int nodeChildIds(lua_State *s) {
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	const char *role = luaL_optstring(s, 2, "");
+	if (!lua_isnoneornil(s, 3)) {
+		luaL_checktype(s, 3, LUA_TBOOLEAN);
+	}
+	const bool recursive = lua_toboolean(s, 3) != 0;
+	SceneScriptLuaContext &ctx = context(s);
+	const SceneGraph &graph = ctx.graph;
+
+	lua_newtable(s);
+	const int result = lua_gettop(s);
+	lua_newtable(s);
+	const int parents = lua_gettop(s);
+	lua_pushinteger(s, node.id());
+	lua_rawseti(s, parents, 1);
+	lua_Integer parentCount = 1;
+	lua_Integer resultCount = 0;
+	for (lua_Integer i = 1; i <= parentCount; ++i) {
+		lua_rawgeti(s, parents, i);
+		const int parentId = (int)lua_tointeger(s, -1);
+		lua_pop(s, 1);
+		for (const core::UUID &uuid : graph.node(parentId).children()) {
+			if (!ctx.spendWork()) {
+				return queryLimit(s);
+			}
+			const SceneGraphNode *child = graph.findNodeByUUID(uuid);
+			if (!child) {
+				continue;
+			}
+			if (!*role || child->property("role") == role) {
+				lua_pushinteger(s, child->id());
+				lua_rawseti(s, result, ++resultCount);
+			}
+			if (recursive && !child->children().empty()) {
+				lua_pushinteger(s, child->id());
+				lua_rawseti(s, parents, ++parentCount);
+			}
+		}
+	}
+	lua_pop(s, 1);
+	return 1;
+}
+
 int setNodeProperty(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s, NodeMeta);
 	size_t keySize, valueSize;
@@ -5907,7 +5951,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 		"raycast(x0,y0,z0,x1,y1,z1[,ignore])","eraseSphere(x,y,z,radius)"],"node":["id()","name()","uuid()","isVisible()",
 		"localPosition()","worldPosition()",
 		"property(key)","setProperty(key,value)","volume()","palette()",
-		"moveBody(body,dt[,gravity[,sceneCollisions]])"]})json");
+		"moveBody(body,dt[,gravity[,sceneCollisions]])","childIds([role[,recursive]])"]})json");
 	return 1;
 }
 
@@ -5926,7 +5970,7 @@ void registerSceneScriptLuaBindings(lua_State *s) {
 		{"uuid", nodeUUID<LuaAccess::SceneScript>}, {"isVisible", nodeIsVisible},
 		{"localPosition", nodeLocalPosition}, {"worldPosition", nodeWorldPosition},
 		{"volume", nodeVolume}, {"palette", nodePalette}, {"property", nodeProperty<LuaAccess::SceneScript>},
-		{"setProperty", setNodeProperty}, {"moveBody", moveBody}, {nullptr, nullptr}};
+		{"setProperty", setNodeProperty}, {"moveBody", moveBody}, {"childIds", nodeChildIds}, {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {
 		{"voxel", volumeVoxel<LuaAccess::SceneScript>}, {"setVoxel", setVolumeVoxel<LuaAccess::SceneScript>},
