@@ -72,4 +72,33 @@ TEST_F(ScenePlayTest, testCutterWithBatchedFixedSteps) {
 	EXPECT_EQ(authored, cutter->transform().localTranslation());
 }
 
+TEST_F(ScenePlayTest, testSwitchSceneOnlyRespondsToItsAction) {
+	voxelformat::FormatConfig::init();
+	const auto archive = io::openFilesystemArchive(_testApp->filesystem());
+	io::FileDescription file;
+	file.set("scene-play-switch.vengi");
+	scenegraph::SceneGraph source;
+	ASSERT_TRUE(voxelformat::loadFormat(file, archive, source, {}));
+	const auto actions = scenegraph::parseScenePlayActions(source.root().property(scenegraph::ScenePlayActionsProperty));
+	ASSERT_EQ(1u, actions.size());
+	EXPECT_EQ("interact", actions[0].name);
+	EXPECT_EQ("space", actions[0].defaultKey);
+	const auto *door = source.findNodeByName("Door");
+	ASSERT_NE(nullptr, door);
+	const math::Vec3f closed = door->transform().localTranslation();
+	scenegraph::ScenePlay play;
+	ASSERT_TRUE(play.start(source, 0));
+	const auto position = [&]() { return play.scene()->node(door->id()).transform().localTranslation(); };
+	const double step = scenegraph::ScenePlay::Step;
+	play.update(step, {"cut"}, 100);
+	EXPECT_EQ(closed, position());
+	play.update(4 * step, {"interact"}, 100);
+	ASSERT_TRUE(play.scene()->scriptError().empty()) << play.scene()->scriptError().c_str();
+	EXPECT_GT(position().y, closed.y);
+	play.update(step, {}, 100);
+	play.update(step, {"interact"}, 100);
+	EXPECT_EQ(closed, position());
+	EXPECT_EQ(closed, door->transform().localTranslation());
+}
+
 } // namespace voxedit

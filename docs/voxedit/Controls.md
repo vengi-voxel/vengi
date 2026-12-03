@@ -46,6 +46,9 @@ Press `f1` (or use **Help -> Command Palette**) to open a VS Code style command 
 
 In the Particle Editor, the `camera_reset` shortcut resets the preview camera. The default key is **4** in the Magicavoxel keymap and **,** in the other keymaps.
 
+The `play` context lists actions declared by the current scene. VoxEdit saves
+changes to these bindings per scene. See [Play a scripted scene](usage/GameMode.md#play-a-scripted-scene).
+
 You can also negate a context by prefixing it with `!`. For example `!scene` means available only when the current context is exactly scene (and not a combination). Use `!scenegizmo` for bindings that must match scene+gizmo exactly.
 
 ### Modifiers

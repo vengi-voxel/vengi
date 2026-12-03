@@ -11,12 +11,19 @@ Use **Edit scene script** to review the embedded Lua and **Play** to run it.
 Use **Left Arrow** and **Right Arrow** to move the cutter along the platform.
 Hold **Space** to cut the wall at the cutter's current position.
 
-The actions follow keyboard focus in the viewport. Moving focus to another panel
-or switching away from VoxEdit releases held actions. The default bindings use
-the `play` context and can be changed in the keybinding settings
-(`+play_move_left`, `+play_move_right`, `+play_cut`). A [scene script](../../LUAScript.md)
-reads them with `g_input.down("move_left")`, `g_input.down("move_right")` and
-`g_input.down("cut")`.
+Open `data/tests/scene-play-switch.vengi` and press **Space** in Play to
+toggle a voxel door. The cutter scene declares `move_left`, `move_right` and
+`cut`. The door scene declares `interact`.
+
+Edit **Scene settings > Play actions** to declare actions and their default keys,
+one `action=key` per line. **Ctrl+Enter** applies the changes. The scene stores
+these declarations and its Lua reads the action names with `g_input.down(action)`.
+
+VoxEdit lists the loaded scene's actions in **Edit > Bindings** under the `play`
+context. Double-click a row to rebind it before starting Play. The default comes
+from the scene and your changes are saved in your local settings for that scene.
+The actions follow keyboard focus in the viewport. Moving focus to another panel,
+switching away from VoxEdit, or replacing the scene releases held actions.
 
 Play starts a fresh copy at the current animation frame and advances the script
 in 1/60-second simulation steps. Choose **Stop** in Scene settings or in the

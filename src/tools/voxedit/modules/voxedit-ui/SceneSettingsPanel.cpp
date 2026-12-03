@@ -149,6 +149,18 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		}
 
 		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		if (ImGui::TreeNode(_("Play actions"))) {
+			core::String text = graph.root().property(scenegraph::ScenePlayActionsProperty);
+			ImGui::BeginDisabled(playing);
+			if (ImGui::InputTextMultiline("##play-actions", &text, ImVec2(-1, ImGui::Height(4.0f)),
+										 ImGuiInputTextFlags_EnterReturnsTrue)) {
+				_sceneMgr->nodeSetProperty(graph.root().uuid(), scenegraph::ScenePlayActionsProperty, text);
+			}
+			ImGui::SetItemTooltipUnformatted(_("One action=key per line. Press Ctrl+Enter to apply."));
+			ImGui::EndDisabled();
+			ImGui::TreePop();
+		}
+
 		if (_sceneMgr->hasSceneScript()) {
 			const int limitMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
 				const double lastUpdateMillis = _sceneMgr->sceneScriptLastUpdateMillis();

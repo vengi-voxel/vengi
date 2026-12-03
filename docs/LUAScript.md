@@ -234,6 +234,15 @@ returns whether a named action is held for the current simulation step.
 Unknown actions return `false`. Scripts running directly against the editable scene
 receive no held actions.
 
+In VoxEdit, declare the scene's action names and default keys under
+**Scene settings > Play actions**. The declarations are stored in the scene
+root's `play.actions` property, with one `name=key` entry per line.
+For example, `interact=space` lets a script read `g_input.down("interact")`.
+Use lowercase letters, digits and underscores in action names. A scene can
+declare up to 32 actions, with names up to 48 characters long. Leave the key
+empty to offer the action without a default binding. The first declaration for
+a name wins. VoxEdit reads the declarations before Play.
+
 Use `g_scenegraph.nodeIds()` to list model IDs, or
 `g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
 Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.

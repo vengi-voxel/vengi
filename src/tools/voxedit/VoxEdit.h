@@ -82,17 +82,15 @@ protected:
 	uint64_t _sliceEditId = 0;
 
 	struct PlayAction {
-		const char *name;
-		const char *defaultKey;
+		core::String name;
 		command::ActionButton button{};
 	};
-	PlayAction _playActions[3]{
-		{"move_left", "left"},
-		{"move_right", "right"},
-		{"cut", "space"},
-	};
+	core::UUID _playActionsScene;
+	core::String _playActionsSource;
+	core::DynamicArray<PlayAction> _playActions;
 
-	void loadPlayKeymap();
+	void syncScenePlayActions();
+	void unregisterScenePlayActions();
 	bool scenePlayHasFocus() const;
 	void resetScenePlayInput();
 	bool onKeyPress(void *windowHandle, int32_t key, int16_t modifier) override;
