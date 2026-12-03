@@ -385,6 +385,54 @@ TEST_F(SceneGraphScriptTest, testEraseSphere) {
 	EXPECT_TRUE(voxel::isAir(other.volume()->voxel(1, 1, 1).getMaterial()));
 }
 
+TEST_F(SceneGraphScriptTest, testMoveBody) {
+	SceneGraph graph;
+	const int terrainId = addModelNode(graph, "terrain");
+	const int wallId = addModelNode(graph, "wall");
+	const int distantId = addModelNode(graph, "distant");
+	ASSERT_NE(InvalidNodeId, terrainId);
+	ASSERT_NE(InvalidNodeId, wallId);
+	ASSERT_NE(InvalidNodeId, distantId);
+	SceneGraphNode &terrain = graph.node(terrainId);
+	SceneGraphNode &wall = graph.node(wallId);
+	terrain.transform().setLocalTranslation(math::Vec3f(10, 0, 0));
+	wall.transform().setLocalTranslation(math::Vec3f(12, 0, 0));
+	graph.node(distantId).transform().setLocalTranslation(math::Vec3f(1.0e12f, 0, 0));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	ASSERT_TRUE(wall.volume()->setVoxel(0, 1, 1, solid));
+	ASSERT_TRUE(terrain.volume()->setVoxel(0, 0, 1, solid));
+	ASSERT_TRUE(terrain.volume()->setVoxel(0, 3, 1, solid));
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local terrain = g_scenegraph.getByName("terrain")
+			local body = { x = 0.5, y = 1.1, z = 1.5, vx = 20 }
+			local free = terrain:moveBody(body, 0.2, 0)
+			assert(math.abs(free.x - 4.5) < 0.001 and free.vx == 20 and not free.collidedX)
+			local hit = terrain:moveBody(body, 0.2, 0, true)
+			assert(math.abs(hit.x - 1.8) < 0.001 and hit.vx == 0 and hit.collidedX)
+			assert(body.x == 0.5 and body.vx == 20)
+			local floor = terrain:moveBody({ x = 0.5, y = 1.1, z = 1.5, vy = -6 }, 0.1)
+			assert(floor.y >= 1 and floor.collidedY and floor.grounded and floor.vy == 0)
+			local ceiling = terrain:moveBody({ x = 0.5, y = 1.9, z = 1.5, vy = 6 }, 0.1, 0)
+			assert(ceiling.collidedY and not ceiling.grounded and ceiling.vy == 0)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
+	EXPECT_TRUE(graph.scriptChanges().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testMoveBodyRejectsExcessiveStep) {
+	SceneGraph graph;
+	ASSERT_NE(InvalidNodeId, addModelNode(graph));
+	ASSERT_TRUE(graph.setScript("g_scenegraph.get():moveBody({}, 0.5)"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_TRUE(graph.scriptError().contains("dt must be within"));
+}
+
 TEST_F(SceneGraphScriptTest, testRaycastWorkLimit) {
 	SceneGraph graph;
 	SceneGraphNode node(SceneGraphNodeType::Model);

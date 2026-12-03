@@ -26,6 +26,7 @@
 #include "palette/PaletteLookup.h"
 #include "palette/PaletteUtil.h"
 #include "scenegraph/FrameTransform.h"
+#include "scenegraph/Physics.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphBodyPart.h"
@@ -5746,11 +5747,150 @@ int raycast(lua_State *s) {
 	return 8;
 }
 
+float bodyNumber(lua_State *s, const char *field, double fallback, double min, double max) {
+	lua_pushstring(s, field);
+	lua_rawget(s, 2);
+	const double value = luaL_optnumber(s, -1, fallback);
+	if (!(value >= min && value <= max)) {
+		luaL_error(s, "Kinematic body field '%s' is out of range", field);
+	}
+	lua_pop(s, 1);
+	return (float)value;
+}
+
+bool validCollisionTransform(const math::Mat4f &matrix) {
+	const float determinant = math::determinant(matrix);
+	return math::isfinite(determinant) && math::abs(determinant) >= math::epsilonf;
+}
+
+const char *stepBody(SceneScriptLuaContext &ctx, const SceneGraphNode &model, const voxel::RawVolume &volume,
+					 KinematicBody &body, double seconds, float gravity, bool sceneCollisions, bool &grounded) {
+	CollisionNodes colliders;
+	colliders.emplace_back(&volume, math::Mat4f(1.0f));
+	if (sceneCollisions) {
+		const math::Mat4f modelToWorld = ctx.graph.worldMatrix(model, ctx.frame);
+		if (!validCollisionTransform(modelToWorld)) {
+			return "Invalid kinematic collision model transform";
+		}
+		const math::Mat4f worldToModel = math::inverse(modelToWorld);
+		for (const auto *entry : ctx.graph.nodes()) {
+			if (!ctx.spendWork()) {
+				return "Scene script query budget exceeded";
+			}
+			const SceneGraphNode &node = entry->value;
+			if (!node.isAnyModelNode() || node.id() == model.id() || !node.visible() ||
+				node.property("collision") == "false") {
+				continue;
+			}
+			const voxel::RawVolume *other = ctx.graph.resolveVolume(node);
+			if (!other || !other->valid()) {
+				continue;
+			}
+			const math::Mat4f relative = worldToModel * ctx.graph.worldMatrix(node, ctx.frame);
+			if (validCollisionTransform(relative)) {
+				colliders.emplace_back(other, math::inverse(relative));
+			}
+		}
+	}
+
+	// Keep each integration step short enough to sample collisions along the path.
+	const float distance =
+		(float)(math::length(body.velocity) * seconds + math::abs(gravity) * seconds * seconds);
+	const int steps = math::max(1, (int)math::ceil(distance / 0.25f));
+	const double dt = seconds / steps;
+	const Physics physics(ctx.remainingWork);
+	bool collidedX = false;
+	bool collidedY = false;
+	bool collidedZ = false;
+	for (int i = 0; i < steps; ++i) {
+		if (ctx.timedOut()) {
+			return "Scene script kinematic step timed out";
+		}
+		const bool falling = body.velocity.y - gravity * (float)dt < 0.0f;
+		physics.update(dt, colliders, body, gravity);
+		if (physics.exhausted()) {
+			ctx.spendWork(physics.work());
+			return "Scene script query budget exceeded";
+		}
+		collidedX |= body.collidedX;
+		collidedY |= body.collidedY;
+		collidedZ |= body.collidedZ;
+		body.collidedY = falling && body.collidedY;
+		grounded |= body.collidedY;
+	}
+	if (!ctx.spendWork(physics.work())) {
+		return "Scene script query budget exceeded";
+	}
+	body.collidedX = collidedX;
+	body.collidedY = collidedY;
+	body.collidedZ = collidedZ;
+	return nullptr;
+}
+
+int moveBody(lua_State *s) {
+	const SceneGraphNode &model = getNode(s, NodeMeta);
+	SceneScriptLuaContext &ctx = context(s);
+	luaL_argcheck(s, model.isAnyModelNode(), 1, "expected a model node");
+	const voxel::RawVolume *volume = ctx.graph.resolveVolume(model);
+	luaL_argcheck(s, volume && volume->valid(), 1, "expected a valid model volume");
+	luaL_checktype(s, 2, LUA_TTABLE);
+	const double seconds = luaL_checknumber(s, 3);
+	luaL_argcheck(s, seconds > 0.0 && seconds <= 0.25, 3, "dt must be within (0, 0.25] seconds");
+	const double gravity = luaL_optnumber(s, 4, 9.8);
+	luaL_argcheck(s, math::abs(gravity) <= 1000.0, 4, "gravity must be within [-1000, 1000]");
+	if (!lua_isnoneornil(s, 5)) {
+		luaL_checktype(s, 5, LUA_TBOOLEAN);
+	}
+
+	KinematicBody body;
+	constexpr double coordinateLimit = 1 << 20;
+	const double maxVelocity = math::min(coordinateLimit, 8.0 / seconds);
+	const char *const positionFields[] = {"x", "y", "z"};
+	const char *const velocityFields[] = {"vx", "vy", "vz"};
+	for (int i = 0; i < 3; ++i) {
+		body.position[i] = bodyNumber(s, positionFields[i], 0.0, -coordinateLimit, coordinateLimit);
+		body.velocity[i] = bodyNumber(s, velocityFields[i], 0.0, -maxVelocity, maxVelocity);
+	}
+	body.extents.x = bodyNumber(s, "rx", body.extents.x, 0.0, 0.4998);
+	body.extents.y = bodyNumber(s, "height", body.extents.y, 0.0, 4.0);
+	body.extents.z = bodyNumber(s, "rz", body.extents.z, 0.0, 0.4998);
+	luaL_argcheck(s, math::all(math::greaterThan(body.extents, math::Vec3f(0.0f))), 2, "body extents must be positive");
+	body.frictionDecay = bodyNumber(s, "frictionDecay", body.frictionDecay, 0.0, 1.0);
+	lua_pushliteral(s, "grounded");
+	lua_rawget(s, 2);
+	body.collidedY = lua_toboolean(s, -1);
+	lua_pop(s, 1);
+
+	bool grounded = false;
+	const char *error = stepBody(ctx, model, *volume, body, seconds, (float)gravity, lua_toboolean(s, 5), grounded);
+	ctx.checkDeadline();
+	if (error) {
+		return luaL_error(s, "%s", error);
+	}
+	lua_createtable(s, 0, 10);
+	for (int i = 0; i < 3; ++i) {
+		lua_pushnumber(s, body.position[i]);
+		lua_setfield(s, -2, positionFields[i]);
+		lua_pushnumber(s, body.velocity[i]);
+		lua_setfield(s, -2, velocityFields[i]);
+	}
+	lua_pushboolean(s, body.collidedX);
+	lua_setfield(s, -2, "collidedX");
+	lua_pushboolean(s, body.collidedY);
+	lua_setfield(s, -2, "collidedY");
+	lua_pushboolean(s, body.collidedZ);
+	lua_setfield(s, -2, "collidedZ");
+	lua_pushboolean(s, grounded);
+	lua_setfield(s, -2, "grounded");
+	return 1;
+}
+
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignore])","eraseSphere(x,y,z,radius)"],"node":["id()","name()","uuid()","worldPosition()",
-		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
+		"property(key)","setProperty(key,value)","volume()","palette()",
+		"moveBody(body,dt[,gravity[,sceneCollisions]])"]})json");
 	return 1;
 }
 
@@ -5768,7 +5908,7 @@ void registerSceneScriptLuaBindings(lua_State *s) {
 		{"id", nodeId<LuaAccess::SceneScript>}, {"name", nodeName<LuaAccess::SceneScript>},
 		{"uuid", nodeUUID<LuaAccess::SceneScript>}, {"worldPosition", nodeWorldPosition},
 		{"volume", nodeVolume}, {"palette", nodePalette}, {"property", nodeProperty<LuaAccess::SceneScript>},
-		{"setProperty", setNodeProperty}, {nullptr, nullptr}};
+		{"setProperty", setNodeProperty}, {"moveBody", moveBody}, {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {
 		{"voxel", volumeVoxel<LuaAccess::SceneScript>}, {"setVoxel", setVolumeVoxel<LuaAccess::SceneScript>},

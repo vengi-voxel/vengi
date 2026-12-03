@@ -250,6 +250,24 @@ the fraction along the segment, the hit position as three numbers and the world-
 normal as three numbers. A miss returns `nil`. Scene queries have a shared per-update
 work budget.
 
+`model:moveBody(body, dt[, gravity[, sceneCollisions]])` advances a kinematic body
+in the model's local voxel coordinates. Pass the body's base position as `x`, `y`,
+`z` and its velocity as `vx`, `vy`, `vz`. Missing components default to zero.
+Optional fields are horizontal half-widths `rx` and `rz` (0.2), `height` (0.8),
+`frictionDecay` (0.01), and the previous step's `grounded` flag. Both half-widths
+must be positive and at most 0.4998. Height must be positive and at most 4.
+
+The call returns a new table with position, velocity, axis flags `collidedX`,
+`collidedY`, `collidedZ`, and `grounded` when the body hits a floor. The Lua script
+owns the body state. The collision model always participates. With `sceneCollisions`
+set to true, other visible models and references also participate at the current
+animation frame, unless their `collision` property is `false`.
+
+Gravity defaults to 9.8 local voxel units per second squared along negative Y.
+`dt` must be positive and at most 0.25 seconds. The input velocity times `dt`
+must be within 8 voxel units per axis. The call subdivides fast steps and charges
+collision queries against the shared per-update work budget.
+
 ### Embedded Lua modules
 
 Use the voxel generator's `g_scenegraph.addData` binding to prepare a named module.

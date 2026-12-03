@@ -15,6 +15,7 @@
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
 #include "math/Scalar.h"
+#include <limits.h>
 
 namespace scenegraph {
 
@@ -105,9 +106,17 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		const math::Vec3f center = node.calcModelSpace((lower + upper) * 0.5f);
 		const math::Mat3f linear(node.worldToModel);
 		const math::Vec3f modelHalf = math::abs(linear[0]) * half.x + math::abs(linear[1]) * half.y + math::abs(linear[2]) * half.z;
-		const math::Vec3i mins = math::floor(center - modelHalf);
-		const math::Vec3i maxs = math::floor(center + modelHalf);
-		if (!voxel::intersects(region, voxel::Region(mins, maxs))) {
+		const math::Vec3f lowerCell = math::floor(center - modelHalf);
+		const math::Vec3f upperCell = math::floor(center + modelHalf);
+		// Animated transforms can send a query outside the integer voxel grid.
+		if (!math::all(math::greaterThan(lowerCell, math::Vec3f((float)INT_MIN))) ||
+			!math::all(math::lessThan(upperCell, math::Vec3f((float)INT_MAX)))) {
+			continue;
+		}
+		const math::Vec3i mins(lowerCell);
+		const math::Vec3i maxs(upperCell);
+		if (math::any(math::lessThan(maxs, region.getLowerCorner())) ||
+			math::any(math::greaterThan(mins, region.getUpperCorner()))) {
 			continue;
 		}
 
