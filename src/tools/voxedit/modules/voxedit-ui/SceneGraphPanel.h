@@ -47,6 +47,7 @@ private:
 	scenegraph::SceneGraphNodeBlobData _luaBlob;
 	core::String _savedLuaText;
 	bool _focusLuaEditor = false;
+	core::String _dataImportError;
 
 	struct DisplayNode {
 		DisplayNode(int _nodeId, int _depth, bool _hasChildren) :
@@ -71,6 +72,7 @@ private:
 	bool loadLuaSource(const scenegraph::SceneGraphNode &node);
 	void openLuaEditor(const scenegraph::SceneGraphNode &node);
 	void updateLuaEditor();
+	void importData();
 	void detailView(scenegraph::SceneGraphNode &node);
 	void renderNode(video::Camera &camera, const scenegraph::SceneGraph &sceneGraph, const DisplayNode &displayNode,
 					ModelNodeSettings *modelNodeSettings, command::CommandExecutionListener &listener,

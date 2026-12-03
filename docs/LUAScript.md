@@ -274,7 +274,13 @@ Double-click a Lua Data node in the Scene panel to edit its embedded source.
 **File > Save** replaces the source on that node and creates an undo step.
 Changing an approved module requires approving the scene script again.
 
-Use the voxel generator's `g_scenegraph.addData` binding to prepare a named module.
+**Add new Data node** in the Scene panel's context menu adds an empty Data node
+at the scene root. Use **Import Data from file** in the same menu to embed a
+file at the scene root. Lua files become scene modules named after the filename
+without its extension. Files must be non-empty, up to 1 MiB, and use unique names
+among root Data nodes. Unknown formats use `application/octet-stream`.
+
+The voxel generator's `g_scenegraph.addData` binding can also prepare a named module.
 This generator embeds a cooldown helper in the scene.
 
 ```lua
