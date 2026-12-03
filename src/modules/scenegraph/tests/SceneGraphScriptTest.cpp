@@ -9,6 +9,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphUtil.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 
@@ -375,6 +376,27 @@ TEST_F(SceneGraphScriptTest, testLocalPositionAndVisibilityAtCurrentFrame) {
 	graph.setScriptEnabled(true);
 	ASSERT_TRUE(graph.tick(0.1, 0.1, 5)) << graph.scriptError().c_str();
 	EXPECT_TRUE(graph.scriptChanges().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testClonePreservesNodeIdentityAndSceneData) {
+	SceneGraph graph;
+	const int model = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, model);
+	const int ref = createNodeReference(graph, graph.node(model));
+	ASSERT_NE(InvalidNodeId, ref);
+	ASSERT_TRUE(graph.setActiveNode(ref));
+	ASSERT_TRUE(graph.setScript("function tick() end"));
+	graph.setScriptEnabled(true);
+
+	const auto copy = graph.clone();
+	ASSERT_TRUE(copy);
+	EXPECT_EQ(graph.root().uuid(), copy->root().uuid());
+	EXPECT_EQ(ref, copy->activeNode());
+	EXPECT_EQ(graph.node(ref).uuid(), copy->node(ref).uuid());
+	EXPECT_EQ(copy->node(model).volume(), copy->resolveVolume(copy->node(ref)));
+	EXPECT_NE(graph.node(model).volume(), copy->node(model).volume());
+	EXPECT_EQ(graph.script(), copy->script());
+	EXPECT_FALSE(copy->scriptEnabled());
 }
 
 TEST_F(SceneGraphScriptTest, testWorldRaycast) {

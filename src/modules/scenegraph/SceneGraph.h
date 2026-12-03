@@ -123,6 +123,9 @@ public:
 	SceneGraph(SceneGraph&& other) noexcept;
 	SceneGraph &operator=(SceneGraph &&move) noexcept;
 
+	/** Copy scene data and node identities without copying listeners or script approval. */
+	core::ScopedPtr<SceneGraph> clone() const;
+
 	/**
 	 * @brief Aligns all model nodes next to other without overlapping and put them to the group
 	 */

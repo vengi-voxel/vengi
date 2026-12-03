@@ -147,6 +147,32 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	return *this;
 }
 
+core::ScopedPtr<SceneGraph> SceneGraph::clone() const {
+	core::ScopedPtr<SceneGraph> result(new SceneGraph());
+	result->_nodes.clear();
+	result->_uuidToNodeId.clear();
+	result->_nextNodeId = _nextNodeId;
+	result->_activeNodeId = _activeNodeId;
+	result->_animations = _animations;
+	result->_activeAnimation = _activeAnimation;
+	for (const auto *entry : _nodes) {
+		const SceneGraphNode &source = entry->value;
+		SceneGraphNode node(source.type(), source.uuid());
+		copyNode(source, node, source.isModelNode());
+		if (node.isModelNode() && !node.volume()->valid()) {
+			return core::ScopedPtr<SceneGraph>();
+		}
+		node.setAnimation(_activeAnimation);
+		node._ikConstraint = source._ikConstraint;
+		node._children = source._children;
+		node.setParent(source.parentUUID());
+		node.setId(source.id());
+		result->_nodes.emplace(node.id(), core::move(node));
+		result->_uuidToNodeId.put(source.uuid(), source.id());
+	}
+	return core::ScopedPtr<SceneGraph>(result.release());
+}
+
 void SceneGraph::registerListener(SceneGraphListener *listener) {
 	for (SceneGraphListener *l : _listeners) {
 		if (l == listener) {
