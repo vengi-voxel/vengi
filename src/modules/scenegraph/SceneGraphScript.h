@@ -16,6 +16,7 @@ struct SceneScriptLuaContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
+	const SceneInput *input;
 	const FrameIndex frame;
 	const uint64_t started;
 	const int timeoutMillis;
@@ -25,8 +26,9 @@ struct SceneScriptLuaContext {
 	size_t remainingWork = 65536;
 
 	SceneScriptLuaContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
-						  FrameIndex frameIndex, uint64_t startTime, int limitMillis, double &durationMillis)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges), frame(frameIndex), started(startTime),
+						  FrameIndex frameIndex, uint64_t startTime, int limitMillis, double &durationMillis,
+						  const SceneInput *inputState)
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), input(inputState), frame(frameIndex), started(startTime),
 		  timeoutMillis(core_max(1, limitMillis)), lastUpdateMillis(durationMillis) {
 		*(SceneScriptLuaContext **)lua_getextraspace(state) = this;
 	}
@@ -91,7 +93,7 @@ public:
 	~SceneGraphScript() = default;
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
-			  FrameIndex frameIdx, int timeoutMillis);
+			  FrameIndex frameIdx, int timeoutMillis, const SceneInput *input);
 	void reset();
 
 	const core::String &error() const {

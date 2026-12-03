@@ -10,6 +10,7 @@
 #include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphUtil.h"
+#include "scenegraph/ScenePlay.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 
@@ -96,6 +97,34 @@ TEST_F(SceneGraphScriptTest, testGeneratorNodeHandleDoesNotResolveToReusedId) {
 		assert(not ok and err:find("Scene node no longer exists", 1, true))
 		assert(g_scenegraph.get(1):name() == "replacement")
 	)")) << lua.error().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testScenePlayInput) {
+	SceneGraph graph;
+	const int nodeId = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, nodeId);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick(dt, now, frame)
+			assert(not g_input.down("unknown"))
+			assert(not g_input.down("action" .. string.char(0)))
+			local node = g_scenegraph.getByName("model")
+			node:setProperty("held", g_input.down("action") and "yes" or "no")
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(ScenePlay::Step)) << graph.scriptError().c_str();
+	EXPECT_EQ("no", graph.node(nodeId).property("held"));
+
+	ScenePlay play;
+	ASSERT_TRUE(play.start(graph, 0));
+	play.update(ScenePlay::Step / 2, {"action"}, 100);
+	EXPECT_EQ("no", play.scene()->node(nodeId).property("held"));
+	play.update(ScenePlay::Step / 2, {"action"}, 100);
+	ASSERT_TRUE(play.scene()->scriptError().empty()) << play.scene()->scriptError().c_str();
+	EXPECT_EQ("yes", play.scene()->node(nodeId).property("held"));
+	play.update(ScenePlay::Step, {}, 100);
+	EXPECT_EQ("no", play.scene()->node(nodeId).property("held"));
+	EXPECT_EQ("no", graph.node(nodeId).property("held"));
 }
 
 TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {

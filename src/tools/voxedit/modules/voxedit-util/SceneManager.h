@@ -20,7 +20,7 @@
 #include "modifier/SceneModifiedFlags.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeValueCache.h"
-#include "scenegraph/SceneGraph.h"
+#include "scenegraph/ScenePlay.h"
 #include "voxedit-util/network/Client.h"
 #include "voxedit-util/network/Server.h"
 #include "voxedit-util/network/SessionRecorder.h"
@@ -136,11 +136,8 @@ protected:
 	};
 
 	scenegraph::SceneGraph _sceneGraph;
-	core::ScopedPtr<scenegraph::SceneGraph> _playScene;
+	scenegraph::ScenePlay _scenePlay;
 	voxel::Region _playSavedSlice = voxel::Region::InvalidRegion;
-	scenegraph::FrameIndex _playFrame = 0;
-	double _playTime = 0.0;
-	double _playRemainder = 0.0;
 	particle::ParticleSystem _particlePreview;
 	int _particlePreviewNode = InvalidNodeId;
 	scenegraph::FrameIndex _particlePreviewStart = 0;
@@ -511,7 +508,7 @@ public:
 	/**
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
-	bool update(double nowSeconds);
+	bool update(double nowSeconds, const scenegraph::SceneInput &playInput = {});
 	bool startParticlePreview(const core::UUID &emitter);
 	void stopParticlePreview();
 	bool hasParticlePreview() const {
@@ -952,7 +949,7 @@ public:
 	bool startScenePlay();
 	void stopScenePlay();
 	const scenegraph::SceneGraph *playScene() const {
-		return _playScene;
+		return _scenePlay.scene();
 	}
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
@@ -1038,7 +1035,7 @@ public:
 	void nodeRemoveUnusedColors(const core::UUID &nodeUUID, bool reindexPalette = false);
 	/** Resolve captured brush edits before a conflicting editor mutation. */
 	void beforeSceneMutation(bool keepParticlePreview = false);
-	void updateScenePlay(int timeoutMillis);
+	void updateScenePlay(const scenegraph::SceneInput &input, int timeoutMillis);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

@@ -37,6 +37,7 @@ set(SRCS
 	SceneGraphUtil.h SceneGraphUtil.cpp
 	SceneUtil.h SceneUtil.cpp
 	SceneGraphListener.h
+	ScenePlay.h ScenePlay.cpp
 )
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} LUA_SRCS ${LUA_SRCS} DEPENDENCIES voxelutil commonlua
 	PRIVATE_DEPENDENCIES noise voxelfont)

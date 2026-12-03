@@ -122,7 +122,7 @@ bool SceneGraphScript::open() {
 }
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
-							double nowSeconds, FrameIndex frameIdx, int timeoutMillis) {
+							double nowSeconds, FrameIndex frameIdx, int timeoutMillis, const SceneInput *input) {
 	_changes.clear();
 	if (_failed || (_loaded && !_hasTick)) {
 		return false;
@@ -135,7 +135,7 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 
 	lua_State *s = _lua.state();
 	luaVoxel_setSceneGraph(s, sceneGraph);
-	SceneScriptLuaContext ctx(s, sceneGraph, _changes, frameIdx, started, timeoutMillis, _lastUpdateMillis);
+	SceneScriptLuaContext ctx(s, sceneGraph, _changes, frameIdx, started, timeoutMillis, _lastUpdateMillis, input);
 	if (!checkDeadline(ctx)) {
 		return false;
 	}

@@ -5933,6 +5933,26 @@ int moveBody(lua_State *s) {
 	return 1;
 }
 
+int sceneInputDown(lua_State *s) {
+	size_t length;
+	const char *action = luaL_checklstring(s, 1, &length);
+	if (const SceneInput *input = context(s).input) {
+		for (const core::String &held : *input) {
+			if (held.size() == length && core_memcmp(held.c_str(), action, length) == 0) {
+				lua_pushboolean(s, true);
+				return 1;
+			}
+		}
+	}
+	lua_pushboolean(s, false);
+	return 1;
+}
+
+int sceneInputJsonHelp(lua_State *s) {
+	lua_pushliteral(s, R"json({"module":"g_input","functions":["down(action)"]})json");
+	return 1;
+}
+
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
@@ -5946,6 +5966,10 @@ int sceneScriptJsonHelp(lua_State *s) {
 } // namespace
 
 void registerSceneScriptLuaBindings(lua_State *s) {
+	const luaL_Reg input[] = {
+		{"down", sceneInputDown}, {"_jsonhelp", sceneInputJsonHelp}, {nullptr, nullptr}};
+	luaL_newlib(s, input);
+	lua_setglobal(s, "g_input");
 	const luaL_Reg graph[] = {
 		{"get", getById}, {"getByName", sceneGetByName},
 		{"getByUUID", getByUUID}, {"nodeIds", sceneNodeIds},
