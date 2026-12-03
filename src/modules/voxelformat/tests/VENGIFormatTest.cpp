@@ -40,11 +40,8 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 	scenegraph::SceneGraphNodeParticleEmitter emitter;
 	emitter.setName("Smoke emitter");
 	emitter.setCount(24.0f);
-	emitter.setSprite("sprites/smoke.png");
 	emitter.transform().setLocalTranslation(math::Vec3f(2, 3, 4));
 	const core::UUID uuid = emitter.uuid();
-	const uint8_t spriteBytes[] = {0, 1, 0, 255, 42, 0};
-	ASSERT_TRUE(emitter.setBlobData(spriteBytes, sizeof(spriteBytes)));
 	scene.emplace(core::move(emitter));
 	scene.updateTransforms();
 	io::BufferedReadWriteStream stream;
@@ -67,12 +64,8 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 	EXPECT_FALSE(node->isPointNode());
 	const scenegraph::SceneGraphNodeParticleEmitter &loadedEmitter = scenegraph::toParticleEmitterNode(*node);
 	EXPECT_FLOAT_EQ(24.0f, loadedEmitter.count());
-	EXPECT_EQ("sprites/smoke.png", loadedEmitter.sprite());
 	EXPECT_EQ(math::Vec3f(2, 3, 4), node->transform().localTranslation());
-	ASSERT_TRUE(loadedEmitter.hasBlobData());
-	const scenegraph::SceneGraphNodeBlobData &loadedBlob = loadedEmitter.blobData();
-	ASSERT_EQ(sizeof(spriteBytes), loadedBlob->size());
-	EXPECT_EQ(0, core_memcmp(spriteBytes, loadedBlob->data(), sizeof(spriteBytes)));
+	EXPECT_FALSE(loadedEmitter.hasBlobData());
 
 	stream.seek(0);
 	io::FileDescription description;
@@ -123,12 +116,12 @@ TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
 
 TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
 	scenegraph::SceneGraph scene;
-	scenegraph::SceneGraphNodeParticleEmitter emitter;
-	emitter.setName("BlobEmitter");
-	const uint8_t spriteBytes[] = {9, 8, 7};
-	ASSERT_TRUE(emitter.setBlobData(spriteBytes, sizeof(spriteBytes)));
-	const core::UUID uuid = emitter.uuid();
-	scene.emplace(core::move(emitter));
+	scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+	data.setName("BlobData");
+	const uint8_t dataBytes[] = {9, 8, 7};
+	ASSERT_TRUE(data.setBlobData(dataBytes, sizeof(dataBytes)));
+	const core::UUID uuid = data.uuid();
+	scene.emplace(core::move(data));
 
 	io::BufferedReadWriteStream saved;
 	VENGIFormat format;
@@ -148,7 +141,7 @@ TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
 	const uint8_t *raw = unzipBuf.getBuffer();
 	const size_t rawSize = (size_t)unzipBuf.size();
 
-	// Insert an unknown BLOB chunk right before the emitter node's BLOB ('SPRT') chunk.
+	// Insert an unknown BLOB chunk right before the Data node's BLOB chunk.
 	const uint32_t blobMagic = FourCC('B', 'L', 'O', 'B');
 	size_t insertPos = rawSize;
 	for (size_t i = 0; i + sizeof(blobMagic) <= rawSize; ++i) {
@@ -181,8 +174,8 @@ TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
 	const scenegraph::SceneGraphNode *loadedNode = loaded.findNodeByUUID(uuid);
 	ASSERT_NE(nullptr, loadedNode);
 	ASSERT_TRUE(loadedNode->hasBlobData());
-	ASSERT_EQ(sizeof(spriteBytes), loadedNode->blobData()->size());
-	EXPECT_EQ(0, core_memcmp(spriteBytes, loadedNode->blobData()->data(), sizeof(spriteBytes)));
+	ASSERT_EQ(sizeof(dataBytes), loadedNode->blobData()->size());
+	EXPECT_EQ(0, core_memcmp(dataBytes, loadedNode->blobData()->data(), sizeof(dataBytes)));
 }
 
 TEST_F(VENGIFormatTest, testSaveReportsFlushFailure) {

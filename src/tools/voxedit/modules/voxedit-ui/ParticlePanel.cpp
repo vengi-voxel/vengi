@@ -196,7 +196,6 @@ void ParticlePanel::presets() {
 					scenegraph::SceneGraphNodeParticleEmitter::builtinPresetSettings(name, loaded);
 					loaded.seed = _settings.seed;
 					loaded.direction = _settings.direction;
-					loaded.sprite = _settings.sprite;
 					loaded.spriteUUID = _settings.spriteUUID;
 					_settings = loaded;
 					changed();
@@ -235,11 +234,9 @@ bool ParticlePanel::restart() {
 		const memento::MementoHandler &history = _sceneMgr->mementoHandler();
 		_lastMementoPos = history.statePosition();
 		_lastMementoSize = history.stateSize();
-		_lastBlobData = source->blobData().get();
 		_settingsSynced = true;
 	}
 	previewNode.addProperties(_settings.properties());
-	previewNode.setBlobData(source->blobData());
 	if (source) {
 		previewNode.transform().setLocalOrientation(source->transform().worldOrientation());
 		previewNode.transform().setLocalScale(source->transform().worldScale());
@@ -253,7 +250,6 @@ bool ParticlePanel::restart() {
 				scenegraph::SceneGraphNode copy(child->type(), child->uuid());
 				copy.setName(child->name());
 				copy.properties() = child->properties();
-				copy.setBlobData(child->blobData());
 				copy.transform().setLocalMatrix(child->transform().localMatrix());
 				const int id = _previewScene.emplace(core::move(copy), copyParent);
 				self(self, *child, id);
@@ -376,7 +372,6 @@ void ParticlePanel::spriteFiles() {
 		if (_sceneMgr->nodeSetParticleSprite(emitter, uuid)) {
 			if (_emitter == emitter) {
 				_settings.spriteUUID = uuid;
-				_settings.sprite.clear();
 				_restart = true;
 			}
 			_message.clear();
@@ -445,11 +440,10 @@ void ParticlePanel::spriteFiles() {
 	if (ImGui::Button(_("Export PNG")) && source) {
 		const auto blob = source->blobData();
 		const io::FormatDescription *format = source->imageDataFormat();
-		const core::String name = (format ? core::string::extractFilename(source->name())
-										: core::string::extractFilename(node->sprite())) + ".png";
+		const core::String name = core::string::extractFilename(source->name()) + ".png";
 		_app->saveDialog(
 			[this, blob, format](const core::String &path, const io::FormatDescription *) {
-				const bool png = !format || format->mimetype == pngFormat[0].mimetype;
+				const bool png = format->mimetype == pngFormat[0].mimetype;
 				bool saved;
 				if (png) {
 					saved = io::Filesystem::sysWrite(path, blob->data(), blob->size());
@@ -830,7 +824,6 @@ void ParticlePanel::prepare() {
 		_previewScene.clear();
 		_time = 0;
 		_emitter = core::UUID{};
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -840,7 +833,6 @@ void ParticlePanel::prepare() {
 	const core::UUID active = scene.activeNodeUUID();
 	if (!emitterNode(_emitter)) {
 		_emitter = core::UUID{};
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -854,7 +846,6 @@ void ParticlePanel::prepare() {
 	}
 	if (emitterNode(active) && active != _emitter) {
 		_emitter = active;
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -864,8 +855,7 @@ void ParticlePanel::prepare() {
 	const double now = _app->nowSeconds();
 	const double delta = _lastFrame > 0 ? math::clamp(now - _lastFrame, 0.0, 0.1) : 0;
 	_lastFrame = now;
-	const scenegraph::SceneGraphNodeParticleEmitter *currentEmitter = emitterNode(_emitter);
-	if (!currentEmitter) {
+	if (!emitterNode(_emitter)) {
 		return;
 	}
 	if (!_pendingCommit) {
@@ -874,8 +864,7 @@ void ParticlePanel::prepare() {
 		const size_t mementoSize = history.stateSize();
 		if (!_settingsSynced || _lastMementoPos != mementoPos || _lastMementoSize != mementoSize) {
 			const scenegraph::SceneGraphNodeParticleEmitter::Settings currentSettings = readSettings();
-			const scenegraph::BlobData *currentBlobData = currentEmitter->blobData().get();
-			_restart |= !(_settings == currentSettings) || _lastBlobData != currentBlobData;
+			_restart |= !(_settings == currentSettings);
 			for (auto it = _previewScene.begin(scenegraph::SceneGraphNodeType::ParticleEmitter);
 				 !_restart && it != _previewScene.end(); ++it) {
 				const auto &cached = scenegraph::toParticleEmitterNode(*it);
@@ -883,14 +872,11 @@ void ParticlePanel::prepare() {
 					continue;
 				}
 				const auto *layer = emitterNode(cached.uuid());
-				_restart = !layer || cached.spriteUUID() != layer->spriteUUID() ||
-						   cached.blobData() != layer->blobData() ||
-						   cached.shape() != layer->shape();
+				_restart = !layer || cached.spriteUUID() != layer->spriteUUID() || cached.shape() != layer->shape();
 			}
 			_settings = currentSettings;
 			_lastMementoPos = mementoPos;
 			_lastMementoSize = mementoSize;
-			_lastBlobData = currentBlobData;
 			_settingsSynced = true;
 		}
 	}

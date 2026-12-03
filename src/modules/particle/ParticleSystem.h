@@ -36,7 +36,6 @@ private:
 		scenegraph::SceneGraphNodeBlobData blob;
 		const io::FormatDescription *format = nullptr;
 		image::ImagePtr image;
-		bool dataNode = false;
 	};
 
 	const scenegraph::SceneGraph *_scene = nullptr;
@@ -51,7 +50,7 @@ private:
 	int64_t _seed = 1;
 
 	float nextRandom();
-	image::ImagePtr sprite(const scenegraph::SceneGraphNodeParticleEmitter &emitter, const core::UUID &dataUUID);
+	image::ImagePtr sprite(const core::UUID &dataUUID);
 	bool burst(const scenegraph::SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
 			   const math::Vec3f &direction, bool allowLayers = true, const image::ImagePtr &sprite = {});
 	bool emitNode(int nodeId);

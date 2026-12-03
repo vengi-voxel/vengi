@@ -944,30 +944,30 @@ TEST_F(MementoHandlerTest, testAllAnimations) {
 	_sceneGraph.setAnimations(*stateRedo.stringList.value());
 }
 
-TEST_F(MementoHandlerTest, testParticleEmitterSpriteUndoRedo) {
-	scenegraph::SceneGraphNode emitter(scenegraph::SceneGraphNodeType::ParticleEmitter);
-	emitter.setName("SpriteEmitter");
-	const int emitterId = _sceneGraph.emplace(core::move(emitter));
-	ASSERT_NE(InvalidNodeId, emitterId);
-	scenegraph::SceneGraphNode &node = _sceneGraph.node(emitterId);
+TEST_F(MementoHandlerTest, testImageDataUndoRedo) {
+	scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+	data.setName("Sprite image");
+	const int dataId = _sceneGraph.emplace(core::move(data));
+	ASSERT_NE(InvalidNodeId, dataId);
+	scenegraph::SceneGraphNode &node = _sceneGraph.node(dataId);
 
 	_mementoHandler.markInitialNodeState(_sceneGraph, node);
 	EXPECT_EQ(1, (int)_mementoHandler.stateSize());
 
 	const uint8_t bytes1[] = {1, 2, 3};
 	ASSERT_TRUE(node.setBlobData(bytes1, sizeof(bytes1)));
-	node.setProperty("particle.sprite", "a.png");
+	node.setProperty("mimetype", "image/png");
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(2, (int)_mementoHandler.stateSize());
 
 	const uint8_t bytes2[] = {4, 5, 6, 7};
 	ASSERT_TRUE(node.setBlobData(bytes2, sizeof(bytes2)));
-	node.setProperty("particle.sprite", "b.png");
+	node.setProperty("mimetype", "image/jpeg");
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(3, (int)_mementoHandler.stateSize());
 
 	node.clearBlobData();
-	node.setProperty("particle.sprite", "");
+	node.setProperty("mimetype", "");
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(4, (int)_mementoHandler.stateSize());
 
@@ -975,16 +975,16 @@ TEST_F(MementoHandlerTest, testParticleEmitterSpriteUndoRedo) {
 	EXPECT_EQ(MementoType::SceneNodeProperties, undoClear.type);
 	ASSERT_TRUE((bool)undoClear.blobData);
 	EXPECT_EQ(4u, undoClear.blobData->size());
-	core::String spriteName;
-	ASSERT_TRUE(undoClear.properties.get("particle.sprite", spriteName));
-	EXPECT_EQ("b.png", spriteName);
+	core::String mimetype;
+	ASSERT_TRUE(undoClear.properties.get("mimetype", mimetype));
+	EXPECT_EQ("image/jpeg", mimetype);
 
 	MementoState undoReplace = firstState(_mementoHandler.undo());
 	EXPECT_EQ(MementoType::SceneNodeProperties, undoReplace.type);
 	ASSERT_TRUE((bool)undoReplace.blobData);
 	EXPECT_EQ(3u, undoReplace.blobData->size());
-	ASSERT_TRUE(undoReplace.properties.get("particle.sprite", spriteName));
-	EXPECT_EQ("a.png", spriteName);
+	ASSERT_TRUE(undoReplace.properties.get("mimetype", mimetype));
+	EXPECT_EQ("image/png", mimetype);
 
 	MementoState undoAdd = firstState(_mementoHandler.undo());
 	EXPECT_EQ(MementoType::SceneNodeProperties, undoAdd.type);

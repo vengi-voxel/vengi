@@ -64,7 +64,6 @@ private:
 	bool _settingsSynced = false;
 	uint8_t _lastMementoPos = 0;
 	size_t _lastMementoSize = 0;
-	const scenegraph::BlobData *_lastBlobData = nullptr;
 	bool initPreview();
 	bool restart();
 	void seek(float time);

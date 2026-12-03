@@ -193,6 +193,10 @@ Optional binary node payloads are stored in `BLOB` chunks on the owning node (si
 > Note: Unknown `SubType` tags are skipped by advancing `Size` bytes so new binary node payloads can be added without breaking older readers of version 10.
 
 * **FourCC**: `BLOB`
-* **SubType**: 4-byte FourCC tag (`SPRT` for raw PNG sprite bytes on `ParticleEmitter` nodes)
+* **SubType**: 4-byte FourCC tag (`DATA` for raw bytes on a Data node)
 * **Size**: 4-byte unsigned integer
 * **Data**: Raw `Size` bytes
+
+Particle emitters store the UUID of an image Data node in the
+`particle.sprite_uuid` property. The image Data node carries the bytes and its
+`mimetype` property.
