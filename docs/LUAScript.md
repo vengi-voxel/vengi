@@ -233,7 +233,9 @@ it is reset or re-enabled. Edits made before a timeout remain undoable.
 `g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
 Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.
 With no ID, `get()` uses the active node. All node handles expose `id()`, `name()`,
-`uuid()`, `property(key)` and `worldPosition()` at the current animation frame.
+`uuid()`, `property(key)` and `isVisible()`. The visibility query reads the node's
+own visibility flag. `localPosition()` and `worldPosition()` each return three
+coordinates at the current animation frame. Local coordinates are relative to the parent.
 Model handles also support `setProperty(key, value)`,
 `volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
 `palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.

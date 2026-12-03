@@ -5321,6 +5321,22 @@ int nodeUUID(lua_State *s) {
 	return 1;
 }
 
+int nodeIsVisible(lua_State *s) {
+	lua_pushboolean(s, getNode(s, NodeMeta).visible());
+	return 1;
+}
+
+int nodeLocalPosition(lua_State *s) {
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	const SceneGraphKeyFrames &keys = node.keyFrames();
+	const math::Vec3f position =
+		keys.empty() ? math::Vec3f(0.0f) : sampleLocalTransform(keys, context(s).frame).localTranslation();
+	lua_pushnumber(s, position.x);
+	lua_pushnumber(s, position.y);
+	lua_pushnumber(s, position.z);
+	return 3;
+}
+
 int nodeWorldPosition(lua_State *s) {
 	const SceneScriptLuaContext &ctx = context(s);
 	const math::Vec3f position = ctx.graph.transformForFrame(getNode(s, NodeMeta), ctx.frame).worldTranslation();
@@ -5888,7 +5904,8 @@ int moveBody(lua_State *s) {
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
-		"raycast(x0,y0,z0,x1,y1,z1[,ignore])","eraseSphere(x,y,z,radius)"],"node":["id()","name()","uuid()","worldPosition()",
+		"raycast(x0,y0,z0,x1,y1,z1[,ignore])","eraseSphere(x,y,z,radius)"],"node":["id()","name()","uuid()","isVisible()",
+		"localPosition()","worldPosition()",
 		"property(key)","setProperty(key,value)","volume()","palette()",
 		"moveBody(body,dt[,gravity[,sceneCollisions]])"]})json");
 	return 1;
@@ -5906,7 +5923,8 @@ void registerSceneScriptLuaBindings(lua_State *s) {
 	lua_setglobal(s, "g_scenegraph");
 	const luaL_Reg node[] = {
 		{"id", nodeId<LuaAccess::SceneScript>}, {"name", nodeName<LuaAccess::SceneScript>},
-		{"uuid", nodeUUID<LuaAccess::SceneScript>}, {"worldPosition", nodeWorldPosition},
+		{"uuid", nodeUUID<LuaAccess::SceneScript>}, {"isVisible", nodeIsVisible},
+		{"localPosition", nodeLocalPosition}, {"worldPosition", nodeWorldPosition},
 		{"volume", nodeVolume}, {"palette", nodePalette}, {"property", nodeProperty<LuaAccess::SceneScript>},
 		{"setProperty", setNodeProperty}, {"moveBody", moveBody}, {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);

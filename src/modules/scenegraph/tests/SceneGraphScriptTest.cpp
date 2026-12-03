@@ -327,6 +327,37 @@ TEST_F(SceneGraphScriptTest, testNamedPoints) {
 	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testLocalPositionAndVisibilityAtCurrentFrame) {
+	SceneGraph graph;
+	const int model = addModelNode(graph, "terrain");
+	ASSERT_NE(InvalidNodeId, model);
+	graph.node(model).transform().setLocalTranslation(math::Vec3f(8, 0, 0));
+	SceneGraphNode point(SceneGraphNodeType::Point);
+	point.setName("marker");
+	point.setVisible(false);
+	point.transform().setLocalTranslation(math::Vec3f(0, 2, 3));
+	point.keyFrame(0).interpolation = InterpolationType::Linear;
+	const KeyFrameIndex key = point.addKeyFrame(10);
+	ASSERT_NE(InvalidKeyFrame, key);
+	point.transform(key).setLocalTranslation(math::Vec3f(4, 2, 3));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(point), model));
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local marker = g_scenegraph.getByName("marker")
+			assert(not marker:isVisible() and g_scenegraph.getByName("terrain"):isVisible())
+			local x, y, z = marker:localPosition()
+			assert(x == 2 and y == 2 and z == 3)
+			local wx, wy, wz = marker:worldPosition()
+			assert(wx == 10 and wy == y and wz == z)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1, 0.1, 5)) << graph.scriptError().c_str();
+	EXPECT_TRUE(graph.scriptChanges().empty());
+}
+
 TEST_F(SceneGraphScriptTest, testWorldRaycast) {
 	SceneGraph graph;
 	const int model = addModelNode(graph, "terrain");
