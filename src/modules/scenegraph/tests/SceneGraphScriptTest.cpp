@@ -99,6 +99,19 @@ TEST_F(SceneGraphScriptTest, testGeneratorNodeHandleDoesNotResolveToReusedId) {
 	)")) << lua.error().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testScenePlayActionDeclarations) {
+	const auto actions = parseScenePlayActions(
+		" move_left = left\r\ninteract=ctrl+e\ninvalid;command=x\nmove_left=a\nmissing_key\nspare=\n");
+	ASSERT_EQ(3u, actions.size());
+	EXPECT_EQ("move_left", actions[0].name);
+	EXPECT_EQ("left", actions[0].defaultKey);
+	EXPECT_EQ("interact", actions[1].name);
+	EXPECT_EQ("ctrl+e", actions[1].defaultKey);
+	EXPECT_EQ("spare", actions[2].name);
+	EXPECT_TRUE(actions[2].defaultKey.empty());
+	EXPECT_TRUE(parseScenePlayActions(core::String(4097, 'x')).empty());
+}
+
 TEST_F(SceneGraphScriptTest, testScenePlayInput) {
 	SceneGraph graph;
 	const int nodeId = addModelNode(graph);

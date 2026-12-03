@@ -3,8 +3,52 @@
  */
 
 #include "ScenePlay.h"
+#include "core/StringUtil.h"
 
 namespace scenegraph {
+
+core::DynamicArray<ScenePlayAction> parseScenePlayActions(const core::String &source) {
+	core::DynamicArray<ScenePlayAction> actions;
+	if (source.size() > 4096) {
+		return actions;
+	}
+	core::DynamicArray<core::String> lines;
+	core::string::splitString(source, lines, "\r\n");
+	for (const core::String &line : lines) {
+		const size_t separator = line.find("=");
+		if (separator == core::String::npos) {
+			continue;
+		}
+		core::String name = line.substr(0, separator).trim();
+		core::String key = line.substr(separator + 1).trim();
+		if (name.empty() || name.size() > 48 || key.size() > 64) {
+			continue;
+		}
+		bool valid = true;
+		for (char c : name) {
+			if ((c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_') {
+				valid = false;
+				break;
+			}
+		}
+		if (!valid || core::string::len(key.c_str()) != key.size()) {
+			continue;
+		}
+		for (const ScenePlayAction &action : actions) {
+			if (action.name == name) {
+				valid = false;
+				break;
+			}
+		}
+		if (valid) {
+			actions.push_back({core::move(name), core::move(key)});
+			if (actions.size() == 32) {
+				break;
+			}
+		}
+	}
+	return actions;
+}
 
 bool ScenePlay::start(const SceneGraph &source, FrameIndex frame) {
 	if (_scene || !source.hasScript()) {

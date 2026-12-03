@@ -9,6 +9,16 @@
 
 namespace scenegraph {
 
+constexpr const char *ScenePlayActionsProperty = "play.actions";
+
+struct ScenePlayAction {
+	core::String name;
+	core::String defaultKey;
+};
+
+/** Read action declarations of the form name=key, one per line. */
+core::DynamicArray<ScenePlayAction> parseScenePlayActions(const core::String &source);
+
 /** Runs approved scene Lua on a disposable copy at a fixed simulation step. */
 class ScenePlay {
 private:
