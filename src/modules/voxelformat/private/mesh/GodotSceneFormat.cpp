@@ -2036,7 +2036,7 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 			steps += (int)n.palette().size() + 1;
 		else if (n.isParticleEmitterNode()) {
 			steps += 7;
-			if (n.hasBlobData()) {
+			if (scenegraph::toParticleEmitterNode(n).spriteSource(sceneGraph)) {
 				particleSprites.put(n.id(), true);
 				++steps;
 			}
@@ -2080,18 +2080,28 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 										   core::string::escape(textureName).c_str(), mesh.nodeId))
 	}
 	for (const auto &entry : particleSprites) {
-		const scenegraph::SceneGraphNode &emitter = sceneGraph.node(entry->key);
-		const scenegraph::SceneGraphNodeBlobData &blobData = emitter.blobData();
-		if (!blobData || blobData->empty()) {
+		const auto &emitter = scenegraph::toParticleEmitterNode(sceneGraph.node(entry->key));
+		const scenegraph::SceneGraphNode *source = emitter.spriteSource(sceneGraph);
+		if (!source) {
 			return false;
 		}
+		const scenegraph::SceneGraphNodeBlobData &blobData = source->blobData();
 		const core::String spriteName =
 			core::string::extractFilename(filename) + core::String::format("-particle-%i.png", entry->key);
 		core::ScopedPtr<io::SeekableWriteStream> spriteStream(
 			archive->writeStream(core::string::extractDir(filename) + spriteName));
-		if (!spriteStream ||
-			spriteStream->write(blobData->data(), blobData->size()) != (int)blobData->size())
+		if (!spriteStream)
 			return false;
+		const io::FormatDescription *format = source->imageDataFormat();
+		if (format && format->mimetype != io::format::png().mimetype) {
+			const image::ImagePtr image = image::loadImageLimited(
+				"sprite" + format->mainExtension(true), blobData->data(), (int)blobData->size(),
+				image::MaxEmbeddedImageDimension);
+			if (!image || !image->writePNG(*spriteStream))
+				return false;
+		} else if (spriteStream->write(blobData->data(), blobData->size()) != (int)blobData->size()) {
+			return false;
+		}
 		wrapBool(stream->writeStringFormat(
 			false, "[ext_resource type=\"Texture2D\" path=\"%s\" id=\"particle_sprite_%i\"]\n\n",
 			core::string::escape(spriteName).c_str(), entry->key))

@@ -555,13 +555,18 @@ TEST_F(GodotSceneFormatTest, testParticleEmitterExportAndRoundTrip) {
 	io::BufferedReadWriteStream png;
 	ASSERT_TRUE(image::Image::writePNG(png, pixel, 1, 1, 4));
 
+	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	sprite.setName("spark");
+	sprite.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(sprite.setBlobData(png.getBuffer(), png.size()));
+	const int spriteId = graph.emplace(core::move(sprite));
+	ASSERT_NE(InvalidNodeId, spriteId);
 	Emitter emitter;
 	emitter.setName("FlameEmitter");
-	ASSERT_TRUE(emitter.setBlobData(png.getBuffer(), png.size()));
 	emitter.transform(0).setLocalTranslation(math::Vec3f(1.0f, 2.0f, 3.0f));
 	Emitter::Settings settings;
 	ASSERT_TRUE(Emitter::builtinPresetSettings("explosion", settings));
-	settings.sprite = "sprites/spark.png";
+	settings.spriteUUID = graph.uuid(spriteId);
 	settings.seed = 42;
 	settings.direction = math::Vec3f(0.0f, 1.0f, 0.0f);
 	settings.setValue(Param::Count, 16.0f);

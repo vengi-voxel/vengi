@@ -95,6 +95,34 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 		format.loadGroups("truncated.vengi", io::openStreamArchive((io::SeekableReadStream *)&truncated), bad, {}));
 }
 
+TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	sprite.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(sprite.setBlobData("image data", 10));
+	const int spriteId = scene.emplace(core::move(sprite));
+	ASSERT_NE(InvalidNodeId, spriteId);
+	const core::UUID spriteUUID = scene.uuid(spriteId);
+
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setShape(4);
+	emitter.setSpriteUUID(spriteUUID);
+	const core::UUID emitterUUID = emitter.uuid();
+	ASSERT_NE(InvalidNodeId, scene.emplace(core::move(emitter)));
+	const io::ArchivePtr archive = io::openMemoryArchive();
+	VENGIFormat format;
+	ASSERT_TRUE(format.saveGroups(scene, "sprite-data.vengi", archive, {}));
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("sprite-data.vengi", archive, loaded, {}));
+	const auto *loadedEmitter = loaded.findNodeByUUID(emitterUUID);
+	ASSERT_NE(nullptr, loadedEmitter);
+	EXPECT_FALSE(loadedEmitter->hasBlobData());
+	const auto *loadedSprite = scenegraph::toParticleEmitterNode(*loadedEmitter).spriteSource(loaded);
+	ASSERT_NE(nullptr, loadedSprite);
+	EXPECT_EQ(spriteUUID, loadedSprite->uuid());
+	EXPECT_EQ(10u, loadedSprite->blobData()->size());
+}
+
 TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNodeParticleEmitter emitter;

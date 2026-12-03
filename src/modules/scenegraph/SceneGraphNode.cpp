@@ -1003,6 +1003,19 @@ bool SceneGraphNode::isLuaDataNode() const {
 	return mime != _properties.end() && mime->value == io::format::lua()->mimeType();
 }
 
+const io::FormatDescription *SceneGraphNode::imageDataFormat() const {
+	if (!isDataNode()) {
+		return nullptr;
+	}
+	const core::String &mime = property("mimetype");
+	for (const io::FormatDescription *format = io::format::images(); format->valid(); ++format) {
+		if (mime == format->mimetype) {
+			return format;
+		}
+	}
+	return nullptr;
+}
+
 bool SceneGraphNode::isSceneScriptModule() const {
 	return hasBlobData() && isLuaDataNode() && property("role") == "scene-module";
 }
