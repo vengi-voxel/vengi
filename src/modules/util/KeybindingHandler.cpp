@@ -11,7 +11,9 @@
 #include "core/BindingContext.h"
 #include "core/String.h"
 #include "core/StringCacheHash.h"
+#include "core/Algorithm.h"
 #include "core/StringUtil.h"
+#include "core/collection/StringSet.h"
 #include "core/Log.h"
 #include "core/collection/DynamicArray.h"
 #include "app/I18N.h"
@@ -226,6 +228,101 @@ void KeyBindingHandler::construct() {
 		}).setHelp(_("Unbind a key"));
 }
 
+static void appendBinding(core::String &out, int32_t key, const CommandModifierPair &pair) {
+	out += KeyBindingHandler::toString(key, pair.modifier, pair.count);
+	out += " \"";
+	out += pair.command;
+	out += "\" ";
+	out += core::bindingContextString(pair.context);
+	out += "\n";
+}
+
+bool KeyBindingHandler::isScopedBinding(core::BindingContext context) const {
+	return _scopedContext != core::BindingContext::All &&
+		   (context & ~core::BindingContext::ContextExclusive) == _scopedContext;
+}
+
+core::String KeyBindingHandler::scopedBindingsFor(const BindMap &bindings, const core::String &command) const {
+	core::String result;
+	for (const auto &binding : bindings) {
+		if (isScopedBinding(binding.second.context) && binding.second.command == command) {
+			appendBinding(result, binding.first, binding.second);
+		}
+	}
+	return result;
+}
+
+static core::String loadScopedBindings(const core::String &filename) {
+	io::File file(io::filesystem()->homeWritePath(filename), io::FileMode::SysRead);
+	return file.load();
+}
+
+void KeyBindingHandler::saveScopedBindings() const {
+	if (_scopedFilename.empty()) {
+		return;
+	}
+	core::String overrides;
+	for (const core::String &command : _scopedCommands) {
+		const core::String bindings = scopedBindingsFor(_bindings, command);
+		if (bindings != scopedBindingsFor(_scopedDefaults, command)) {
+			// A marker without a binding records an explicit unbind.
+			overrides += "# override " + command + "\n" + bindings;
+		}
+	}
+	if (!overrides.empty() || !loadScopedBindings(_scopedFilename).empty()) {
+		io::filesystem()->homeWrite(_scopedFilename, overrides);
+	}
+}
+
+void KeyBindingHandler::setScopedBindings(core::BindingContext context, const core::String &filename,
+										  const BindMap &defaults, const core::DynamicArray<core::String> &commands) {
+	saveScopedBindings();
+	for (auto i = _bindings.begin(); i != _bindings.end();) {
+		const auto binding = i;
+		++i;
+		const core::BindingContext current = binding->second.context;
+		if (isScopedBinding(current) ||
+			(context != core::BindingContext::All && (current & ~core::BindingContext::ContextExclusive) == context)) {
+			_bindings.erase(binding);
+		}
+	}
+	_scopedContext = context;
+	_scopedFilename = filename;
+	_scopedCommands = commands;
+	_scopedDefaults = defaults;
+	// A key down in the old scene must not be reused to complete a chord in the new scene.
+	_keys.clear();
+	_pressedModifierMask = 0u;
+	invalidateKeyBindingStrings();
+	if (_scopedFilename.empty()) {
+		return;
+	}
+
+	const core::String data = loadScopedBindings(_scopedFilename);
+	const KeybindingParser parser(data);
+	core::DynamicArray<core::String> lines;
+	core::string::splitString(data, lines, "\r\n");
+	core::StringSet overridden;
+	for (const core::String &line : lines) {
+		if (core::string::startsWith(line, "# override ")) {
+			overridden.insert(line.substr(11));
+		}
+	}
+	for (const auto &binding : parser.getBindings()) {
+		const CommandModifierPair &pair = binding.second;
+		if (isScopedBinding(pair.context) && overridden.has(pair.command) &&
+			core::find(_scopedCommands.begin(), _scopedCommands.end(), pair.command) != _scopedCommands.end()) {
+			registerBinding(pair.command, binding.first, pair.modifier, pair.context, pair.count);
+		}
+	}
+	for (const auto &binding : defaults) {
+		const CommandModifierPair &pair = binding.second;
+		if (isScopedBinding(pair.context) && !overridden.has(pair.command)) {
+			registerBinding(pair.command, binding.first, pair.modifier, pair.context, pair.count);
+		}
+	}
+}
+
 void KeyBindingHandler::saveKeybindings(int version) {
 	core::String keybindings;
 	keybindings += R"(
@@ -266,18 +363,10 @@ void KeyBindingHandler::saveKeybindings(int version) {
 # * two_finger_drag
 #
 )";
-	for (BindMap::const_iterator i = _bindings.begin(); i != _bindings.end(); ++i) {
-		const int32_t key = i->first;
-		const CommandModifierPair& pair = i->second;
-		const int16_t modifier = pair.modifier;
-		const core::String& command = pair.command;
-		keybindings += toString(key, modifier, pair.count);
-		keybindings += " \"";
-		keybindings += command;
-		keybindings += "\" ";
-		const core::String &ctx = core::bindingContextString(pair.context);
-		keybindings += ctx;
-		keybindings += "\n";
+	for (const auto &binding : _bindings) {
+		if (!isScopedBinding(binding.second.context)) {
+			appendBinding(keybindings, binding.first, binding.second);
+		}
 	}
 	Log::trace("%s", keybindings.c_str());
 	if (keybindings.empty()) {
@@ -288,6 +377,7 @@ void KeyBindingHandler::saveKeybindings(int version) {
 }
 
 void KeyBindingHandler::shutdown(int version) {
+	saveScopedBindings();
 	saveKeybindings(version);
 }
 
@@ -318,7 +408,17 @@ void KeyBindingHandler::invalidateKeyBindingStrings() {
 }
 
 void KeyBindingHandler::clear() {
-	_bindings.clear();
+	if (_scopedFilename.empty()) {
+		_bindings.clear();
+	} else {
+		for (auto i = _bindings.begin(); i != _bindings.end();) {
+			const auto binding = i;
+			++i;
+			if (!isScopedBinding(binding->second.context)) {
+				_bindings.erase(binding);
+			}
+		}
+	}
 	invalidateKeyBindingStrings();
 }
 
@@ -440,10 +540,22 @@ int KeyBindingHandler::validateBindings() const {
 bool KeyBindingHandler::loadBindings(const core::String &bindings) {
 	const KeybindingParser p(bindings);
 	for (const auto& entry : p.getBindings()) {
-		registerBinding(entry.second.command, entry.first, entry.second.modifier, entry.second.context,
-						entry.second.count);
+		if (!isScopedBinding(entry.second.context)) {
+			registerBinding(entry.second.command, entry.first, entry.second.modifier, entry.second.context,
+							entry.second.count);
+		}
 	}
 	return !_bindings.empty();
+}
+
+BindMap KeyBindingHandler::bindingsForDisplay() const {
+	BindMap result = _bindings;
+	for (const core::String &command : _scopedCommands) {
+		if (scopedBindingsFor(_bindings, command).empty()) {
+			result.insert(0, {command, 0, 1, _scopedContext});
+		}
+	}
+	return result;
 }
 
 void KeyBindingHandler::setBindings(const BindMap &bindings) {

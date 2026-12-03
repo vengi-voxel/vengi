@@ -6,6 +6,7 @@
 
 #include "core/BindingContext.h"
 #include "core/String.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/Set.h"
 #include "core/collection/StringMap.h"
 #include "KeybindingParser.h"
@@ -29,6 +30,15 @@ private:
 	core::Set<int32_t> _keys;
 	BindMap _bindings;
 	mutable core::StringMap<core::String> _keyBindingStrings;
+
+	core::BindingContext _scopedContext = core::BindingContext::All;
+	core::String _scopedFilename;
+	core::DynamicArray<core::String> _scopedCommands;
+	BindMap _scopedDefaults;
+
+	bool isScopedBinding(core::BindingContext context) const;
+	core::String scopedBindingsFor(const BindMap &bindings, const core::String &command) const;
+	void saveScopedBindings() const;
 
 	void invalidateKeyBindingStrings();
 
@@ -59,6 +69,13 @@ public:
 	void openKeybindings(int version);
 	void removeApplicationKeyBindings(int version);
 
+	/**
+	 * Replace the bindings for a context with defaults and the overrides from a separate settings file.
+	 * An empty filename clears the context. Changing the editor keymap preserves the scoped bindings.
+	 */
+	void setScopedBindings(core::BindingContext context, const core::String &filename, const BindMap &defaults = {},
+						   const core::DynamicArray<core::String> &commands = {});
+
 	bool registerBinding(const core::String &command, int32_t key, int16_t modifier, core::BindingContext context,
 						 uint16_t count);
 
@@ -88,6 +105,8 @@ public:
 	bool loadBindings(const core::String &bindings);
 	void setBindings(const BindMap &bindings);
 	const BindMap bindings() const;
+	/** Includes scoped commands without a binding as rows with key code zero. */
+	BindMap bindingsForDisplay() const;
 
 	/**
 	 * @brief Check for duplicate key/modifier bindings within the same binding context.

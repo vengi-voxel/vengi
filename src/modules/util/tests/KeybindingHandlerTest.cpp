@@ -9,6 +9,8 @@
 #include "command/Command.h"
 #include "command/CommandHandler.h"
 #include "core/Log.h"
+#include "core/UUID.h"
+#include "io/Filesystem.h"
 #include <SDL3/SDL_keycode.h>
 
 namespace util {
@@ -104,6 +106,39 @@ protected:
 		execute(key, modifier, pressed);
 	}
 };
+
+TEST_F(KeybindingHandlerTest, testScopedBindingsRoundtrip) {
+	const auto context = core::BindingContext::Context6;
+	ASSERT_TRUE(core::registerBindingContext("play", context));
+	const core::String file = "test-bindings-" + core::UUID::generate().str() + ".cfg";
+	const core::String otherFile = "test-bindings-" + core::UUID::generate().str() + ".cfg";
+	const KeybindingParser first("space +play_switch play\nx +play_spare play\ny +play_default play");
+	const KeybindingParser second("space +play_cut play");
+	const core::DynamicArray<core::String> commands{"+play_switch", "+play_spare", "+play_default"};
+	_handler.construct();
+	_handler.setScopedBindings(context, file, first.getBindings(), commands);
+	EXPECT_EQ("space", _handler.getKeyBindingsString("+play_switch"));
+	ASSERT_EQ(3, command::executeCommands("unbind space play; bind e +play_switch play; unbind x play"));
+	_handler.clear();
+	EXPECT_EQ("e", _handler.getKeyBindingsString("+play_switch"));
+	EXPECT_TRUE(_handler.getKeyBindingsString("+play_spare").empty());
+	EXPECT_EQ(_handler.bindings().size() + 1, _handler.bindingsForDisplay().size());
+
+	_handler.execute(SDLK_E, 0, true, 0.0);
+	ASSERT_TRUE(_handler.isPressed(SDLK_E));
+	_handler.setScopedBindings(context, otherFile, second.getBindings(), {"+play_cut"});
+	EXPECT_FALSE(_handler.isPressed(SDLK_E));
+	EXPECT_TRUE(_handler.getKeyBindingsString("+play_switch").empty());
+	EXPECT_EQ("space", _handler.getKeyBindingsString("+play_cut"));
+	const KeybindingParser edited("space +play_switch play\nx +play_spare play\nv +play_default play");
+	_handler.setScopedBindings(context, file, edited.getBindings(), commands);
+	EXPECT_EQ("e", _handler.getKeyBindingsString("+play_switch"));
+	EXPECT_TRUE(_handler.getKeyBindingsString("+play_spare").empty());
+	EXPECT_EQ("v", _handler.getKeyBindingsString("+play_default"));
+	EXPECT_TRUE(_handler.getKeyBindingsString("+play_cut").empty());
+	_handler.setScopedBindings(context, {});
+	io::Filesystem::sysRemoveFile(_testApp->filesystem()->homeWritePath(file));
+}
 
 TEST_F(KeybindingHandlerTest, testValidCommandNoModifiers) {
 	executeActionButtonCommand(SDLK_W, SDL_KMOD_NONE, true);
