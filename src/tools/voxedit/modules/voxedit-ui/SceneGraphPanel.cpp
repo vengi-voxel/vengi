@@ -10,6 +10,10 @@
 #include "core/Log.h"
 #include "core/Optional.h"
 #include "core/StringUtil.h"
+#include "io/File.h"
+#include "io/Filesystem.h"
+#include "io/FormatDescription.h"
+#include "io/MemoryReadStream.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphNodeType.h"
@@ -26,6 +30,7 @@
 #include "voxedit-util/Config.h"
 #include "voxedit-util/ModelNodeSettings.h"
 #include "voxedit-util/SceneManager.h"
+#include "voxelformat/VolumeFormat.h"
 #include "voxelrender/RenderUtil.h"
 #include "math/Vec4f.h"
 
@@ -136,8 +141,85 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 			_sceneMgr->moveNodeToSceneGraph(emitter, nodeId);
 		}
 		commandNodeMenu(ICON_LC_LIGHTBULB, _("Add new light"), "lightadd point", nodeId, true, &listener);
+		if (ImGui::IconMenuItem(ICON_LC_FILE_BOX, _("Add new Data node"), nullptr, false, !_sceneMgr->isLocked())) {
+			scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+			const char *baseName = _("Data");
+			core::String name = baseName;
+			for (int suffix = 2; sceneGraph.findNodeByName(name); ++suffix) {
+				name = core::String::format("%s %d", baseName, suffix);
+			}
+			data.setName(name);
+			data.setProperty("mimetype", "application/octet-stream");
+			const int added = _sceneMgr->moveNodeToSceneGraph(data, sceneGraph.root().id());
+			if (added != InvalidNodeId) {
+				_sceneMgr->nodeActivate(sceneGraph.uuid(added));
+			}
+		}
+		if (ImGui::IconMenuItem(ICON_LC_FILE_PLUS, _("Import Data from file"), nullptr, false, !_sceneMgr->isLocked())) {
+			importData();
+		}
 		ImGui::EndPopup();
 	}
+}
+
+void SceneGraphPanel::importData() {
+	const core::UUID root = _sceneMgr->sceneGraph().root().uuid();
+	_dataImportError.clear();
+	_app->openDialog([this, root](const core::String &path, const io::FormatDescription *) {
+		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		if (graph.root().uuid() != root || _sceneMgr->isLocked()) {
+			_dataImportError = _("The scene changed or is locked.");
+			return;
+		}
+		const io::FilePtr file = _app->filesystem()->open(path, io::FileMode::SysRead);
+		const long length = file->length();
+		if (length <= 0 || (size_t)length > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			_dataImportError = _("Choose a readable, non-empty file up to 1 MiB.");
+			return;
+		}
+		scenegraph::BlobData bytes((size_t)length + 1);
+		if (file->read(bytes.data(), (int)bytes.size()) != length) {
+			_dataImportError = _("Could not read the file.");
+			return;
+		}
+		bytes.resize((size_t)length);
+		io::MemoryReadStream stream(bytes.data(), bytes.size());
+		const uint32_t magic = io::loadMagic(stream);
+		const io::FormatDescription *formats[] = {io::format::images(), io::format::lua(), voxelformat::voxelFormats(),
+												  io::format::videos(), io::format::fonts()};
+		const io::FormatDescription *format = nullptr;
+		for (const io::FormatDescription *descriptions : formats) {
+			format = io::getDescription(path, magic, descriptions);
+			if (format) {
+				break;
+			}
+		}
+		const bool lua = format == io::format::lua();
+		if (lua && core::String((const char *)bytes.data(), bytes.size()).size() != bytes.size()) {
+			_dataImportError = _("Lua source contains a NUL byte.");
+			return;
+		}
+		const core::String name = lua ? core::string::extractFilename(path) :
+									   core::string::extractFilenameWithExtension(path);
+		bool ambiguous;
+		if (name.empty() || graph.rootDataNode(name, &ambiguous) || ambiguous) {
+			_dataImportError = _("Data nodes at the scene root need a unique name.");
+			return;
+		}
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+		node.setName(name);
+		node.setProperty("mimetype", format ? format->mimeType() : "application/octet-stream");
+		if (lua) {
+			node.setProperty("role", "scene-module");
+		}
+		node.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
+		const int id = _sceneMgr->moveNodeToSceneGraph(node, graph.root().id());
+		if (id == InvalidNodeId) {
+			_dataImportError = _("Could not add the Data node.");
+			return;
+		}
+		_sceneMgr->nodeActivate(graph.uuid(id));
+	}, {});
 }
 
 bool SceneGraphPanel::loadLuaSource(const scenegraph::SceneGraphNode &node) {
@@ -511,6 +593,10 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 		toolbar.commandButton(ICON_LC_EYE_OFF, "hideall");
 		toolbar.commandButton(ICON_LC_LIGHTBULB, "lightadd");
 		toolbar.end();
+
+		if (!_dataImportError.empty()) {
+			ImGui::TextWrapped("%s", _dataImportError.c_str());
+		}
 
 		if (sceneGraph.nodes().size() > 10) {
 			ImGui::SetNextItemWidth(ImGui::Size(12.0f));

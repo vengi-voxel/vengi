@@ -5,6 +5,7 @@
 #include "../SceneGraphPanel.h"
 #include "command/CommandHandler.h"
 #include "core/Var.h"
+#include "io/Filesystem.h"
 #include "io/FormatDescription.h"
 #include "util/VarUtil.h"
 #include "scenegraph/SceneGraph.h"
@@ -31,6 +32,43 @@ static void contextMenuForNode(const SceneManagerPtr &sceneMgr, ImGuiTestContext
 }
 
 void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "import embedded data file")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		const int model = graph.activeNode();
+		contextMenuForNode(_sceneMgr, ctx, model, "Add new Data node");
+		ctx->Yield();
+		const scenegraph::SceneGraphNode &emptyData = graph.node(graph.activeNode());
+		IM_CHECK(emptyData.isDataNode());
+		IM_CHECK(!emptyData.hasBlobData());
+		IM_CHECK_EQ(emptyData.parentUUID(), graph.root().uuid());
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK_EQ(graph.size(scenegraph::SceneGraphNodeType::Data), (size_t)0);
+		IM_CHECK(focusWindow(ctx, id));
+		const io::FilesystemPtr &fs = _app->filesystem();
+		const core::String name = "data-import-" + core::UUID::generate().str();
+		const core::String fileName = name + ".lua";
+		const core::String source = "return { 42 }";
+		IM_CHECK(fs->homeWrite(fileName, source));
+		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homePath().str());
+		contextMenuForNode(_sceneMgr, ctx, model, "Import Data from file");
+		IM_CHECK(focusWindow(ctx, "Select a file"));
+		const core::String row = "**/" + fileName;
+		ctx->ItemClick(row.c_str());
+		ctx->ItemClick("Open");
+		ctx->Yield(2);
+		IM_CHECK(io::Filesystem::sysRemoveFile(fs->homeWritePath(fileName)));
+		const scenegraph::SceneGraphNode *node = graph.rootDataNode(name);
+		IM_CHECK(node != nullptr);
+		IM_CHECK(node->isSceneScriptModule());
+		IM_CHECK_EQ(node->uuid(), graph.activeNodeUUID());
+		const auto &blob = node->blobData();
+		IM_CHECK_EQ(core::String((const char *)blob->data(), blob->size()), source);
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK(graph.rootDataNode(name) == nullptr);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "edit embedded lua data")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
