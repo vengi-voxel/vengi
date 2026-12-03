@@ -232,7 +232,7 @@ it is reset or re-enabled. Edits made before a timeout remain undoable.
 `dt` and `now` are in seconds. Use `g_scenegraph.nodeIds()` to list model IDs, or
 `g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
 Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.
-With no ID, `get()` uses the active node. All node handles expose `id()`, `name()`,
+With no ID or with `-1`, `get()` uses the active node. All node handles expose `id()`, `name()`,
 `uuid()`, `property(key)` and `isVisible()`. The visibility query reads the node's
 own visibility flag. `localPosition()` and `worldPosition()` each return three
 coordinates at the current animation frame. Local coordinates are relative to the parent.

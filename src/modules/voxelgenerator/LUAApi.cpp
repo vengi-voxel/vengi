@@ -1172,7 +1172,7 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 	}
 
 	lua_State *s = _lua.state();
-	luaVoxel_setGlobalData(s, luaVoxel_globalscenegraph(), &sceneGraph);
+	scenegraph::luaVoxel_setSceneGraph(s, sceneGraph);
 
 	lua_pushinteger(s, nodeId);
 	lua_setglobal(s, luaVoxel_globalnodeid());

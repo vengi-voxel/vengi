@@ -753,8 +753,7 @@ void LUABrush::generateTarget(scenegraph::SceneGraph &sceneGraph, ModifierVolume
 
 	lua_State *s = _lua.state();
 
-	// Set the scenegraph as global data so Lua bindings can access it
-	voxelgenerator::luaVoxel_setGlobalData(s, voxelgenerator::luaVoxel_globalscenegraph(), &sceneGraph);
+	scenegraph::luaVoxel_setSceneGraph(s, sceneGraph);
 
 	BrushContext ctxCopy = ctx;
 	if (_wantBox && _boxGesture.face() != voxel::FaceNames::Max) {

@@ -134,6 +134,7 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 	}
 
 	lua_State *s = _lua.state();
+	luaVoxel_setSceneGraph(s, sceneGraph);
 	SceneScriptLuaContext ctx(s, sceneGraph, _changes, frameIdx, started, timeoutMillis, _lastUpdateMillis);
 	if (!checkDeadline(ctx)) {
 		return false;

@@ -401,7 +401,7 @@ bool LUASelectionMode::execute(scenegraph::SceneGraph &sceneGraph, ModifierVolum
 
 	lua_State *s = _lua.state();
 
-	voxelgenerator::luaVoxel_setGlobalData(s, voxelgenerator::luaVoxel_globalscenegraph(), &sceneGraph);
+	scenegraph::luaVoxel_setSceneGraph(s, sceneGraph);
 
 	SelectionContext selCtx;
 	selCtx.brushCtx = &ctx;

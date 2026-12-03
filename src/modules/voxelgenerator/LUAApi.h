@@ -181,7 +181,6 @@ bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &arg
 					   const palette::Palette &palette);
 
 using scenegraph::luaVoxel_globaldirtyregions;
-using scenegraph::luaVoxel_globalscenegraph;
 
 /**
  * @brief Push a scene graph node as userdata onto the Lua stack

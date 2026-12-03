@@ -30,12 +30,6 @@ class SceneGraphNode;
 
 using LuaDirtyRegions = core::DynamicMap<int, voxel::Region>;
 
-struct LuaSceneGraphNode {
-	SceneGraphNode *node;
-	LuaSceneGraphNode(SceneGraphNode *_node) : node(_node) {
-	}
-};
-
 struct LuaKeyFrame {
 	SceneGraphNode *node;
 	KeyFrameIndex keyFrameIdx;
@@ -66,7 +60,6 @@ public:
 	void update();
 };
 
-const char *luaVoxel_globalscenegraph();
 const char *luaVoxel_globalnodeid();
 const char *luaVoxel_globaldirtyregions();
 
@@ -122,13 +115,13 @@ V luaVoxel_getvec(lua_State *s, int idx) {
 }
 
 SceneGraph *luaVoxel_scenegraph(lua_State *s);
+void luaVoxel_setSceneGraph(lua_State *s, SceneGraph &sceneGraph);
 
 bool luaVoxel_isregion(lua_State *s, int n);
 voxel::Region *luaVoxel_toregion(lua_State *s, int n);
 int luaVoxel_pushregion(lua_State *s, const voxel::Region &region);
 
-LuaSceneGraphNode *luaVoxel_toscenegraphnode(lua_State *s, int n);
-int luaVoxel_pushscenegraphnode(lua_State *s, SceneGraphNode &node);
+int luaVoxel_pushscenegraphnode(lua_State *s, const SceneGraphNode &node);
 
 bool luaVoxel_ispalette(lua_State *s, int n);
 palette::Palette *luaVoxel_toPalette(lua_State *s, int n);
@@ -148,7 +141,6 @@ int luaVoxel_pushkeyframe(lua_State *s, SceneGraphNode &node, KeyFrameIndex keyF
 LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n);
 
 LuaRawVolumeWrapper *luaVoxel_tovolumewrapper(lua_State *s, int n);
-int luaVoxel_pushvolumewrapper(lua_State *s, LuaSceneGraphNode *node);
 
 voxel::SparseVolume *luaVoxel_tosparsevolume(lua_State *s, int n);
 int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);

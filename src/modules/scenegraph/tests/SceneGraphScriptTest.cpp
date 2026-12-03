@@ -79,6 +79,24 @@ TEST_F(SceneGraphScriptTest, testInstalledLuaModulesLoadWithSceneGraphBindings) 
 	)")) << lua.error().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testGeneratorNodeHandleDoesNotResolveToReusedId) {
+	SceneGraph graph;
+	const int original = addModelNode(graph, "original");
+	ASSERT_EQ(1, original);
+	lua::LUA lua;
+	registerLuaBindings(lua.state());
+	luaVoxel_setSceneGraph(lua.state(), graph);
+	ASSERT_TRUE(lua.load("saved = g_scenegraph.get(1); assert(saved:name() == 'original')")) << lua.error().c_str();
+
+	graph.clear();
+	ASSERT_EQ(original, addModelNode(graph, "replacement"));
+	ASSERT_TRUE(lua.load(R"(
+		local ok, err = pcall(function() return saved:name() end)
+		assert(not ok and err:find("Scene node no longer exists", 1, true))
+		assert(g_scenegraph.get(1):name() == "replacement")
+	)")) << lua.error().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);
@@ -200,13 +218,13 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 
 	const core::String script = R"(
 		function tick(dt, now, frame)
+			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
 			local blocked = (io == nil) and (os == nil) and (debug == nil) and (package == nil)
 				and (g_cmd == nil) and (g_http == nil) and (g_io == nil) and (g_sys == nil)
 				and (require == nil) and (ioloader == nil) and (load == nil)
 				and (dofile == nil) and (loadfile == nil) and (coroutine == nil)
 				and (pcall == nil) and (g_scenegraph.new == nil)
-				and (g_scenegraph.get():palette().save == nil)
-			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+				and (node.clone == nil) and (node.setName == nil) and (node:palette().save == nil)
 			node:setProperty("sandboxed", blocked and "true" or "false")
 		end
 	)";
@@ -314,6 +332,7 @@ TEST_F(SceneGraphScriptTest, testNamedPoints) {
 		function tick()
 			local start = g_scenegraph.getByName("start")
 			local models = g_scenegraph.nodeIds()
+			assert(g_scenegraph.get(-1):id() == g_scenegraph.get():id())
 			assert(#models == 1 and g_scenegraph.get(models[1]):name() == "terrain")
 			assert(g_scenegraph.nodeIds("waypoint")[1] == start:id())
 			assert(g_scenegraph.getByUUID(start:uuid()):id() == start:id())
