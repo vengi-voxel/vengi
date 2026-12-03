@@ -236,6 +236,9 @@ With no ID or with `-1`, `get()` uses the active node. All node handles expose `
 `uuid()`, `property(key)` and `isVisible()`. The visibility query reads the node's
 own visibility flag. `localPosition()` and `worldPosition()` each return three
 coordinates at the current animation frame. Local coordinates are relative to the parent.
+`node:setLocalPosition(x, y, z)` sets that frame's local translation on an
+unlocked scene node. If the frame has no keyframe, the binding starts from the
+sampled pose and inserts a keyframe. In the editable scene the change is undoable.
 Model handles also support `setProperty(key, value)`,
 `volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
 `palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.

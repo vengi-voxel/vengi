@@ -341,6 +341,30 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
 }
 
+TEST_F(SceneManagerTest, testSceneScriptPositionIsUndoable) {
+	const int id = _sceneMgr->activeNode();
+	const scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(id);
+	const math::Vec3f initial = node.transform().localTranslation();
+	_sceneMgr->setCurrentFrame(5);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function tick()
+			local node = g_scenegraph.get()
+			local x = node:worldPosition()
+			node:setLocalPosition(6, 2, 1)
+			local currentX, y, z = node:worldPosition()
+			assert(currentX == 6 and y == 2 and z == 1 and currentX ~= x)
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	EXPECT_EQ(math::Vec3f(6, 2, 1), _sceneMgr->sceneGraph().transformForFrame(node, 5).worldTranslation());
+	EXPECT_EQ(initial, node.transform().localTranslation());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_FALSE(node.hasKeyFrameForFrame(5));
+	EXPECT_EQ(initial, _sceneMgr->sceneGraph().transformForFrame(node, 5).worldTranslation());
+}
+
 TEST_F(SceneManagerTest, testSceneScriptTimeoutHonorsCVar) {
 	const core::VarPtr timeout = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis);
 	ASSERT_EQ(100, timeout->intVal());

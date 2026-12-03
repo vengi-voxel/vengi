@@ -57,6 +57,7 @@ struct SceneScriptNodeChanges {
 	voxel::Region volume = voxel::Region::InvalidRegion;
 	bool palette = false;
 	bool properties = false;
+	bool transform = false;
 };
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
 constexpr int SceneScriptDefaultTimeoutMillis = 100;

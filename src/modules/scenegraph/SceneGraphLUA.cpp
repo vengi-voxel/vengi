@@ -5289,6 +5289,44 @@ int nodeLocalPosition(lua_State *s) {
 	return 3;
 }
 
+int nodeSetLocalPosition(lua_State *s) {
+	SceneGraphNode &node = luaVoxel_getNode(s);
+	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
+	math::Vec3f position;
+	for (int axis = 0; axis < 3; ++axis) {
+		const double value = luaL_checknumber(s, axis + 2);
+		luaL_argcheck(s, math::isfinite(value) && math::abs(value) <= 1048576.0, axis + 2, "position out of range");
+		position[axis] = (float)value;
+	}
+	SceneScriptLuaContext &ctx = context(s);
+	const SceneGraphKeyFrames *keys = node.keyFrames();
+	if (!keys || keys->empty()) {
+		return luaL_error(s, "Node has no keyframes in the active animation");
+	}
+	const SceneGraphTransform pose = sampleLocalTransform(*keys, ctx.frame);
+	if (pose.localTranslation() == position) {
+		return 0;
+	}
+	if (!ctx.spendWork(ctx.graph.nodeSize())) {
+		return queryLimit(s);
+	}
+	const int id = node.id();
+	SceneScriptNodeChanges &changes = changesFor(s, id);
+	KeyFrameIndex index;
+	if (!node.hasKeyFrameForFrame(ctx.frame, &index)) {
+		index = node.addKeyFrame(ctx.frame);
+		if (index == InvalidKeyFrame) {
+			return luaL_error(s, "Could not create position keyframe");
+		}
+		node.transform(index) = pose;
+	}
+	node.transform(index).setLocalTranslation(position);
+	ctx.graph.updateNodeTransforms(&id, 1, true, false);
+	ctx.graph.markKeyFramesDirty(id);
+	changes.transform = true;
+	return 0;
+}
+
 int nodeWorldPosition(lua_State *s) {
 	const SceneScriptLuaContext &ctx = context(s);
 	const math::Vec3f position = ctx.graph.transformForFrame(luaVoxel_getNode(s), ctx.frame).worldTranslation();
@@ -5899,7 +5937,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignore])","eraseSphere(x,y,z,radius)"],"node":["id()","name()","uuid()","isVisible()",
-		"localPosition()","worldPosition()",
+		"localPosition()","worldPosition()","setLocalPosition(x,y,z)",
 		"property(key)","setProperty(key,value)","volume()","palette()",
 		"moveBody(body,dt[,gravity[,sceneCollisions]])","childIds([role[,recursive]])"]})json");
 	return 1;
@@ -5919,6 +5957,7 @@ void registerSceneScriptLuaBindings(lua_State *s) {
 		{"id", nodeId}, {"name", nodeName},
 		{"uuid", nodeUUID}, {"isVisible", nodeIsVisible},
 		{"localPosition", nodeLocalPosition}, {"worldPosition", nodeWorldPosition},
+		{"setLocalPosition", nodeSetLocalPosition},
 		{"volume", nodeVolume}, {"palette", nodePalette}, {"property", nodeProperty},
 		{"setProperty", setNodeProperty}, {"moveBody", moveBody}, {"childIds", nodeChildIds}, {nullptr, nullptr}};
 	clua_registerfuncs(s, node, luaVoxel_metascenegraphnode());
