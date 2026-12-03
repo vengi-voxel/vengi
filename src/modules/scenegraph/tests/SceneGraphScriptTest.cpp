@@ -356,6 +356,30 @@ TEST_F(SceneGraphScriptTest, testWorldRaycast) {
 	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testEraseSphere) {
+	SceneGraph graph;
+	const int id = addModelNode(graph, "terrain");
+	ASSERT_NE(InvalidNodeId, id);
+	auto &node = graph.node(id);
+	node.transform().setLocalTranslation(math::Vec3f(8, 0, 0));
+	node.transform().setLocalScale(math::Vec3f(2, 1, 1));
+	graph.updateTransforms();
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	ASSERT_TRUE(node.volume()->setVoxel(1, 1, 1, solid));
+	ASSERT_TRUE(node.volume()->setVoxel(2, 1, 1, solid));
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local vol = g_scenegraph.getByName("terrain"):volume()
+			assert(vol:eraseSphere(11, 1.5, 1.5, 1.1) == 1)
+			assert(vol:eraseSphere(11, 1.5, 1.5, 1.1) == 0)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.1)) << graph.scriptError().c_str();
+	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(1, 1, 1).getMaterial()));
+	EXPECT_EQ(solid, node.volume()->voxel(2, 1, 1));
+}
+
 TEST_F(SceneGraphScriptTest, testRaycastWorkLimit) {
 	SceneGraph graph;
 	SceneGraphNode node(SceneGraphNodeType::Model);

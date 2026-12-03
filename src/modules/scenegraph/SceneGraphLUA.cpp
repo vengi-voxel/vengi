@@ -5562,6 +5562,85 @@ math::Vec3f rayPoint(lua_State *s, int arg) {
 	return math::Vec3f((float)x, (float)y, (float)z);
 }
 
+int eraseSphere(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s, VolumeMeta);
+	const math::Vec3f center = rayPoint(s, 2);
+	const double radius = luaL_checknumber(s, 5);
+	luaL_argcheck(s, radius > 0 && radius <= 1024, 5, "radius must be within (0, 1024]");
+	SceneScriptLuaContext &ctx = context(s);
+	const math::Mat4f world = ctx.graph.worldMatrix(node, ctx.frame);
+	const float determinant = math::determinant(world);
+	if (!math::isfinite(determinant) || math::abs(determinant) < math::epsilonf) {
+		return luaL_error(s, "Invalid voxel edit transform");
+	}
+	const math::Mat4f inverse = math::inverse(world);
+	const math::Vec3f local(inverse * math::Vec4f(center, 1));
+	math::Vec3f extent;
+	for (int axis = 0; axis < 3; ++axis) {
+		extent[axis] = (float)radius * math::length(math::Vec3f(inverse[0][axis], inverse[1][axis], inverse[2][axis]));
+		if (!math::isfinite(local[axis]) || !math::isfinite(extent[axis])) {
+			return luaL_error(s, "Invalid voxel edit transform");
+		}
+	}
+	voxel::RawVolume &volume = *node.volume();
+	const voxel::Region &bounds = volume.region();
+	const math::Vec3f lower = math::max(math::Vec3f(bounds.getLowerCorner()), math::floor(local - extent - .5f));
+	const math::Vec3f upper = math::min(math::Vec3f(bounds.getUpperCorner()), math::ceil(local + extent - .5f));
+	if (math::any(math::greaterThan(lower, upper))) {
+		lua_pushinteger(s, 0);
+		return 1;
+	}
+	for (int axis = 0; axis < 3; ++axis) {
+		if (lower[axis] <= (float)INT_MIN || upper[axis] >= (float)INT_MAX) {
+			return luaL_error(s, "Voxel edit region exceeds integer coordinate bounds");
+		}
+	}
+	const math::Vec3i mins(lower), maxs(upper);
+	const double candidates = ((double)maxs.x - mins.x + 1) * ((double)maxs.y - mins.y + 1) *
+							  ((double)maxs.z - mins.z + 1);
+	if (candidates > ctx.remainingWork / 2 || !ctx.spendWork((size_t)candidates * 2)) {
+		return queryLimit(s);
+	}
+	const auto visit = [&](auto action) {
+		for (int z = mins.z; z <= maxs.z; ++z) {
+			for (int y = mins.y; y <= maxs.y; ++y) {
+				for (int x = mins.x; x <= maxs.x; ++x) {
+					const math::Vec3i pos(x, y, z);
+					if (voxel::isAir(volume.voxel(pos).getMaterial())) {
+						continue;
+					}
+					const math::Vec3f delta = math::Vec3f(world * math::Vec4f(x + .5f, y + .5f, z + .5f, 1)) - center;
+					if (math::dot(delta, delta) <= radius * radius) {
+						action(pos);
+					}
+				}
+			}
+		}
+	};
+	voxel::Region dirty = voxel::Region::InvalidRegion;
+	int removed = 0;
+	visit([&](const math::Vec3i &pos) {
+		dirty.accumulate(pos);
+		++removed;
+	});
+	if (removed > 0) {
+		ctx.checkDeadline();
+		auto &changes = changesFor(s, node.id());
+		const int64_t previous = changes.volume.isValid() ? changes.volume.voxels() : 0;
+		if (changes.volume.isValid()) {
+			dirty.accumulate(changes.volume);
+		}
+		if (dirty.voxels() > MaxEditVoxels - (ctx.editVoxels - previous)) {
+			return luaL_error(s, "Scene script voxel edits span too large a region in one update");
+		}
+		visit([&](const math::Vec3i &pos) { volume.setVoxel(pos, voxel::Voxel()); });
+		ctx.editVoxels += dirty.voxels() - previous;
+		changes.volume = dirty;
+	}
+	lua_pushinteger(s, removed);
+	return 1;
+}
+
 int raycast(lua_State *s) {
 	const math::Vec3f from = rayPoint(s, 1), to = rayPoint(s, 4);
 	const int ignore = lua_isnoneornil(s, 7) ? InvalidNodeId : checkedInt(s, 7, 0, INT_MAX);
@@ -5628,7 +5707,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([role])","data(name)","module(name)",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignore])"],"node":["id()","name()","uuid()","worldPosition()",
-		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
+		"property(key)","setProperty(key,value)","volume()","palette()"],"volume":["eraseSphere(x,y,z,radius)"]})json");
 	return 1;
 }
 
@@ -5650,6 +5729,7 @@ void registerSceneScriptLuaBindings(lua_State *s) {
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {
 		{"voxel", volumeVoxel<LuaAccess::SceneScript>}, {"setVoxel", setVolumeVoxel<LuaAccess::SceneScript>},
+		{"eraseSphere", eraseSphere},
 		{nullptr, nullptr}};
 	clua_registerfuncs(s, volume, VolumeMeta);
 	const luaL_Reg palette[] = {

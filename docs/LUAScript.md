@@ -237,6 +237,9 @@ With no ID, `get()` uses the active node. All node handles expose `id()`, `name(
 Model handles also support `setProperty(key, value)`,
 `volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
 `palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.
+`volume():eraseSphere(x, y, z, radius)` clears solid voxels whose centers lie inside
+a world-space sphere and returns the number cleared. The radius must be positive
+and at most 1024. The per-update work budget also limits the scan.
 Color index `-1` writes air. Edits from each update share one undo step. If a script
 raises an error, execution stops and edits it already made remain undoable.
 
