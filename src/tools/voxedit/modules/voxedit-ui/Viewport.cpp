@@ -270,12 +270,18 @@ bool Viewport::containsCanvas(const char *windowName, const math::Vec2f &positio
 }
 
 void Viewport::updateCanvasInput(const math::Vec2f &position) {
-	_sceneMgr->modifier().setSliceMode(false);
-	_sceneMgr->modifier().setSliceRegion(voxel::Region::InvalidRegion);
+	const bool playing = _sceneMgr->playScene() != nullptr;
+	if (!playing) {
+		_sceneMgr->modifier().setSliceMode(false);
+		_sceneMgr->modifier().setSliceRegion(voxel::Region::InvalidRegion);
+	}
 	const int mouseX = (int)(position.x - _canvasMin.x);
 	const int mouseY = (int)(position.y - _canvasMin.y);
 	_sceneMgr->setMousePos(mouseX, mouseY);
 	_sceneMgr->setActiveCamera(&camera(), isFixedCamera());
+	if (playing) {
+		return;
+	}
 	const math::Mat4f &worldToModel = math::inverse(_sceneMgr->worldMatrix(_renderContext.frame, _renderContext.applyTransforms()));
 	_sceneMgr->trace(_renderContext.isSceneMode(), false, worldToModel);
 	if (_renderContext.isSceneMode() && _sceneMgr->isAddNodeModeActive()) {
@@ -458,17 +464,20 @@ void Viewport::renderViewport() {
 	ImVec2 cursorPos = ImGui::GetCursorPos();
 	const float headerSize = cursorPos.y;
 	if (setupFrameBuffer(contentSize)) {
+		const bool playing = _sceneMgr->playScene() != nullptr;
 		_camera.update(_app->deltaFrameSeconds());
 
 		renderToFrameBuffer();
-		renderSlicer(contentSize);
+		if (!playing) {
+			renderSlicer(contentSize);
+		}
 		ImGui::SetCursorPos(cursorPos);
 		renderViewportImage(contentSize);
 		const ImVec2 canvasMin = ImGui::GetItemRectMin();
 		const ImVec2 canvasMax = ImGui::GetItemRectMax();
 		_canvasMin = {canvasMin.x, canvasMin.y};
 		_canvasMax = {canvasMax.x, canvasMax.y};
-		const bool modifiedRegion = renderGizmo(camera(), headerSize, contentSize);
+		const bool modifiedRegion = !playing && renderGizmo(camera(), headerSize, contentSize);
 
 		if (_sceneMgr->isLoading()) {
 			renderCenteredProgress(_("Loading"), _sceneMgr->loadingProgress(), _sceneMgr->loadingProgressText());
@@ -478,18 +487,22 @@ void Viewport::renderViewport() {
 				_sceneMgr->cancelSceneJob();
 			}
 		} else if (ImGui::IsItemHovered() && !modifiedRegion) {
-			renderCursor();
+			if (!playing) {
+				renderCursor();
+			}
 			updateViewportInput();
 			_hovered = true;
 		}
 
-		dragAndDrop();
+		if (!playing) {
+			dragAndDrop();
+		}
 	}
 	renderSceneJobQueue(*_sceneMgr.get());
 }
 
 void Viewport::renderHud() {
-	if (!_visible || !_viewportHud->boolVal()) {
+	if (!_visible || !_viewportHud->boolVal() || _sceneMgr->playScene()) {
 		return;
 	}
 	const ImVec2 contentSize(_camera.size().x, _camera.size().y);
@@ -695,6 +708,9 @@ void Viewport::renderMenuBar(command::CommandExecutionListener *listener) {
 		menuBarRenderModeToggle();
 		menuBarView(listener);
 		menuBarRecentColors();
+		if (_sceneMgr->playScene() && ImGui::SmallButton(_("Stop"))) {
+			_sceneMgr->stopScenePlay();
+		}
 
 		ImGui::EndMenuBar();
 	}

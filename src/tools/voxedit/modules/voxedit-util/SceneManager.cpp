@@ -2145,6 +2145,7 @@ bool SceneManager::mementoStateExecute(const memento::MementoState &s, bool isRe
 }
 
 void SceneManager::beforeSceneMutation(bool keepParticlePreview) {
+	stopScenePlay();
 	if (!keepParticlePreview) {
 		stopParticlePreview();
 	}
@@ -4051,10 +4052,14 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.frame = _currentFrameIdx;
 	const bool particlePreview = hasParticlePreview();
 	const auto previousMode = renderContext.renderMode;
-	if (particlePreview) {
+	if (particlePreview || _playScene) {
 		renderContext.renderMode = voxelrender::RenderMode::Scene;
 	}
 	renderContext.sceneGraph = renderContext.isEditMode() ? &_modifier->renderSceneGraph() : &_sceneGraph;
+	if (_playScene) {
+		renderContext.sceneGraph = _playScene;
+		renderContext.frame = _playFrame;
+	}
 
 	const bool renderScene = (renderMask & RenderScene) != 0u;
 	if (renderScene) {
@@ -4072,7 +4077,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.applyBloom();
 	renderContext.beginOverlays();
 
-	const bool renderUI = (renderMask & RenderUI) != 0u;
+	const bool renderUI = (renderMask & RenderUI) != 0u && !_playScene;
 	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels) {
 		_modifier->renderGridPlane(camera);
 	}
@@ -4091,6 +4096,10 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		renderContext.endFrame();
 	}
 	renderContext.renderMode = previousMode;
+	if (_playScene) {
+		renderContext.sceneGraph = nullptr;
+		renderContext.frame = _currentFrameIdx;
+	}
 }
 
 int SceneManager::toNodeId(const command::CommandArgs& args, int defaultVal, const core::String &name) const {
@@ -4568,7 +4577,7 @@ void SceneManager::construct() {
 
 	command::Command::registerCommand("mouse_node_lock")
 		.setHandler([&] (const command::CommandArgs&) {
-			if (_camera == nullptr) {
+			if (_camera == nullptr || _playScene) {
 				return;
 			}
 			const math::Ray &ray = _camera->mouseRay(_mouseCursor);
@@ -5828,6 +5837,9 @@ bool SceneManager::isCreateReferencePressed() const {
 }
 
 void SceneManager::createReferenceFromGizmo() {
+	if (_playScene) {
+		return;
+	}
 	const int nodeId = activeNode();
 	scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId);
 	if (node == nullptr || !node->isModelNode()) {
@@ -5888,7 +5900,7 @@ const AddNodePreview &SceneManager::addNodePreview() const {
 }
 
 bool SceneManager::blocksSceneMouseInteraction() const {
-	return _viewportGizmoActive || _viewportHudHovered;
+	return _playScene || _viewportGizmoActive || _viewportHudHovered;
 }
 
 void SceneManager::resetViewportMouseBlock() {
@@ -6471,6 +6483,7 @@ void SceneManager::setPlaybackSpeed(float speed) {
 }
 
 bool SceneManager::startParticlePreview(const core::UUID &emitter) {
+	stopScenePlay();
 	stopParticlePreview();
 	const scenegraph::SceneGraphNode *node = _sceneGraph.findNodeByUUID(emitter);
 	if (!node || !node->isParticleEmitterNode() || isLoading() || isLocked() ||
@@ -6590,9 +6603,15 @@ bool SceneManager::update(double nowSeconds) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	}
-	if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
+	if (_playScene && !canRunSceneScript()) {
+		stopScenePlay();
+	}
+	const int scriptTimeoutMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
+	if (_playScene) {
+		updateScenePlay(scriptTimeoutMillis);
+	} else if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
-		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal());
+		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), scriptTimeoutMillis);
 		const auto &changes = _sceneGraph.scriptChanges();
 		if (!changes.empty()) {
 			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");
@@ -6620,15 +6639,14 @@ bool SceneManager::update(double nowSeconds) {
 	video::Camera *camera = activeCamera();
 	scenegraph::FrameIndex frameIdx = currentFrame();
 	// TODO: Set to InvalidFrameIndex if transforms should not get applied
-	_camMovement->update(_nowSeconds, camera, _sceneGraph, frameIdx);
-	_modifier->update(nowSeconds, camera);
-
-	_sceneGraph.updateTransforms();
-	updateDirtyRendererStates();
-
-	// Resolve pending edit-session or draft work before mesh extraction so the
-	// renderer does not read a volume that is about to change.
-	_modifier->flushPendingBrushChanges();
+	_camMovement->update(_nowSeconds, camera, _playScene ? *_playScene : _sceneGraph, _playScene ? _playFrame : frameIdx);
+	if (!_playScene) {
+		_modifier->update(nowSeconds, camera);
+		_sceneGraph.updateTransforms();
+		updateDirtyRendererStates();
+		// Resolve pending edit-session or draft work before mesh extraction.
+		_modifier->flushPendingBrushChanges();
+	}
 
 	_sceneRenderer->update();
 	setGridResolution(parseGridResolution(_gridSize->strVal()));
@@ -6670,12 +6688,15 @@ bool SceneManager::update(double nowSeconds) {
 		_camMovement->rotate(*_camera, (float)_mouseCursorDelta.x, (float)_mouseCursorDelta.y);
 	}
 
-	animateFrames(nowSeconds);
+	if (!_playScene) {
+		animateFrames(nowSeconds);
+	}
 	autosave();
 	return loadedNewScene;
 }
 
 void SceneManager::shutdown() {
+	stopScenePlay();
 	stopParticlePreview();
 	if (_initialized > 0) {
 		--_initialized;
@@ -7789,6 +7810,7 @@ bool SceneManager::nodeSetLuaData(const core::UUID &nodeUUID, const core::String
 }
 
 void SceneManager::resetSceneScript() {
+	stopScenePlay();
 	_sceneGraph.resetScript();
 }
 
@@ -7805,7 +7827,70 @@ void SceneManager::setSceneScriptEnabled(bool enabled) {
 }
 
 const core::String &SceneManager::sceneScriptError() const {
-	return _sceneGraph.scriptError();
+	return _playScene ? _playScene->scriptError() : _sceneGraph.scriptError();
+}
+
+double SceneManager::sceneScriptLastUpdateMillis() const {
+	return _playScene ? _playScene->scriptLastUpdateMillis() : _sceneGraph.scriptLastUpdateMillis();
+}
+
+bool SceneManager::canStartScenePlay() const {
+	return !_playScene && hasSceneScript() && canRunSceneScript() && !isLoading() && !isLocked() &&
+		   !_lsystemRunning && !_luaApi->scriptStillRunning() && !_modifier->isLocked() &&
+		   !_modifier->isEditActive() && !_modifier->hasDraft();
+}
+
+bool SceneManager::startScenePlay() {
+	if (!canStartScenePlay()) {
+		return false;
+	}
+	auto scene = _sceneGraph.clone();
+	if (!scene) {
+		return false;
+	}
+	scene->setScriptEnabled(true);
+	if (!scene->scriptEnabled()) {
+		return false;
+	}
+	scene->updateTransforms();
+	stopParticlePreview();
+	_playSavedSlice = sliceRegion();
+	_sceneRenderer->clear();
+	_playScene = scene.release();
+	_playFrame = currentFrame();
+	_playTime = _playRemainder = 0.0;
+	_modifier->lock();
+	return true;
+}
+
+void SceneManager::stopScenePlay() {
+	if (!_playScene) {
+		return;
+	}
+	_sceneRenderer->clear();
+	setSliceRegion(_playSavedSlice);
+	// Drop renderer references before deleting the preview volumes.
+	_sceneRenderer->update();
+	_playScene.deallocate();
+	_modifier->unlock();
+}
+
+void SceneManager::updateScenePlay(int timeoutMillis) {
+	constexpr double step = 1.0 / 60.0;
+	constexpr double maxCatchUpSeconds = 4.0 * step;
+	_playRemainder = core_min(_playRemainder + core_max(0.0, deltaSeconds()), maxCatchUpSeconds);
+	double remainingMillis = timeoutMillis;
+	while (_playRemainder + 1e-9 >= step && remainingMillis >= 1.0 && _playScene->scriptError().empty()) {
+		_playRemainder = core_max(0.0, _playRemainder - step);
+		_playTime += step;
+		_playScene->tick(step, _playTime, _playFrame, (int)remainingMillis);
+		remainingMillis -= core_max(0.0, _playScene->scriptLastUpdateMillis());
+		for (const auto *entry : _playScene->scriptChanges()) {
+			if (entry->value.volume.isValid()) {
+				_sceneRenderer->updateNodeRegion(_playScene->uuid(entry->key), entry->value.volume);
+			}
+		}
+	}
 }
 
 bool SceneManager::nodeSetIKConstraint(int nodeId, const scenegraph::IKConstraint &constraint) {

@@ -109,7 +109,7 @@ if (USE_IMGUITESTENGINE)
 		VoxEdit.h VoxEdit.cpp VoxEditInput.cpp
 		VoxEditTest.cpp
 	)
-	engine_add_executable(TARGET tests-voxedit SRCS ${TEST_SRCS} FILES ${FILES} NOINSTALL DESCRIPTION "Voxel Editor Tests")
+	engine_add_executable(TARGET tests-voxedit SRCS ${TEST_SRCS} FILES ${FILES} tests/scene-play.vengi NOINSTALL DESCRIPTION "Voxel Editor Tests")
 	engine_target_link_libraries(TARGET tests-voxedit DEPENDENCIES voxedit-ui voxedit-util)
 	add_test(NAME tests-voxedit COMMAND $<TARGET_FILE:tests-voxedit> WORKING_DIRECTORY "$<TARGET_FILE_DIR:tests-voxedit>")
 	if (USE_SANITIZERS AND LINUX)

@@ -189,6 +189,7 @@ set(TEST_FILES
 	tests/test-merge2.vengi
 	tests/test-palette-in.png
 	tests/rgb_small.vox
+	tests/scene-play.vengi
 )
 set(TEST_LUA_SRCS
 	selectionmodes/slope.lua

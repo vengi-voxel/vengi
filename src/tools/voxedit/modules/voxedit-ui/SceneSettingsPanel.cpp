@@ -99,8 +99,9 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		ImGui::Separator();
 		ImGui::TextUnformatted(_("Scene Script"));
 
+			const bool playing = _sceneMgr->playScene() != nullptr;
 		bool scriptEnabled = _sceneMgr->sceneScriptEnabled();
-		ImGui::BeginDisabled(!_sceneMgr->canRunSceneScript() || !_sceneMgr->hasSceneScript());
+			ImGui::BeginDisabled(playing || !_sceneMgr->canRunSceneScript() || !_sceneMgr->hasSceneScript());
 		if (ImGui::Checkbox(_("Enable scene script"), &scriptEnabled)) {
 			_sceneMgr->setSceneScriptEnabled(scriptEnabled);
 		}
@@ -110,6 +111,20 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 									? _("Enable only scripts and embedded modules you trust. Changes require approval again.")
 									: _("Scene scripts run on the host."));
 		}
+
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!playing && !_sceneMgr->canStartScenePlay());
+			if (ImGui::Button(playing ? _("Stop") : _("Play"))) {
+				if (playing) {
+					_sceneMgr->stopScenePlay();
+				} else if (!_sceneMgr->startScenePlay()) {
+					Log::warn("Could not start scene play");
+				}
+			}
+			ImGui::EndDisabled();
+			if (!playing) {
+				ImGui::SetItemTooltipUnformatted(_("Run trusted embedded Lua on a temporary copy of this scene"));
+			}
 
 		if (ImGui::IconButton(ICON_LC_CODE, _("Edit scene script"))) {
 			core::String script = _sceneMgr->sceneScript();
@@ -136,7 +151,7 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 		if (_sceneMgr->hasSceneScript()) {
 			const int limitMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
-			const double lastUpdateMillis = graph.scriptLastUpdateMillis();
+				const double lastUpdateMillis = _sceneMgr->sceneScriptLastUpdateMillis();
 			if (lastUpdateMillis >= 0.0) {
 				ImGui::Text(_("Last scene script update %.2f ms (limit %d ms)"), lastUpdateMillis, limitMillis);
 			} else {

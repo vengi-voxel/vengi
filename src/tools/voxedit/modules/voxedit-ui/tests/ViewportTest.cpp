@@ -268,6 +268,61 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		brush.setRadius(0);
 	};
 
+	IM_REGISTER_TEST(engine, testCategory(), "scene play stop")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		io::FileDescription file;
+		file.set("scene-play.vengi");
+		IM_CHECK(_sceneMgr->load(file));
+		for (int i = 0; i < 300 && _sceneMgr->isLoading(); ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(_sceneMgr->hasSceneScript());
+		IM_CHECK(!_sceneMgr->sceneScriptEnabled());
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		Viewport *viewport = viewportById(_app, viewportSceneMode(ctx, _app));
+		IM_CHECK(viewport != nullptr);
+		viewport->resetCamera();
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		const auto readViewport = [ctx, viewport](const char *name) -> image::ImagePtr {
+			const auto result = core::make_shared<image::ImagePtr>();
+			if (!app::runOnMainThread([viewport, result, name]() { *result.get() = viewport->renderToImage(name); }, false)) {
+				return {};
+			}
+			ctx->Yield(3);
+			return *result.get();
+		};
+		ctx->Yield(6);
+		const image::ImagePtr authored = readViewport("scene-play-authored");
+		IM_CHECK(authored && authored->data());
+		const auto *wall = _sceneMgr->sceneGraph().findNodeByName("Wall");
+		IM_CHECK(wall != nullptr);
+		const math::Vec3i sample(11, 4, 10);
+		IM_CHECK(!voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+
+		ctx->ItemClick("Play");
+		IM_CHECK(_sceneMgr->playScene() != nullptr);
+		const voxel::RawVolume *preview = _sceneMgr->playScene()->node(wall->id()).volume();
+		IM_CHECK(preview != wall->volume());
+		for (int i = 0; i < 1000 && !voxel::isAir(preview->voxel(sample).getMaterial()); ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK_STR_EQ(_sceneMgr->sceneScriptError().c_str(), "");
+		IM_CHECK(voxel::isAir(preview->voxel(sample).getMaterial()));
+		ctx->Yield(6);
+		const image::ImagePtr playing = readViewport("scene-play-running");
+		IM_CHECK(playing && playing->data() && playing->size() == authored->size());
+		const size_t bytes = (size_t)authored->width() * authored->height() * authored->components();
+		IM_CHECK(core_memcmp(authored->data(), playing->data(), bytes) != 0);
+
+		ctx->ItemClick("Stop");
+		ctx->Yield(6);
+		IM_CHECK(_sceneMgr->playScene() == nullptr);
+		IM_CHECK(!voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+		const image::ImagePtr restored = readViewport("scene-play-stopped");
+		IM_CHECK(restored && restored->data() && restored->size() == authored->size());
+		IM_CHECK(core_memcmp(authored->data(), restored->data(), bytes) == 0);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "transform draft render")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(activateViewportEditMode(ctx, _app));

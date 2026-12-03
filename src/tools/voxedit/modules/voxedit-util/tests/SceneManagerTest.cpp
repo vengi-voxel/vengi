@@ -365,6 +365,50 @@ TEST_F(SceneManagerTest, testSceneScriptPositionIsUndoable) {
 	EXPECT_EQ(initial, _sceneMgr->sceneGraph().transformForFrame(node, 5).worldTranslation());
 }
 
+TEST_F(SceneManagerTest, testScenePlayDiscardsChangesAndRestartsFresh) {
+	io::FileDescription file;
+	file.set("scene-play.vengi");
+	ASSERT_TRUE(_sceneMgr->load(file));
+	ASSERT_TRUE(sceneMgr()->finishFileLoad());
+	const scenegraph::SceneGraph &original = _sceneMgr->sceneGraph();
+	const auto *wall = original.findNodeByName("Wall");
+	const auto *cutter = original.findNodeByName("Cutter");
+	ASSERT_NE(nullptr, wall);
+	ASSERT_NE(nullptr, cutter);
+	const math::Vec3i sample(18, 4, 10);
+	ASSERT_FALSE(voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+	const math::Vec3f startPosition = cutter->transform().localTranslation();
+	const size_t mementoCount = _sceneMgr->mementoHandler().stateSize();
+	ASSERT_FALSE(_sceneMgr->sceneScriptEnabled());
+	ASSERT_TRUE(_sceneMgr->startScenePlay());
+	ASSERT_TRUE(_sceneMgr->modifier().isLocked());
+	EXPECT_TRUE(_sceneMgr->blocksSceneMouseInteraction());
+	for (int i = 1; i <= 120; ++i) {
+		_sceneMgr->update(i / 60.0);
+	}
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	const auto *playing = _sceneMgr->playScene();
+	ASSERT_NE(nullptr, playing);
+	EXPECT_TRUE(voxel::isAir(playing->node(wall->id()).volume()->voxel(sample).getMaterial()));
+	EXPECT_GT(playing->node(cutter->id()).transform().localTranslation().x, 18.0f);
+	EXPECT_FALSE(voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+	EXPECT_EQ(startPosition, cutter->transform().localTranslation());
+	EXPECT_EQ(mementoCount, _sceneMgr->mementoHandler().stateSize());
+	EXPECT_FALSE(_sceneMgr->dirty());
+
+	_sceneMgr->stopScenePlay();
+	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_FALSE(_sceneMgr->modifier().isLocked());
+	EXPECT_FALSE(_sceneMgr->blocksSceneMouseInteraction());
+	ASSERT_TRUE(_sceneMgr->startScenePlay());
+	EXPECT_EQ(startPosition, _sceneMgr->playScene()->node(cutter->id()).transform().localTranslation());
+	EXPECT_FALSE(voxel::isAir(_sceneMgr->playScene()->node(wall->id()).volume()->voxel(sample).getMaterial()));
+	ASSERT_TRUE(_sceneMgr->load(file));
+	ASSERT_TRUE(sceneMgr()->finishFileLoad());
+	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+}
+
 TEST_F(SceneManagerTest, testSceneScriptTimeoutHonorsCVar) {
 	const core::VarPtr timeout = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis);
 	ASSERT_EQ(100, timeout->intVal());
