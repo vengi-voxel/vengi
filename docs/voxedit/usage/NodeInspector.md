@@ -12,3 +12,9 @@ Double-click an embedded image Data node in the Scene panel to preview it. VoxEd
 uses the MIME type to identify the image, so a PNG sprite can be previewed even
 when its node name has no file extension. Images up to 2048 pixels per side can
 be previewed. The Data node stays selected for the Scene View gizmo.
+
+Drop an image from the Images panel onto an image Data node or an empty Data
+node to store the image as a PNG. **Copy image from** in the preview copies the
+contents of an existing image Data node into the selected node. Both operations
+keep the target's UUID and support Undo. Any emitter referencing that UUID sees
+the replacement.

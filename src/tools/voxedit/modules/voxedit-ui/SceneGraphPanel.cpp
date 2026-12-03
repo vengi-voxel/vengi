@@ -11,6 +11,7 @@
 #include "core/Optional.h"
 #include "core/StringUtil.h"
 #include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
 #include "io/File.h"
 #include "io/Filesystem.h"
 #include "io/FormatDescription.h"
@@ -33,21 +34,40 @@
 #include "voxedit-util/SceneManager.h"
 #include "voxelformat/VolumeFormat.h"
 #include "voxelrender/RenderUtil.h"
+#include "voxelui/DragAndDropPayload.h"
 #include "math/Vec4f.h"
 
 namespace voxedit {
 
-static const io::FormatDescription *dataImageFormat(const scenegraph::SceneGraphNode &node) {
-	if (!node.isDataNode()) {
-		return nullptr;
+bool imageDataCombo(const scenegraph::SceneGraph &graph, const char *label, const char *preview,
+					core::UUID &selected, bool allowNone, const core::UUID &exclude) {
+	bool changed = false;
+	if (!ImGui::BeginCombo(label, preview)) {
+		return changed;
 	}
-	const core::String &mime = node.property("mimetype");
-	for (const io::FormatDescription *format = io::format::images(); format->valid(); ++format) {
-		if (mime == format->mimetype) {
-			return format;
+	if (allowNone && ImGui::Selectable(_("None"), !selected.isValid())) {
+		selected = core::UUID{};
+		changed = true;
+	}
+	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Data); it != graph.end(); ++it) {
+		const scenegraph::SceneGraphNode &node = *it;
+		if (!node.imageDataFormat() || !node.hasBlobData() || node.uuid() == exclude) {
+			continue;
 		}
+		core::String path = node.name();
+		for (const auto *parent = graph.parentNode(node); parent && parent->id() != graph.root().id();
+			 parent = graph.parentNode(*parent)) {
+			path = parent->name() + "/" + path;
+		}
+		path += "##" + node.uuid().str();
+		if (ImGui::Selectable(path.c_str(), node.uuid() == selected)) {
+			selected = node.uuid();
+			changed = true;
+		}
+		ImGui::SetItemTooltip("%s", node.uuid().str().c_str());
 	}
-	return nullptr;
+	ImGui::EndCombo();
+	return changed;
 }
 
 static void commandNodeMenu(const char *icon, const char *title, const char *command, int nodeId,
@@ -312,7 +332,7 @@ void SceneGraphPanel::updateLuaEditor() {
 
 void SceneGraphPanel::updateImagePreview() {
 	const scenegraph::SceneGraphNode *node = _imagePreviewOpen ? _sceneMgr->sceneGraphNodeByUUID(_imageNode) : nullptr;
-	const io::FormatDescription *format = node ? dataImageFormat(*node) : nullptr;
+	const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
 	if (!format) {
 		_imagePreviewOpen = false;
 		_imageFormat = nullptr;
@@ -320,7 +340,6 @@ void SceneGraphPanel::updateImagePreview() {
 		_imageBlob.release();
 		return;
 	}
-	constexpr int MaxImageDimension = 2048;
 	const auto &blob = node->blobData();
 	if (_imageFormat != format || _imageBlob != blob) {
 		_imageTexture.release();
@@ -329,7 +348,7 @@ void SceneGraphPanel::updateImagePreview() {
 		if (blob && blob->size() <= scenegraph::SceneGraphNode::MaxBlobBytes) {
 			const core::String filename = "preview" + format->mainExtension(true);
 			const image::ImagePtr image =
-				image::loadImageLimited(filename, blob->data(), (int)blob->size(), MaxImageDimension);
+				image::loadImageLimited(filename, blob->data(), (int)blob->size(), image::MaxEmbeddedImageDimension);
 			if (image) {
 				_imageTexture = video::createTextureFromImage(image);
 			}
@@ -343,6 +362,18 @@ void SceneGraphPanel::updateImagePreview() {
 	const core::String title =
 		core::String::format(ICON_LC_FILE_IMAGE " %s: %s###dataImagePreview", _("Image Data"), node->name().c_str());
 	if (ImGui::Begin(title.c_str(), &_imagePreviewOpen)) {
+		core::UUID sourceUUID;
+		const auto &graph = _sceneMgr->sceneGraph();
+		ImGui::BeginDisabled(node->locked() || _sceneMgr->isLocked());
+		if (imageDataCombo(graph, _("Copy image from"), _("Select an image"), sourceUUID, false, _imageNode)) {
+			const scenegraph::SceneGraphNode &source = graph.node(sourceUUID);
+			_imageEditError = _sceneMgr->nodeSetImageData(_imageNode, *source.imageDataFormat(), source.blobData())
+								  ? "" : _("Could not replace the image.");
+		}
+		ImGui::EndDisabled();
+		if (!_imageEditError.empty()) {
+			ImGui::TextWrapped("%s", _imageEditError.c_str());
+		}
 		if (_imageTexture) {
 			const float width = (float)_imageTexture->width();
 			const float height = (float)_imageTexture->height();
@@ -352,7 +383,8 @@ void SceneGraphPanel::updateImagePreview() {
 				ImGui::Image(_imageTexture->handle(), ImVec2(width * scale, height * scale));
 			}
 		} else {
-			ImGui::TextWrapped(_("Could not preview the image. Maximum size is %d pixels per side."), MaxImageDimension);
+			ImGui::TextWrapped(_("Could not preview the image. Maximum size is %d pixels per side."),
+							   image::MaxEmbeddedImageDimension);
 		}
 	}
 	ImGui::End();
@@ -460,7 +492,7 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		ImGui::TableNextColumn();
 
 		const bool luaData = node.isLuaDataNode();
-		const bool imageData = dataImageFormat(node) != nullptr;
+		const bool imageData = node.imageDataFormat() != nullptr;
 		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE : nodeIcon(node.type());
 		char name[256];
 		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
@@ -515,6 +547,7 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 					_imageNode = node.uuid();
 					_imagePreviewOpen = true;
 					_focusImagePreview = true;
+					_imageEditError.clear();
 				}
 			}
 		}
@@ -538,6 +571,24 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 				_dragDropSourceNodeUUID = *(const core::UUID *)payload->Data;
 				_dragDropTargetNodeUUID = node.uuid();
 				_popupDragAndDrop = true;
+			}
+			if (node.isDataNode() && !node.locked() && !_sceneMgr->isLocked() &&
+				(imageData || (!node.hasBlobData() && !luaData))) {
+				if (const image::ImagePtr image = voxelui::dragdrop::acceptImagePayload()) {
+					io::BufferedReadWriteStream png;
+					const bool encoded = image->width() <= image::MaxEmbeddedImageDimension &&
+										 image->height() <= image::MaxEmbeddedImageDimension && image->writePNG(png);
+					if (encoded && png.size() > 0 && png.size() <= (int64_t)scenegraph::SceneGraphNode::MaxBlobBytes) {
+						auto bytes = core::make_shared<scenegraph::BlobData>((size_t)png.size());
+						core_memcpy(bytes->data(), png.getBuffer(), bytes->size());
+						_dataImportError.clear();
+						if (!_sceneMgr->nodeSetImageData(node.uuid(), io::format::png(), bytes)) {
+							_dataImportError = _("Could not replace the image.");
+						}
+					} else {
+						_dataImportError = _("Could not replace the image. PNG data must fit in 1 MiB.");
+					}
+				}
 			}
 			ImGui::EndDragDropTarget();
 		}

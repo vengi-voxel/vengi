@@ -350,8 +350,7 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		dropSwatch(1, "appearance-section/Birth color/##ColorButton", Parameter::Red);
 	};
 
-	ImGuiTest *spriteTest = IM_REGISTER_TEST(engine, testCategory(), "manage embedded PNG sprites");
-	spriteTest->TestFunc = [=](ImGuiTestContext *ctx) {
+	IM_REGISTER_TEST(engine, testCategory(), "manage shared sprite images")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
 		ctx->MenuClick("File/New particle");
@@ -375,51 +374,50 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(io::Filesystem::sysWrite(srcPath, png.getBuffer(), png.size()));
 		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homePath().str());
 		ctx->Yield();
-		IM_CHECK_EQ(_settings.value(Parameter::Shape), (float)particle::Shape::Sprite);
-		ctx->ItemClick("appearance-section/Import or replace PNG");
+		ctx->ItemClick("appearance-section/Import PNG");
 		IM_CHECK(focusWindow(ctx, "Select a file"));
 		ctx->ItemClick("**/test-sprite.png");
 		ctx->ItemClick("Open");
 		ctx->Yield(2);
-		const char *name = "test-sprite.png";
-		IM_CHECK_EQ(_settings.sprite, name);
-		IM_CHECK_EQ(emitterNode(_emitter)->sprite(), name);
-		const scenegraph::SceneGraphNodeBlobData &blobData = emitterNode(_emitter)->blobData();
-		IM_CHECK((bool)blobData);
-		IM_CHECK_EQ(blobData->size(), (size_t)png.size());
-		IM_CHECK_EQ(core_memcmp(blobData->data(), png.getBuffer(), blobData->size()), 0);
-		const uint8_t replacedPixel[] = {20, 180, 240, 255};
-		io::BufferedReadWriteStream replacedPng;
-		IM_CHECK(image::Image::writePNG(replacedPng, replacedPixel, 1, 1, 4));
-		IM_CHECK(io::Filesystem::sysWrite(srcPath, replacedPng.getBuffer(), replacedPng.size()));
-		IM_CHECK(focusWindow(ctx, id));
-		ctx->SetRef(settings);
-		ctx->ItemClick("appearance-section/Import or replace PNG");
-		IM_CHECK(focusWindow(ctx, "Select a file"));
-		ctx->ItemClick("**/test-sprite.png");
-		ctx->ItemClick("Open");
-		ctx->Yield(2);
-		const scenegraph::SceneGraphNodeBlobData &replacedData = emitterNode(_emitter)->blobData();
-		IM_CHECK((bool)replacedData);
-		IM_CHECK_EQ(replacedData->size(), (size_t)replacedPng.size());
-		IM_CHECK_EQ(core_memcmp(replacedData->data(), replacedPng.getBuffer(), replacedData->size()), 0);
+
+		const core::UUID emitterUUID = _emitter;
+		const core::UUID imageUUID = emitterNode(emitterUUID)->spriteUUID();
+		IM_CHECK(imageUUID.isValid());
+		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		const scenegraph::SceneGraphNode *source = graph.findNodeByUUID(imageUUID);
+		IM_CHECK(source && source->isDataNode());
+		IM_CHECK(!emitterNode(emitterUUID)->hasBlobData());
+		const size_t dataCount = graph.size(scenegraph::SceneGraphNodeType::Data);
+		IM_CHECK_EQ(source->blobData()->size(), (size_t)png.size());
+		IM_CHECK_EQ(core_memcmp(source->blobData()->data(), png.getBuffer(), png.size()), 0);
+
 		IM_CHECK(focusWindow(ctx, id));
 		ctx->SetRef(settings);
 		ctx->ItemClick("appearance-section/Export PNG");
 		IM_CHECK(saveFile(ctx, "sprite-copy.png"));
 		const io::FilePtr copyFile = fs->open(dstPath);
 		IM_CHECK(copyFile);
-		IM_CHECK_EQ(copyFile->length(), replacedPng.size());
+		IM_CHECK_EQ(copyFile->length(), png.size());
+
 		IM_CHECK(focusWindow(ctx, id));
 		ctx->SetRef(settings);
-		ctx->ItemClick("appearance-section/Remove PNG");
-		IM_CHECK(!emitterNode(_emitter)->hasBlobData());
-		IM_CHECK(_sceneMgr->undo());
-		const scenegraph::SceneGraphNodeBlobData &restoredData = emitterNode(_emitter)->blobData();
-		IM_CHECK((bool)restoredData);
-		IM_CHECK_EQ(restoredData->size(), (size_t)replacedPng.size());
-		IM_CHECK_EQ(core_memcmp(restoredData->data(), replacedPng.getBuffer(), restoredData->size()), 0);
+		ctx->ItemClick("appearance-section/Sprite image");
+		ctx->ItemClick("//$FOCUSED/None");
+		ctx->Yield();
+		IM_CHECK(!emitterNode(emitterUUID)->spriteUUID().isValid());
+		IM_CHECK_EQ(graph.size(scenegraph::SceneGraphNodeType::Data), dataCount);
+		ctx->ItemClick("appearance-section/Sprite image");
+		const core::String choice = "//$FOCUSED/test-sprite.png##" + imageUUID.str();
+		ctx->ItemClick(choice.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(emitterNode(emitterUUID)->spriteUUID(), imageUUID);
+		duplicateEmitter();
+		ctx->Yield();
+		IM_CHECK(_emitter != emitterUUID);
+		IM_CHECK_EQ(emitterNode(_emitter)->spriteUUID(), imageUUID);
+		IM_CHECK_EQ(graph.size(scenegraph::SceneGraphNodeType::Data), dataCount);
 	};
+
 }
 
 } // namespace voxedit

@@ -7,7 +7,17 @@
 #include "IconsLucide.h"
 #include "scenegraph/SceneGraphNodeType.h"
 
+namespace core {
+class UUID;
+}
+namespace scenegraph {
+class SceneGraph;
+}
+
 namespace voxedit {
+
+bool imageDataCombo(const scenegraph::SceneGraph &graph, const char *label, const char *preview,
+					core::UUID &selected, bool allowNone, const core::UUID &exclude);
 
 inline const char *nodeIcon(scenegraph::SceneGraphNodeType type) {
 	switch (type) {
