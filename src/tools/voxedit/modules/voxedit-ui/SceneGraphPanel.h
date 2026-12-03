@@ -52,6 +52,7 @@ private:
 	core::String _savedLuaText;
 	bool _focusLuaEditor = false;
 	core::String _dataImportError;
+	core::String _imageEditError;
 	core::UUID _imageNode;
 	scenegraph::SceneGraphNodeBlobData _imageBlob;
 	const io::FormatDescription *_imageFormat = nullptr;

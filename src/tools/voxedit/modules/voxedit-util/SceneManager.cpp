@@ -935,15 +935,23 @@ bool SceneManager::import(const core::String& file) {
 		return false;
 	}
 
+	beforeSceneMutation();
+	memento::ScopedMementoGroup mementoGroup(*_mementoHandler, "import");
 	scenegraph::SceneGraphNode groupNode(scenegraph::SceneGraphNodeType::Group);
 	groupNode.setName(core::string::extractFilename(file));
-	const math::Vec3i &centerOffset = newSceneGraph.sceneRegion().getDimensionsInVoxels() / 2;
+	const voxel::Region &region = newSceneGraph.sceneRegion();
+	const math::Vec3i centerOffset = region.isValid() ? region.getDimensionsInVoxels() / 2 : math::Vec3i(0);
 	groupNode.transform(0).setLocalTranslation(referencePosition() - centerOffset);
 	int importGroupNodeId = _sceneGraph.emplace(core::move(groupNode), activeNode());
-	_sceneGraph.updateTransforms();
-	return scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this] (int nodeId) {
+	if (importGroupNodeId == InvalidNodeId) {
+		return false;
+	}
+	onNewNodeAdded(importGroupNodeId, false);
+	const size_t previousSize = _sceneGraph.nodes().size();
+	scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this] (int nodeId) {
 		onNewNodeAdded(nodeId, false);
-	}) > 0;
+	});
+	return _sceneGraph.nodes().size() > previousSize;
 }
 
 bool SceneManager::importDirectory(const core::String& directory, const io::FormatDescription *format, int depth) {
@@ -7638,32 +7646,61 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 	node.properties() = properties;
 	node.setBlobData(blobData);
 	_sceneGraph.invalidateScriptApproval();
-	if (node.isParticleEmitterNode()) {
+	if (node.isParticleEmitterNode() || node.isDataNode()) {
 		_particlePreview.stop();
 	}
 	_mementoHandler->markNodePropertyChange(_sceneGraph, node);
 	markDirty();
 }
 
-bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
-										 const scenegraph::SceneGraphNodeBlobData &blobData) {
+bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::UUID &spriteUUID) {
+	beforeSceneMutation(true);
 	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
-	if (!node || !node->isParticleEmitterNode()) {
+	if (!node || !node->isParticleEmitterNode() || node->locked() || isLocked()) {
 		return false;
 	}
-	beforeSceneMutation(true);
-	node = sceneGraphNodeByUUID(nodeUUID);
-	if (!node || !node->isParticleEmitterNode() || isLocked()) {
-		return false;
+	if (spriteUUID.isValid()) {
+		const scenegraph::SceneGraphNode *image = sceneGraphNodeByUUID(spriteUUID);
+		if (!image || !image->imageDataFormat() || !image->hasBlobData()) {
+			return false;
+		}
 	}
 	scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*node);
-	const bool changed = emitter.setSprite(sprite) || emitter.blobData() != blobData;
-	emitter.setBlobData(blobData);
-	_particlePreview.stop();
+	bool changed = emitter.setSpriteUUID(spriteUUID);
+	changed |= emitter.setSprite("");
+	changed |= emitter.hasBlobData();
+	emitter.clearBlobData();
 	if (changed) {
+		_particlePreview.stop();
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();
 	}
+	return true;
+}
+
+bool SceneManager::nodeSetImageData(const core::UUID &nodeUUID, const io::FormatDescription &format,
+								   const scenegraph::SceneGraphNodeBlobData &blobData) {
+	if (!blobData || blobData->empty() || blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		return false;
+	}
+	beforeSceneMutation(true);
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || !node->isDataNode() || node->locked() || isLocked()) {
+		return false;
+	}
+	const auto *currentFormat = node->imageDataFormat();
+	if (!currentFormat && (node->hasBlobData() || node->isLuaDataNode())) {
+		return false;
+	}
+	const auto &currentBlob = node->blobData();
+	const core::String mime = format.mimeType();
+	if (node->property("mimetype") == mime && currentBlob && currentBlob->size() == blobData->size() &&
+		core_memcmp(currentBlob->data(), blobData->data(), blobData->size()) == 0) {
+		return true;
+	}
+	auto properties = node->properties();
+	properties.put("mimetype", mime);
+	nodeReplaceProperties(*node, properties, blobData);
 	return true;
 }
 

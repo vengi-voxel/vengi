@@ -929,8 +929,9 @@ public:
 	bool nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties);
 	void nodeReplaceProperties(scenegraph::SceneGraphNode &node, const scenegraph::SceneGraphNodeProperties &properties,
 							   const scenegraph::SceneGraphNodeBlobData &blobData);
-	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
-							   const scenegraph::SceneGraphNodeBlobData &blobData = {});
+	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::UUID &spriteUUID);
+	bool nodeSetImageData(const core::UUID &nodeUUID, const io::FormatDescription &format,
+						  const scenegraph::SceneGraphNodeBlobData &blobData);
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
 	core::String sceneScript() const;
 	bool hasSceneScript() const;
