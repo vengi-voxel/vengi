@@ -248,6 +248,7 @@ void KeyBindingHandler::saveKeybindings(int version) {
 # * editing (model, scene and game)
 # * scenegizmo / editgizmo (while the gizmo is hovered)
 # * particle (while the Particle Editor is hovered)
+# * play (while a viewport has keyboard focus during scene Play)
 # * prefix with ! for exclusive match (e.g. !scene is only pure scene, not scene+game)
 #
 # mouse related buttons

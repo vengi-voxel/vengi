@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "command/ActionButton.h"
 #include "core/Var.h"
 #include "core/collection/DynamicArray.h"
 #include "io/FormatDescription.h"
@@ -80,6 +81,21 @@ protected:
 	ImGuiMouseSource _slicePointerSource = ImGuiMouseSource_Mouse;
 	uint64_t _sliceEditId = 0;
 
+	struct PlayAction {
+		const char *name;
+		const char *defaultKey;
+		command::ActionButton button{};
+	};
+	PlayAction _playActions[3]{
+		{"move_left", "left"},
+		{"move_right", "right"},
+		{"cut", "space"},
+	};
+
+	void loadPlayKeymap();
+	bool scenePlayHasFocus() const;
+	void resetScenePlayInput();
+	bool onKeyPress(void *windowHandle, int32_t key, int16_t modifier) override;
 	bool handleSDLEvent(SDL_Event &event) override;
 	void handleTouch(const SDL_TouchFingerEvent &event);
 	void setTouchKey(int32_t key);

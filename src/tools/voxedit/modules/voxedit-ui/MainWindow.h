@@ -215,6 +215,7 @@ public:
 	Viewport *hoveredViewport();
 	Viewport *viewportAt(const math::Vec2f &position);
 	Viewport *visibleViewport();
+	bool isViewportFocused() const;
 	Viewport *activeViewport() const;
 	bool isRenderPanelHovered() const;
 	bool isParticlePanelHovered() const {

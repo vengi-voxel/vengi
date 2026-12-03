@@ -61,9 +61,10 @@ VoxEdit::VoxEdit(const io::FilesystemPtr &filesystem, const core::TimeProviderPt
 	core::registerBindingContext("scenegizmo", core::BindingContext::Context1 | core::BindingContext::Context4);
 	core::registerBindingContext("editgizmo", core::BindingContext::Context2 | core::BindingContext::Context4);
 	core::registerBindingContext("particle", core::BindingContext::Context5);
+	core::registerBindingContext("play", core::BindingContext::Context6);
 	_allowRelativeMouseMode = true;
 	_iniVersion = 13;
-	_keybindingsVersion = 7;
+	_keybindingsVersion = 8;
 	_wantCrashLogs = true;
 
 	// see KeyBindings enum
@@ -96,6 +97,9 @@ app::AppState VoxEdit::onCleanup() {
 	_collectionMgr->shutdown();
 	_texturePool->shutdown();
 	_fileDialogPreview.shutdown();
+	for (const PlayAction &action : _playActions) {
+		command::Command::unregisterActionButton(core::String("play_") + action.name);
+	}
 	return Super::onCleanup();
 }
 
@@ -137,6 +141,9 @@ void VoxEdit::saveProjectAs() {
 
 app::AppState VoxEdit::onConstruct() {
 	const app::AppState state = Super::onConstruct();
+	for (PlayAction &action : _playActions) {
+		command::Command::registerActionButton(core::String("play_") + action.name, action.button);
+	}
 	registerArg("--mcpjson")
 		.setDescription(_("Print mcp.json for MCP clients using the current network settings and quit"))
 		.addFlag(ARGUMENT_FLAG_BOOL);
@@ -636,7 +643,15 @@ void VoxEdit::loadKeymap(int keymap) {
 	}
 
 	_keybindingHandler.registerBinding(keymap == KeyBindings::Magicavoxel ? "4" : ",", "camera_reset", "particle");
+	loadPlayKeymap();
 	validateKeyBindings();
+}
+
+void VoxEdit::loadPlayKeymap() {
+	for (const PlayAction &action : _playActions) {
+		_keybindingHandler.registerBinding(action.defaultKey, core::String("+play_") + action.name,
+										   core::BindingContext::Context6);
+	}
 }
 
 void VoxEdit::validateKeyBindings() {
@@ -644,6 +659,7 @@ void VoxEdit::validateKeyBindings() {
 
 	// Context meanings are app-specific:
 	// Context1 = scene, Context2 = model, Context3 = game, Context4 = gizmo hovered, Context5 = particle editor
+	// Context6 = scene Play
 	// editing = scene|model|game; scenegizmo = scene|gizmo; editgizmo = model|gizmo
 	// runtime may also be game|scene or game|model (with optional gizmo bit)
 	auto isSuitableForRuntime = [](core::BindingContext bindingCtx, core::BindingContext runtimeCtx) {
@@ -665,6 +681,7 @@ void VoxEdit::validateKeyBindings() {
 			core::BindingContext::Context2,
 			core::BindingContext::Context3,
 			core::BindingContext::Context5,
+			core::BindingContext::Context6,
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context2 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context4),
@@ -742,15 +759,20 @@ app::AppState VoxEdit::onInit() {
 		return app::AppState::InitFailure;
 	}
 
-	if (_keybindingHandler.bindings().empty() && _keybindingHandler.load(6)) {
-		// Preserve existing shortcuts and inherit the editing camera reset for the particle editor.
-		const core::BindingContext editing = core::parseBindingContext("editing");
-		for (const auto &binding : _keybindingHandler.bindings()) {
-			const util::CommandModifierPair &pair = binding.second;
-			if (pair.command == "camera_reset" && pair.context == editing) {
-				_keybindingHandler.registerBinding(pair.command, binding.first, pair.modifier,
-													core::BindingContext::Context5, pair.count);
+	if (_keybindingHandler.bindings().empty()) {
+		if (_keybindingHandler.load(7)) {
+			loadPlayKeymap();
+		} else if (_keybindingHandler.load(6)) {
+			// Inherit the editing camera reset for the particle editor.
+			const core::BindingContext editing = core::parseBindingContext("editing");
+			for (const auto &binding : _keybindingHandler.bindings()) {
+				const util::CommandModifierPair &pair = binding.second;
+				if (pair.command == "camera_reset" && pair.context == editing) {
+					_keybindingHandler.registerBinding(pair.command, binding.first, pair.modifier,
+													   core::BindingContext::Context5, pair.count);
+				}
 			}
+			loadPlayKeymap();
 		}
 	}
 	if (_keybindingHandler.bindings().empty()) {
@@ -843,10 +865,23 @@ void VoxEdit::onRenderUI() {
 	if (_touchKey != 0) {
 		_sceneMgr->setMouseDelta(0, 0);
 	}
-	if (_sceneMgr->update(_nowSeconds)) {
+	scenegraph::SceneInput playInput;
+	if (scenePlayHasFocus()) {
+		for (const PlayAction &action : _playActions) {
+			if (action.button.pressed()) {
+				playInput.emplace_back(action.name);
+			}
+		}
+	} else {
+		resetScenePlayInput();
+	}
+	if (_sceneMgr->update(_nowSeconds, playInput)) {
 		_mainWindow->onNewScene();
 	}
 	_mainWindow->update(_nowSeconds);
+	if (!scenePlayHasFocus()) {
+		resetScenePlayInput();
+	}
 	updateSlicePointer();
 }
 

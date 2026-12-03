@@ -1270,9 +1270,15 @@ void MainWindow::update(double nowSeconds) {
 	const bool existingLayout = ImGui::DockBuilderGetNode(dockIdMain);
 	ImGui::DockSpace(dockIdMain);
 
+	const bool playing = _sceneMgr->playScene() != nullptr;
 	leftWidget();
 	mainWidget(nowSeconds, dockIdMain);
 	rightWidget();
+	if (!playing && _sceneMgr->playScene()) {
+		if (const Viewport *view = visibleViewport()) {
+			ImGui::SetWindowFocus(Viewport::viewportId(view->id()).c_str());
+		}
+	}
 
 	registerPopups();
 
@@ -1370,6 +1376,20 @@ Viewport *MainWindow::viewportAt(const math::Vec2f &position) {
 		}
 	}
 	return nullptr;
+}
+
+bool MainWindow::isViewportFocused() const {
+	const ImGuiContext *ctx = ImGui::GetCurrentContext();
+	if (ctx == nullptr || ctx->NavWindow == nullptr || ctx->IO.WantTextInput ||
+		ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+		return false;
+	}
+	for (const Viewport *viewport : _viewports) {
+		if (viewport->isVisible() && ctx->NavWindow == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str())) {
+			return true;
+		}
+	}
+	return false;
 }
 
 Viewport *MainWindow::visibleViewport() {

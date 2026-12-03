@@ -8,7 +8,15 @@ While you are in first person game mode, you can still place voxels in [edit](Sc
 
 Open `data/tests/scene-play.vengi` and go to **Scene settings > Scene Script**.
 Use **Edit scene script** to review the embedded Lua and **Play** to run it.
-The cutter moves along the platform and carves a slot through the wall.
+Use **Left Arrow** and **Right Arrow** to move the cutter along the platform.
+Hold **Space** to cut the wall at the cutter's current position.
+
+The actions follow keyboard focus in the viewport. Moving focus to another panel
+or switching away from VoxEdit releases held actions. The default bindings use
+the `play` context and can be changed in the keybinding settings
+(`+play_move_left`, `+play_move_right`, `+play_cut`). A [scene script](../../LUAScript.md)
+reads them with `g_input.down("move_left")`, `g_input.down("move_right")` and
+`g_input.down("cut")`.
 
 Play starts a fresh copy at the current animation frame and advances the script
 in 1/60-second simulation steps. Choose **Stop** in Scene settings or in the

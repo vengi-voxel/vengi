@@ -169,6 +169,7 @@ set(TEST_SRCS
 	tests/RulerBrushTest.cpp
 	tests/ProtocolMessageFactoryTest.cpp
 	tests/SceneManagerTest.cpp
+	tests/ScenePlayTest.cpp
 	tests/SceneRendererTest.cpp
 	tests/SelectBrushTest.cpp
 	tests/SelectStrategyTest.cpp

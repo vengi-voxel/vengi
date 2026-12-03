@@ -42,6 +42,7 @@ Press `f1` (or use **Help -> Command Palette**) to open a VS Code style command 
 | `scenegizmo` | Scene mode while the transform gizmo is hovered          |
 | `editgizmo`  | Model mode while the transform/brush gizmo is hovered    |
 | `particle`   | While the pointer is over the Particle Editor            |
+| `play`       | While a viewport has keyboard focus during scene Play   |
 
 In the Particle Editor, the `camera_reset` shortcut resets the preview camera. The default key is **4** in the Magicavoxel keymap and **,** in the other keymaps.
 

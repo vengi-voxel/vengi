@@ -383,8 +383,9 @@ TEST_F(SceneManagerTest, testScenePlayDiscardsChangesAndRestartsFresh) {
 	ASSERT_TRUE(_sceneMgr->startScenePlay());
 	ASSERT_TRUE(_sceneMgr->modifier().isLocked());
 	EXPECT_TRUE(_sceneMgr->blocksSceneMouseInteraction());
+	const scenegraph::SceneInput input{"move_right", "cut"};
 	for (int i = 1; i <= 120; ++i) {
-		_sceneMgr->update(i / 60.0);
+		_sceneMgr->update(i / 60.0, input);
 	}
 	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
 	const auto *playing = _sceneMgr->playScene();

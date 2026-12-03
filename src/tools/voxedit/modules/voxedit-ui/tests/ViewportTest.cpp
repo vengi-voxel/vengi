@@ -30,6 +30,7 @@
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
 
 namespace voxedit {
@@ -296,19 +297,67 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(authored && authored->data());
 		const auto *wall = _sceneMgr->sceneGraph().findNodeByName("Wall");
 		IM_CHECK(wall != nullptr);
-		const math::Vec3i sample(11, 4, 10);
+		const auto *cutter = _sceneMgr->sceneGraph().findNodeByName("Cutter");
+		IM_CHECK(cutter != nullptr);
+		const math::Vec3i sample(12, 4, 10);
 		IM_CHECK(!voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
 
 		ctx->ItemClick("Play");
 		IM_CHECK(_sceneMgr->playScene() != nullptr);
 		const voxel::RawVolume *preview = _sceneMgr->playScene()->node(wall->id()).volume();
 		IM_CHECK(preview != wall->volume());
-		for (int i = 0; i < 1000 && !voxel::isAir(preview->voxel(sample).getMaterial()); ++i) {
+		const auto cutterX = [&]() {
+			return _sceneMgr->playScene()->node(cutter->id()).transform().localTranslation().x;
+		};
+		const auto sendKey = [&](SDL_Keycode key, bool pressed, bool repeat = false) {
+			SDL_Event event{};
+			event.type = pressed ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+			event.key.windowID = SDL_GetWindowID((SDL_Window *)_app->windowHandle());
+			event.key.key = key;
+			event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+			event.key.down = pressed;
+			event.key.repeat = repeat;
+			const bool pushed = SDL_PushEvent(&event);
+			SDL_CleanupTLS();
+			return pushed;
+		};
+		const float startX = cutterX();
+		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), startX);
+		IM_CHECK(sendKey(SDLK_RIGHT, true));
+		for (int i = 0; i < 300 && cutterX() < 11.5f; ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(cutterX() >= 11.5f);
+		IM_CHECK(sendKey(SDLK_RIGHT, false));
+		ctx->Yield(3);
+		const float cutX = cutterX();
+		IM_CHECK(!voxel::isAir(preview->voxel(sample).getMaterial()));
+		IM_CHECK(sendKey(SDLK_SPACE, true));
+		for (int i = 0; i < 120 && !voxel::isAir(preview->voxel(sample).getMaterial()); ++i) {
 			ctx->Yield();
 		}
 		IM_CHECK_STR_EQ(_sceneMgr->sceneScriptError().c_str(), "");
 		IM_CHECK(voxel::isAir(preview->voxel(sample).getMaterial()));
+		IM_CHECK_EQ(cutterX(), cutX);
+		IM_CHECK(sendKey(SDLK_SPACE, false));
+		IM_CHECK(sendKey(SDLK_LEFT, true));
+		for (int i = 0; i < 120 && cutterX() == cutX; ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(cutterX() < cutX);
+
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		ctx->Yield(3);
+		const float unfocusedX = cutterX();
 		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), unfocusedX);
+		IM_CHECK(focusWindow(ctx, Viewport::viewportId(viewport->id()).c_str()));
+		IM_CHECK(sendKey(SDLK_LEFT, true, true));
+		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), unfocusedX);
+		IM_CHECK(sendKey(SDLK_LEFT, false));
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
 		const image::ImagePtr playing = readViewport("scene-play-running");
 		IM_CHECK(playing && playing->data() && playing->size() == authored->size());
 		const size_t bytes = (size_t)authored->width() * authored->height() * authored->components();

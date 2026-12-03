@@ -11,7 +11,7 @@ namespace core {
 
 namespace _priv {
 static BindingContext _bindingContext = BindingContext::All;
-static core::Array<core::String, Context5 * 2> _registeredBindingContext;
+static core::Array<core::String, ContextExclusive> _registeredBindingContext;
 }
 
 BindingContext bindingContext() {
