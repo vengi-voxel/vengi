@@ -7702,11 +7702,7 @@ bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core:
 		}
 	}
 	scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*node);
-	bool changed = emitter.setSpriteUUID(spriteUUID);
-	changed |= emitter.setSprite("");
-	changed |= emitter.hasBlobData();
-	emitter.clearBlobData();
-	if (changed) {
+	if (emitter.setSpriteUUID(spriteUUID)) {
 		_particlePreview.stop();
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();

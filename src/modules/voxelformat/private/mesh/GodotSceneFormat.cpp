@@ -2093,7 +2093,7 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 		if (!spriteStream)
 			return false;
 		const io::FormatDescription *format = source->imageDataFormat();
-		if (format && format->mimetype != io::format::png().mimetype) {
+		if (format->mimetype != io::format::png().mimetype) {
 			const image::ImagePtr image = image::loadImageLimited(
 				"sprite" + format->mainExtension(true), blobData->data(), (int)blobData->size(),
 				image::MaxEmbeddedImageDimension);

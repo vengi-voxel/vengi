@@ -195,6 +195,13 @@ Optional binary node payloads are stored in `BLOB` chunks on the owning node (si
 > Note: Unknown `SubType` tags are skipped by advancing `Size` bytes so new binary node payloads can be added without breaking older readers of version 10.
 
 * **FourCC**: `BLOB`
-* **SubType** is a 4-byte FourCC tag. Use `SPRT` for PNG bytes on a `ParticleEmitter`, `LUAS` for Lua source on the root, and `DATA` for bytes on a `Data` node.
+* **SubType** is the 4-byte FourCC tag `DATA` for raw bytes on a Data node.
 * **Size**: 4-byte unsigned integer
 * **Data**: Raw `Size` bytes
+
+Particle emitters store the UUID of an image Data node in the
+`particle.sprite_uuid` property. The image Data node carries the bytes and its
+`mimetype` property.
+
+Scene scripts use a Data node directly under the root with the `scene-script`
+role and the `application/x-lua` MIME type.

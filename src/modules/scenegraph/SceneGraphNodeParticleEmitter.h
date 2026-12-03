@@ -62,7 +62,6 @@ public:
 	 *       as SceneGraphNode. This snapshot holds parsed floats so hot paths avoid per-frame property lookups.
 	 */
 	struct Settings {
-		core::String sprite;
 		core::UUID spriteUUID;
 		math::Vec3f direction{0, 1, 0};
 		int seed = 1;
@@ -83,8 +82,6 @@ public:
 	bool hasParameter(Parameter parameter) const;
 	float parameter(Parameter parameter, float defaultValue = 0.0f) const;
 	void setParameter(Parameter parameter, float value);
-	core::String sprite() const;
-	bool setSprite(const core::String &sprite);
 	core::UUID spriteUUID() const;
 	bool setSpriteUUID(const core::UUID &uuid);
 	const SceneGraphNode *spriteSource(const SceneGraph &scene) const;

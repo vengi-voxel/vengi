@@ -83,13 +83,17 @@ TEST_F(ParticleSystemTest, testPreviewsWithWorldTransformsAndRestartsDeterminist
 	emitter.setLayers(false);
 	emitter.setSeed(17);
 	emitter.setShape((int)Shape::Sprite);
-	emitter.setSprite("sprites/test.png");
 
 	io::FileStream png(io::filesystem()->open("particle-interlaced.png"));
 	ASSERT_TRUE(png.valid());
 	scenegraph::BlobData bytes(png.size());
 	ASSERT_EQ((int)bytes.size(), png.read(bytes.data(), bytes.size()));
-	ASSERT_TRUE(emitter.setBlobData(bytes.data(), bytes.size()));
+	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	sprite.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(sprite.setBlobData(bytes.data(), bytes.size()));
+	const int spriteId = scene.emplace(core::move(sprite));
+	ASSERT_NE(InvalidNodeId, spriteId);
+	emitter.setSpriteUUID(scene.uuid(spriteId));
 	const int id = scene.emplace(core::move(emitter), parentId);
 	scene.updateTransforms();
 
@@ -150,12 +154,12 @@ TEST_F(ParticleSystemTest, testExplosionEmitsLayersAndRejectsMissingSprite) {
 	scenegraph::SceneGraph badScene;
 	scenegraph::SceneGraphNodeParticleEmitter missingSprite;
 	missingSprite.setShape((int)Shape::Sprite);
-	missingSprite.setSprite("sprites/does-not-exist.png");
+	missingSprite.setSpriteUUID(core::UUID::generate());
 	const int badId = badScene.emplace(core::move(missingSprite));
 	badScene.updateTransforms();
 	ASSERT_TRUE(preview.start(badScene));
 	EXPECT_FALSE(preview.emit(badId));
-	EXPECT_TRUE(preview.error().contains("embedded PNG"));
+	EXPECT_TRUE(preview.error().contains("sprite image is missing"));
 }
 
 TEST_F(ParticleSystemTest, testCustomSettingsAndAutomaticEmissionWorkWithoutLua) {
