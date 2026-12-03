@@ -21,6 +21,9 @@
 #include "math/Quatf.h"
 #include "math/Vec3f.h"
 
+namespace io {
+struct FormatDescription;
+}
 namespace voxel {
 class RawVolume;
 }
@@ -119,6 +122,7 @@ public:
 	bool isPointNode() const;
 	bool isDataNode() const;
 	bool isLuaDataNode() const;
+	const io::FormatDescription *imageDataFormat() const;
 	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 

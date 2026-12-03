@@ -25,7 +25,8 @@ int copyNodeToSceneGraph(SceneGraph &sceneGraph, const SceneGraphNode &node, int
  */
 int moveNodeToSceneGraph(SceneGraph &sceneGraph, SceneGraphNode &node, int parent, const core::Function<void(int)> &onNodeAdded = {});
 
-int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const core::Function<void(int)> &onNodeAdded = {});
+/** Called once per imported subtree after references have been remapped. */
+int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const core::Function<void(int)> &onSubtreeAdded = {});
 
 /**
  * @param copyVolumes if @c true, volumes are deep-copied and owned by the target. If @c false, volumes are

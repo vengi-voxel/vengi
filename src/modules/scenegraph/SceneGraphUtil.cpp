@@ -10,6 +10,7 @@
 #include "math/Easing.h"
 #include "voxel/RawVolume.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "voxelutil/VolumeCropper.h"
 #include "voxelutil/VolumeSplitter.h"
 #include "core/collection/DynamicMap.h"
@@ -162,28 +163,40 @@ int moveNodeToSceneGraph(SceneGraph &sceneGraph, SceneGraphNode &node, int paren
 }
 
 static int addSceneGraphNode_r(SceneGraph &target, const SceneGraph &source, SceneGraphNode &sourceNode, int parent,
-							   const core::Function<void(int)> &onNodeAdded, core::DynamicMap<int, int> &nodeMap,
-							   UUIDRemap &uuidMap) {
-	const int sourceNodeId = sourceNode.id();
+							   UUIDRemap &uuidMap, int &nodesAdded) {
 	const core::UUID sourceUUID = sourceNode.uuid();
-	const int newNodeId = moveNodeToSceneGraph(target, sourceNode, parent, onNodeAdded);
+	const int newNodeId = moveNodeToSceneGraph(target, sourceNode, parent);
 	if (newNodeId == InvalidNodeId) {
 		Log::error("Failed to add node to the scene graph");
-		return 0;
+		return InvalidNodeId;
 	}
-	nodeMap.put(sourceNodeId, newNodeId);
 	uuidMap.put(sourceUUID, target.node(newNodeId).uuid());
 
-	int nodesAdded = sourceNode.type() == SceneGraphNodeType::Model ? 1 : 0;
+	nodesAdded += sourceNode.type() == SceneGraphNodeType::Model ? 1 : 0;
 	for (const core::UUID &childUUID : sourceNode.children()) {
 		SceneGraphNode *sourceChildNode = const_cast<SceneGraphNode *>(source.findNodeByUUID(childUUID));
 		if (sourceChildNode == nullptr) {
 			continue;
 		}
-		nodesAdded += addSceneGraphNode_r(target, source, *sourceChildNode, newNodeId, onNodeAdded, nodeMap, uuidMap);
+		addSceneGraphNode_r(target, source, *sourceChildNode, newNodeId, uuidMap, nodesAdded);
 	}
 
-	return nodesAdded;
+	return newNodeId;
+}
+
+static void remapParticleSprites(SceneGraph &scene, const UUIDRemap &uuidMap) {
+	for (const auto *entry : uuidMap) {
+		SceneGraphNode *node = scene.findNodeByUUID(entry->value);
+		if (!node || !node->isParticleEmitterNode()) {
+			continue;
+		}
+		auto &emitter = toParticleEmitterNode(*node);
+		const core::UUID sprite = emitter.spriteUUID();
+		core::UUID mapped;
+		if (sprite.isValid() && uuidMap.get(sprite, mapped)) {
+			emitter.setSpriteUUID(mapped);
+		}
+	}
 }
 
 static void remapModelReferences(SceneGraph &target, const UUIDRemap &uuidMap) {
@@ -226,7 +239,7 @@ static void remapModelReferences(SceneGraph &target, const UUIDRemap &uuidMap) {
 	}
 }
 
-int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const core::Function<void(int)> &onNodeAdded) {
+int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const core::Function<void(int)> &onSubtreeAdded) {
 	const SceneGraphNode &sourceRoot = source.root();
 	int nodesAdded = 0;
 	target.node(parent).addProperties(sourceRoot.properties());
@@ -235,17 +248,26 @@ int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const
 		target.addAnimation(animation);
 	}
 
-	core::DynamicMap<int, int> nodeMap;
+	core::Buffer<int> addedRoots;
 	UUIDRemap uuidMap;
 	for (const core::UUID &childUUID : sourceRoot.children()) {
 		SceneGraphNode *sourceNode = source.findNodeByUUID(childUUID);
 		if (sourceNode == nullptr) {
 			continue;
 		}
-		nodesAdded += addSceneGraphNode_r(target, source, *sourceNode, parent, onNodeAdded, nodeMap, uuidMap);
+		const int id = addSceneGraphNode_r(target, source, *sourceNode, parent, uuidMap, nodesAdded);
+		if (id != InvalidNodeId) {
+			addedRoots.push_back(id);
+		}
 	}
 	// moveNodeToSceneGraph copies reference UUIDs as-is; remap them if model UUIDs changed
 	remapModelReferences(target, uuidMap);
+	remapParticleSprites(target, uuidMap);
+	if (onSubtreeAdded) {
+		for (int id : addedRoots) {
+			onSubtreeAdded(id);
+		}
+	}
 	return nodesAdded;
 }
 
@@ -302,12 +324,13 @@ core::Buffer<int> copySceneGraph(SceneGraph &target, const SceneGraph &source, i
 	}
 
 	remapModelReferences(target, uuidMap);
+	remapParticleSprites(target, uuidMap);
 
 	return nodesAdded;
 }
 
 static int copySceneGraphNodeResolveRef_r(SceneGraph &target, const SceneGraph &source,
-										  const SceneGraphNode &sourceNode, int parent, bool copyVolumes) {
+										  const SceneGraphNode &sourceNode, int parent, bool copyVolumes, UUIDRemap &uuidMap) {
 	SceneGraphNodeType type = sourceNode.type();
 	if (type == SceneGraphNodeType::ModelReference) {
 		type = SceneGraphNodeType::Model;
@@ -329,13 +352,14 @@ static int copySceneGraphNodeResolveRef_r(SceneGraph &target, const SceneGraph &
 		Log::error("Failed to add node to the scene graph");
 		return InvalidNodeId;
 	}
+	uuidMap.put(sourceNode.uuid(), target.node(newNodeId).uuid());
 
 	for (const core::UUID &childUUID : sourceNode.children()) {
 		const SceneGraphNode *sourceChildNode = source.findNodeByUUID(childUUID);
 		if (sourceChildNode == nullptr) {
 			continue;
 		}
-		copySceneGraphNodeResolveRef_r(target, source, *sourceChildNode, newNodeId, copyVolumes);
+		copySceneGraphNodeResolveRef_r(target, source, *sourceChildNode, newNodeId, copyVolumes, uuidMap);
 	}
 
 	return newNodeId;
@@ -343,6 +367,7 @@ static int copySceneGraphNodeResolveRef_r(SceneGraph &target, const SceneGraph &
 
 void copySceneGraphResolveReferences(SceneGraph &target, const SceneGraph &source, int parent, bool copyVolumes) {
 	const SceneGraphNode &sourceRoot = source.root();
+	UUIDRemap uuidMap;
 
 	for (const core::String &animation : source.animations()) {
 		target.addAnimation(animation);
@@ -354,8 +379,9 @@ void copySceneGraphResolveReferences(SceneGraph &target, const SceneGraph &sourc
 		if (sourceNode == nullptr) {
 			continue;
 		}
-		copySceneGraphNodeResolveRef_r(target, source, *sourceNode, parent, copyVolumes);
+		copySceneGraphNodeResolveRef_r(target, source, *sourceNode, parent, copyVolumes, uuidMap);
 	}
+	remapParticleSprites(target, uuidMap);
 }
 
 static void splitVolumes_r(const SceneGraph &src, SceneGraph &dest, int srcNodeId, int destParentId,

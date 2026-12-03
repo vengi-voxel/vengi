@@ -3,6 +3,7 @@
  */
 
 #include "app/tests/AbstractTest.h"
+#include "io/FormatDescription.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -99,6 +100,43 @@ TEST_F(SceneGraphNodeParticleEmitterTest, testBlobDataAndCopy) {
 
 	scene.node(id).clearBlobData();
 	EXPECT_FALSE(scene.node(id).hasBlobData());
+}
+
+TEST_F(SceneGraphNodeParticleEmitterTest, testSpriteReferencesFollowSceneCopies) {
+	SceneGraph source;
+	SceneGraphNode data(SceneGraphNodeType::Data);
+	data.setName("sprite");
+	data.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(data.setBlobData("abc", 3));
+	const int dataId = source.emplace(core::move(data));
+	ASSERT_NE(InvalidNodeId, dataId);
+	const core::UUID dataUUID = source.uuid(dataId);
+	SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("emitter");
+	emitter.setSpriteUUID(dataUUID);
+	const int emitterId = source.emplace(core::move(emitter));
+	ASSERT_NE(InvalidNodeId, emitterId);
+
+	const int duplicate = copyNodeToSceneGraph(source, source.node(emitterId), 0);
+	ASSERT_NE(InvalidNodeId, duplicate);
+	EXPECT_EQ(dataUUID, toParticleEmitterNode(source.node(duplicate)).spriteUUID());
+	SceneGraph copy;
+	copySceneGraph(copy, source);
+	const auto *copied = copy.findNodeByName("emitter");
+	ASSERT_NE(nullptr, copied);
+	EXPECT_NE(dataUUID, toParticleEmitterNode(*copied).spriteUUID());
+	EXPECT_EQ(copy.findNodeByName("sprite"), toParticleEmitterNode(*copied).spriteSource(copy));
+
+	SceneGraph imported;
+	SceneGraphNode other(SceneGraphNodeType::Data, dataUUID);
+	other.setName("existing node");
+	ASSERT_NE(InvalidNodeId, imported.emplace(core::move(other)));
+	addSceneGraphNodes(imported, source, 0, [&](int id) {
+		const auto &node = imported.node(id);
+		if (node.isParticleEmitterNode()) {
+			EXPECT_EQ(imported.findNodeByName("sprite"), toParticleEmitterNode(node).spriteSource(imported));
+		}
+	});
 }
 
 } // namespace scenegraph
