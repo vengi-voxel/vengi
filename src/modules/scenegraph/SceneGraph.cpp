@@ -1457,11 +1457,9 @@ const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
 		return nullptr;
 	}
 	const SceneGraphNode *script = nullptr;
-	const core::String mime = io::format::lua()->mimeType();
 	for (const core::UUID &uuid : root().children()) {
 		const SceneGraphNode *child = findNodeByUUID(uuid);
-		if (child && child->isDataNode() && child->property("role") == "scene-script" &&
-			child->property("mimetype") == mime) {
+		if (child && child->isLuaDataNode() && child->property("role") == "scene-script") {
 			if (script != nullptr) {
 				if (ambiguous) {
 					*ambiguous = true;

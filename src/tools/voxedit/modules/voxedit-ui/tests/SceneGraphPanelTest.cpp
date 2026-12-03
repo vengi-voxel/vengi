@@ -5,6 +5,7 @@
 #include "../SceneGraphPanel.h"
 #include "command/CommandHandler.h"
 #include "core/Var.h"
+#include "io/FormatDescription.h"
 #include "util/VarUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -30,6 +31,42 @@ static void contextMenuForNode(const SceneManagerPtr &sceneMgr, ImGuiTestContext
 }
 
 void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "edit embedded lua data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
+		scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+		module.setName("test module");
+		module.setProperty("mimetype", io::format::lua()->mimeType());
+		module.setProperty("role", "scene-module");
+		const core::String source = "return {}";
+		IM_CHECK(module.setBlobData(source.c_str(), source.size()));
+		const int nodeId = _sceneMgr->moveNodeToSceneGraph(module, 0);
+		IM_CHECK_NE(nodeId, InvalidNodeId);
+		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
+		_sceneMgr->setSceneScriptEnabled(true);
+		IM_CHECK(_sceneMgr->sceneScriptEnabled());
+		ctx->Yield();
+		const core::String row = "##nodelist/test module##" + uuid.str();
+		ctx->ItemDoubleClick(row.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
+		IM_CHECK(focusWindow(ctx, "###dataLuaEditor"));
+		_luaEditor.setText("return { 42 }");
+		ctx->MenuClick("File/Save");
+		ctx->Yield();
+		const auto &blob = _sceneMgr->sceneGraph().node(uuid).blobData();
+		IM_CHECK(blob);
+		const core::String stored((const char *)blob->data(), blob->size());
+		IM_CHECK(stored.contains("42"));
+		IM_CHECK(!_sceneMgr->sceneScriptEnabled());
+		IM_CHECK(_sceneMgr->undo());
+		const auto &restored = _sceneMgr->sceneGraph().node(uuid).blobData();
+		IM_CHECK(restored);
+		IM_CHECK_EQ(core::String((const char *)restored->data(), restored->size()), source);
+		ctx->MenuClick("File/Close");
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "context menu")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));

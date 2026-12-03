@@ -974,14 +974,16 @@ core::DynamicArray<ColorHistogramEntry> SceneGraphNode::colorHistogram(bool incl
 	return result;
 }
 
-bool SceneGraphNode::isSceneScriptModule() const {
-	if (!isDataNode() || !hasBlobData()) {
+bool SceneGraphNode::isLuaDataNode() const {
+	if (!isDataNode()) {
 		return false;
 	}
-	const auto role = _properties.find("role");
 	const auto mime = _properties.find("mimetype");
-	return role != _properties.end() && role->value == "scene-module" &&
-		   mime != _properties.end() && mime->value == io::format::lua()->mimeType();
+	return mime != _properties.end() && mime->value == io::format::lua()->mimeType();
+}
+
+bool SceneGraphNode::isSceneScriptModule() const {
+	return hasBlobData() && isLuaDataNode() && property("role") == "scene-module";
 }
 
 bool SceneGraphNode::setBlobData(const void *bytes, size_t size) {

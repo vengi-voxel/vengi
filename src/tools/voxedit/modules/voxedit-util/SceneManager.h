@@ -935,6 +935,7 @@ public:
 	core::String sceneScript() const;
 	bool hasSceneScript() const;
 	bool setSceneScript(const core::String &script);
+	bool nodeSetLuaData(const core::UUID &nodeUUID, const core::String &source);
 	void resetSceneScript();
 	bool sceneScriptEnabled() const;
 	bool canRunSceneScript() const;

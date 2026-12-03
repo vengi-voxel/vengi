@@ -270,6 +270,10 @@ collision queries against the shared per-update work budget.
 
 ### Embedded Lua modules
 
+Double-click a Lua Data node in the Scene panel to edit its embedded source.
+**File > Save** replaces the source on that node and creates an undo step.
+Changing an approved module requires approving the scene script again.
+
 Use the voxel generator's `g_scenegraph.addData` binding to prepare a named module.
 This generator embeds a cooldown helper in the scene.
 

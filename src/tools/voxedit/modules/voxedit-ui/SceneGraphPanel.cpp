@@ -139,6 +139,80 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 	}
 }
 
+bool SceneGraphPanel::loadLuaSource(const scenegraph::SceneGraphNode &node) {
+	const auto &blob = node.blobData();
+	const core::String source = blob ? core::String((const char *)blob->data(), blob->size()) : core::String::Empty;
+	if (blob && source.size() != blob->size()) {
+		return false;
+	}
+	_luaEditor.setText(source);
+	_savedLuaText = _luaEditor.text();
+	_luaBlob = blob;
+	_luaEditor.setError("");
+	return true;
+}
+
+void SceneGraphPanel::openLuaEditor(const scenegraph::SceneGraphNode &node) {
+	if (_luaEditor.isOpen()) {
+		_focusLuaEditor = true;
+		if (_luaNode == node.uuid()) {
+			return;
+		}
+		if (_luaEditor.text() != _savedLuaText) {
+			_luaEditor.setError(_("Save or close this script before opening another."));
+			return;
+		}
+	}
+	if (!loadLuaSource(node)) {
+		Log::error("Lua Data node %s contains a NUL byte", node.name().c_str());
+		return;
+	}
+	_luaNode = node.uuid();
+	_luaEditor.open();
+	_focusLuaEditor = true;
+}
+
+void SceneGraphPanel::updateLuaEditor() {
+	if (!_luaEditor.isOpen()) {
+		_luaBlob.release();
+		_savedLuaText.clear();
+		return;
+	}
+	const scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphNodeByUUID(_luaNode);
+	if (node && !node->isLuaDataNode()) {
+		node = nullptr;
+	}
+	if (_focusLuaEditor) {
+		ImGui::SetNextWindowFocus();
+		_focusLuaEditor = false;
+	}
+	const char *name = node ? node->name().c_str() : _("Missing node");
+	const core::String title = core::String::format(ICON_LC_FILE_CODE " %s: %s###dataLuaEditor", _("Lua Data"), name);
+	ui::ScriptEditorCallbacks callbacks;
+	callbacks.saveTooltip = _("Store Lua source in this Data node");
+	callbacks.onReload = [&]() {
+		if (!node || !loadLuaSource(*node)) {
+			_luaEditor.setError(_("Could not reload Lua source from this Data node."));
+		}
+	};
+	callbacks.onSave = [&](const core::String &text) {
+		if (!node || node->blobData() != _luaBlob) {
+			_luaEditor.setError(_("This Data node changed. Reload before saving."));
+			return;
+		}
+		if (text != _savedLuaText) {
+			if (!_sceneMgr->nodeSetLuaData(_luaNode, text)) {
+				_luaEditor.setError(_("Could not save Lua source. Check the node lock and the 1 MiB size limit."));
+				return;
+			}
+			_luaBlob = node->blobData();
+			_savedLuaText = text;
+		}
+		_luaEditor.setError("");
+	};
+	_luaEditor.update(title.c_str(), "##dataLuaSource", callbacks);
+}
+
 // see filterTypes array
 bool SceneGraphPanel::isFiltered(const scenegraph::SceneGraphNode &node) const {
 	if (_filterType != scenegraph::SceneGraphNodeType::All) {
@@ -237,7 +311,8 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 	{ // column 4
 		ImGui::TableNextColumn();
 
-		const char *icon = nodeIcon(node.type());
+		const bool luaData = node.isLuaDataNode();
+		const char *icon = luaData ? ICON_LC_FILE_CODE : nodeIcon(node.type());
 		char name[256];
 		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
 		const bool selected = nodeId == activeNode;
@@ -280,6 +355,13 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		}
 		if (displayNode.depth > 0) {
 			ImGui::Unindent(indent);
+		}
+
+		if (luaData && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+			if (_sceneMgr->nodeActivate(node.uuid())) {
+				_lastActivedNodeUUID = node.uuid();
+				openLuaEditor(node);
+			}
 		}
 
 		if (_scrollToActiveNode && nodeId == activeNode) {
@@ -520,6 +602,7 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 	}
 
 	registerPopups();
+	updateLuaEditor();
 }
 
 void SceneGraphPanel::registerPopups() {

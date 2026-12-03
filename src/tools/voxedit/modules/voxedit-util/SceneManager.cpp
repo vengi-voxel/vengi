@@ -7728,6 +7728,29 @@ bool SceneManager::setSceneScript(const core::String &script) {
 	return true;
 }
 
+bool SceneManager::nodeSetLuaData(const core::UUID &nodeUUID, const core::String &source) {
+	if (source.size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		return false;
+	}
+	beforeSceneMutation();
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (isLocked() || !node || !node->isLuaDataNode() || node->locked()) {
+		return false;
+	}
+	const auto &blob = node->blobData();
+	if (!blob ? source.empty() : blob->size() == source.size() &&
+								 core_memcmp(blob->data(), source.c_str(), source.size()) == 0) {
+		return true;
+	}
+	if (!node->setBlobData(source.c_str(), source.size())) {
+		return false;
+	}
+	_sceneGraph.invalidateScriptApproval();
+	_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+	markDirty();
+	return true;
+}
+
 void SceneManager::resetSceneScript() {
 	_sceneGraph.resetScript();
 }
