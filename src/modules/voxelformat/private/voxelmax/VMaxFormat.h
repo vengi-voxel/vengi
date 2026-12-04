@@ -285,6 +285,8 @@ private:
 	void addSceneCamera(scenegraph::SceneGraph &sceneGraph, const VMaxCamera &cam) const;
 	void reparentByParentUUID(scenegraph::SceneGraph &sceneGraph) const;
 	void applyActiveNode(scenegraph::SceneGraph &sceneGraph, const VMaxScene &scene) const;
+	bool loadAnimations(const io::ArchivePtr &archive, const core::String &packageDir,
+						scenegraph::SceneGraph &sceneGraph) const;
 
 	bool loadSceneJson(const io::ArchivePtr &archive, VMaxScene &scene, const core::String &sceneJsonPath) const;
 	bool loadScenePackage(const io::ArchivePtr &archive, const core::String &packageDir,
@@ -317,7 +319,9 @@ public:
 
 	static const io::FormatDescription &format() {
 		static io::FormatDescription f{
-			"VoxelMax", "", {"vmax.zip", "vmax", "vmaxb"}, {}, VOX_FORMAT_FLAG_PALETTE_EMBEDDED | VOX_FORMAT_FLAG_SCREENSHOT_EMBEDDED | FORMAT_FLAG_SAVE};
+			"VoxelMax", "", {"vmax.zip", "vmax", "vmaxb"}, {},
+			VOX_FORMAT_FLAG_PALETTE_EMBEDDED | VOX_FORMAT_FLAG_SCREENSHOT_EMBEDDED | VOX_FORMAT_FLAG_ANIMATION |
+				FORMAT_FLAG_SAVE};
 		return f;
 	}
 };

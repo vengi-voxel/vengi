@@ -1,0 +1,76 @@
+{
+  "format_version": 1,
+  "clips": [
+    {
+      "id": "1768E2ED-4EB7-5867-8360-4BBF792F9957",
+      "name": "Beacon lift",
+      "duration": 1,
+      "frameRate": 24,
+      "loopMode": "loop",
+      "tracks": [
+        {
+          "id": "57E36F08-9E77-5AD4-9834-08E0074AC82B",
+          "channel": "position",
+          "targetID": "A2325BD7-897A-58BD-B09C-1E3F1F93D017",
+          "keyframes": [
+            {
+              "id": "F8332601-DC96-57E7-B02F-CF18EC995F03",
+              "time": 0.0,
+              "interpolation": "linear",
+              "value": {
+                "kind": "vector3",
+                "vector3": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              }
+            },
+            {
+              "id": "CC1108B3-A971-5FA0-82B5-DE4B3BED00F0",
+              "time": 0.5,
+              "interpolation": "linear",
+              "value": {
+                "kind": "vector3",
+                "vector3": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 3
+                }
+              }
+            },
+            {
+              "id": "B64835EC-EADF-5314-9478-C9936AE48953",
+              "time": 1.0,
+              "interpolation": "linear",
+              "value": {
+                "kind": "vector3",
+                "vector3": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "markers": [
+        {
+          "id": "C24A2684-B224-5B32-8D14-AB55FAD188E0",
+          "name": "Apex",
+          "time": 0.5,
+          "color": 2
+        }
+      ]
+    }
+  ],
+  "scene_composition": [
+    {
+      "element_id": "A2325BD7-897A-58BD-B09C-1E3F1F93D017",
+      "clip_id": "1768E2ED-4EB7-5867-8360-4BBF792F9957",
+      "start_time": 0,
+      "playback_speed": 1
+    }
+  ]
+}

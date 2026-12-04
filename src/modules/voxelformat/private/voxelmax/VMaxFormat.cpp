@@ -3,6 +3,7 @@
  */
 
 #include "VMaxFormat.h"
+#include "VMaxCompact.h"
 #include "app/App.h"
 #include "core/ArrayLength.h"
 #include "core/Common.h"
@@ -24,6 +25,7 @@
 #include "palette/Material.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
@@ -455,6 +457,135 @@ void VMaxFormat::applyActiveNode(scenegraph::SceneGraph &sceneGraph, const VMaxS
 	}
 }
 
+bool VMaxFormat::loadAnimations(const io::ArchivePtr &archive, const core::String &packageDir,
+								scenegraph::SceneGraph &sceneGraph) const {
+	const core::String path = vmaxJoin(packageDir, "animations.vmaxa");
+	if (!archive->exists(path)) {
+		return false;
+	}
+	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(path));
+	if (!stream) {
+		return false;
+	}
+	core::String jsonStr;
+	if (!stream->readString((int)stream->remaining(), jsonStr)) {
+		return false;
+	}
+	const json::Json root = json::Json::parse(jsonStr.c_str());
+	if (!root.isObject() || !root.contains("clips") || !root.get("clips").isArray()) {
+		Log::warn("Invalid VoxelMax animations file %s", path.c_str());
+		return false;
+	}
+	const json::Json &clips = root.get("clips");
+	bool loaded = false;
+	for (int clipIdx = 0; clipIdx < clips.size(); ++clipIdx) {
+		const json::Json &clip = clips.get(clipIdx);
+		if (!clip.isObject()) {
+			continue;
+		}
+		const core::String clipName =
+			clip.contains("name") && clip.get("name").isString() ? clip.get("name").str().c_str() : "Animation";
+		float frameRate = 24.0f;
+		if (clip.contains("frameRate") && clip.get("frameRate").isNumber()) {
+			frameRate = clip.get("frameRate").floatVal();
+			if (frameRate < 1.0f) {
+				frameRate = 1.0f;
+			} else if (frameRate > 120.0f) {
+				frameRate = 120.0f;
+			}
+		}
+		if (!clip.contains("tracks") || !clip.get("tracks").isArray()) {
+			continue;
+		}
+		sceneGraph.addAnimation(clipName);
+		const json::Json &tracks = clip.get("tracks");
+		for (int trackIdx = 0; trackIdx < tracks.size(); ++trackIdx) {
+			const json::Json &track = tracks.get(trackIdx);
+			if (!track.isObject() || !track.contains("targetID") || !track.contains("channel") ||
+				!track.contains("keyframes")) {
+				continue;
+			}
+			const core::UUID targetId(track.get("targetID").str().c_str());
+			scenegraph::SceneGraphNode *node = sceneGraph.findNodeByUUID(targetId);
+			if (node == nullptr) {
+				Log::debug("Animation track target %s not found", track.get("targetID").str().c_str());
+				continue;
+			}
+			const core::String channel = track.get("channel").str().c_str();
+			const json::Json &keys = track.get("keyframes");
+			if (!keys.isArray()) {
+				continue;
+			}
+			// Capture rest before switching: addAnimation() seeds an identity keyframe.
+			const math::Vec3f restTranslation = node->transform(0).localTranslation();
+			const math::Quatf restOrientation = node->transform(0).localOrientation();
+			const math::Vec3f restScale = node->transform(0).localScale();
+			node->addAnimation(clipName);
+			node->setAnimation(clipName);
+			for (int keyIdx = 0; keyIdx < keys.size(); ++keyIdx) {
+				const json::Json &key = keys.get(keyIdx);
+				if (!key.isObject() || !key.contains("time") || !key.contains("value")) {
+					continue;
+				}
+				const float time = key.get("time").floatVal();
+				const scenegraph::FrameIndex frameIdx = (scenegraph::FrameIndex)(time * frameRate + 0.5f);
+				scenegraph::KeyFrameIndex kfIdx = node->addKeyFrame(frameIdx);
+				if (kfIdx == InvalidKeyFrame) {
+					kfIdx = node->keyFrameForFrame(frameIdx);
+				}
+				if (kfIdx == InvalidKeyFrame) {
+					continue;
+				}
+				scenegraph::SceneGraphKeyFrame &kf = node->keyFrame(kfIdx);
+				kf.interpolation = scenegraph::InterpolationType::Linear;
+				if (key.contains("interpolation") && key.get("interpolation").isString()) {
+					const core::String interp = key.get("interpolation").str().c_str();
+					if (interp == "step") {
+						kf.interpolation = scenegraph::InterpolationType::Instant;
+					} else if (interp == "catmullrom") {
+						kf.interpolation = scenegraph::InterpolationType::CatmullRom;
+					} else if (interp == "bezier") {
+						kf.interpolation = scenegraph::InterpolationType::CubicBezier;
+					}
+				}
+				scenegraph::SceneGraphTransform &transform = kf.transform();
+				transform.setLocalTranslation(restTranslation);
+				transform.setLocalOrientation(restOrientation);
+				transform.setLocalScale(restScale);
+				const json::Json &value = key.get("value");
+				if (channel == "position" && value.contains("vector3")) {
+					const json::Json &v = value.get("vector3");
+					const math::Vec3f offset(v.get("x").floatVal(), v.get("y").floatVal(), v.get("z").floatVal());
+					transform.setLocalTranslation(restTranslation + vmaxAxes(offset));
+				} else if (channel == "scale" && value.contains("vector3")) {
+					const json::Json &v = value.get("vector3");
+					const math::Vec3f scale(v.get("x").floatVal(), v.get("y").floatVal(), v.get("z").floatVal());
+					transform.setLocalScale(restScale * vmaxAxes(scale));
+				} else if (channel == "rotation" && value.contains("vector3")) {
+					// Euler degrees, composed Rz*Ry*Rx, additive to rest.
+					const json::Json &v = value.get("vector3");
+					const math::Vec3f deg(v.get("x").floatVal(), v.get("y").floatVal(), v.get("z").floatVal());
+					const math::Vec3f rad = math::radians(vmaxAxes(deg));
+					const math::Quatf delta = math::Quatf(rad);
+					transform.setLocalOrientation(math::normalize(restOrientation * delta));
+				} else if (channel == "rotation" && value.contains("quaternion")) {
+					const json::Json &v = value.get("quaternion");
+					const math::Quatf q(v.get("w").floatVal(), v.get("x").floatVal(), v.get("y").floatVal(),
+										v.get("z").floatVal());
+					transform.setLocalOrientation(math::normalize(q));
+				} else if (channel == "visibility" && value.contains("boolean")) {
+					node->setVisible(value.get("boolean").boolVal());
+				}
+				loaded = true;
+			}
+		}
+		if (loaded) {
+			sceneGraph.setAnimation(clipName);
+		}
+	}
+	return loaded;
+}
+
 bool VMaxFormat::loadSceneJson(const io::ArchivePtr &archive, VMaxScene &scene,
 							   const core::String &sceneJsonPath) const {
 	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(sceneJsonPath));
@@ -642,6 +773,9 @@ bool VMaxFormat::loadScenePackage(const io::ArchivePtr &archive, const core::Str
 	ctx.report("object", (int)scene.objects.size(), (int)scene.objects.size());
 	reparentByParentUUID(sceneGraph);
 	applyActiveNode(sceneGraph, scene);
+	if (!loadAnimations(archive, packageDir, sceneGraph)) {
+		Log::debug("No VoxelMax animations loaded from %s", packageDir.c_str());
+	}
 	return true;
 }
 
@@ -699,7 +833,24 @@ bool VMaxFormat::loadGroupsPalette(const core::String &filename, const io::Archi
 		Log::error("Failed to open VoxelMax archive %s", filename.c_str());
 		return false;
 	}
-	return loadScenePackage(zipArchive, "", sceneGraph, ctx);
+	// Spec: scene.json is at the zip root, or inside one top-level *.vmax/ folder.
+	core::String zipPackageDir;
+	if (!zipArchive->exists("scene.json")) {
+		io::ArchiveFiles files;
+		zipArchive->list("", files, "");
+		for (const io::FilesystemEntry &file : files) {
+			const core::String &path = file.fullPath.empty() ? file.name : file.fullPath;
+			if (core::string::extractFilenameWithExtension(path) == "scene.json") {
+				zipPackageDir = core::string::extractDir(path);
+				break;
+			}
+		}
+		if (zipPackageDir.empty()) {
+			Log::error("No scene.json found in VoxelMax archive %s", filename.c_str());
+			return false;
+		}
+	}
+	return loadScenePackage(zipArchive, zipPackageDir, sceneGraph, ctx);
 }
 
 bool VMaxFormat::loadObjectFromArchive(const core::String &filename, const io::ArchivePtr &archive,
@@ -724,7 +875,25 @@ bool VMaxFormat::loadObjectFromArchive(const core::String &filename, const io::A
 
 bool VMaxFormat::loadObject(const core::String &filename, io::SeekableReadStream* data, scenegraph::SceneGraph &sceneGraph, const LoadContext &ctx,
 							const VMaxObject &obj, const palette::Palette &palette, const VmaxLayerMaterials &layers) const {
-	const util::BinaryPList plist = vmaxReadPlist(*data);
+	io::BufferedReadWriteStream fileBytes(*data, data->remaining());
+	const uint8_t *raw = fileBytes.getBuffer();
+	const size_t rawSize = (size_t)fileBytes.size();
+	util::BinaryPList plist;
+	core::DynamicArray<vmaxcompact::Snapshot> compactSnapshots;
+	const bool compactFile = vmaxcompact::isCompact(raw, rawSize) || vmaxcompact::isLegacyVxc(raw, rawSize);
+	if (compactFile) {
+		core::Buffer<uint8_t> metadata;
+		if (!vmaxcompact::readContents(raw, rawSize, metadata, compactSnapshots)) {
+			return false;
+		}
+		io::MemoryReadStream metaStream(metadata.data(), metadata.size());
+		plist = util::BinaryPList::parse(metaStream);
+	} else {
+		if (fileBytes.seek(0) == -1) {
+			return false;
+		}
+		plist = vmaxReadPlist(fileBytes);
+	}
 	if (!plist.isDict()) {
 		Log::error("Expected a bplist dict");
 		return false;
@@ -777,34 +946,39 @@ bool VMaxFormat::loadObject(const core::String &filename, io::SeekableReadStream
 			}
 		}
 	}
-	const auto decode = [&](const util::BinaryPList &bytes, const math::Vec3i &base, int offset, int stride) {
-		if (!bytes.isData() || bytes.size() % stride != 0 || offset < 0 ||
-			(size_t)offset + bytes.size() / stride > 32768u) {
+	const auto decodeBytes = [&](const uint8_t *ds, size_t byteCount, const math::Vec3i &base, int offset, int stride) {
+		if (stride <= 0 || byteCount % (size_t)stride != 0 || offset < 0 ||
+			(size_t)offset + byteCount / (size_t)stride > 32768u || (byteCount > 0 && ds == nullptr)) {
 			Log::error("Invalid VoxelMax chunk data or Morton offset");
 			return false;
 		}
-		const util::PListByteArray &ds = bytes.asData();
-		// DynamicArray grows in fixed increments. Reserve geometrically before
-		// appending a chunk to avoid repeatedly copying a large object's voxels.
-		const size_t required = voxels.size() + ds.size() / stride;
+		const size_t slots = byteCount / (size_t)stride;
+		const size_t required = voxels.size() + slots;
 		if (required > voxels.capacity()) {
 			voxels.reserve(core_max(required, voxels.capacity() * 2));
 		}
-		for (size_t slot = 0; slot < ds.size() / stride; ++slot) {
-			const uint8_t color = ds[slot * stride + stride - 1];
+		for (size_t slot = 0; slot < slots; ++slot) {
+			const uint8_t color = ds[slot * (size_t)stride + (size_t)stride - 1u];
 			if (color == 0) {
 				continue;
 			}
 			uint8_t x, y, z;
-			voxel::mortonIndexToCoord((uint32_t)(offset + slot), x, y, z);
+			voxel::mortonIndexToCoord((uint32_t)(offset + (int)slot), x, y, z);
 			const math::Vec3i position = base + math::Vec3i(x, y, z);
 			if (math::any(math::lessThan(position, workMin)) || math::any(math::greaterThan(position, workMax))) {
 				continue;
 			}
 			voxels.push_back({math::Vec3i(position.x, position.z, position.y),
-							  (uint8_t)(stride == 2 ? ds[slot * stride] & 7 : 0), (uint8_t)(color - 1)});
+							  (uint8_t)(stride == 2 ? ds[slot * (size_t)stride] & 7 : 0), (uint8_t)(color - 1)});
 		}
 		return true;
+	};
+	const auto decode = [&](const util::BinaryPList &bytes, const math::Vec3i &base, int offset, int stride) {
+		if (!bytes.isData()) {
+			Log::error("Invalid VoxelMax chunk data or Morton offset");
+			return false;
+		}
+		return decodeBytes(bytes.asData().data(), bytes.size(), base, offset, stride);
 	};
 
 	const util::BinaryPList &version = plist.getDictEntry(vmax::Version);
@@ -814,8 +988,33 @@ bool VMaxFormat::loadObject(const core::String &filename, io::SeekableReadStream
 	}
 	const util::BinaryPList &legacyChunks = plist.getDictEntry("chunks");
 	const util::BinaryPList &snapshots = plist.getDictEntry("snapshots");
-	// Some standalone contents omit the version; accept their snapshots as modern storage.
-	if ((version.valid() && version.isInt() && version.asInt() < 4) || (!snapshots.valid() && legacyChunks.valid())) {
+	if (!compactSnapshots.empty()) {
+		core::Map<uint32_t, size_t> latest;
+		for (size_t i = 0; i < compactSnapshots.size(); ++i) {
+			if (compactSnapshots[i].chunk >= 4096u) {
+				Log::error("Invalid VoxelMax chunk identifier");
+				return false;
+			}
+			latest.put(compactSnapshots[i].chunk, i);
+		}
+		for (size_t i = 0; i < compactSnapshots.size(); ++i) {
+			if (stopExecution()) {
+				return false;
+			}
+			const vmaxcompact::Snapshot &snap = compactSnapshots[i];
+			if (latest.find(snap.chunk)->value != i) {
+				continue;
+			}
+			if (!snap.present || snap.voxels.empty()) {
+				continue;
+			}
+			uint8_t x, y, z;
+			voxel::mortonIndexToCoord(snap.chunk, x, y, z);
+			if (!decodeBytes(snap.voxels.data(), snap.voxels.size(), math::Vec3i(x, y, z) * 32, snap.first, 2)) {
+				return false;
+			}
+		}
+	} else if ((version.valid() && version.isInt() && version.asInt() < 4) || (!snapshots.valid() && legacyChunks.valid())) {
 		const util::BinaryPList &legacyVoxels = plist.getDictEntry("voxels");
 		if (!legacyChunks.isData() || legacyChunks.size() % 16 != 0 || !legacyVoxels.isArray() ||
 			legacyVoxels.size() != legacyChunks.size() / 16) {
@@ -917,6 +1116,8 @@ bool VMaxFormat::loadObject(const core::String &filename, io::SeekableReadStream
 			}
 		}
 	}
+	Log::debug("VoxelMax object '%s' decoded %i voxels (compactSnapshots=%i)", obj.n.c_str(), (int)voxels.size(),
+			   (int)compactSnapshots.size());
 	if (voxels.empty()) {
 		return true;
 	}
@@ -1718,6 +1919,172 @@ static json::Json vmaxCamera(const scenegraph::SceneGraph &graph) {
 	return camera;
 }
 
+static const char *vmaxInterpolationName(scenegraph::InterpolationType type) {
+	switch (type) {
+	case scenegraph::InterpolationType::Instant:
+		return "step";
+	case scenegraph::InterpolationType::CatmullRom:
+		return "catmullrom";
+	case scenegraph::InterpolationType::CubicBezier:
+		return "bezier";
+	default:
+		return "linear";
+	}
+}
+
+static json::Json vmaxAnimVector3(const math::Vec3f &v) {
+	json::Json vec = json::Json::object();
+	vec.set("x", v.x);
+	vec.set("y", v.y);
+	vec.set("z", v.z);
+	json::Json value = json::Json::object();
+	value.set("kind", "vector3");
+	value.set("vector3", vec);
+	return value;
+}
+
+static json::Json vmaxAnimKey(float time, scenegraph::InterpolationType interpolation, const json::Json &value) {
+	json::Json key = json::Json::object();
+	key.set("id", core::UUID::generate().str());
+	key.set("time", time);
+	key.set("interpolation", vmaxInterpolationName(interpolation));
+	key.set("value", value);
+	return key;
+}
+
+static bool writeVmaxAnimations(const scenegraph::SceneGraph &graph, io::Archive &archive) {
+	json::Json clips = json::Json::array();
+	json::Json composition = json::Json::array();
+	const float fps = 24.0f;
+
+	for (const core::String &animName : graph.animations()) {
+		if (animName == DEFAULT_ANIMATION) {
+			continue;
+		}
+
+		json::Json tracks = json::Json::array();
+		float maxTime = 0.0f;
+		core::UUID firstTarget;
+
+		for (const auto &entry : graph.nodes()) {
+			const scenegraph::SceneGraphNode &node = entry->second;
+			if (node.isRootNode() || !node.uuid().isValid()) {
+				continue;
+			}
+			if (!node.allKeyFrames().hasKey(animName)) {
+				continue;
+			}
+			const scenegraph::SceneGraphKeyFrames &kfs = node.keyFrames(animName);
+			if (kfs.size() <= 1u) {
+				continue;
+			}
+
+			scenegraph::SceneGraphTransform rest;
+			if (node.allKeyFrames().hasKey(DEFAULT_ANIMATION) && !node.keyFrames(DEFAULT_ANIMATION).empty()) {
+				rest = node.keyFrames(DEFAULT_ANIMATION)[0].transform();
+			} else {
+				rest = kfs[0].transform();
+			}
+			const math::Vec3f restTranslation = rest.localTranslation();
+			const math::Quatf restOrientation = rest.localOrientation();
+			const math::Vec3f restScale = rest.localScale();
+
+			json::Json positionKeys = json::Json::array();
+			json::Json rotationKeys = json::Json::array();
+			json::Json scaleKeys = json::Json::array();
+			bool hasPosition = false;
+			bool hasRotation = false;
+			bool hasScale = false;
+
+			for (const scenegraph::SceneGraphKeyFrame &kf : kfs) {
+				const float time = (float)kf.frameIdx / fps;
+				maxTime = core_max(maxTime, time);
+				const scenegraph::SceneGraphTransform &t = kf.transform();
+
+				const math::Vec3f deltaPos = vmaxAxes(t.localTranslation() - restTranslation);
+				positionKeys.push(vmaxAnimKey(time, kf.interpolation, vmaxAnimVector3(deltaPos)));
+				if (math::any(math::epsilonNotEqual(deltaPos, math::Vec3f(0.0f), 0.001f))) {
+					hasPosition = true;
+				}
+
+				const math::Quatf deltaRot = math::normalize(math::conjugate(restOrientation) * t.localOrientation());
+				const math::Vec3f deltaDeg = vmaxAxes(math::degrees(math::eulerAngles(deltaRot)));
+				rotationKeys.push(vmaxAnimKey(time, kf.interpolation, vmaxAnimVector3(deltaDeg)));
+				if (math::any(math::epsilonNotEqual(deltaDeg, math::Vec3f(0.0f), 0.1f))) {
+					hasRotation = true;
+				}
+
+				const math::Vec3f curScale = t.localScale();
+				const math::Vec3f scaleRatio(
+					restScale.x != 0.0f ? curScale.x / restScale.x : curScale.x,
+					restScale.y != 0.0f ? curScale.y / restScale.y : curScale.y,
+					restScale.z != 0.0f ? curScale.z / restScale.z : curScale.z);
+				const math::Vec3f scaleOut = vmaxAxes(scaleRatio);
+				scaleKeys.push(vmaxAnimKey(time, kf.interpolation, vmaxAnimVector3(scaleOut)));
+				if (math::any(math::epsilonNotEqual(scaleOut, math::Vec3f(1.0f), 0.001f))) {
+					hasScale = true;
+				}
+			}
+
+			auto pushTrack = [&](const char *channel, const json::Json &keys) {
+				json::Json track = json::Json::object();
+				track.set("id", core::UUID::generate().str());
+				track.set("channel", channel);
+				track.set("targetID", node.uuid().str());
+				track.set("keyframes", keys);
+				tracks.push(track);
+			};
+			if (hasPosition) {
+				pushTrack("position", positionKeys);
+			}
+			if (hasRotation) {
+				pushTrack("rotation", rotationKeys);
+			}
+			if (hasScale) {
+				pushTrack("scale", scaleKeys);
+			}
+			if ((hasPosition || hasRotation || hasScale) && !firstTarget.isValid()) {
+				firstTarget = node.uuid();
+			}
+		}
+
+		if (tracks.empty()) {
+			continue;
+		}
+
+		const core::String clipId = core::UUID::generate().str();
+		json::Json clip = json::Json::object();
+		clip.set("id", clipId);
+		clip.set("name", animName);
+		clip.set("duration", maxTime <= 0.0f ? 1.0f : maxTime);
+		clip.set("frameRate", fps);
+		clip.set("loopMode", "loop");
+		clip.set("tracks", tracks);
+		clip.set("markers", json::Json::array());
+		clips.push(clip);
+
+		if (firstTarget.isValid()) {
+			json::Json assign = json::Json::object();
+			assign.set("element_id", firstTarget.str());
+			assign.set("clip_id", clipId);
+			assign.set("start_time", 0);
+			assign.set("playback_speed", 1);
+			composition.push(assign);
+		}
+	}
+
+	if (clips.empty()) {
+		return true;
+	}
+
+	json::Json root = json::Json::object();
+	root.set("format_version", 1);
+	root.set("clips", clips);
+	root.set("scene_composition", composition);
+	core::ScopedPtr<io::SeekableWriteStream> stream(archive.writeStream("animations.vmaxa"));
+	return stream && stream->writeString(root.dump(2), false);
+}
+
 static bool writeVmaxPackage(const scenegraph::SceneGraph &graph, io::Archive &archive, const SaveContext &ctx) {
 	json::Json scene = json::Json::object();
 	scene.set(vmax::Version, 4);
@@ -1844,8 +2211,13 @@ static bool writeVmaxPackage(const scenegraph::SceneGraph &graph, io::Archive &a
 	}
 	scene.set(vmax::Objects, objects);
 	scene.set(vmax::Groups, groups);
-	core::ScopedPtr<io::SeekableWriteStream> stream(archive.writeStream("scene.json"));
-	return stream && stream->writeString(scene.dump(), false);
+	{
+		core::ScopedPtr<io::SeekableWriteStream> stream(archive.writeStream("scene.json"));
+		if (!stream || !stream->writeString(scene.dump(), false)) {
+			return false;
+		}
+	}
+	return writeVmaxAnimations(graph, archive);
 }
 
 bool VMaxFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,

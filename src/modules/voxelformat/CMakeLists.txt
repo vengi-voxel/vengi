@@ -186,6 +186,7 @@ set(SRCS
 	private/voxelbuilder/VBXFormat.h         private/voxelbuilder/VBXFormat.cpp
 	private/voxelcdx/VCdxFormat.h            private/voxelcdx/VCdxFormat.cpp
 	private/voxelmax/VMaxFormat.h            private/voxelmax/VMaxFormat.cpp
+	private/voxelmax/VMaxCompact.h           private/voxelmax/VMaxCompact.cpp
 )
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES scenegraph metric tinyxml2 json ${LIB}-external)
 engine_target_link_libraries(TARGET ${LIB} DEPENDENCIES commonlua)
@@ -287,6 +288,8 @@ set(TEST_FILES
 	"tests/1voxel.vmax.zip"
 	"tests/2voxel.vmax.zip"
 	"tests/5voxel.vmax.zip"
+	"tests/Beacon.vmax.zip"
+	"tests/Beacon-compact.vmax.zip"
 	"tests/8ontop.vox"
 	"tests/8ontop.vengi"
 	"tests/aceofspades.vxl"

@@ -42,6 +42,88 @@ TEST_F(VMaxFormatTest, testLoad) {
 	ASSERT_TRUE(io::isA("0voxel.vmax.zip", voxelformat::voxelLoad()));
 }
 
+TEST_F(VMaxFormatTest, testLoadBeaconCompact) {
+	scenegraph::SceneGraph sceneGraph;
+	testLoad(sceneGraph, "Beacon-compact.vmax.zip", 1);
+	const scenegraph::SceneGraphNode *node = sceneGraph.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	EXPECT_EQ("Beacon", node->name());
+	EXPECT_EQ(524, voxelutil::countVoxels(*node->volume()));
+	ASSERT_FALSE(sceneGraph.animations().empty());
+	bool foundLift = false;
+	for (const core::String &anim : sceneGraph.animations()) {
+		if (anim.contains("Beacon lift") || anim == "Beacon lift") {
+			foundLift = true;
+			ASSERT_TRUE(sceneGraph.setAnimation(anim));
+			break;
+		}
+	}
+	EXPECT_TRUE(foundLift);
+	sceneGraph.updateTransforms();
+	// Middle key at 0.5s / 24fps = frame 12 lifts +3 on VoxelMax Z -> vengi Y.
+	const math::Vec3f rest = node->transform(0).localTranslation();
+	const auto &keyframes = node->keyFrames();
+	ASSERT_GE(keyframes.size(), 3u);
+	bool sawApex = false;
+	for (const scenegraph::SceneGraphKeyFrame &kf : keyframes) {
+		if (kf.frameIdx == 12) {
+			EXPECT_NEAR(rest.y + 3.0f, kf.transform().localTranslation().y, 0.01f);
+			sawApex = true;
+		}
+	}
+	EXPECT_TRUE(sawApex);
+}
+
+TEST_F(VMaxFormatTest, testLoadBeaconOriginal) {
+	scenegraph::SceneGraph sceneGraph;
+	testLoad(sceneGraph, "Beacon.vmax.zip", 1);
+	const scenegraph::SceneGraphNode *node = sceneGraph.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	EXPECT_EQ(524, voxelutil::countVoxels(*node->volume()));
+}
+
+TEST_F(VMaxFormatTest, testSaveLoadBeaconAnimation) {
+	scenegraph::SceneGraph sceneGraph;
+	testLoad(sceneGraph, "Beacon-compact.vmax.zip", 1);
+	const core::String exported = "beacon-anim-roundtrip.vmax.zip";
+	ASSERT_TRUE(helper_saveSceneGraph(sceneGraph, exported));
+
+	scenegraph::SceneGraph reloaded;
+	testLoad(reloaded, exported, 1);
+	const scenegraph::SceneGraphNode *node = reloaded.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	EXPECT_EQ(524, voxelutil::countVoxels(*node->volume()));
+	ASSERT_FALSE(reloaded.animations().empty());
+	bool foundLift = false;
+	for (const core::String &anim : reloaded.animations()) {
+		if (anim.contains("Beacon lift") || anim == "Beacon lift") {
+			foundLift = true;
+			ASSERT_TRUE(reloaded.setAnimation(anim));
+			break;
+		}
+	}
+	EXPECT_TRUE(foundLift);
+	reloaded.updateTransforms();
+	const math::Vec3f rest = node->keyFrames(DEFAULT_ANIMATION)[0].transform().localTranslation();
+	const auto &keyframes = node->keyFrames();
+	ASSERT_GE(keyframes.size(), 3u);
+	bool sawRest = false;
+	bool sawApex = false;
+	for (const scenegraph::SceneGraphKeyFrame &kf : keyframes) {
+		if (kf.frameIdx == 0) {
+			EXPECT_NEAR(rest.x, kf.transform().localTranslation().x, 0.01f);
+			EXPECT_NEAR(rest.y, kf.transform().localTranslation().y, 0.01f);
+			EXPECT_NEAR(rest.z, kf.transform().localTranslation().z, 0.01f);
+			sawRest = true;
+		} else if (kf.frameIdx == 12) {
+			EXPECT_NEAR(rest.y + 3.0f, kf.transform().localTranslation().y, 0.01f);
+			sawApex = true;
+		}
+	}
+	EXPECT_TRUE(sawRest);
+	EXPECT_TRUE(sawApex);
+}
+
 TEST_F(VMaxFormatTest, testLoadPaletteMaterials) {
 	VMaxFormat f;
 	palette::Palette palette;

@@ -1,0 +1,46 @@
+{
+  "v": 6,
+  "cam": {
+    "wa": 0.72,
+    "ha": 0.48,
+    "px": 0,
+    "py": 0,
+    "z": 28,
+    "o": [
+      5,
+      5,
+      6
+    ]
+  },
+  "groups": [],
+  "objects": [
+    {
+      "id": "A2325BD7-897A-58BD-B09C-1E3F1F93D017",
+      "n": "Beacon",
+      "ind": [
+        0,
+        0,
+        0
+      ],
+      "data": "contents.vmaxb",
+      "pal": "palette.png",
+      "hist": "history.vmaxhb",
+      "t_p": [
+        0,
+        0,
+        0
+      ],
+      "t_r": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "t_s": [
+        1,
+        1,
+        1
+      ]
+    }
+  ]
+}

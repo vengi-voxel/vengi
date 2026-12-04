@@ -60,7 +60,7 @@
 | Voxel3D                    | v3a         | X       | X      |            |         |            |
 | VoxelBuilder               | vbx         | X       |        |            |         |            |
 | VoxelCdx                   | vcdx        | X       | X      | X          | X       |            |
-| VoxelMax                   | vmax.zip    | X       | X      | X          | X       |            |
+| VoxelMax                   | vmax.zip    | X       | X      | X          | X       | X          |
 
 > *Hinge animations are loaded from a same-basename KWALK `.kfa` sidecar.
 
