@@ -742,17 +742,6 @@ app::AppState VoxEdit::onInit() {
 		return app::AppState::InitFailure;
 	}
 
-	if (_keybindingHandler.bindings().empty() && _keybindingHandler.load(6)) {
-		// Preserve existing shortcuts and inherit the editing camera reset for the particle editor.
-		const core::BindingContext editing = core::parseBindingContext("editing");
-		for (const auto &binding : _keybindingHandler.bindings()) {
-			const util::CommandModifierPair &pair = binding.second;
-			if (pair.command == "camera_reset" && pair.context == editing) {
-				_keybindingHandler.registerBinding(pair.command, binding.first, pair.modifier,
-													core::BindingContext::Context5, pair.count);
-			}
-		}
-	}
 	if (_keybindingHandler.bindings().empty()) {
 		loadKeymap(_uiKeyMap->intVal());
 	} else {
