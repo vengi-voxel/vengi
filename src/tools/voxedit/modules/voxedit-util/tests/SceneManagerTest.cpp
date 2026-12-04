@@ -484,6 +484,35 @@ TEST_F(SceneManagerTest, testUndoRedoModification) {
 	}
 }
 
+TEST_F(SceneManagerTest, testUndoRedoVolumeGizmoShiftAfterPartialEdits) {
+	const core::UUID nodeUUID = _sceneMgr->activeNodeUUID();
+	const voxel::Region originalRegion = testVolume()->region();
+	const math::Vec3i first(0);
+	const math::Vec3i second(1);
+	ASSERT_TRUE(testVolume()->setVoxel(first, voxel::createVoxel(voxel::VoxelType::Generic, 1)));
+	_sceneMgr->modified(nodeUUID, voxel::Region(first, first));
+	ASSERT_TRUE(testVolume()->setVoxel(second, voxel::createVoxel(voxel::VoxelType::Generic, 2)));
+	_sceneMgr->modified(nodeUUID, voxel::Region(second, second));
+
+	// The viewport records only the final volume region when releasing the gizmo.
+	memento::MementoHandler &handler = _sceneMgr->mementoHandler();
+	const math::Vec3i shift(8, 0, 0);
+	handler.lock();
+	_sceneMgr->nodeShift(nodeUUID, shift);
+	handler.unlock();
+	const voxel::Region shiftedRegion = testVolume()->region();
+	ASSERT_TRUE(handler.markModification(_sceneMgr->sceneGraph(), _sceneMgr->sceneGraph().node(nodeUUID), shiftedRegion));
+
+	ASSERT_TRUE(_sceneMgr->undo());
+	EXPECT_EQ(originalRegion, testVolume()->region());
+	EXPECT_EQ(1, testVolume()->voxel(first).getColor());
+	EXPECT_EQ(2, testVolume()->voxel(second).getColor());
+	ASSERT_TRUE(_sceneMgr->redo());
+	EXPECT_EQ(shiftedRegion, testVolume()->region());
+	EXPECT_EQ(1, testVolume()->voxel(first + shift).getColor());
+	EXPECT_EQ(2, testVolume()->voxel(second + shift).getColor());
+}
+
 TEST_F(SceneManagerTest, testNodeAddUndoRedo) {
 	EXPECT_NE(InvalidNodeId, _sceneMgr->addModelChild("second node", 1, 1, 1));
 	EXPECT_NE(InvalidNodeId, _sceneMgr->addModelChild("third node", 1, 1, 1));

@@ -615,11 +615,11 @@ void MementoHandler::undoModification(MementoState &s) {
 			}
 			if (prevS.type == MementoType::Modification || prevS.type == MementoType::SceneNodeAdded) {
 				core_assert(prevS.hasVolumeData() || prevS.referenceUUID.isValid());
-				// Prefer the explicitly stored modified region (set during resize
-				// operations where the volume region changed). Fall back to the
-				// data region which covers the compressed volume data.
 				voxel::Region modifiedRegion = s.data.modifiedRegion();
-				if (!modifiedRegion.isValid()) {
+				if (s.volumeRegion() != prevS.volumeRegion()) {
+					// Undo allocates a fresh volume, so replay all edits within its bounds.
+					modifiedRegion = prevS.volumeRegion();
+				} else if (!modifiedRegion.isValid()) {
 					modifiedRegion = s.data.dataRegion();
 				}
 				s.data = prevS.data;
