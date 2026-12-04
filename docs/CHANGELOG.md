@@ -20,6 +20,7 @@ General:
    - Implemented optional t-junction fix for mesh exports
    - Added sixel terminal printing support
    - Improved `3mf` support
+   - Improved VoxelMax `vmax` support (and add animation support)
 
 VoxEdit:
 
