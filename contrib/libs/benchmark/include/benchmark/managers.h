@@ -20,6 +20,7 @@
 #include <limits>
 
 #include "benchmark/macros.h"
+#include "benchmark/state.h"
 #include "benchmark/types.h"
 
 namespace benchmark {
@@ -29,7 +30,7 @@ class MemoryManager {
   static constexpr int64_t TombstoneValue = std::numeric_limits<int64_t>::max();
 
   struct Result {
-    Result()
+    constexpr Result()
         : num_allocs(0),
           max_bytes_used(0),
           total_allocated_bytes(TombstoneValue),
@@ -54,8 +55,12 @@ void RegisterMemoryManager(MemoryManager* memory_manager);
 class ProfilerManager {
  public:
   virtual ~ProfilerManager() {}
-  virtual void AfterSetupStart() = 0;
-  virtual void BeforeTeardownStop() = 0;
+  virtual void AfterSetupStart() {}
+  virtual void BeforeTeardownStop() {}
+  virtual void AfterSetupStartWithState(const State&) { AfterSetupStart(); }
+  virtual void BeforeTeardownStopWithState(const State&) {
+    BeforeTeardownStop();
+  }
 };
 
 BENCHMARK_EXPORT

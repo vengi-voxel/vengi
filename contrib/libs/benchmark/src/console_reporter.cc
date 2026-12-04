@@ -161,8 +161,12 @@ void ConsoleReporter::PrintRunData(const Run& result) {
 
   if (result.report_big_o) {
     std::string big_o = GetBigOString(result.complexity);
-    printer(Out, COLOR_YELLOW, "%10.2f %-4s %10.2f %-4s ", real_time,
-            big_o.c_str(), cpu_time, big_o.c_str());
+    const std::string real_time_big_o = HumanReadableNumber(
+        real_time, Counter::kIs1000, /*stringify_exponent=*/true);
+    const std::string cpu_time_big_o = HumanReadableNumber(
+        cpu_time, Counter::kIs1000, /*stringify_exponent=*/true);
+    printer(Out, COLOR_YELLOW, "%10s %-4s %10s %-4s ", real_time_big_o.c_str(),
+            big_o.c_str(), cpu_time_big_o.c_str(), big_o.c_str());
   } else if (result.report_rms) {
     printer(Out, COLOR_YELLOW, "%10.0f %-4s %10.0f %-4s ", real_time * 100, "%",
             cpu_time * 100, "%");
@@ -192,7 +196,9 @@ void ConsoleReporter::PrintRunData(const Run& result) {
       s = StrFormat("%.2f", 100. * c.second.value);
       unit = "%";
     } else {
-      s = HumanReadableNumber(c.second.value, c.second.oneK);
+      s = HumanReadableNumber(
+          c.second.value, c.second.oneK,
+          (c.second.flags & Counter::kStringifyExponent) != 0);
       if ((c.second.flags & Counter::kIsRate) != 0) {
         unit = (c.second.flags & Counter::kInvert) != 0 ? "s" : "/s";
       }
