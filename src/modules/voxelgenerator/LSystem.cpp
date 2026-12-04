@@ -3,7 +3,7 @@
  */
 
 #include "LSystem.h"
-#include "app/I18N.h"
+#include "app/I18NMarkers.h"
 #include "color/RGBA.h"
 #include "core/Tokenizer.h"
 #include "core/Log.h"
