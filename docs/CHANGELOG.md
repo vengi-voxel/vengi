@@ -29,6 +29,10 @@ VoxConvert:
 
    - Added filemanager context menu actions for nemo, dolphin and nautilus
 
+Thumbnailer:
+
+   - Fixed thumbnailer on gnome running in a sandbox
+
 ## 0.7.1 (2026-11-29)
 
 General:

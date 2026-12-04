@@ -15,6 +15,27 @@ if [ ! -x "$BINARY" ]; then
   exit 1
 fi
 
+if [ "$(uname -s)" = Linux ]; then
+  tmpdir=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$tmpdir"' EXIT
+  outfile="$tmpdir/thumbnail.png"
+  read -r -a args <<< "$(sed -n 's/^Exec=//p' '@CMAKE_CURRENT_BINARY_DIR@/@CMAKE_PROJECT_NAME@-@PROJECT_NAME@.thumbnailer')"
+  for i in "${!args[@]}"; do
+    case "${args[i]}" in
+      %s) args[i]=128 ;;
+      %i) args[i]="@DATA_DIR@/$FILE" ;;
+      %o) args[i]="$outfile" ;;
+    esac
+  done
+  PATH="$(dirname "$BINARY"):$PATH" XDG_DATA_HOME="$tmpdir" SDL_VIDEO_DRIVER=x11 DISPLAY= WAYLAND_DISPLAY= \
+    "${args[@]}" || exit 1
+  if [ ! -s "$outfile" ]; then
+    echo "Thumbnailer entry did not generate $outfile without a display server"
+    exit 1
+  fi
+  exit 0
+fi
+
 OUTFILE="@CMAKE_BINARY_DIR@/${FILE%.*}.png"
 $BINARY -s 128 --use-scene-camera --input "@DATA_DIR@/$FILE" --output "$OUTFILE"
 if [ -f "$OUTFILE" ]; then
