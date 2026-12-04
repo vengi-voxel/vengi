@@ -1299,6 +1299,24 @@ ImVec2 ImGui::TabBarGetTabPosImpl(ImGuiTabBar* tab_bar, ImGuiTabItem* tab)
 }
 #endif
 
+#if IMGUI_VERSION_NUM < 19311
+ImGuiID ImGui::GetWindowResizeHandleID(ImGuiWindow* window, int n)
+{
+    if (n >= 0 && n <= 3)
+        return GetWindowResizeBorderID(window, (ImGuiDir)n);
+    if (n == 7)
+        return GetWindowResizeCornerID(window, 0);
+    if (n == 6)
+        return GetWindowResizeCornerID(window, 1);
+    if (n == 5)
+        return GetWindowResizeCornerID(window, 3);
+    if (n == 4)
+        return GetWindowResizeCornerID(window, 2);
+    IM_ASSERT(0);
+    return 0;
+}
+#endif
+
 #if IMGUI_VERSION_NUM < 18927
 ImGuiID ImGui::TableGetInstanceID(ImGuiTable* table, int instance_no)
 {

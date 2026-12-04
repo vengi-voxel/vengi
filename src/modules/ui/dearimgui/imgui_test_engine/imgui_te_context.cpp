@@ -2085,8 +2085,8 @@ void    ImGuiTestContext::MouseMove(ImGuiTestRef ref, ImGuiTestOpFlags flags)
             if (!(window->Flags & ImGuiWindowFlags_NoResize) && !(flags & ImGuiTestOpFlags_IsSecondAttempt))
             {
                 bool is_hovering_resize_corner = false;
-                for (int n = 0; n < 2; n++)
-                    is_hovering_resize_corner |= (hovered_id == ImGui::GetWindowResizeCornerID(window, n));
+                for (int n = 4; n < 8; n++)
+                    is_hovering_resize_corner |= (hovered_id == ImGui::GetWindowResizeHandleID(window, n));
                 if (is_hovering_resize_corner)
                 {
                     LogDebug("MouseMove: Child obstructed by parent's ResizeGrip, trying to resize window and trying again..");
@@ -4250,9 +4250,9 @@ void    ImGuiTestContext::WindowResize(ImGuiTestRef ref, ImVec2 size)
     Yield();
 
     // Aim at resize border or resize corner
-    ImGuiID border_x2 = ImGui::GetWindowResizeBorderID(window, ImGuiDir_Right);
-    ImGuiID border_y2 = ImGui::GetWindowResizeBorderID(window, ImGuiDir_Down);
-    ImGuiID resize_br = ImGui::GetWindowResizeCornerID(window, 0);
+    ImGuiID border_x2 = ImGui::GetWindowResizeHandleID(window, ImGuiDir_Right);
+    ImGuiID border_y2 = ImGui::GetWindowResizeHandleID(window, ImGuiDir_Down);
+    ImGuiID resize_br = ImGui::GetWindowResizeHandleID(window, 7);
     ImGuiID id;
     if ((size.x == 0.0f || ImAbs(size.x - window->Size.x) < 0.0001f) && ItemExists(border_y2))
         id = border_y2;
