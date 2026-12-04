@@ -477,7 +477,8 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	const int models = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Model);
 	const int points = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Point) +
 		(int)newSceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter);
-	if (models == 0 && points == 0) {
+	const int data = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Data);
+	if (models == 0 && points == 0 && data == 0) {
 		Log::error("Failed to load model file %s. Scene graph "
 				   "doesn't contain models.",
 				   filename.c_str());
@@ -485,7 +486,8 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	}
 	const uint64_t msEnd = timeProvider->systemMillis();
 	const uint64_t msDiff = msEnd - msStart;
-	Log::info("Load file %s with %i model nodes and %i point nodes (%ums)", filename.c_str(), models, points, (uint32_t)msDiff);
+	Log::info("Load file %s with %i model, %i point and %i data nodes (%ums)", filename.c_str(), models, points, data,
+			  (uint32_t)msDiff);
 	const core::String &ext = core::string::extractExtension(filename);
 	if (!ext.empty()) {
 		metric::count("load", 1, {{"type", ext.toLower()}});
@@ -549,11 +551,11 @@ bool isModelFormat(const core::String &filename) {
 
 bool saveFormat(scenegraph::SceneGraph &sceneGraph, const core::String &filename, const io::FormatDescription *desc,
 				const io::ArchivePtr &archive, const SaveContext &ctx) {
-	if (sceneGraph.empty()) {
+	const core::String ext = io::getFormatExtension(filename, voxelformat::voxelSave());
+	if (sceneGraph.empty() && (ext != "vengi" || sceneGraph.empty(scenegraph::SceneGraphNodeType::Data))) {
 		Log::error("Failed to save model file %s - no volumes given", filename.c_str());
 		return false;
 	}
-	const core::String ext = io::getFormatExtension(filename, voxelformat::voxelSave());
 	if (desc) {
 		if (!io::isA(filename, *desc)) {
 			desc = nullptr;

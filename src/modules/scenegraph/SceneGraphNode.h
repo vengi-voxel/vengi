@@ -21,6 +21,9 @@
 #include "math/Quatf.h"
 #include "math/Vec3f.h"
 
+namespace io {
+struct FormatDescription;
+}
 namespace voxel {
 class RawVolume;
 }
@@ -117,6 +120,10 @@ public:
 	bool isGroupNode() const;
 	bool isRootNode() const;
 	bool isPointNode() const;
+	bool isDataNode() const;
+	bool isLuaDataNode() const;
+	const io::FormatDescription *imageDataFormat() const;
+	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 
 	void fixErrors();
@@ -376,6 +383,10 @@ inline void SceneGraphNode::removeIkConstraint() {
 
 inline const SceneGraphNodeBlobData &SceneGraphNode::blobData() const {
 	return _blobData;
+}
+
+inline bool SceneGraphNode::isDataNode() const {
+	return _type == SceneGraphNodeType::Data;
 }
 
 inline bool SceneGraphNode::hasBlobData() const {

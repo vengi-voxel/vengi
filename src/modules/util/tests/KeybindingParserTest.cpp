@@ -227,6 +227,16 @@ TEST_F(KeybindingParserTest, testBareShiftStillWorksAsModifier) {
 	EXPECT_TRUE(range.first->second.modifier & SDL_KMOD_SHIFT);
 }
 
+TEST_F(KeybindingParserTest, testPlayContextRoundtrip) {
+	ASSERT_TRUE(core::registerBindingContext("play", core::BindingContext::Context6));
+	KeybindingParser parser("space +play_cut play");
+	const auto &bindings = parser.getBindings();
+	ASSERT_EQ(0, parser.invalidBindings()) << parser.lastError();
+	ASSERT_EQ(1u, bindings.size());
+	EXPECT_EQ(core::BindingContext::Context6, bindings.begin()->second.context);
+	EXPECT_EQ("play", core::bindingContextString(bindings.begin()->second.context));
+}
+
 TEST_F(KeybindingParserTest, testExclusiveContextRoundtrip) {
 	// voxedit uses !scene for +addnode_mode so it does not overlap +sprint in game
 	KeybindingParser p("left_shift +addnode_mode !foo\nleft_shift +sprint bar\n");

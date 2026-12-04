@@ -128,7 +128,7 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 			const Emitter &emitter = scenegraph::toParticleEmitterNode(node);
 			const Emitter::Settings settings = emitter.settings();
 			stream.writeStringFormat(false, ",\"particle\":{");
-			stream.writeStringFormat(false, "\"sprite\":\"%s\",", core::string::escape(settings.sprite).c_str());
+			stream.writeStringFormat(false, "\"sprite_uuid\":\"%s\",", settings.spriteUUID.str().c_str());
 			stream.writeStringFormat(false, "\"seed\":%i,", settings.seed);
 			stream.writeStringFormat(false, "\"direction\":[%f,%f,%f],", settings.direction.x, settings.direction.y,
 									 settings.direction.z);

@@ -5,9 +5,6 @@
 #include "SceneSettingsPanel.h"
 #include "SunAngleSettings.h"
 #include "core/Log.h"
-#include "core/StringUtil.h"
-#include "io/FormatDescription.h"
-#include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "ui/ScopedPanel.h"
@@ -102,10 +99,32 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		ImGui::Separator();
 		ImGui::TextUnformatted(_("Scene Script"));
 
+			const bool playing = _sceneMgr->playScene() != nullptr;
 		bool scriptEnabled = _sceneMgr->sceneScriptEnabled();
+			ImGui::BeginDisabled(playing || !_sceneMgr->canRunSceneScript() || !_sceneMgr->hasSceneScript());
 		if (ImGui::Checkbox(_("Enable scene script"), &scriptEnabled)) {
 			_sceneMgr->setSceneScriptEnabled(scriptEnabled);
 		}
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("%s", _sceneMgr->canRunSceneScript()
+									? _("Enable only scripts and embedded modules you trust. Changes require approval again.")
+									: _("Scene scripts run on the host."));
+		}
+
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!playing && !_sceneMgr->canStartScenePlay());
+			if (ImGui::Button(playing ? _("Stop") : _("Play"))) {
+				if (playing) {
+					_sceneMgr->stopScenePlay();
+				} else if (!_sceneMgr->startScenePlay()) {
+					Log::warn("Could not start scene play");
+				}
+			}
+			ImGui::EndDisabled();
+			if (!playing) {
+				ImGui::SetItemTooltipUnformatted(_("Run trusted embedded Lua on a temporary copy of this scene"));
+			}
 
 		if (ImGui::IconButton(ICON_LC_CODE, _("Edit scene script"))) {
 			core::String script = _sceneMgr->sceneScript();
@@ -124,10 +143,50 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 				_sceneMgr->resetSceneScript();
 			}
 			ImGui::SameLine();
-			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear"))) {
-				_sceneMgr->setSceneScript("");
+			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear")) && _sceneMgr->setSceneScript("")) {
 				_sceneScriptEditor.setText("");
 			}
+		}
+
+		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		if (ImGui::TreeNode(_("Play actions"))) {
+			core::String text = graph.root().property(scenegraph::ScenePlayActionsProperty);
+			ImGui::BeginDisabled(playing);
+			if (ImGui::InputTextMultiline("##play-actions", &text, ImVec2(-1, ImGui::Height(4.0f)),
+										 ImGuiInputTextFlags_EnterReturnsTrue)) {
+				_sceneMgr->nodeSetProperty(graph.root().uuid(), scenegraph::ScenePlayActionsProperty, text);
+			}
+			ImGui::SetItemTooltipUnformatted(_("One action=key per line. Press Ctrl+Enter to apply."));
+			ImGui::EndDisabled();
+			ImGui::TreePop();
+		}
+
+		if (_sceneMgr->hasSceneScript()) {
+			const int limitMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
+				const double lastUpdateMillis = _sceneMgr->sceneScriptLastUpdateMillis();
+			if (lastUpdateMillis >= 0.0) {
+				ImGui::Text(_("Last scene script update %.2f ms (limit %d ms)"), lastUpdateMillis, limitMillis);
+			} else {
+				ImGui::Text(_("Scene script time limit %d ms"), limitMillis);
+			}
+		}
+		for (const core::UUID &uuid : graph.root().children()) {
+			const scenegraph::SceneGraphNode *module = graph.findNodeByUUID(uuid);
+			if (!module || !module->isSceneScriptModule()) {
+				continue;
+			}
+			ImGui::PushID(module->id());
+			if (ImGui::TreeNode("module", _("Lua module: %s"), module->name().c_str())) {
+				if (ImGui::BeginChild("source", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 12.0f),
+									 ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
+					const auto &blob = module->blobData();
+					const char *source = (const char *)blob->data();
+					ImGui::TextUnformatted(source, source + blob->size());
+				}
+				ImGui::EndChild();
+				ImGui::TreePop();
+			}
+			ImGui::PopID();
 		}
 
 		const core::String &err = _sceneMgr->sceneScriptError();
@@ -146,26 +205,15 @@ bool SceneSettingsPanel::updateEditor(const char *id) {
 	_sceneScriptEditor.setError(_sceneMgr->sceneScriptError());
 	const core::String &title = makeTitle(ICON_LC_CODE, _("Scene Script Editor"), id);
 	ui::ScriptEditorCallbacks callbacks;
-	callbacks.saveTooltip = _("Store Lua script in the scene root node");
+	callbacks.saveTooltip = _("Store Lua script in the scene");
 	callbacks.onReload = [&]() {
 		_sceneScriptEditor.setText(_sceneMgr->sceneScript());
 		_sceneMgr->resetSceneScript();
 	};
 	callbacks.onSave = [&](const core::String &text) {
-		_sceneMgr->setSceneScript(text);
-	};
-	callbacks.onSaveAs = [&](const core::String &text) {
-		core::getVar(cfg::UILastDirectory)->setVal("scripts/");
-		const core::String savePath = _app->filesystem()->homeWritePath("scripts");
-		_app->saveDialog(
-			[this, text](const core::String &file, const io::FormatDescription *desc) {
-				if (_app->filesystem()->sysWrite(file, text)) {
-					Log::info("Saved scene script to %s", file.c_str());
-				} else {
-					Log::warn("Failed to save scene script %s", file.c_str());
-				}
-			},
-			{}, io::format::lua(), core::string::path(savePath, "scene_script.lua"));
+		if (!_sceneMgr->setSceneScript(text)) {
+			Log::warn("Could not store scene script");
+		}
 	};
 	return _sceneScriptEditor.update(title.c_str(), id, callbacks);
 }

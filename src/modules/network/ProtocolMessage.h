@@ -473,7 +473,7 @@ protected:
 		return true;
 	}
 
-	bool serializeNodeBlobs(const scenegraph::SceneGraphNodeBlobData &blobData) {
+	bool serializeNodeBlobs(scenegraph::SceneGraphNodeType type, const scenegraph::SceneGraphNodeBlobData &blobData) {
 		ScopedProtocolMessageSerialization s(this, "NodeBlobs");
 		const uint16_t count = (blobData && !blobData->empty()) ? 1u : 0u;
 		if (!writeUInt16(count)) {
@@ -481,21 +481,26 @@ protected:
 			return false;
 		}
 		if (count > 0) {
-			const uint32_t size = (uint32_t)blobData->size();
-			if (size > scenegraph::SceneGraphNode::MaxBlobBytes) {
-				Log::error("Node blob exceeds max byte limit (%u)", size);
+			if (type != scenegraph::SceneGraphNodeType::Data) {
+				Log::error("Unexpected attachment on node type %i", (int)type);
 				return false;
 			}
-			if (!writeUInt32(FourCC('S', 'P', 'R', 'T')) || !writeUInt32(size) ||
+			if (blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+				Log::error("Node blob exceeds max byte limit (%zu)", blobData->size());
+				return false;
+			}
+			const uint32_t size = (uint32_t)blobData->size();
+			if (!writeUInt32(FourCC('D', 'A', 'T', 'A')) || !writeUInt32(size) ||
 				write(blobData->data(), size) != (int)size) {
-				Log::error("Failed to write SPRT node blob");
+				Log::error("Failed to write node blob");
 				return false;
 			}
 		}
 		return true;
 	}
 
-	static bool deserializeNodeBlobs(MessageStream &in, scenegraph::SceneGraphNodeBlobData &blobData) {
+	static bool deserializeNodeBlobs(MessageStream &in, scenegraph::SceneGraphNodeType type,
+									scenegraph::SceneGraphNodeBlobData &blobData) {
 		ScopedProtocolStreamDeserialization s(in, "NodeBlobs");
 		blobData.release();
 		uint16_t count = 0;
@@ -514,9 +519,10 @@ protected:
 				Log::error("Failed to read node blob header");
 				return false;
 			}
-			if (subType == FourCC('S', 'P', 'R', 'T')) {
-				if (size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
-					Log::error("Sprite data size %u exceeds limits", size);
+			if (subType == FourCC('D', 'A', 'T', 'A')) {
+				if (type != scenegraph::SceneGraphNodeType::Data || blobData || size == 0 ||
+					size > scenegraph::SceneGraphNode::MaxBlobBytes || size > in.remaining()) {
+					Log::error("Invalid network blob subtype 0x%08x or size %u for node type %i", subType, size, (int)type);
 					return false;
 				}
 				scenegraph::BlobData buf(size);
@@ -524,7 +530,7 @@ protected:
 				while (offset < size) {
 					const int read = in.read(buf.data() + offset, size - offset);
 					if (read <= 0) {
-						Log::error("Failed to read sprite data bytes");
+						Log::error("Failed to read node blob bytes");
 						return false;
 					}
 					offset += (size_t)read;

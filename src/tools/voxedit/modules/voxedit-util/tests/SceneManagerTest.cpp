@@ -233,6 +233,208 @@ TEST_F(SceneManagerTest, testRemoteNodePropertiesBecomeUndoBaseline) {
 	EXPECT_EQ("remote", node->property("test"));
 }
 
+TEST_F(SceneManagerTest, testSceneSetScriptCommand) {
+	const io::FilesystemPtr &filesystem = _testApp->filesystem();
+	const core::String filename = "scene script " + core::UUID::generate().str() + ".lua";
+	const core::String path = filesystem->homeWritePath(filename);
+	const core::String commandLine = core::String::format("scenesetscript \"%s\"", path.c_str());
+	const core::String original = "function tick() end";
+	const core::String source = "function tick()\n\tlocal n = 1; n = n + 1\nend\n";
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript(original));
+	_sceneMgr->setSceneScriptEnabled(true);
+	ASSERT_TRUE(_sceneMgr->sceneScriptEnabled());
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	ASSERT_TRUE(filesystem->homeWrite(filename, core::String::Empty));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	const uint8_t binary[] = {'-', '-', '\0', 'x'};
+	ASSERT_TRUE(filesystem->homeWrite(filename, binary, sizeof(binary)));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	const core::Buffer<uint8_t> oversized(scenegraph::SceneGraphNode::MaxBlobBytes + 1, 'a');
+	ASSERT_TRUE(filesystem->homeWrite(filename, oversized.data(), oversized.size()));
+	command::executeCommands(commandLine);
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+	EXPECT_TRUE(_sceneMgr->sceneScriptEnabled());
+
+	ASSERT_TRUE(filesystem->homeWrite(filename, source));
+	EXPECT_EQ(1, command::executeCommands(commandLine));
+	EXPECT_TRUE(filesystem->sysRemoveFile(path));
+	EXPECT_EQ(source, _sceneMgr->sceneScript());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ(original, _sceneMgr->sceneScript());
+}
+
+TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
+	ASSERT_TRUE(_sceneMgr->setSceneScript("-- original"));
+	const auto *script = _sceneMgr->sceneGraph().scriptNode();
+	ASSERT_NE(nullptr, script);
+	const core::UUID uuid = script->uuid();
+	_sceneMgr->setSceneScriptEnabled(true);
+	ASSERT_TRUE(_sceneMgr->sceneScriptEnabled());
+	_sceneMgr->clearDirty();
+
+	memento::MementoState state;
+	state.nodeType = scenegraph::SceneGraphNodeType::Data;
+	state.nodeUUID = uuid;
+	state.properties = script->properties();
+	const scenegraph::BlobData remote = {'-', '-', ' ', 'b'};
+	state.blobData = core::make_shared<scenegraph::BlobData>(remote);
+	NodePropertiesMessage msg(state);
+	NodePropertiesHandler handler(_sceneMgr.get());
+	handler.execute(0, &msg);
+	EXPECT_TRUE(_sceneMgr->dirty());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	EXPECT_EQ("-- b", _sceneMgr->sceneScript());
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript("-- c"));
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ("-- b", _sceneMgr->sceneScript());
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_EQ("-- c", _sceneMgr->sceneScript());
+	ASSERT_TRUE(_sceneMgr->setSceneScript(""));
+	EXPECT_FALSE(_sceneMgr->hasSceneScript());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	ASSERT_NE(nullptr, _sceneMgr->sceneGraph().scriptNode());
+	EXPECT_EQ(uuid, _sceneMgr->sceneGraph().scriptNode()->uuid());
+	EXPECT_EQ("-- c", _sceneMgr->sceneScript());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+}
+
+TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
+	const int id = _sceneMgr->activeNode();
+	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(id);
+	const color::RGBA oldColor = node.palette().color(1);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			local node = g_scenegraph.get()
+			node:palette():setColor(1, 23, 45, 67, 255)
+			node:volume():setVoxel(0, 0, 0, 1)
+			node:setProperty("init", "ran")
+			error("stop after edits")
+		end
+	)"));
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.016);
+	EXPECT_FALSE(_sceneMgr->dirty());
+	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(0, 0, 0).getMaterial()));
+
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.032);
+	EXPECT_TRUE(_sceneMgr->dirty());
+	EXPECT_EQ("ran", node.property("init"));
+	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
+	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+	EXPECT_FALSE(_sceneMgr->sceneScriptError().empty());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	_sceneMgr->update(0.048);
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	EXPECT_TRUE(node.property("init").empty());
+	EXPECT_EQ(oldColor, node.palette().color(1));
+	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(0, 0, 0).getMaterial()));
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_EQ("ran", node.property("init"));
+	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
+	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+}
+
+TEST_F(SceneManagerTest, testSceneScriptPositionIsUndoable) {
+	const int id = _sceneMgr->activeNode();
+	const scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(id);
+	const math::Vec3f initial = node.transform().localTranslation();
+	_sceneMgr->setCurrentFrame(5);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function tick()
+			local node = g_scenegraph.get()
+			local x = node:worldPosition()
+			node:setLocalPosition(6, 2, 1)
+			local currentX, y, z = node:worldPosition()
+			assert(currentX == 6 and y == 2 and z == 1 and currentX ~= x)
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	EXPECT_EQ(math::Vec3f(6, 2, 1), _sceneMgr->sceneGraph().transformForFrame(node, 5).worldTranslation());
+	EXPECT_EQ(initial, node.transform().localTranslation());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_FALSE(node.hasKeyFrameForFrame(5));
+	EXPECT_EQ(initial, _sceneMgr->sceneGraph().transformForFrame(node, 5).worldTranslation());
+}
+
+TEST_F(SceneManagerTest, testScenePlayDiscardsChangesAndRestartsFresh) {
+	io::FileDescription file;
+	file.set("scene-play.vengi");
+	ASSERT_TRUE(_sceneMgr->load(file));
+	ASSERT_TRUE(sceneMgr()->finishFileLoad());
+	const scenegraph::SceneGraph &original = _sceneMgr->sceneGraph();
+	const auto *wall = original.findNodeByName("Wall");
+	const auto *cutter = original.findNodeByName("Cutter");
+	ASSERT_NE(nullptr, wall);
+	ASSERT_NE(nullptr, cutter);
+	const math::Vec3i sample(18, 4, 10);
+	ASSERT_FALSE(voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+	const math::Vec3f startPosition = cutter->transform().localTranslation();
+	const size_t mementoCount = _sceneMgr->mementoHandler().stateSize();
+	ASSERT_FALSE(_sceneMgr->sceneScriptEnabled());
+	ASSERT_TRUE(_sceneMgr->startScenePlay());
+	ASSERT_TRUE(_sceneMgr->modifier().isLocked());
+	EXPECT_TRUE(_sceneMgr->blocksSceneMouseInteraction());
+	const scenegraph::SceneInput input{"move_right", "cut"};
+	for (int i = 1; i <= 120; ++i) {
+		_sceneMgr->update(i / 60.0, input);
+	}
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	const auto *playing = _sceneMgr->playScene();
+	ASSERT_NE(nullptr, playing);
+	EXPECT_TRUE(voxel::isAir(playing->node(wall->id()).volume()->voxel(sample).getMaterial()));
+	EXPECT_GT(playing->node(cutter->id()).transform().localTranslation().x, 18.0f);
+	EXPECT_FALSE(voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+	EXPECT_EQ(startPosition, cutter->transform().localTranslation());
+	EXPECT_EQ(mementoCount, _sceneMgr->mementoHandler().stateSize());
+	EXPECT_FALSE(_sceneMgr->dirty());
+
+	_sceneMgr->stopScenePlay();
+	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_FALSE(_sceneMgr->modifier().isLocked());
+	EXPECT_FALSE(_sceneMgr->blocksSceneMouseInteraction());
+	ASSERT_TRUE(_sceneMgr->startScenePlay());
+	EXPECT_EQ(startPosition, _sceneMgr->playScene()->node(cutter->id()).transform().localTranslation());
+	EXPECT_FALSE(voxel::isAir(_sceneMgr->playScene()->node(wall->id()).volume()->voxel(sample).getMaterial()));
+	ASSERT_TRUE(_sceneMgr->load(file));
+	ASSERT_TRUE(sceneMgr()->finishFileLoad());
+	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+}
+
+TEST_F(SceneManagerTest, testSceneScriptTimeoutHonorsCVar) {
+	const core::VarPtr timeout = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis);
+	ASSERT_EQ(100, timeout->intVal());
+	timeout->setVal(1);
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			while true do
+				assert(#string.rep("x", 256000) > 0)
+			end
+		end
+		function tick()
+			g_scenegraph.get():setProperty("tick", "ran")
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().contains("exceeded the 1 ms time limit"))
+		<< _sceneMgr->sceneScriptError().c_str();
+	const double duration = _sceneMgr->sceneGraph().scriptLastUpdateMillis();
+	EXPECT_GE(duration, 1.0);
+	EXPECT_TRUE(_sceneMgr->sceneGraph().node(_sceneMgr->activeNode()).property("tick").empty());
+	_sceneMgr->update(0.032);
+	EXPECT_EQ(duration, _sceneMgr->sceneGraph().scriptLastUpdateMillis());
+}
+
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(_sceneMgr->activeNode());

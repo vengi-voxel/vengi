@@ -32,10 +32,16 @@ private:
 		float seed = 0.0f;
 		core::SharedPtr<ParticleSpec> spec;
 	};
+	struct SpriteResource {
+		scenegraph::SceneGraphNodeBlobData blob;
+		const io::FormatDescription *format = nullptr;
+		image::ImagePtr image;
+	};
 
 	const scenegraph::SceneGraph *_scene = nullptr;
+	const scenegraph::SceneGraph *_resources = nullptr;
 	scenegraph::FrameIndex _frame = 0;
-	core::DynamicMap<int, image::ImagePtr> _sprites;
+	core::DynamicMap<core::UUID, SpriteResource, 251, core::UUIDHash> _sprites;
 	core::DynamicArray<LiveParticle> _live;
 	core::DynamicMap<int, double> _automatic;
 	core::DynamicArray<Particle> _particles;
@@ -44,10 +50,9 @@ private:
 	int64_t _seed = 1;
 
 	float nextRandom();
-	image::ImagePtr sprite(int nodeId, const core::String &name, const scenegraph::SceneGraphNodeBlobData &data);
+	image::ImagePtr sprite(const core::UUID &dataUUID);
 	bool burst(const scenegraph::SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
-			   const math::Vec3f &direction, bool allowLayers = true, int nodeId = InvalidNodeId,
-			   const scenegraph::SceneGraphNodeBlobData &blobData = {});
+			   const math::Vec3f &direction, bool allowLayers = true, const image::ImagePtr &sprite = {});
 	bool emitNode(int nodeId);
 	void simulate(float dt);
 
@@ -55,7 +60,9 @@ public:
 	static constexpr double FixedTimeStep = 1.0 / 60.0;
 	static image::ImagePtr loadSprite(const core::String &name, const scenegraph::BlobData &bytes);
 
-	bool start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame = 0);
+	bool start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame = 0,
+			   const scenegraph::SceneGraph *resources = nullptr);
+	bool spriteResourcesChanged() const;
 	void stop();
 	bool emit(int nodeId);
 	bool update(double seconds);

@@ -28,13 +28,13 @@
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxedit-util/modifier/ScriptManager.h"
-#include "voxedit-util/modifier/ModifierType.h"
 #include "voxedit-util/network/McpConfig.h"
 #include "voxelformat/VolumeFormat.h"
 #include "voxelformat/private/vengi/VENGIFormat.h"
 #include "voxelui/FileDialogOptions.h"
 #include "voxelui/ScriptApi.h"
 #include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
 
 bool VoxEdit::onMouseWheel(void *windowHandle, float x, float y, int32_t mouseId) {
@@ -61,9 +61,10 @@ VoxEdit::VoxEdit(const io::FilesystemPtr &filesystem, const core::TimeProviderPt
 	core::registerBindingContext("scenegizmo", core::BindingContext::Context1 | core::BindingContext::Context4);
 	core::registerBindingContext("editgizmo", core::BindingContext::Context2 | core::BindingContext::Context4);
 	core::registerBindingContext("particle", core::BindingContext::Context5);
+	core::registerBindingContext("play", core::BindingContext::Context6);
 	_allowRelativeMouseMode = true;
 	_iniVersion = 13;
-	_keybindingsVersion = 7;
+	_keybindingsVersion = 9;
 	_wantCrashLogs = true;
 
 	// see KeyBindings enum
@@ -96,6 +97,7 @@ app::AppState VoxEdit::onCleanup() {
 	_collectionMgr->shutdown();
 	_texturePool->shutdown();
 	_fileDialogPreview.shutdown();
+	unregisterScenePlayActions();
 	return Super::onCleanup();
 }
 
@@ -639,11 +641,62 @@ void VoxEdit::loadKeymap(int keymap) {
 	validateKeyBindings();
 }
 
+void VoxEdit::unregisterScenePlayActions() {
+	for (const PlayAction &action : _playActions) {
+		command::Command::unregisterActionButton("play_" + action.name);
+	}
+	_playActions.clear();
+}
+
+void VoxEdit::syncScenePlayActions() {
+	const auto &root = _sceneMgr->sceneGraph().root();
+	const auto &properties = root.properties();
+	const auto prop = properties.find(scenegraph::ScenePlayActionsProperty);
+	const core::String &source = prop == properties.end() ? core::String::Empty : prop->value;
+	if (_playActionsScene == root.uuid() && _playActionsSource == source) {
+		return;
+	}
+	_playActionsScene = root.uuid();
+	_playActionsSource = source;
+	const auto actions = scenegraph::parseScenePlayActions(source);
+	if (actions.empty() && _playActions.empty()) {
+		return;
+	}
+	unregisterScenePlayActions();
+	_bindingsDialog.reset();
+
+	util::BindMap defaults;
+	core::DynamicArray<core::String> commands;
+	_playActions.reserve(actions.size());
+	for (const scenegraph::ScenePlayAction &action : actions) {
+		_playActions.push_back({action.name});
+		const core::String cmd = "+play_" + action.name;
+		commands.push_back(cmd);
+		if (action.defaultKey.empty()) {
+			continue;
+		}
+		const util::KeybindingParser parser(action.defaultKey, cmd, "play");
+		for (const auto &binding : parser.getBindings()) {
+			if (SDL_GetScancodeFromKey((SDL_Keycode)binding.first, nullptr) != SDL_SCANCODE_UNKNOWN) {
+				defaults.insert(binding.first, binding.second);
+			}
+		}
+	}
+	for (PlayAction &action : _playActions) {
+		command::Command::registerActionButton("play_" + action.name, action.button);
+	}
+
+	const core::String file = actions.empty() ? core::String::Empty :
+		core::String::format("play-bindings-%s.cfg", _playActionsScene.str().c_str());
+	_keybindingHandler.setScopedBindings(core::BindingContext::Context6, file, defaults, commands);
+}
+
 void VoxEdit::validateKeyBindings() {
 	Super::validateKeyBindings();
 
 	// Context meanings are app-specific:
 	// Context1 = scene, Context2 = model, Context3 = game, Context4 = gizmo hovered, Context5 = particle editor
+	// Context6 = scene Play
 	// editing = scene|model|game; scenegizmo = scene|gizmo; editgizmo = model|gizmo
 	// runtime may also be game|scene or game|model (with optional gizmo bit)
 	auto isSuitableForRuntime = [](core::BindingContext bindingCtx, core::BindingContext runtimeCtx) {
@@ -665,6 +718,7 @@ void VoxEdit::validateKeyBindings() {
 			core::BindingContext::Context2,
 			core::BindingContext::Context3,
 			core::BindingContext::Context5,
+			core::BindingContext::Context6,
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context2 | core::BindingContext::Context3),
 			(core::BindingContext)(core::BindingContext::Context1 | core::BindingContext::Context4),
@@ -719,6 +773,7 @@ void VoxEdit::validateKeyBindings() {
 }
 
 app::AppState VoxEdit::onInit() {
+	_keybindingHandler.setScopedBindings(core::BindingContext::Context6, {});
 	// Dispatch direct pointers once, through their native event streams.
 	SDL_SetHintWithPriority(SDL_HINT_TOUCH_MOUSE_EVENTS, "0", SDL_HINT_OVERRIDE);
 	SDL_SetHintWithPriority(SDL_HINT_PEN_MOUSE_EVENTS, "0", SDL_HINT_OVERRIDE);
@@ -742,17 +797,6 @@ app::AppState VoxEdit::onInit() {
 		return app::AppState::InitFailure;
 	}
 
-	if (_keybindingHandler.bindings().empty() && _keybindingHandler.load(6)) {
-		// Preserve existing shortcuts and inherit the editing camera reset for the particle editor.
-		const core::BindingContext editing = core::parseBindingContext("editing");
-		for (const auto &binding : _keybindingHandler.bindings()) {
-			const util::CommandModifierPair &pair = binding.second;
-			if (pair.command == "camera_reset" && pair.context == editing) {
-				_keybindingHandler.registerBinding(pair.command, binding.first, pair.modifier,
-													core::BindingContext::Context5, pair.count);
-			}
-		}
-	}
 	if (_keybindingHandler.bindings().empty()) {
 		loadKeymap(_uiKeyMap->intVal());
 	} else {
@@ -843,10 +887,25 @@ void VoxEdit::onRenderUI() {
 	if (_touchKey != 0) {
 		_sceneMgr->setMouseDelta(0, 0);
 	}
-	if (_sceneMgr->update(_nowSeconds)) {
+	scenegraph::SceneInput playInput;
+	if (scenePlayHasFocus()) {
+		for (const PlayAction &action : _playActions) {
+			if (action.button.pressed()) {
+				playInput.emplace_back(action.name);
+			}
+		}
+	} else {
+		resetScenePlayInput();
+	}
+	if (_sceneMgr->update(_nowSeconds, playInput)) {
 		_mainWindow->onNewScene();
+		syncScenePlayActions();
 	}
 	_mainWindow->update(_nowSeconds);
+	syncScenePlayActions();
+	if (!scenePlayHasFocus()) {
+		resetScenePlayInput();
+	}
 	updateSlicePointer();
 }
 

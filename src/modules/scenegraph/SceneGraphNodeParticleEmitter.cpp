@@ -2,6 +2,7 @@
  * @file
  */
 #include "SceneGraphNodeParticleEmitter.h"
+#include "SceneGraph.h"
 #include "core/Algorithm.h"
 
 namespace scenegraph {
@@ -9,7 +10,7 @@ namespace scenegraph {
 namespace {
 
 constexpr const char *Prefix = "particle.";
-constexpr const char *SpriteProperty = "particle.sprite";
+constexpr const char *SpriteUUIDProperty = "particle.sprite_uuid";
 constexpr const char *Seed = "particle.seed";
 constexpr const char *Direction[] = {"particle.direction_x", "particle.direction_y", "particle.direction_z"};
 
@@ -216,12 +217,18 @@ void SceneGraphNodeParticleEmitter::setParameter(Parameter parameter, float valu
 	setProperty(Prefix + core::String(Keys[(int)parameter]), core::String::format("%.6g", value));
 }
 
-core::String SceneGraphNodeParticleEmitter::sprite() const {
-	return property(SpriteProperty);
+core::UUID SceneGraphNodeParticleEmitter::spriteUUID() const {
+	return core::UUID(property(SpriteUUIDProperty));
 }
 
-bool SceneGraphNodeParticleEmitter::setSprite(const core::String &sprite) {
-	return setProperty(SpriteProperty, sprite);
+bool SceneGraphNodeParticleEmitter::setSpriteUUID(const core::UUID &uuid) {
+	return setProperty(SpriteUUIDProperty, uuid.str());
+}
+
+const SceneGraphNode *SceneGraphNodeParticleEmitter::spriteSource(const SceneGraph &scene) const {
+	const core::UUID uuid = spriteUUID();
+	const SceneGraphNode *node = scene.findNodeByUUID(uuid);
+	return node && node->imageDataFormat() && node->hasBlobData() ? node : nullptr;
 }
 
 bool SceneGraphNodeParticleEmitter::hasSeed() const {
@@ -338,7 +345,7 @@ SceneGraphNodeProperties SceneGraphNodeParticleEmitter::Settings::properties() c
 	for (int i = 0; i < (int)Parameter::Max; ++i) {
 		result.put(core::String(Prefix) + Keys[i], core::String::format("%.6g", _values[i]));
 	}
-	result.put(SpriteProperty, sprite);
+	result.put(SpriteUUIDProperty, spriteUUID.str());
 	result.put(Seed, core::String::format("%i", seed));
 	for (int i = 0; i < lengthof(Direction); ++i) {
 		result.put(Direction[i], core::String::format("%.6g", direction[i]));
@@ -347,7 +354,7 @@ SceneGraphNodeProperties SceneGraphNodeParticleEmitter::Settings::properties() c
 }
 
 bool SceneGraphNodeParticleEmitter::Settings::operator==(const Settings &other) const {
-	if (sprite != other.sprite || direction != other.direction || seed != other.seed) {
+	if (spriteUUID != other.spriteUUID || direction != other.direction || seed != other.seed) {
 		return false;
 	}
 	for (int i = 0; i < (int)Parameter::Max; ++i) {
@@ -377,10 +384,7 @@ SceneGraphNodeParticleEmitter::Settings SceneGraphNodeParticleEmitter::settings(
 	for (const ParamValue &entry : BaseDefaults) {
 		result.setValue(entry.param, entry.value);
 	}
-	const core::String &nodeSprite = sprite();
-	if (!nodeSprite.empty()) {
-		result.sprite = nodeSprite;
-	}
+	result.spriteUUID = spriteUUID();
 	for (int i = 0; i < (int)Parameter::Max; ++i) {
 		const Parameter param = (Parameter)i;
 		if (hasParameter(param)) {

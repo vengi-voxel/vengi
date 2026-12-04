@@ -68,7 +68,7 @@ void ImageAssetPanel::update(const char *id) {
 			}
 			const video::Id handle = e->second->handle();
 			const image::ImagePtr &image = _texturePool->loadImage(e->first);
-			core::String imgId = core::String::format("##image-%i", n - 1);
+			const core::String imgId = "##image-" + e->first;
 			ImGui::ImageButton(imgId.c_str(), handle, ImVec2(imageSize, imageSize));
 			ImGui::TooltipText("%s", image->name().c_str());
 			if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {

@@ -204,6 +204,147 @@ g_import.scene("model.vox", stream)
 
 * `y` going upwards - see [basics](Basics.md) for further details.
 
+## Scene scripts
+
+Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a VENGI scene.
+Choose **File > Save** in the script editor to update the scene, then save the `.vengi` project.
+The voxel generator's **Scripts** panel continues to list standalone scripts from `scripts/`.
+The shared Lua modules live in `src/modules/scenegraph/lua/scripts/modules/`.
+Tools install them under `scripts/modules/`, where generator scripts can load them
+with their existing names such as `require("modules.volume")`.
+The source is stored in a `Data` child of the scene root with `mimetype=application/x-lua` and
+`role=scene-script`. Other Data nodes can store arbitrary bytes with their own MIME type.
+The scene must have exactly one child with the scene script role and MIME type to run it.
+
+Review the source, then select **Enable scene script** to run that version. A scene loaded
+from disk or received over the network starts with scripting disabled. Changes to the main
+script or its embedded Lua modules, and undo or redo, revoke approval. Scene Settings shows
+the embedded module sources for review. In a network session the host runs the approved
+script and distributes its scene edits. Approval and Lua variables stay local.
+
+`init()` runs once after approval and `tick(dt, now, frame)` runs on each editor update.
+
+Scene Settings shows the duration of the last script update. The
+`ve_scenescripttimeoutms` CVar defaults to 100 ms. Module loading, `init()`, and
+`tick()` share that time limit during an update. A timeout stops the script until
+it is reset or re-enabled. Edits made before a timeout remain undoable.
+
+`dt` and `now` are in seconds. During scene Play, `g_input.down(action)`
+returns whether a named action is held for the current simulation step.
+Unknown actions return `false`. Scripts running directly against the editable scene
+receive no held actions.
+
+In VoxEdit, declare the scene's action names and default keys under
+**Scene settings > Play actions**. The declarations are stored in the scene
+root's `play.actions` property, with one `name=key` entry per line.
+For example, `interact=space` lets a script read `g_input.down("interact")`.
+Use lowercase letters, digits and underscores in action names. A scene can
+declare up to 32 actions, with names up to 48 characters long. Leave the key
+empty to offer the action without a default binding. The first declaration for
+a name wins. VoxEdit reads the declarations before Play.
+
+Use `g_scenegraph.nodeIds()` to list model IDs, or
+`g_scenegraph.nodeIds("waypoint")` to find nodes with a matching `role` property.
+Use `get(id)`, `getByName(name)` or `getByUUID(uuid)` to obtain a node handle.
+With no ID or with `-1`, `get()` uses the active node. All node handles expose `id()`, `name()`,
+`uuid()`, `property(key)` and `isVisible()`. The visibility query reads the node's
+own visibility flag. `localPosition()` and `worldPosition()` each return three
+coordinates at the current animation frame. Local coordinates are relative to the parent.
+`node:setLocalPosition(x, y, z)` sets that frame's local translation on an
+unlocked scene node. If the frame has no keyframe, the binding starts from the
+sampled pose and inserts a keyframe. In the editable scene the change is undoable.
+Model handles also support `setProperty(key, value)`,
+`volume():voxel(x, y, z)`, `volume():setVoxel(x, y, z, color, normal)`,
+`palette():rgba(index)` and `palette():setColor(index, r, g, b, a)`.
+`g_scenegraph.eraseSphere(x, y, z, radius)` clears solid voxels whose centers lie
+inside a world-space sphere across all model nodes with their own volumes. It
+returns the total number cleared. The radius must be positive and at most 1024.
+The operation checks the per-update work and edit limits before changing any volume.
+Color index `-1` writes air. Edits from each update share one undo step. If a script
+raises an error, execution stops and edits it already made remain undoable.
+
+`g_scenegraph.raycast(x0, y0, z0, x1, y1, z1[, ignoreId])` tests a world-space segment
+against visible models and references with nonzero opacity. It returns the nearest node,
+the fraction along the segment, the hit position as three numbers and the world-space
+normal as three numbers. A miss returns `nil`. Scene queries have a shared per-update
+work budget.
+
+`node:childIds([role[, recursive]])` returns the node IDs of direct children. Pass
+`true` for `recursive` to include descendants, visiting each level in scene order
+before the next. A nonempty role filters the results by the `role` property.
+The query counts every visited child against the work budget.
+
+`model:moveBody(body, dt[, gravity[, sceneCollisions]])` advances a kinematic body
+in the model's local voxel coordinates. Pass the body's base position as `x`, `y`,
+`z` and its velocity as `vx`, `vy`, `vz`. Missing components default to zero.
+Optional fields are horizontal half-widths `rx` and `rz` (0.2), `height` (0.8),
+`frictionDecay` (0.01), and the previous step's `grounded` flag. Both half-widths
+must be positive and at most 0.4998. Height must be positive and at most 4.
+
+The call returns a new table with position, velocity, axis flags `collidedX`,
+`collidedY`, `collidedZ`, and `grounded` when the body hits a floor. The Lua script
+owns the body state. The collision model always participates. With `sceneCollisions`
+set to true, other visible models and references also participate at the current
+animation frame, unless their `collision` property is `false`.
+
+Gravity defaults to 9.8 local voxel units per second squared along negative Y.
+`dt` must be positive and at most 0.25 seconds. The input velocity times `dt`
+must be within 8 voxel units per axis. The call subdivides fast steps and charges
+collision queries against the shared per-update work budget.
+
+### Embedded Lua modules
+
+Double-click a Lua Data node in the Scene panel to edit its embedded source.
+**File > Save** replaces the source on that node and creates an undo step.
+Changing an approved module requires approving the scene script again.
+
+**Add new Data node** in the Scene panel's context menu adds an empty Data node
+at the scene root. Use **Import Data from file** in the same menu to embed a
+file at the scene root. Lua files become scene modules named after the filename
+without its extension. Files must be non-empty, up to 1 MiB, and use unique names
+among root Data nodes. Unknown formats use `application/octet-stream`.
+
+The voxel generator's `g_scenegraph.addData` binding can also prepare a named module.
+This generator embeds a cooldown helper in the scene.
+
+```lua
+function main()
+    g_scenegraph.addData("cooldowns", "application/x-lua", [[
+        return {
+            advance = function(remaining, dt)
+                return math.max(0, remaining - dt)
+            end
+        }
+    ]], "scene-module")
+end
+```
+
+In a scene with a model, this scene script uses the helper to change a palette
+color after one second of updates.
+
+```lua
+local cooldowns = g_scenegraph.module("cooldowns")
+local remaining = 1
+
+function tick(dt)
+    if remaining == 0 then return end
+    remaining = cooldowns.advance(remaining, dt)
+    if remaining == 0 then
+        local model = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+        model:palette():setColor(1, 48, 180, 90, 255)
+    end
+end
+```
+
+A module must return a table. It is evaluated once per Lua instance, and circular
+imports are rejected. `g_scenegraph.data(name)` reads a
+uniquely named root Data node as a binary string and MIME type, or returns `nil`
+when the name is missing or ambiguous.
+
+The scene runtime provides the Lua math, string, table and UTF-8 libraries, plus a small
+set of base functions. File access, external module loading, OS commands and the generator API
+are unavailable.
+
 ## Brush scripts
 
 VoxEdit supports Lua-based brush scripts that let you create custom interactive brushes. Unlike generator scripts (which use `main()` and are executed once via the `xs` command), brush scripts define a `generate()` function that is called each time the brush is applied. They also provide an interactive preview in the viewport.

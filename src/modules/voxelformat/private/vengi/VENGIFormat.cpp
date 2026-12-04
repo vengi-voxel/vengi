@@ -44,7 +44,7 @@ namespace voxelformat {
 static constexpr uint32_t VengiVersion = 10;
 
 static scenegraph::SceneGraphNodeType toNodeType(const core::String &type) {
-	for (int i = 0; i < lengthof(scenegraph::SceneGraphNodeTypeStr); ++i) {
+	for (int i = 0; i < (int)scenegraph::SceneGraphNodeType::Max; ++i) {
 		if (type == scenegraph::SceneGraphNodeTypeStr[i]) {
 			return (scenegraph::SceneGraphNodeType)i;
 		}
@@ -76,31 +76,19 @@ bool VENGIFormat::saveNodeProperties(const scenegraph::SceneGraph &sceneGraph, c
 	return true;
 }
 
-bool VENGIFormat::saveNodeBlobs(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
-								io::WriteStream &stream) {
-	if (node.isParticleEmitterNode() && node.hasBlobData()) {
-		const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
-		if (blob->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
-			Log::error("Particle sprite on node %i exceeds maximum byte size (%u)", node.id(),
-					   (unsigned)blob->size());
-			return false;
-		}
-		wrapBool(stream.writeUInt32(FourCC('B', 'L', 'O', 'B')))
-		wrapBool(stream.writeUInt32(FourCC('S', 'P', 'R', 'T')))
-		wrapBool(stream.writeUInt32((uint32_t)blob->size()))
-		wrapBool(stream.write(blob->data(), blob->size()) == (int)blob->size())
-	} else if (node.isRootNode() && node.hasBlobData()) {
-		const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
-		if (blob->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
-			Log::error("Scene Lua script on root node %i exceeds maximum byte size (%u)", node.id(),
-					   (unsigned)blob->size());
-			return false;
-		}
-		wrapBool(stream.writeUInt32(FourCC('B', 'L', 'O', 'B')))
-		wrapBool(stream.writeUInt32(FourCC('L', 'U', 'A', 'S')))
-		wrapBool(stream.writeUInt32((uint32_t)blob->size()))
-		wrapBool(stream.write(blob->data(), blob->size()) == (int)blob->size())
+bool VENGIFormat::saveNodeBlob(const scenegraph::SceneGraphNode &node, io::WriteStream &stream) {
+	if (!node.hasBlobData()) {
+		return true;
 	}
+	const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
+	if (!node.isDataNode() || blob->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		Log::error("Invalid attachment on node %i", node.id());
+		return false;
+	}
+	wrapBool(stream.writeUInt32(FourCC('B', 'L', 'O', 'B')))
+	wrapBool(stream.writeUInt32(FourCC('D', 'A', 'T', 'A')))
+	wrapBool(stream.writeUInt32((uint32_t)blob->size()))
+	wrapBool(stream.write(blob->data(), blob->size()) == (int)blob->size())
 	return true;
 }
 
@@ -372,7 +360,7 @@ bool VENGIFormat::saveNode(const scenegraph::SceneGraph &sceneGraph, io::WriteSt
 	wrapBool(stream.writeFloat(node.pivot().y))
 	wrapBool(stream.writeFloat(node.pivot().z))
 	wrapBool(saveNodeProperties(sceneGraph, node, stream))
-	wrapBool(saveNodeBlobs(sceneGraph, node, stream))
+	wrapBool(saveNodeBlob(node, stream))
 	if (node.palette().isBuiltIn()) {
 		wrapBool(saveNodePaletteIdentifier(sceneGraph, node, stream))
 	} else {
@@ -409,8 +397,7 @@ bool VENGIFormat::loadNodeProperties(scenegraph::SceneGraph &sceneGraph, scenegr
 	return true;
 }
 
-bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, uint32_t version,
-							   io::ReadStream &stream) {
+bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraphNode &node, uint32_t version, io::ReadStream &stream) {
 	if (version < 10) {
 		Log::error("Unexpected BLOB chunk in vengi version %u", version);
 		return false;
@@ -419,13 +406,9 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraph &sceneGraph, scenegraph::S
 	wrap(stream.readUInt32(subType))
 	uint32_t size = 0;
 	wrap(stream.readUInt32(size))
-	if (subType == FourCC('S', 'P', 'R', 'T')) {
-		if (!node.isParticleEmitterNode()) {
-			Log::error("Unexpected SPRT blob on non-emitter node %i", node.id());
-			return false;
-		}
-		if (size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
-			Log::error("Particle sprite size %u exceeds limits", size);
+	if (subType == FourCC('D', 'A', 'T', 'A')) {
+		if (!node.isDataNode() || node.hasBlobData() || size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			Log::error("Invalid BLOB subtype 0x%08x or size %u on node %i", subType, size, node.id());
 			return false;
 		}
 		scenegraph::BlobData bytes(size);
@@ -433,29 +416,7 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraph &sceneGraph, scenegraph::S
 		while (offset < size) {
 			const int read = stream.read(bytes.data() + offset, size - offset);
 			if (read <= 0) {
-				Log::error("Unexpected EOF reading particle sprite on node %i", node.id());
-				return false;
-			}
-			offset += (size_t)read;
-		}
-		node.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
-		return true;
-	}
-	if (subType == FourCC('L', 'U', 'A', 'S')) {
-		if (!node.isRootNode()) {
-			Log::error("Unexpected LUAS blob on non-root node %i", node.id());
-			return false;
-		}
-		if (size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
-			Log::error("Scene Lua script size %u exceeds limits", size);
-			return false;
-		}
-		scenegraph::BlobData bytes(size);
-		size_t offset = 0;
-		while (offset < size) {
-			const int read = stream.read(bytes.data() + offset, size - offset);
-			if (read <= 0) {
-				Log::error("Unexpected EOF reading scene Lua script on node %i", node.id());
+				Log::error("Unexpected EOF reading blob on node %i", node.id());
 				return false;
 			}
 			offset += (size_t)read;
@@ -744,7 +705,8 @@ bool VENGIFormat::loadNode(scenegraph::SceneGraph &sceneGraph, int parent, uint3
 	core::String type;
 	wrapBool(stream.readPascalStringUInt16LE(type))
 	scenegraph::SceneGraphNodeType nodeType = toNodeType(type);
-	if (nodeType == scenegraph::SceneGraphNodeType::Max) {
+	if (nodeType == scenegraph::SceneGraphNodeType::Max ||
+		(nodeType == scenegraph::SceneGraphNodeType::Data && version < 10)) {
 		Log::error("Could not load node type %s", type.c_str());
 		return false;
 	}
@@ -808,11 +770,11 @@ bool VENGIFormat::loadNode(scenegraph::SceneGraph &sceneGraph, int parent, uint3
 				return false;
 			}
 		} else if (chunkMagic == FourCC('B', 'L', 'O', 'B')) {
-			if (!loadNodeBlob(sceneGraph, node, version, stream)) {
+			if (!loadNodeBlob(node, version, stream)) {
 				return false;
 			}
 		} else if (chunkMagic == FourCC('D', 'A', 'T', 'A')) {
-			if (!loadNodeData(sceneGraph, node, version, stream)) {
+			if (node.isDataNode() || !loadNodeData(sceneGraph, node, version, stream)) {
 				return false;
 			}
 		} else if (chunkMagic == FourCC('P', 'A', 'L', 'C')) {

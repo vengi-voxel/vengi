@@ -3,7 +3,7 @@
  */
 
 #include "ParticleSystem.h"
-#include "io/MemoryReadStream.h"
+#include "io/FormatDescription.h"
 #include "math/Scalar.h"
 #include "app/I18N.h"
 
@@ -43,32 +43,45 @@ image::ImagePtr ParticleSystem::loadSprite(const core::String &name, const scene
 	if (bytes.empty() || bytes.size() > MaxSpriteBytes) {
 		return {};
 	}
-	io::MemoryReadStream stream(bytes.data(), bytes.size());
-	const image::ImagePtr image = image::loadImage(name, stream, (int)bytes.size());
-	return image && image->isLoaded() ? image : image::ImagePtr{};
+	return image::loadImageLimited(name, bytes.data(), (int)bytes.size(), image::MaxEmbeddedImageDimension);
 }
 
-image::ImagePtr ParticleSystem::sprite(int nodeId, const core::String &name,
-									   const scenegraph::SceneGraphNodeBlobData &data) {
-	if (!data || data->empty() || data->size() > MaxSpriteBytes) {
+bool ParticleSystem::spriteResourcesChanged() const {
+	for (const auto *entry : _sprites) {
+		const SpriteResource &cached = entry->value;
+		const scenegraph::SceneGraphNode *node = _resources->findNodeByUUID(entry->key);
+		const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
+		if (cached.format != format || (format && cached.blob != node->blobData())) {
+			return true;
+		}
+	}
+	return false;
+}
+
+image::ImagePtr ParticleSystem::sprite(const core::UUID &dataUUID) {
+	if (!dataUUID.isValid()) {
 		return {};
 	}
-	const auto entry = _sprites.find(nodeId);
-	if (entry != _sprites.end()) {
-		return entry->value;
+	const scenegraph::SceneGraphNode *node = _resources->findNodeByUUID(dataUUID);
+	const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
+	const scenegraph::SceneGraphNodeBlobData data = format ? node->blobData() : nullptr;
+	const auto entry = _sprites.find(dataUUID);
+	if (entry != _sprites.end() && entry->value.blob == data && entry->value.format == format) {
+		return entry->value.image;
 	}
-	if (_sprites.size() >= MaxSprites) {
+	if (entry == _sprites.end() && _sprites.size() >= MaxSprites) {
 		return {};
 	}
-	const core::String label = name.empty() ? "sprite.png" : name;
-	const image::ImagePtr image = loadSprite(label, *data.get());
-	_sprites.put(nodeId, image);
+	image::ImagePtr image;
+	if (data) {
+		image = loadSprite("sprite" + format->mainExtension(true), *data.get());
+	}
+	_sprites.put(dataUUID, {data, format, image});
 	return image;
 }
 
 bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
-						   const math::Vec3f &direction, bool allowLayers, int nodeId,
-						   const scenegraph::SceneGraphNodeBlobData &blobData) {
+						   const math::Vec3f &direction, bool allowLayers, const image::ImagePtr &sprite) {
 	const int shapeInt = (int)math::floor(math::clamp(settings.value(Param::Shape), 0.0f, 4.0f));
 	const int blendInt = (int)math::floor(math::clamp(settings.value(Param::Blend), 0.0f, 4.0f));
 	if (shapeInt < 0 || shapeInt >= (int)Shape::Max || blendInt < 0 || blendInt >= (int)Blend::Max) {
@@ -77,17 +90,7 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 	}
 	const core::SharedPtr<ParticleSpec> spec = core::make_shared<ParticleSpec>();
 	spec->settings = settings;
-	if ((Shape)shapeInt == Shape::Sprite) {
-		if (!blobData || blobData->empty() || blobData->size() > MaxSpriteBytes) {
-			_error = _("Particle sprite must be a valid embedded PNG up to 1 MiB");
-			return false;
-		}
-		spec->sprite = sprite(nodeId, settings.sprite, blobData);
-		if (!spec->sprite) {
-			_error = _("Particle sprite must be a valid embedded PNG up to 1 MiB");
-			return false;
-		}
-	}
+	spec->sprite = sprite;
 
 	const math::Vec3f d = safeNormalize(direction);
 	math::Vec3f right(d.z, 0.0f, -d.x);
@@ -184,7 +187,15 @@ bool ParticleSystem::emitNode(int nodeId) {
 		_error = _("Invalid emitter direction");
 		return false;
 	}
-	if (!burst(settings, position, worldDir / length, true, nodeId, emitter.blobData())) {
+	image::ImagePtr image;
+	if (settings.value(Param::Shape) >= (float)Shape::Sprite) {
+		image = sprite(settings.spriteUUID);
+		if (!image) {
+			_error = _("Particle sprite image is missing or could not be decoded");
+			return false;
+		}
+	}
+	if (!burst(settings, position, worldDir / length, true, image)) {
 		return false;
 	}
 	for (const core::UUID &childUUID : node.children()) {
@@ -248,9 +259,11 @@ void ParticleSystem::simulate(float dt) {
 	}
 }
 
-bool ParticleSystem::start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame) {
+bool ParticleSystem::start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame,
+						   const scenegraph::SceneGraph *resources) {
 	stop();
 	_scene = &scene;
+	_resources = resources ? resources : &scene;
 	_frame = frame;
 	_error.clear();
 	return true;
@@ -258,6 +271,7 @@ bool ParticleSystem::start(const scenegraph::SceneGraph &scene, scenegraph::Fram
 
 void ParticleSystem::stop() {
 	_scene = nullptr;
+	_resources = nullptr;
 	_particles.clear();
 	_live.clear();
 	_automatic.clear();

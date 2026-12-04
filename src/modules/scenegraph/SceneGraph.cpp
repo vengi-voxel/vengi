@@ -14,6 +14,7 @@
 #include "core/StandardLib.h"
 #include "core/collection/DynamicArray.h"
 #include "core/concurrent/Lock.h"
+#include "io/FormatDescription.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "palette/PaletteLookup.h"
@@ -113,8 +114,8 @@ SceneGraph::~SceneGraph() {
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _nodes(core::move(other._nodes)), _uuidToNodeId(core::move(other._uuidToNodeId)), _nextNodeId(other._nextNodeId),
 	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
-	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame),
-	  _scriptRuntime(other._scriptRuntime.release()), _scriptEnabled(other._scriptEnabled) {
+	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
+	other.setScriptEnabled(false);
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
@@ -122,7 +123,8 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 
 SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	if (this != &other) {
-		resetScript();
+		setScriptEnabled(false);
+		other.setScriptEnabled(false);
 		_nodes = core::move(other._nodes);
 		_uuidToNodeId = core::move(other._uuidToNodeId);
 		_nextNodeId = other._nextNodeId;
@@ -132,8 +134,6 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		_animations = core::move(other._animations);
 		_activeAnimation = core::move(other._activeAnimation);
 		_cachedMaxFrame = other._cachedMaxFrame;
-		_scriptRuntime = other._scriptRuntime.release();
-		_scriptEnabled = other._scriptEnabled;
 		_dirty = other.dirty();
 		other._frameTransformCache.clear();
 		_frameTransformCache.clear();
@@ -145,6 +145,32 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		_frameWorldMatrices.clear();
 	}
 	return *this;
+}
+
+core::ScopedPtr<SceneGraph> SceneGraph::clone() const {
+	core::ScopedPtr<SceneGraph> result(new SceneGraph());
+	result->_nodes.clear();
+	result->_uuidToNodeId.clear();
+	result->_nextNodeId = _nextNodeId;
+	result->_activeNodeId = _activeNodeId;
+	result->_animations = _animations;
+	result->_activeAnimation = _activeAnimation;
+	for (const auto *entry : _nodes) {
+		const SceneGraphNode &source = entry->value;
+		SceneGraphNode node(source.type(), source.uuid());
+		copyNode(source, node, source.isModelNode());
+		if (node.isModelNode() && !node.volume()->valid()) {
+			return core::ScopedPtr<SceneGraph>();
+		}
+		node.setAnimation(_activeAnimation);
+		node._ikConstraint = source._ikConstraint;
+		node._children = source._children;
+		node.setParent(source.parentUUID());
+		node.setId(source.id());
+		result->_nodes.emplace(node.id(), core::move(node));
+		result->_uuidToNodeId.put(source.uuid(), source.id());
+	}
+	return core::ScopedPtr<SceneGraph>(result.release());
 }
 
 void SceneGraph::registerListener(SceneGraphListener *listener) {
@@ -1091,6 +1117,10 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 			node.release();
 			return InvalidNodeId;
 		}
+		if (parentIter->value.isDataNode()) {
+			node.release();
+			return InvalidNodeId;
+		}
 		Log::debug("Add child %i to node %i", nodeId, parent);
 		parentIter->value.addChild(node.uuid());
 		node.setParent(parentIter->value.uuid());
@@ -1113,6 +1143,9 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 	const core::UUID nodeUUID = node.uuid();
 	_nodes.emplace(nodeId, core::forward<SceneGraphNode>(node));
 	_uuidToNodeId.put(nodeUUID, nodeId);
+	if (type == SceneGraphNodeType::Data) {
+		invalidateScriptApproval();
+	}
 	if (type == SceneGraphNodeType::Model) {
 		_regionDirty = true;
 	}
@@ -1187,11 +1220,12 @@ bool SceneGraph::changeParent(int nodeId, int newParentId, NodeMoveFlag flag) {
 		return false;
 	}
 	SceneGraphNode &newParent = node(newParentId);
-	if (!newParent.addChild(n.uuid())) {
+	if (newParent.isDataNode() || !newParent.addChild(n.uuid())) {
 		oldParent->addChild(n.uuid());
 		return false;
 	}
 	n.setParent(newParent.uuid());
+	invalidateScriptApproval();
 	if (flag == NodeMoveFlag::UpdateTransform) {
 		for (const core::String &animation : animations()) {
 			for (SceneGraphKeyFrame &keyframe : n.keyFrames(animation)) {
@@ -1329,6 +1363,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	}
 	_uuidToNodeId.remove(removedUUID);
 	_nodes.erase(iter);
+	invalidateScriptApproval();
 	if (_activeNodeId == nodeId) {
 		if (!empty(SceneGraphNodeType::Model)) {
 			// get the first model node
@@ -1394,7 +1429,7 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
-	resetScript();
+	setScriptEnabled(false);
 	invalidateFrameTransformCache(InvalidNodeId);
 	for (const auto &entry : _nodes) {
 		entry->value.release();
@@ -1416,39 +1451,102 @@ void SceneGraph::clear() {
 	_region = voxel::Region::InvalidRegion;
 }
 
-core::String SceneGraph::script() const {
+const SceneGraphNode *SceneGraph::rootDataNode(const core::String &name, bool *ambiguous) const {
+	if (ambiguous) {
+		*ambiguous = false;
+	}
 	if (!hasNode(0)) {
+		return nullptr;
+	}
+	const SceneGraphNode *data = nullptr;
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *node = findNodeByUUID(uuid);
+		if (!node || !node->isDataNode() || node->name() != name) {
+			continue;
+		}
+		if (data) {
+			if (ambiguous) {
+				*ambiguous = true;
+			}
+			return nullptr;
+		}
+		data = node;
+	}
+	return data;
+}
+
+const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
+	if (ambiguous) {
+		*ambiguous = false;
+	}
+	if (!hasNode(0)) {
+		return nullptr;
+	}
+	const SceneGraphNode *script = nullptr;
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *child = findNodeByUUID(uuid);
+		if (child && child->isLuaDataNode() && child->property("role") == "scene-script") {
+			if (script != nullptr) {
+				if (ambiguous) {
+					*ambiguous = true;
+				}
+				return nullptr;
+			}
+			script = child;
+		}
+	}
+	return script;
+}
+
+core::String SceneGraph::script() const {
+	const SceneGraphNode *script = scriptNode();
+	if (!script || !script->hasBlobData()) {
 		return core::String::Empty;
 	}
-	const SceneGraphNode &rootNode = root();
-	if (!rootNode.hasBlobData()) {
-		return core::String::Empty;
-	}
-	const SceneGraphNodeBlobData &blob = rootNode.blobData();
+	const SceneGraphNodeBlobData &blob = script->blobData();
 	return core::String((const char *)blob->data(), blob->size());
 }
 
 bool SceneGraph::hasScript() const {
-	return hasNode(0) && root().hasBlobData();
+	const SceneGraphNode *script = scriptNode();
+	return script && script->hasBlobData();
 }
 
 bool SceneGraph::setScript(const core::String &script) {
-	if (!hasNode(0)) {
+	if (!hasNode(0) || script.size() > SceneGraphNode::MaxBlobBytes) {
 		return false;
 	}
-	resetScript();
 	if (script.empty()) {
-		node(0).clearBlobData();
+		clearScript();
 		return true;
 	}
-	return node(0).setBlobData(script.c_str(), script.size());
+	bool ambiguous;
+	const SceneGraphNode *existing = scriptNode(&ambiguous);
+	if (ambiguous) {
+		return false;
+	}
+	if (existing) {
+		if (this->script() == script) {
+			return true;
+		}
+		if (!node(existing->id()).setBlobData(script.c_str(), script.size())) {
+			return false;
+		}
+		invalidateScriptApproval();
+		return true;
+	}
+	SceneGraphNode data(SceneGraphNodeType::Data);
+	data.setName("Scene Script");
+	data.setProperty("role", "scene-script");
+	data.setProperty("mimetype", io::format::lua()->mimeType());
+	return data.setBlobData(script.c_str(), script.size()) && emplace(core::move(data), 0) != InvalidNodeId;
 }
 
 void SceneGraph::clearScript() {
-	if (hasNode(0)) {
-		node(0).clearBlobData();
+	if (const SceneGraphNode *script = scriptNode()) {
+		removeNode(script->id(), false);
 	}
-	resetScript();
+	setScriptEnabled(false);
 }
 
 void SceneGraph::resetScript() {
@@ -1458,11 +1556,54 @@ void SceneGraph::resetScript() {
 }
 
 bool SceneGraph::scriptEnabled() const {
-	return _scriptEnabled;
+	if (!_approvedScript) {
+		return false;
+	}
+	const SceneGraphNode *script = scriptNode();
+	if (!script || script->blobData() != _approvedScript) {
+		return false;
+	}
+	size_t i = 0;
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *module = findNodeByUUID(uuid);
+		if (!module || !module->isSceneScriptModule()) {
+			continue;
+		}
+		if (i == _approvedModules.size()) {
+			return false;
+		}
+		const ApprovedModule &approved = _approvedModules[i++];
+		if (approved.uuid != uuid || approved.name != module->name() || approved.source != module->blobData()) {
+			return false;
+		}
+	}
+	return i == _approvedModules.size();
 }
 
 void SceneGraph::setScriptEnabled(bool enabled) {
-	_scriptEnabled = enabled;
+	if (enabled && scriptEnabled()) {
+		return;
+	}
+	_approvedModules.clear();
+	_approvedScript.release();
+	resetScript();
+	const SceneGraphNode *script = enabled ? scriptNode() : nullptr;
+	if (!script || !script->hasBlobData()) {
+		return;
+	}
+	_approvedScript = script->blobData();
+	for (const core::UUID &uuid : root().children()) {
+		const SceneGraphNode *module = findNodeByUUID(uuid);
+		if (module && module->isSceneScriptModule()) {
+			_approvedModules.push_back({uuid, module->name(), module->blobData()});
+		}
+	}
+}
+
+void SceneGraph::invalidateScriptApproval() {
+	if (_approvedScript && !scriptEnabled()) {
+		setScriptEnabled(false);
+	}
 }
 
 const core::String &SceneGraph::scriptError() const {
@@ -1472,22 +1613,28 @@ const core::String &SceneGraph::scriptError() const {
 	return _scriptRuntime->error();
 }
 
-const core::DynamicMap<int, voxel::Region> &SceneGraph::scriptDirtyRegions() const {
-	if (_scriptRuntime == nullptr) {
-		static const LuaDirtyRegions empty;
-		return empty;
-	}
-	return _scriptRuntime->dirtyRegions();
+double SceneGraph::scriptLastUpdateMillis() const {
+	return _scriptRuntime ? _scriptRuntime->lastUpdateMillis() : -1.0;
 }
 
-bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
-	if (!_scriptEnabled || !hasScript()) {
+const SceneScriptChanges &SceneGraph::scriptChanges() const {
+	if (_scriptRuntime == nullptr) {
+		static const SceneScriptChanges empty;
+		return empty;
+	}
+	return _scriptRuntime->changes();
+}
+
+bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, int timeoutMillis,
+					  const SceneInput *input) {
+	invalidateScriptApproval();
+	if (!_approvedScript) {
 		return false;
 	}
 	if (_scriptRuntime == nullptr) {
 		_scriptRuntime = new SceneGraphScript();
 	}
-	return _scriptRuntime->tick(*this, deltaSeconds, nowSeconds, frameIdx);
+	return _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx, timeoutMillis, input);
 }
 
 bool SceneGraph::hasMoreThanOnePalette() const {

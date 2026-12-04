@@ -5,6 +5,10 @@
 #include "../SceneGraphPanel.h"
 #include "command/CommandHandler.h"
 #include "core/Var.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
+#include "io/Filesystem.h"
+#include "io/FormatDescription.h"
 #include "util/VarUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -30,6 +34,127 @@ static void contextMenuForNode(const SceneManagerPtr &sceneMgr, ImGuiTestContext
 }
 
 void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "preview embedded image data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		const uint8_t pixels[] = {255, 80, 20, 255, 20, 80, 255, 255};
+		io::BufferedReadWriteStream png;
+		IM_CHECK(image::Image::writePNG(png, pixels, 2, 1, 4));
+		IM_CHECK(!image::loadImageLimited("preview.png", png.getBuffer(), (int)png.size(), 1));
+		scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+		sprite.setName("test sprite");
+		sprite.setProperty("mimetype", io::format::png().mimeType());
+		IM_CHECK(sprite.setBlobData(png.getBuffer(), png.size()));
+		const int nodeId = _sceneMgr->moveNodeToSceneGraph(sprite, 0);
+		IM_CHECK_NE(nodeId, InvalidNodeId);
+		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
+		scenegraph::SceneGraphNode copySource(scenegraph::SceneGraphNodeType::Data);
+		copySource.setName("copy source");
+		copySource.setProperty("mimetype", io::format::png().mimeType());
+		io::BufferedReadWriteStream square;
+		IM_CHECK(image::Image::writePNG(square, pixels, 1, 1, 4));
+		IM_CHECK(copySource.setBlobData(square.getBuffer(), square.size()));
+		const int sourceId = _sceneMgr->moveNodeToSceneGraph(copySource, 0);
+		IM_CHECK_NE(sourceId, InvalidNodeId);
+		const core::UUID sourceUUID = _sceneMgr->sceneGraph().uuid(sourceId);
+		ctx->Yield();
+		const core::String row = "##nodelist/test sprite##" + uuid.str();
+		ctx->ItemDoubleClick(row.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
+		IM_CHECK(focusWindow(ctx, "###dataImagePreview"));
+		IM_CHECK(_imageTexture);
+		IM_CHECK_EQ(_imageTexture->width(), 2);
+		IM_CHECK_EQ(_imageTexture->height(), 1);
+		IM_CHECK_EQ(_imageTexture->image()->colorAt(1, 0), color::RGBA(20, 80, 255, 255));
+		const core::String sourceItem = "Copy image from/copy source##" + sourceUUID.str();
+		ctx->ComboClick(sourceItem.c_str());
+		ctx->Yield(2);
+		IM_CHECK_EQ(_imageTexture->width(), 1);
+		IM_CHECK_EQ(_imageTexture->image()->colorAt(0, 0), color::RGBA(255, 80, 20, 255));
+		IM_CHECK(_sceneMgr->undo());
+		ctx->Yield();
+		IM_CHECK_EQ(_imageTexture->width(), 2);
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK(_sceneMgr->undo());
+		ctx->Yield();
+		IM_CHECK(!_imagePreviewOpen);
+		IM_CHECK(!_imageTexture);
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "import embedded data file")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		const int model = graph.activeNode();
+		contextMenuForNode(_sceneMgr, ctx, model, "Add new Data node");
+		ctx->Yield();
+		const scenegraph::SceneGraphNode &emptyData = graph.node(graph.activeNode());
+		IM_CHECK(emptyData.isDataNode());
+		IM_CHECK(!emptyData.hasBlobData());
+		IM_CHECK_EQ(emptyData.parentUUID(), graph.root().uuid());
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK_EQ(graph.size(scenegraph::SceneGraphNodeType::Data), (size_t)0);
+		IM_CHECK(focusWindow(ctx, id));
+		const io::FilesystemPtr &fs = _app->filesystem();
+		const core::String name = "data-import-" + core::UUID::generate().str();
+		const core::String fileName = name + ".lua";
+		const core::String source = "return { 42 }";
+		IM_CHECK(fs->homeWrite(fileName, source));
+		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homePath().str());
+		contextMenuForNode(_sceneMgr, ctx, model, "Import Data from file");
+		IM_CHECK(focusWindow(ctx, "Select a file"));
+		const core::String row = "**/" + fileName;
+		ctx->ItemClick(row.c_str());
+		ctx->ItemClick("Open");
+		ctx->Yield(2);
+		IM_CHECK(io::Filesystem::sysRemoveFile(fs->homeWritePath(fileName)));
+		const scenegraph::SceneGraphNode *node = graph.rootDataNode(name);
+		IM_CHECK(node != nullptr);
+		IM_CHECK(node->isSceneScriptModule());
+		IM_CHECK_EQ(node->uuid(), graph.activeNodeUUID());
+		const auto &blob = node->blobData();
+		IM_CHECK_EQ(core::String((const char *)blob->data(), blob->size()), source);
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK(graph.rootDataNode(name) == nullptr);
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "edit embedded lua data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
+		scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+		module.setName("test module");
+		module.setProperty("mimetype", io::format::lua()->mimeType());
+		module.setProperty("role", "scene-module");
+		const core::String source = "return {}";
+		IM_CHECK(module.setBlobData(source.c_str(), source.size()));
+		const int nodeId = _sceneMgr->moveNodeToSceneGraph(module, 0);
+		IM_CHECK_NE(nodeId, InvalidNodeId);
+		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
+		_sceneMgr->setSceneScriptEnabled(true);
+		IM_CHECK(_sceneMgr->sceneScriptEnabled());
+		ctx->Yield();
+		const core::String row = "##nodelist/test module##" + uuid.str();
+		ctx->ItemDoubleClick(row.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
+		IM_CHECK(focusWindow(ctx, "###dataLuaEditor"));
+		_luaEditor.setText("return { 42 }");
+		ctx->MenuClick("File/Save");
+		ctx->Yield();
+		const auto &blob = _sceneMgr->sceneGraph().node(uuid).blobData();
+		IM_CHECK(blob);
+		const core::String stored((const char *)blob->data(), blob->size());
+		IM_CHECK(stored.contains("42"));
+		IM_CHECK(!_sceneMgr->sceneScriptEnabled());
+		IM_CHECK(_sceneMgr->undo());
+		const auto &restored = _sceneMgr->sceneGraph().node(uuid).blobData();
+		IM_CHECK(restored);
+		IM_CHECK_EQ(core::String((const char *)restored->data(), restored->size()), source);
+		ctx->MenuClick("File/Close");
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "context menu")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));

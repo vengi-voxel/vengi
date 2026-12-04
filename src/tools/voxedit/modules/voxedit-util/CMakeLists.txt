@@ -169,6 +169,7 @@ set(TEST_SRCS
 	tests/RulerBrushTest.cpp
 	tests/ProtocolMessageFactoryTest.cpp
 	tests/SceneManagerTest.cpp
+	tests/ScenePlayTest.cpp
 	tests/SceneRendererTest.cpp
 	tests/SelectBrushTest.cpp
 	tests/SelectStrategyTest.cpp
@@ -189,6 +190,8 @@ set(TEST_FILES
 	tests/test-merge2.vengi
 	tests/test-palette-in.png
 	tests/rgb_small.vox
+	tests/scene-play.vengi
+	tests/scene-play-switch.vengi
 )
 set(TEST_LUA_SRCS
 	selectionmodes/slope.lua

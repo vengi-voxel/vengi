@@ -9,6 +9,7 @@
 #include "voxedit-util/modifier/brush/TransformBrush.h"
 #include "voxedit-util/modifier/PreviewManager.h"
 #include "../WindowTitles.h"
+#include "command/Command.h"
 #include "command/CommandHandler.h"
 #include "app/Async.h"
 #include "core/ConfigVar.h"
@@ -30,11 +31,24 @@
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
 
 namespace voxedit {
 
 namespace {
+
+bool pushKeyEvent(ui::IMGUIApp &app, SDL_Keycode key, bool pressed, bool repeat = false) {
+	SDL_Event event{};
+	event.type = pressed ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+	event.key.windowID = SDL_GetWindowID((SDL_Window *)app.windowHandle());
+	event.key.key = key;
+	event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+	event.key.down = pressed;
+	event.key.repeat = repeat;
+	const bool pushed = SDL_PushEvent(&event);
+	return pushed;
+}
 
 class ViewportPointer {
 private:
@@ -266,6 +280,180 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(voxelutil::countVoxels(*volume) < painted);
 		brush.setBoxMode();
 		brush.setRadius(0);
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "scene play stop")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		io::FileDescription file;
+		file.set("scene-play.vengi");
+		IM_CHECK(_sceneMgr->load(file));
+		for (int i = 0; i < 300 && _sceneMgr->isLoading(); ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(_sceneMgr->hasSceneScript());
+		IM_CHECK(!_sceneMgr->sceneScriptEnabled());
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		Viewport *viewport = viewportById(_app, viewportSceneMode(ctx, _app));
+		IM_CHECK(viewport != nullptr);
+		viewport->resetCamera();
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		const auto readViewport = [ctx, viewport](const char *name) -> image::ImagePtr {
+			const auto result = core::make_shared<image::ImagePtr>();
+			if (!app::runOnMainThread([viewport, result, name]() { *result.get() = viewport->renderToImage(name); }, false)) {
+				return {};
+			}
+			ctx->Yield(3);
+			return *result.get();
+		};
+		ctx->Yield(6);
+		const image::ImagePtr authored = readViewport("scene-play-authored");
+		IM_CHECK(authored && authored->data());
+		const auto *wall = _sceneMgr->sceneGraph().findNodeByName("Wall");
+		IM_CHECK(wall != nullptr);
+		const auto *cutter = _sceneMgr->sceneGraph().findNodeByName("Cutter");
+		IM_CHECK(cutter != nullptr);
+		const math::Vec3i sample(12, 4, 10);
+		IM_CHECK(!voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+
+		ctx->ItemClick("Play");
+		IM_CHECK(_sceneMgr->playScene() != nullptr);
+		const voxel::RawVolume *preview = _sceneMgr->playScene()->node(wall->id()).volume();
+		IM_CHECK(preview != wall->volume());
+		const auto cutterX = [&]() {
+			return _sceneMgr->playScene()->node(cutter->id()).transform().localTranslation().x;
+		};
+		const float startX = cutterX();
+		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), startX);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_RIGHT, true));
+		for (int i = 0; i < 300 && cutterX() < 11.5f; ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(cutterX() >= 11.5f);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_RIGHT, false));
+		ctx->Yield(3);
+		const float cutX = cutterX();
+		IM_CHECK(!voxel::isAir(preview->voxel(sample).getMaterial()));
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, true));
+		for (int i = 0; i < 120 && !voxel::isAir(preview->voxel(sample).getMaterial()); ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK_STR_EQ(_sceneMgr->sceneScriptError().c_str(), "");
+		IM_CHECK(voxel::isAir(preview->voxel(sample).getMaterial()));
+		IM_CHECK_EQ(cutterX(), cutX);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, false));
+		IM_CHECK(pushKeyEvent(*_app, SDLK_LEFT, true));
+		for (int i = 0; i < 120 && cutterX() == cutX; ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(cutterX() < cutX);
+
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		ctx->Yield(3);
+		const float unfocusedX = cutterX();
+		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), unfocusedX);
+		IM_CHECK(focusWindow(ctx, Viewport::viewportId(viewport->id()).c_str()));
+		IM_CHECK(pushKeyEvent(*_app, SDLK_LEFT, true, true));
+		ctx->Yield(6);
+		IM_CHECK_EQ(cutterX(), unfocusedX);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_LEFT, false));
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		const image::ImagePtr playing = readViewport("scene-play-running");
+		IM_CHECK(playing && playing->data() && playing->size() == authored->size());
+		const size_t bytes = (size_t)authored->width() * authored->height() * authored->components();
+		IM_CHECK(core_memcmp(authored->data(), playing->data(), bytes) != 0);
+
+		ctx->ItemClick("Stop");
+		ctx->Yield(6);
+		IM_CHECK(_sceneMgr->playScene() == nullptr);
+		IM_CHECK(!voxel::isAir(wall->volume()->voxel(sample).getMaterial()));
+		const image::ImagePtr restored = readViewport("scene-play-stopped");
+		IM_CHECK(restored && restored->data() && restored->size() == authored->size());
+		IM_CHECK(core_memcmp(authored->data(), restored->data(), bytes) == 0);
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "scene play actions on switch")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		const auto openScene = [&](const char *name) {
+			io::FileDescription file;
+			file.set(name);
+			if (!_sceneMgr->load(file)) {
+				return false;
+			}
+			for (int i = 0; i < 300 && _sceneMgr->isLoading(); ++i) {
+				ctx->Yield();
+			}
+			ctx->Yield();
+			return !_sceneMgr->isLoading() && _sceneMgr->hasSceneScript();
+		};
+		IM_CHECK(openScene("scene-play.vengi"));
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_cut").c_str(), "space");
+		IM_CHECK(command::Command::getCommand("+play_interact") == nullptr);
+		ctx->ItemClick("Play");
+		IM_CHECK(_sceneMgr->playScene() != nullptr);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, true));
+		ctx->Yield(6);
+
+		IM_CHECK(openScene("scene-play-switch.vengi"));
+		IM_CHECK(_sceneMgr->playScene() == nullptr);
+		IM_CHECK(_app->getKeyBindingsString("+play_cut").empty());
+		IM_CHECK(command::Command::getCommand("+play_cut") == nullptr);
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_interact").c_str(), "space");
+		const auto *door = _sceneMgr->sceneGraph().findNodeByName("Door");
+		IM_CHECK(door != nullptr);
+		const float closedY = door->transform().localTranslation().y;
+		const auto doorY = [&]() {
+			return _sceneMgr->playScene()->node(door->id()).transform().localTranslation().y;
+		};
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		ctx->ItemClick("Play");
+		IM_CHECK(_sceneMgr->playScene() != nullptr);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, true, true));
+		ctx->Yield(6);
+		IM_CHECK_EQ(doorY(), closedY);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, false));
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, true));
+		for (int i = 0; i < 120 && doorY() == closedY; ++i) {
+			ctx->Yield();
+		}
+		IM_CHECK(doorY() > closedY);
+		IM_CHECK(pushKeyEvent(*_app, SDLK_SPACE, false));
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		ctx->ItemClick("Stop");
+		IM_CHECK(_sceneMgr->playScene() == nullptr);
+		IM_CHECK_EQ(door->transform().localTranslation().y, closedY);
+
+		_app->showBindingsDialog();
+		ctx->Yield();
+		IM_CHECK(focusWindow(ctx, "Bindings"));
+		ctx->ItemInputValue("Filter", "play_interact");
+		ctx->ItemDoubleClick("**/##row-0");
+		ctx->Yield();
+		ctx->KeyPress(ImGuiKey_F9);
+		ctx->Yield();
+		ctx->ItemClick("Apply");
+		ctx->ItemInputValue("Filter", "");
+		ctx->WindowClose("");
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_interact").c_str(), "f9");
+		IM_CHECK(openScene("scene-play.vengi"));
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_cut").c_str(), "space");
+		IM_CHECK(openScene("scene-play-switch.vengi"));
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_interact").c_str(), "f9");
+		const int commands = command::executeCommands("unbind f9 play; bind space +play_interact play");
+		IM_CHECK_EQ(commands, 2);
+
+		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SETTINGS));
+		ctx->ItemOpen("Play actions");
+		ctx->ItemClick("Play actions/##play-actions");
+		ctx->KeyPress(ImGuiMod_Ctrl | ImGuiKey_A);
+		ctx->KeyChars("interact=e");
+		ctx->KeyPress(ImGuiMod_Ctrl | ImGuiKey_Enter);
+		ctx->Yield();
+		IM_CHECK_STR_EQ(_sceneMgr->sceneGraph().root().property(scenegraph::ScenePlayActionsProperty).c_str(), "interact=e");
+		IM_CHECK_STR_EQ(_app->getKeyBindingsString("+play_interact").c_str(), "e");
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "transform draft render")->TestFunc = [=](ImGuiTestContext *ctx) {

@@ -73,6 +73,24 @@ int VoxEdit::viewportBindingContext(const voxedit::Viewport &viewport) const {
 	return ctx;
 }
 
+bool VoxEdit::scenePlayHasFocus() const {
+	return _mainWindow != nullptr && _sceneMgr->playScene() && _mainWindow->isViewportFocused();
+}
+
+void VoxEdit::resetScenePlayInput() {
+	for (PlayAction &action : _playActions) {
+		action.button.handleUp(command::ACTION_BUTTON_ALL_KEYS, _nowSeconds);
+	}
+}
+
+bool VoxEdit::onKeyPress(void *windowHandle, int32_t key, int16_t modifier) {
+	if (scenePlayHasFocus()) {
+		const core::ScopedBindingContext context(core::BindingContext::Context6);
+		return Super::onKeyPress(windowHandle, key, modifier);
+	}
+	return Super::onKeyPress(windowHandle, key, modifier);
+}
+
 bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 #ifdef __ANDROID__
 	if (event.type >= SDL_EVENT_USER && event.type == androidPenCancelEvent()) {
@@ -83,6 +101,12 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	}
 #endif
 	switch (event.type) {
+	case SDL_EVENT_KEY_DOWN:
+		// Held keys must be pressed again after the viewport loses focus.
+		if (event.key.repeat && scenePlayHasFocus()) {
+			return false;
+		}
+		break;
 	case SDL_EVENT_FINGER_DOWN:
 	case SDL_EVENT_FINGER_MOTION:
 	case SDL_EVENT_FINGER_UP:
@@ -93,6 +117,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		return false;
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 	case SDL_EVENT_WINDOW_HIDDEN:
+		resetScenePlayInput();
 		if (_touchWindow == event.window.windowID) {
 			cancelTouch();
 		}
@@ -104,6 +129,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		}
 		break;
 	case SDL_EVENT_WILL_ENTER_BACKGROUND:
+		resetScenePlayInput();
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);

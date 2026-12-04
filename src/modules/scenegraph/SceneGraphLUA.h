@@ -30,12 +30,6 @@ class SceneGraphNode;
 
 using LuaDirtyRegions = core::DynamicMap<int, voxel::Region>;
 
-struct LuaSceneGraphNode {
-	SceneGraphNode *node;
-	LuaSceneGraphNode(SceneGraphNode *_node) : node(_node) {
-	}
-};
-
 struct LuaKeyFrame {
 	SceneGraphNode *node;
 	KeyFrameIndex keyFrameIdx;
@@ -66,7 +60,6 @@ public:
 	void update();
 };
 
-const char *luaVoxel_globalscenegraph();
 const char *luaVoxel_globalnodeid();
 const char *luaVoxel_globaldirtyregions();
 
@@ -85,6 +78,11 @@ const char *luaVoxel_metapalette_gc();
 const char *luaVoxel_metanormalpaletteglobal();
 const char *luaVoxel_metanormalpalette();
 const char *luaVoxel_metanormalpalette_gc();
+const char *luaVoxel_metanoise();
+const char *luaVoxel_metasculpt();
+const char *luaVoxel_metaalgorithm();
+const char *luaVoxel_metavoxelfontglobal();
+const char *luaVoxel_metavoxelfont();
 
 void luaVoxel_setGlobalData(lua_State *L, const char *name, void *userData);
 
@@ -117,13 +115,13 @@ V luaVoxel_getvec(lua_State *s, int idx) {
 }
 
 SceneGraph *luaVoxel_scenegraph(lua_State *s);
+void luaVoxel_setSceneGraph(lua_State *s, SceneGraph &sceneGraph);
 
 bool luaVoxel_isregion(lua_State *s, int n);
 voxel::Region *luaVoxel_toregion(lua_State *s, int n);
 int luaVoxel_pushregion(lua_State *s, const voxel::Region &region);
 
-LuaSceneGraphNode *luaVoxel_toscenegraphnode(lua_State *s, int n);
-int luaVoxel_pushscenegraphnode(lua_State *s, SceneGraphNode &node);
+int luaVoxel_pushscenegraphnode(lua_State *s, const SceneGraphNode &node);
 
 bool luaVoxel_ispalette(lua_State *s, int n);
 palette::Palette *luaVoxel_toPalette(lua_State *s, int n);
@@ -143,15 +141,16 @@ int luaVoxel_pushkeyframe(lua_State *s, SceneGraphNode &node, KeyFrameIndex keyF
 LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n);
 
 LuaRawVolumeWrapper *luaVoxel_tovolumewrapper(lua_State *s, int n);
-int luaVoxel_pushvolumewrapper(lua_State *s, LuaSceneGraphNode *node);
 
 voxel::SparseVolume *luaVoxel_tosparsevolume(lua_State *s, int n);
 int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
 
 /**
- * @brief Register the shared scenegraph, node, keyframe, volume, sparsevolume, region, palette, and normalpalette Lua
- * bindings.
+ * @brief Register the scene graph and utility bindings for trusted Lua states.
  */
 void registerLuaBindings(lua_State *s);
+
+/** Register the bindings available to the isolated scene-script runtime. */
+void registerSceneScriptLuaBindings(lua_State *s);
 
 } // namespace scenegraph

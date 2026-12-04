@@ -28,12 +28,15 @@ namespace lua {
 
 const core::String META_PREFIX = "META_";
 
+enum class Libraries { Standard, None };
+
 class LUA : public core::NonCopyable {
 private:
 	lua_State *_state;
 	core::String _error;
 	bool _destroy;
 	bool _debug;
+	Libraries _libraries = Libraries::Standard;
 	size_t _memoryLimit = 0;
 	size_t _memoryUsage = 0;
 	size_t _memoryPeak = 0;
@@ -46,7 +49,7 @@ private:
 public:
 	explicit LUA(lua_State *state);
 
-	explicit LUA(bool debug = false);
+	explicit LUA(bool debug = false, Libraries libraries = Libraries::Standard);
 	~LUA();
 	void shutdown();
 	bool setMemoryLimit(size_t bytes);

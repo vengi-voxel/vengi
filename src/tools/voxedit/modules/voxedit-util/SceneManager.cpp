@@ -31,8 +31,10 @@
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
 #include "core/UUID.h"
+#include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "io/Archive.h"
+#include "io/File.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "io/FormatDescription.h"
@@ -82,6 +84,7 @@
 #include "voxelrender/RenderUtil.h"
 #include "voxelutil/FillHollow.h"
 #include <float.h>
+#include <limits.h>
 #include "voxelutil/Hollow.h"
 #include "voxelutil/Picking.h"
 #include "voxelutil/Raycast.h"
@@ -932,15 +935,23 @@ bool SceneManager::import(const core::String& file) {
 		return false;
 	}
 
+	beforeSceneMutation();
+	memento::ScopedMementoGroup mementoGroup(*_mementoHandler, "import");
 	scenegraph::SceneGraphNode groupNode(scenegraph::SceneGraphNodeType::Group);
 	groupNode.setName(core::string::extractFilename(file));
-	const math::Vec3i &centerOffset = newSceneGraph.sceneRegion().getDimensionsInVoxels() / 2;
+	const voxel::Region &region = newSceneGraph.sceneRegion();
+	const math::Vec3i centerOffset = region.isValid() ? region.getDimensionsInVoxels() / 2 : math::Vec3i(0);
 	groupNode.transform(0).setLocalTranslation(referencePosition() - centerOffset);
 	int importGroupNodeId = _sceneGraph.emplace(core::move(groupNode), activeNode());
-	_sceneGraph.updateTransforms();
-	return scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this] (int nodeId) {
+	if (importGroupNodeId == InvalidNodeId) {
+		return false;
+	}
+	onNewNodeAdded(importGroupNodeId, false);
+	const size_t previousSize = _sceneGraph.nodes().size();
+	scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this] (int nodeId) {
 		onNewNodeAdded(nodeId, false);
-	}) > 0;
+	});
+	return _sceneGraph.nodes().size() > previousSize;
 }
 
 bool SceneManager::importDirectory(const core::String& directory, const io::FormatDescription *format, int depth) {
@@ -2134,6 +2145,7 @@ bool SceneManager::mementoStateExecute(const memento::MementoState &s, bool isRe
 }
 
 void SceneManager::beforeSceneMutation(bool keepParticlePreview) {
+	stopScenePlay();
 	if (!keepParticlePreview) {
 		stopParticlePreview();
 	}
@@ -2189,6 +2201,7 @@ bool SceneManager::doUndo() {
 	}
 	const int n = (int)group.states.size() - 1;
 
+	_sceneGraph.setScriptEnabled(false);
 	markDirty();
 	core::DynamicArray<const memento::MementoState*> parentFixupStates;
 	parentFixupStates.reserve(n);
@@ -2233,6 +2246,7 @@ bool SceneManager::doRedo() {
 		return false;
 	}
 
+	_sceneGraph.setScriptEnabled(false);
 	markDirty();
 	const memento::MementoStateGroup& group = _mementoHandler->redo();
 	for (const memento::MementoState& s : group.states) {
@@ -4038,10 +4052,14 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.frame = _currentFrameIdx;
 	const bool particlePreview = hasParticlePreview();
 	const auto previousMode = renderContext.renderMode;
-	if (particlePreview) {
+	if (particlePreview || playScene()) {
 		renderContext.renderMode = voxelrender::RenderMode::Scene;
 	}
 	renderContext.sceneGraph = renderContext.isEditMode() ? &_modifier->renderSceneGraph() : &_sceneGraph;
+	if (playScene()) {
+		renderContext.sceneGraph = playScene();
+		renderContext.frame = _scenePlay.frame();
+	}
 
 	const bool renderScene = (renderMask & RenderScene) != 0u;
 	if (renderScene) {
@@ -4059,7 +4077,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.applyBloom();
 	renderContext.beginOverlays();
 
-	const bool renderUI = (renderMask & RenderUI) != 0u;
+	const bool renderUI = (renderMask & RenderUI) != 0u && !playScene();
 	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels) {
 		_modifier->renderGridPlane(camera);
 	}
@@ -4078,6 +4096,10 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		renderContext.endFrame();
 	}
 	renderContext.renderMode = previousMode;
+	if (playScene()) {
+		renderContext.sceneGraph = nullptr;
+		renderContext.frame = _currentFrameIdx;
+	}
 }
 
 int SceneManager::toNodeId(const command::CommandArgs& args, int defaultVal, const core::String &name) const {
@@ -4113,6 +4135,11 @@ core::UUID SceneManager::toNodeUUID(const command::CommandArgs &args, const core
 }
 
 void SceneManager::construct() {
+	const core::VarDef sceneScriptTimeout(cfg::VoxEditSceneScriptTimeoutMillis, scenegraph::SceneScriptDefaultTimeoutMillis,
+										 1, INT_MAX, N_("Scene script time limit"),
+										 N_("Maximum time in milliseconds for one scene script update"));
+	core::registerVar(sceneScriptTimeout);
+
 	const core::VarDef voxEditPaletteColorSize(cfg::VoxEditPaletteColorSize, 1.0f, 0.5f, 4.0f, N_("Palette color size"), N_("Palette color cell size relative to the UI frame height"));
 	core::Var::registerVar(voxEditPaletteColorSize);
 	const core::VarDef voxEditColorWheel(cfg::VoxEditColorWheel, false, N_("Color wheel"), N_("Use the color wheel in the palette color editing"));
@@ -4311,6 +4338,34 @@ void SceneManager::construct() {
 			}
 		}).setHelp(_("Executes a lua script"))
 			.setArgumentCompleter(voxelgenerator::scriptCompleter(_filesystem));
+
+	command::Command::registerCommand("scenesetscript")
+		.addArg({"file", command::ArgType::String, false, "", "Path to a Lua source file on the VoxEdit host"})
+		.setHandler([&](const command::CommandArgs &args) {
+			const core::String &path = args.str("file");
+			const io::FilePtr file = _filesystem->open(path, io::FileMode::SysRead);
+			const long length = file->length();
+			if (length <= 0 || (size_t)length > scenegraph::SceneGraphNode::MaxBlobBytes) {
+				Log::error("Scene script file must be readable, non-empty and at most %zu bytes: %s",
+						   scenegraph::SceneGraphNode::MaxBlobBytes, path.c_str());
+				return;
+			}
+			core::Buffer<char> bytes(length + 1);
+			if (file->read(bytes.data(), (int)bytes.size()) != length) {
+				Log::error("Failed to read scene script file: %s", path.c_str());
+				return;
+			}
+			const core::String source(bytes.data(), (size_t)length);
+			if (source.size() != (size_t)length) {
+				Log::error("Scene script file contains a NUL byte: %s", path.c_str());
+				return;
+			}
+			if (!setSceneScript(source)) {
+				Log::error("Failed to set the scene script from %s", path.c_str());
+				return;
+			}
+			Log::info("Imported scene script from %s", path.c_str());
+		}).setHelp(_("Import Lua source into the active scene"));
 
 	for (int i = 0; i < lengthof(DIRECTIONS); ++i) {
 		command::Command::registerActionButton(
@@ -4522,7 +4577,7 @@ void SceneManager::construct() {
 
 	command::Command::registerCommand("mouse_node_lock")
 		.setHandler([&] (const command::CommandArgs&) {
-			if (_camera == nullptr) {
+			if (_camera == nullptr || playScene()) {
 				return;
 			}
 			const math::Ray &ray = _camera->mouseRay(_mouseCursor);
@@ -5782,6 +5837,9 @@ bool SceneManager::isCreateReferencePressed() const {
 }
 
 void SceneManager::createReferenceFromGizmo() {
+	if (playScene()) {
+		return;
+	}
 	const int nodeId = activeNode();
 	scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId);
 	if (node == nullptr || !node->isModelNode()) {
@@ -5842,7 +5900,7 @@ const AddNodePreview &SceneManager::addNodePreview() const {
 }
 
 bool SceneManager::blocksSceneMouseInteraction() const {
-	return _viewportGizmoActive || _viewportHudHovered;
+	return playScene() || _viewportGizmoActive || _viewportHudHovered;
 }
 
 void SceneManager::resetViewportMouseBlock() {
@@ -6364,6 +6422,7 @@ void SceneManager::startLocalServer(int port, const core::String &iface) {
 }
 
 bool SceneManager::connectToServer(const core::String &host, int port) {
+	_sceneGraph.setScriptEnabled(false);
 	_mementoHandler->registerListener(&_client);
 	server().stop();
 	client().disconnect();
@@ -6424,6 +6483,7 @@ void SceneManager::setPlaybackSpeed(float speed) {
 }
 
 bool SceneManager::startParticlePreview(const core::UUID &emitter) {
+	stopScenePlay();
 	stopParticlePreview();
 	const scenegraph::SceneGraphNode *node = _sceneGraph.findNodeByUUID(emitter);
 	if (!node || !node->isParticleEmitterNode() || isLoading() || isLocked() ||
@@ -6491,7 +6551,7 @@ void SceneManager::updateParticlePreview(double fps) {
 	}
 }
 
-bool SceneManager::update(double nowSeconds) {
+bool SceneManager::update(double nowSeconds, const scenegraph::SceneInput &playInput) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
 		stepLSystem();
@@ -6516,6 +6576,9 @@ bool SceneManager::update(double nowSeconds) {
 	updateSceneJob();
 
 	voxelgenerator::ScriptState state = _luaApi->update(nowSeconds);
+	if (state == voxelgenerator::ScriptState::Error || state == voxelgenerator::ScriptState::Finished) {
+		_sceneGraph.invalidateScriptApproval();
+	}
 	if (state == voxelgenerator::ScriptState::Error) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
@@ -6540,20 +6603,35 @@ bool SceneManager::update(double nowSeconds) {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	}
-	if (_sceneGraph.hasScript() && _sceneGraph.scriptEnabled()) {
-		if (_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame())) {
-			if (_sceneGraph.dirty()) {
-				markDirty();
-				_sceneRenderer->clear();
-				_sceneGraph.markClean();
-			}
-			for (const auto &entry : _sceneGraph.scriptDirtyRegions()) {
-				const voxel::Region &region = entry->value;
-				if (!region.isValid()) {
-					continue;
+	if (playScene() && !canRunSceneScript()) {
+		stopScenePlay();
+	}
+	const int scriptTimeoutMillis = core::getVar(cfg::VoxEditSceneScriptTimeoutMillis)->intVal();
+	if (playScene()) {
+		updateScenePlay(playInput, scriptTimeoutMillis);
+	} else if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
+		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
+		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), scriptTimeoutMillis);
+		const auto &changes = _sceneGraph.scriptChanges();
+		if (!changes.empty()) {
+			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");
+			for (const auto &entry : changes) {
+				scenegraph::SceneGraphNode &node = _sceneGraph.node(entry->key);
+				const auto &change = entry->value;
+				if (change.palette) {
+					_mementoHandler->markPaletteChange(_sceneGraph, node);
+					markDirty();
 				}
-				if (const scenegraph::SceneGraphNode *node = sceneGraphNode(entry->key)) {
-					_sceneRenderer->updateNodeRegion(node->uuid(), region);
+				if (change.volume.isValid()) {
+					modified(node.id(), change.volume);
+				}
+				if (change.properties) {
+					_mementoHandler->markNodePropertyChange(_sceneGraph, node);
+					markDirty();
+				}
+				if (change.transform) {
+					_mementoHandler->markKeyFramesChange(_sceneGraph, node);
+					markDirty();
 				}
 			}
 		}
@@ -6561,15 +6639,14 @@ bool SceneManager::update(double nowSeconds) {
 	video::Camera *camera = activeCamera();
 	scenegraph::FrameIndex frameIdx = currentFrame();
 	// TODO: Set to InvalidFrameIndex if transforms should not get applied
-	_camMovement->update(_nowSeconds, camera, _sceneGraph, frameIdx);
-	_modifier->update(nowSeconds, camera);
-
-	_sceneGraph.updateTransforms();
-	updateDirtyRendererStates();
-
-	// Resolve pending edit-session or draft work before mesh extraction so the
-	// renderer does not read a volume that is about to change.
-	_modifier->flushPendingBrushChanges();
+	_camMovement->update(_nowSeconds, camera, playScene() ? *playScene() : _sceneGraph, playScene() ? _scenePlay.frame() : frameIdx);
+	if (!playScene()) {
+		_modifier->update(nowSeconds, camera);
+		_sceneGraph.updateTransforms();
+		updateDirtyRendererStates();
+		// Resolve pending edit-session or draft work before mesh extraction.
+		_modifier->flushPendingBrushChanges();
+	}
 
 	_sceneRenderer->update();
 	setGridResolution(parseGridResolution(_gridSize->strVal()));
@@ -6611,12 +6688,15 @@ bool SceneManager::update(double nowSeconds) {
 		_camMovement->rotate(*_camera, (float)_mouseCursorDelta.x, (float)_mouseCursorDelta.y);
 	}
 
-	animateFrames(nowSeconds);
+	if (!playScene()) {
+		animateFrames(nowSeconds);
+	}
 	autosave();
 	return loadedNewScene;
 }
 
 void SceneManager::shutdown() {
+	stopScenePlay();
 	stopParticlePreview();
 	if (_initialized > 0) {
 		--_initialized;
@@ -7541,6 +7621,7 @@ bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const co
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->setProperty(key, value)) {
+			_sceneGraph.invalidateScriptApproval();
 			if (particle) {
 				// Keep the preview timeline and rebuild the simulation at its current frame.
 				_particlePreview.stop();
@@ -7573,6 +7654,7 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 		changed |= node->setProperty(entry->key, entry->value);
 	}
 	if (changed) {
+		_sceneGraph.invalidateScriptApproval();
 		if (particle) {
 			// Keep the preview timeline and rebuild the simulation at its current frame.
 			_particlePreview.stop();
@@ -7588,32 +7670,58 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 										 const scenegraph::SceneGraphNodeBlobData &blobData) {
 	node.properties() = properties;
 	node.setBlobData(blobData);
-	if (node.isParticleEmitterNode()) {
+	_sceneGraph.invalidateScriptApproval();
+	if (node.isParticleEmitterNode() || node.isDataNode()) {
 		_particlePreview.stop();
 	}
 	_mementoHandler->markNodePropertyChange(_sceneGraph, node);
 	markDirty();
 }
 
-bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
-										 const scenegraph::SceneGraphNodeBlobData &blobData) {
+bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core::UUID &spriteUUID) {
+	beforeSceneMutation(true);
 	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
-	if (!node || !node->isParticleEmitterNode()) {
+	if (!node || !node->isParticleEmitterNode() || node->locked() || isLocked()) {
 		return false;
 	}
-	beforeSceneMutation(true);
-	node = sceneGraphNodeByUUID(nodeUUID);
-	if (!node || !node->isParticleEmitterNode() || isLocked()) {
-		return false;
+	if (spriteUUID.isValid()) {
+		const scenegraph::SceneGraphNode *image = sceneGraphNodeByUUID(spriteUUID);
+		if (!image || !image->imageDataFormat() || !image->hasBlobData()) {
+			return false;
+		}
 	}
 	scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*node);
-	const bool changed = emitter.setSprite(sprite) || emitter.blobData() != blobData;
-	emitter.setBlobData(blobData);
-	_particlePreview.stop();
-	if (changed) {
+	if (emitter.setSpriteUUID(spriteUUID)) {
+		_particlePreview.stop();
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();
 	}
+	return true;
+}
+
+bool SceneManager::nodeSetImageData(const core::UUID &nodeUUID, const io::FormatDescription &format,
+								   const scenegraph::SceneGraphNodeBlobData &blobData) {
+	if (!blobData || blobData->empty() || blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		return false;
+	}
+	beforeSceneMutation(true);
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || !node->isDataNode() || node->locked() || isLocked()) {
+		return false;
+	}
+	const auto *currentFormat = node->imageDataFormat();
+	if (!currentFormat && (node->hasBlobData() || node->isLuaDataNode())) {
+		return false;
+	}
+	const auto &currentBlob = node->blobData();
+	const core::String mime = format.mimeType();
+	if (node->property("mimetype") == mime && currentBlob && currentBlob->size() == blobData->size() &&
+		core_memcmp(currentBlob->data(), blobData->data(), blobData->size()) == 0) {
+		return true;
+	}
+	auto properties = node->properties();
+	properties.put("mimetype", mime);
+	nodeReplaceProperties(*node, properties, blobData);
 	return true;
 }
 
@@ -7624,7 +7732,9 @@ bool SceneManager::nodeRemoveProperty(int nodeId, const core::String &key) {
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->properties().remove(key)) {
+			_sceneGraph.invalidateScriptApproval();
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
+			markDirty();
 			return true;
 		}
 	}
@@ -7651,15 +7761,56 @@ bool SceneManager::setSceneScript(const core::String &script) {
 	if (isLocked()) {
 		return false;
 	}
+	bool ambiguous;
+	const scenegraph::SceneGraphNode *previous = _sceneGraph.scriptNode(&ambiguous);
+	if (ambiguous) {
+		return false;
+	}
+	if (script.empty()) {
+		return !previous || nodeRemove(previous->uuid(), false);
+	}
+	if (_sceneGraph.script() == script) {
+		return true;
+	}
+	const bool adding = previous == nullptr;
 	if (!_sceneGraph.setScript(script)) {
 		return false;
 	}
-	_mementoHandler->markNodePropertyChange(_sceneGraph, _sceneGraph.root());
+	const scenegraph::SceneGraphNode &node = *_sceneGraph.scriptNode();
+	if (adding) {
+		onNewNodeAdded(node.id(), false);
+	} else {
+		_mementoHandler->markNodePropertyChange(_sceneGraph, node);
+		markDirty();
+	}
+	return true;
+}
+
+bool SceneManager::nodeSetLuaData(const core::UUID &nodeUUID, const core::String &source) {
+	if (source.size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		return false;
+	}
+	beforeSceneMutation();
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (isLocked() || !node || !node->isLuaDataNode() || node->locked()) {
+		return false;
+	}
+	const auto &blob = node->blobData();
+	if (!blob ? source.empty() : blob->size() == source.size() &&
+								 core_memcmp(blob->data(), source.c_str(), source.size()) == 0) {
+		return true;
+	}
+	if (!node->setBlobData(source.c_str(), source.size())) {
+		return false;
+	}
+	_sceneGraph.invalidateScriptApproval();
+	_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 	markDirty();
 	return true;
 }
 
 void SceneManager::resetSceneScript() {
+	stopScenePlay();
 	_sceneGraph.resetScript();
 }
 
@@ -7667,12 +7818,59 @@ bool SceneManager::sceneScriptEnabled() const {
 	return _sceneGraph.scriptEnabled();
 }
 
+bool SceneManager::canRunSceneScript() const {
+	return (!_client.isConnected() || _server.isRunning()) && !isPlaying();
+}
+
 void SceneManager::setSceneScriptEnabled(bool enabled) {
-	_sceneGraph.setScriptEnabled(enabled);
+	_sceneGraph.setScriptEnabled(enabled && canRunSceneScript());
 }
 
 const core::String &SceneManager::sceneScriptError() const {
-	return _sceneGraph.scriptError();
+	return playScene() ? playScene()->scriptError() : _sceneGraph.scriptError();
+}
+
+double SceneManager::sceneScriptLastUpdateMillis() const {
+	return playScene() ? playScene()->scriptLastUpdateMillis() : _sceneGraph.scriptLastUpdateMillis();
+}
+
+bool SceneManager::canStartScenePlay() const {
+	return !playScene() && hasSceneScript() && canRunSceneScript() && !isLoading() && !isLocked() &&
+		   !_lsystemRunning && !_luaApi->scriptStillRunning() && !_modifier->isLocked() &&
+		   !_modifier->isEditActive() && !_modifier->hasDraft();
+}
+
+bool SceneManager::startScenePlay() {
+	if (!canStartScenePlay() || !_scenePlay.start(_sceneGraph, currentFrame())) {
+		return false;
+	}
+	stopParticlePreview();
+	_playSavedSlice = sliceRegion();
+	_sceneRenderer->clear();
+	_modifier->lock();
+	return true;
+}
+
+void SceneManager::stopScenePlay() {
+	if (!playScene()) {
+		return;
+	}
+	_sceneRenderer->clear();
+	setSliceRegion(_playSavedSlice);
+	// Drop renderer references before deleting the preview volumes.
+	_sceneRenderer->update();
+	_scenePlay.stop();
+	_modifier->unlock();
+}
+
+void SceneManager::updateScenePlay(const scenegraph::SceneInput &input, int timeoutMillis) {
+	_scenePlay.update(deltaSeconds(), input, timeoutMillis, [this](const scenegraph::SceneScriptChanges &changes) {
+		for (const auto *entry : changes) {
+			if (entry->value.volume.isValid()) {
+				_sceneRenderer->updateNodeRegion(playScene()->uuid(entry->key), entry->value.volume);
+			}
+		}
+	});
 }
 
 bool SceneManager::nodeSetIKConstraint(int nodeId, const scenegraph::IKConstraint &constraint) {
@@ -7761,6 +7959,9 @@ bool SceneManager::nodeRename(scenegraph::SceneGraphNode &node, const core::Stri
 		return true;
 	}
 	node.setName(name);
+	if (node.isDataNode()) {
+		_sceneGraph.invalidateScriptApproval();
+	}
 	_mementoHandler->markNodeRenamed(_sceneGraph, node);
 	markDirty();
 	return true;

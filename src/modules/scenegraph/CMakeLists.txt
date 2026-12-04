@@ -1,4 +1,14 @@
 set(LIB scenegraph)
+set(LUA_SRCS
+	scripts/modules/perlin.lua
+	scripts/modules/volume.lua
+	scripts/modules/JSON.lua
+	scripts/modules/stb_aos.lua
+	scripts/modules/tree_utils.lua
+	scripts/modules/url.lua
+	scripts/modules/util.lua
+)
+
 set(SRCS
 	CollisionNode.h CollisionNode.cpp
 	CoordinateSystemUtil.h CoordinateSystemUtil.cpp
@@ -11,6 +21,7 @@ set(SRCS
 	SceneGraph.h SceneGraph.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
+	SceneGraphLUAUtil.cpp
 	SceneGraphScript.h SceneGraphScript.cpp
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h
@@ -26,8 +37,10 @@ set(SRCS
 	SceneGraphUtil.h SceneGraphUtil.cpp
 	SceneUtil.h SceneUtil.cpp
 	SceneGraphListener.h
+	ScenePlay.h ScenePlay.cpp
 )
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil commonlua)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} LUA_SRCS ${LUA_SRCS} DEPENDENCIES voxelutil commonlua
+	PRIVATE_DEPENDENCIES noise voxelfont)
 
 set(TEST_SRCS
 	tests/FrameTransformTest.cpp

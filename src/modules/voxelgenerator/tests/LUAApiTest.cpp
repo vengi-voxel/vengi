@@ -6,6 +6,7 @@
 #include "app/tests/AbstractTest.h"
 #include "core/collection/DynamicArray.h"
 #include "io/BufferedReadWriteStream.h"
+#include "io/FormatDescription.h"
 #include "json/JSON.h"
 #include "math/Bezier.h"
 #include "palette/Palette.h"
@@ -92,6 +93,48 @@ TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
 	g.shutdown();
+}
+
+TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
+	scenegraph::SceneGraph graph;
+	const core::String luaMime = io::format::lua()->mimeType();
+	run(graph, core::String::format(R"(
+		function main()
+			local data = g_scenegraph.addData("rules", "%s", "return { steps = 2 }", "scene-module")
+			assert(data:name() == "rules")
+			local asset = g_scenegraph.addData("asset", "application/octet-stream", "a\0b")
+			assert(asset:name() == "asset")
+		end
+	)", luaMime.c_str()));
+	const auto *module = graph.rootDataNode("rules");
+	ASSERT_NE(nullptr, module);
+	EXPECT_TRUE(module->isDataNode());
+	EXPECT_EQ("scene-module", module->property("role"));
+	EXPECT_EQ(luaMime, module->property("mimetype"));
+	const auto *asset = graph.rootDataNode("asset");
+	ASSERT_NE(nullptr, asset);
+	ASSERT_TRUE(asset->hasBlobData());
+	ASSERT_EQ(3u, asset->blobData()->size());
+	EXPECT_EQ(0u, asset->blobData()->data()[1]);
+}
+
+TEST_F(LUAApiTest, testSceneGraphLookupsIncludePoints) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node)
+			assert(g_scenegraph.get(-1):id() == node:id())
+			assert(g_scenegraph.getByUUID(node:uuid()):id() == node:id())
+			assert(g_scenegraph.getByName(node:name()):id() == node:id())
+			assert(g_scenegraph.getByUUID("missing") == nil and g_scenegraph.getByName("missing") == nil)
+			local point = g_scenegraph.new("waypoint", true, "Point")
+			point:setProperty("role", "start")
+			assert(g_scenegraph.get(point:id()):property("role") == "start")
+			for _, id in ipairs(g_scenegraph.nodeIds()) do
+				if id == point:id() then return end
+			end
+			error("point missing from nodeIds")
+		end
+	)");
 }
 
 TEST_F(LUAApiTest, testExecute) {
@@ -417,6 +460,9 @@ TEST_F(LUAApiTest, testNodeRegion) {
 			if r:width() ~= 8 then error('expected width 8, got ' .. r:width()) end
 			if r:height() ~= 8 then error('expected height 8, got ' .. r:height()) end
 			if r:depth() ~= 8 then error('expected depth 8, got ' .. r:depth()) end
+			assert(r:width() == region:width())
+			local copy = g_region.new(0, 0, 0, 7, 7, 7)
+			assert(copy:width() == r:width() and copy:contains(copy))
 		end
 	)";
 	scenegraph::SceneGraph sceneGraph;
@@ -1235,6 +1281,8 @@ TEST_F(LUAApiTest, testPaletteExtendedBindings) {
 			newpal:setColor(1, 0, 255, 0, 255)
 			newpal:setColor(2, 0, 0, 255, 255)
 			newpal:setColor(3, 128, 128, 128, 255)
+			local nr, ng, nb, na = newpal:rgba(3)
+			assert(nr == 128 and ng == 128 and nb == 128 and na == 255)
 			local added, idx = newpal:tryAdd(64, 64, 64)
 		end
 	)";

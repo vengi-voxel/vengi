@@ -13,6 +13,7 @@
 #include "core/DirtyState.h"
 #include "core/UUID.h"
 #include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
@@ -51,6 +52,16 @@ class SceneGraphNodeCamera;
 class SceneGraphScript;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
+
+struct SceneScriptNodeChanges {
+	voxel::Region volume = voxel::Region::InvalidRegion;
+	bool palette = false;
+	bool properties = false;
+	bool transform = false;
+};
+using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
+using SceneInput = core::DynamicArray<core::String>;
+constexpr int SceneScriptDefaultTimeoutMillis = 100;
 
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
@@ -92,7 +103,13 @@ protected:
 	/** True when the table was filled from single-keyframe world matrices (no sampling). */
 	mutable bool _frameWorldMatricesStatic = false;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
-	bool _scriptEnabled = true;
+	SceneGraphNodeBlobData _approvedScript;
+	struct ApprovedModule {
+		core::UUID uuid;
+		core::String name;
+		SceneGraphNodeBlobData source;
+	};
+	core::DynamicArray<ApprovedModule> _approvedModules;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	bool solveIK();
@@ -107,6 +124,9 @@ public:
 
 	SceneGraph(SceneGraph&& other) noexcept;
 	SceneGraph &operator=(SceneGraph &&move) noexcept;
+
+	/** Copy scene data and node identities without copying listeners or script approval. */
+	core::ScopedPtr<SceneGraph> clone() const;
 
 	/**
 	 * @brief Aligns all model nodes next to other without overlapping and put them to the group
@@ -392,18 +412,24 @@ public:
 	void clear();
 
 	/**
-	 * @brief Scene-level Lua script stored in the root node's blob data.
+	 * @brief Scene-level Lua script stored in a Data child of the root.
 	 */
+	const SceneGraphNode *scriptNode(bool *ambiguous = nullptr) const;
+	/** Find a uniquely named Data child of the scene root. */
+	const SceneGraphNode *rootDataNode(const core::String &name, bool *ambiguous = nullptr) const;
 	core::String script() const;
 	bool hasScript() const;
 	bool setScript(const core::String &script);
 	void clearScript();
 	void resetScript();
+	void invalidateScriptApproval();
 	bool scriptEnabled() const;
 	void setScriptEnabled(bool enabled);
 	const core::String &scriptError() const;
-	const core::DynamicMap<int, voxel::Region> &scriptDirtyRegions() const;
-	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0);
+	double scriptLastUpdateMillis() const;
+	const SceneScriptChanges &scriptChanges() const;
+	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0,
+			  int timeoutMillis = SceneScriptDefaultTimeoutMillis, const SceneInput *input = nullptr);
 
 	class iterator {
 	private:

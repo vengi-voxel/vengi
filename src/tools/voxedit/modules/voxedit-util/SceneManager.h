@@ -20,7 +20,7 @@
 #include "modifier/SceneModifiedFlags.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeValueCache.h"
-#include "scenegraph/SceneGraph.h"
+#include "scenegraph/ScenePlay.h"
 #include "voxedit-util/network/Client.h"
 #include "voxedit-util/network/Server.h"
 #include "voxedit-util/network/SessionRecorder.h"
@@ -136,6 +136,8 @@ protected:
 	};
 
 	scenegraph::SceneGraph _sceneGraph;
+	scenegraph::ScenePlay _scenePlay;
+	voxel::Region _playSavedSlice = voxel::Region::InvalidRegion;
 	particle::ParticleSystem _particlePreview;
 	int _particlePreviewNode = InvalidNodeId;
 	scenegraph::FrameIndex _particlePreviewStart = 0;
@@ -506,7 +508,7 @@ public:
 	/**
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
-	bool update(double nowSeconds);
+	bool update(double nowSeconds, const scenegraph::SceneInput &playInput = {});
 	bool startParticlePreview(const core::UUID &emitter);
 	void stopParticlePreview();
 	bool hasParticlePreview() const {
@@ -929,16 +931,26 @@ public:
 	bool nodeSetProperties(const core::UUID &nodeUUID, const scenegraph::SceneGraphNodeProperties &properties);
 	void nodeReplaceProperties(scenegraph::SceneGraphNode &node, const scenegraph::SceneGraphNodeProperties &properties,
 							   const scenegraph::SceneGraphNodeBlobData &blobData);
-	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::String &sprite,
-							   const scenegraph::SceneGraphNodeBlobData &blobData = {});
+	bool nodeSetParticleSprite(const core::UUID &nodeUUID, const core::UUID &spriteUUID);
+	bool nodeSetImageData(const core::UUID &nodeUUID, const io::FormatDescription &format,
+						  const scenegraph::SceneGraphNodeBlobData &blobData);
 	bool nodeRemoveProperty(const core::UUID &nodeUUID, const core::String &key);
 	core::String sceneScript() const;
 	bool hasSceneScript() const;
 	bool setSceneScript(const core::String &script);
+	bool nodeSetLuaData(const core::UUID &nodeUUID, const core::String &source);
 	void resetSceneScript();
 	bool sceneScriptEnabled() const;
+	bool canRunSceneScript() const;
 	void setSceneScriptEnabled(bool enabled);
 	const core::String &sceneScriptError() const;
+	double sceneScriptLastUpdateMillis() const;
+	bool canStartScenePlay() const;
+	bool startScenePlay();
+	void stopScenePlay();
+	const scenegraph::SceneGraph *playScene() const {
+		return _scenePlay.scene();
+	}
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
 	bool nodeRename(const core::UUID &nodeUUID, const core::String &name);
@@ -1023,6 +1035,7 @@ public:
 	void nodeRemoveUnusedColors(const core::UUID &nodeUUID, bool reindexPalette = false);
 	/** Resolve captured brush edits before a conflicting editor mutation. */
 	void beforeSceneMutation(bool keepParticlePreview = false);
+	void updateScenePlay(const scenegraph::SceneInput &input, int timeoutMillis);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

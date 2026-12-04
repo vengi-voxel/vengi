@@ -21,6 +21,7 @@ enum BindingContext : uint8_t {
 	Context3 = 8,
 	Context4 = 16,
 	Context5 = 32,
+	Context6 = 64,
 	// if this flag is set to the key binding context, it is only active if the current binding context matches exactly
 	// and no other context is set
 	ContextExclusive = 128,

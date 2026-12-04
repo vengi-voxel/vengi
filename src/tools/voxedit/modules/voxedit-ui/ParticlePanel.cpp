@@ -3,6 +3,8 @@
  */
 #include "ParticlePanel.h"
 #include "ScopedPanel.h"
+#include "SceneGraphUtil.h"
+#include "image/Image.h"
 #include "color/Color.h"
 #include "core/ArrayLength.h"
 #include "core/StringUtil.h"
@@ -194,6 +196,7 @@ void ParticlePanel::presets() {
 					scenegraph::SceneGraphNodeParticleEmitter::builtinPresetSettings(name, loaded);
 					loaded.seed = _settings.seed;
 					loaded.direction = _settings.direction;
+					loaded.spriteUUID = _settings.spriteUUID;
 					_settings = loaded;
 					changed();
 				} else {
@@ -216,12 +219,12 @@ bool ParticlePanel::restart() {
 		_time = 0;
 		return false;
 	}
-	scenegraph::SceneGraphNodeParticleEmitter point;
+	scenegraph::SceneGraphNodeParticleEmitter point(source->uuid());
 	point.setName("Preview emitter");
 	point.setTranslation(math::Vec3f(0, DefaultTargetY, 0));
 	const int emitter = _previewScene.emplace(core::move(point));
 	scenegraph::SceneGraphNode &previewNode = _previewScene.node(emitter);
-	if (!_runtime.start(_previewScene, 0)) {
+	if (!_runtime.start(_previewScene, 0, &_sceneMgr->sceneGraph())) {
 		_message = _runtime.error();
 		_hasRuntimeError = true;
 		return false;
@@ -231,11 +234,9 @@ bool ParticlePanel::restart() {
 		const memento::MementoHandler &history = _sceneMgr->mementoHandler();
 		_lastMementoPos = history.statePosition();
 		_lastMementoSize = history.stateSize();
-		_lastBlobData = source->blobData().get();
 		_settingsSynced = true;
 	}
 	previewNode.addProperties(_settings.properties());
-	previewNode.setBlobData(source->blobData());
 	if (source) {
 		previewNode.transform().setLocalOrientation(source->transform().worldOrientation());
 		previewNode.transform().setLocalScale(source->transform().worldScale());
@@ -246,10 +247,9 @@ bool ParticlePanel::restart() {
 				if (!child) {
 					continue;
 				}
-				scenegraph::SceneGraphNode copy(child->type());
+				scenegraph::SceneGraphNode copy(child->type(), child->uuid());
 				copy.setName(child->name());
 				copy.properties() = child->properties();
-				copy.setBlobData(child->blobData());
 				copy.transform().setLocalMatrix(child->transform().localMatrix());
 				const int id = _previewScene.emplace(core::move(copy), copyParent);
 				self(self, *child, id);
@@ -358,98 +358,116 @@ void ParticlePanel::controls() {
 
 void ParticlePanel::spriteFiles() {
 	static const io::FormatDescription pngFormat[] = {io::format::png(), io::FormatDescription::END};
-	static const io::Magic &PngSignature = pngFormat[0].magics[0];
-	const core::UUID root = _sceneMgr->sceneGraph().root().uuid();
+	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const core::UUID root = graph.root().uuid();
 	const core::UUID emitter = _emitter;
-	ImGui::BeginDisabled(_sceneMgr->isLoading() || _sceneMgr->isLocked());
-	if (ImGui::Button(_("Import or replace PNG"))) {
+	const auto *node = emitterNode(emitter);
+	if (!node) {
+		return;
+	}
+	const auto *source = node->spriteSource(graph);
+	const core::String preview = source ? source->name() :
+								 _settings.spriteUUID.isValid() ? _("Missing sprite image") : _("None");
+	const auto selectSprite = [this, emitter](const core::UUID &uuid) {
+		if (_sceneMgr->nodeSetParticleSprite(emitter, uuid)) {
+			if (_emitter == emitter) {
+				_settings.spriteUUID = uuid;
+				_restart = true;
+			}
+			_message.clear();
+		} else {
+			_message = _("Could not assign the sprite image.");
+		}
+		_hasRuntimeError = false;
+	};
+
+	ImGui::BeginDisabled(_sceneMgr->isLoading() || _sceneMgr->isLocked() || node->locked());
+	core::UUID selected = _settings.spriteUUID;
+	if (imageDataCombo(graph, _("Sprite image"), preview.c_str(), selected, true, {})) {
+		selectSprite(selected);
+	}
+	if (ImGui::Button(_("Import PNG"))) {
 		_app->openDialog(
-			[this, root, emitter](const core::String &path, const io::FormatDescription *) {
-				if (_sceneMgr->sceneGraph().root().uuid() != root || !emitterNode(emitter)) {
+			[this, root, emitter, selectSprite](const core::String &path, const io::FormatDescription *) {
+				const scenegraph::SceneGraph &scene = _sceneMgr->sceneGraph();
+				const auto *target = emitterNode(emitter);
+				_hasRuntimeError = false;
+				if (scene.root().uuid() != root || !target || target->locked() || _sceneMgr->isLocked()) {
 					_message = _("The particle emitter changed while choosing a sprite.");
-					_hasRuntimeError = false;
 					return;
 				}
 				const io::FilePtr file = _app->filesystem()->open(path, io::FileMode::SysRead);
-				const int64_t size = file ? file->length() : -1;
-				if (size <= 0 || size > (int64_t)particle::MaxSpriteBytes) {
+				const long size = file->length();
+				if (size <= 0 || (size_t)size > particle::MaxSpriteBytes) {
 					_message = _("Choose a PNG file up to 1 MiB.");
-					_hasRuntimeError = false;
 					return;
 				}
-				scenegraph::BlobData bytes((size_t)size);
-				const core::String name = core::string::extractFilenameWithExtension(path);
-				if (file->read(bytes.data(), bytes.size()) != size || bytes.size() < (size_t)PngSignature.size() ||
-					core_memcmp(bytes.data(), PngSignature.data.u8, PngSignature.size()) != 0 ||
-					!particle::ParticleSystem::loadSprite(name, bytes)) {
+				scenegraph::BlobData bytes((size_t)size + 1);
+				if (file->read(bytes.data(), (int)bytes.size()) != size) {
+					_message = _("Could not read the PNG sprite.");
+					return;
+				}
+				bytes.resize((size_t)size);
+				const io::Magic &signature = pngFormat[0].magics[0];
+				if (bytes.size() < (size_t)signature.size() ||
+					core_memcmp(bytes.data(), signature.data.u8, signature.size()) != 0 ||
+					!particle::ParticleSystem::loadSprite("sprite.png", bytes)) {
 					_message = _("Could not load the PNG sprite.");
-					_hasRuntimeError = false;
 					return;
 				}
-				const scenegraph::SceneGraphNodeBlobData blobData =
-					core::make_shared<scenegraph::BlobData>(core::move(bytes));
-				if (_sceneMgr->nodeSetParticleSprite(emitter, name, blobData)) {
-					if (emitter == _emitter) {
-						_settings.sprite = name;
-					}
-					_restart = true;
-					_message.clear();
-					_hasRuntimeError = false;
-				} else {
-					_message = _("Could not apply the sprite to the emitter.");
-					_hasRuntimeError = false;
+				scenegraph::SceneGraphNode image(scenegraph::SceneGraphNodeType::Data);
+				const core::String basename = core::string::extractFilename(path);
+				core::String name = basename + ".png";
+				for (int suffix = 2; scene.findNodeByName(name); ++suffix) {
+					name = core::String::format("%s %d.png", basename.c_str(), suffix);
 				}
+				image.setName(name);
+				image.setProperty("mimetype", pngFormat[0].mimeType());
+				image.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
+				memento::ScopedMementoGroup group(_sceneMgr->mementoHandler(), "Import particle sprite");
+				const int id = _sceneMgr->moveNodeToSceneGraph(image, scene.root().id());
+				if (id == InvalidNodeId) {
+					_message = _("Could not add the sprite image to the scene.");
+					return;
+				}
+				selectSprite(scene.uuid(id));
 			},
 			{}, pngFormat);
 	}
-	ImGui::SetItemTooltipUnformatted(_("Attach a PNG image to the particle emitter."));
-	const scenegraph::SceneGraphNodeParticleEmitter *current = emitterNode(emitter);
-	ImGui::BeginDisabled(!current || !current->hasBlobData());
-	if (ImGui::Button(_("Export PNG"))) {
-		const core::String name = _settings.sprite;
+	ImGui::SetItemTooltipUnformatted(_("Import a new image Data node and assign it to this emitter."));
+
+	ImGui::BeginDisabled(!source);
+	if (ImGui::Button(_("Export PNG")) && source) {
+		const auto blob = source->blobData();
+		const io::FormatDescription *format = source->imageDataFormat();
+		const core::String name = core::string::extractFilename(source->name()) + ".png";
 		_app->saveDialog(
-			[this, root, emitter, name](const core::String &path, const io::FormatDescription *) {
-				const scenegraph::SceneGraphNodeParticleEmitter *node =
-					_sceneMgr->sceneGraph().root().uuid() == root ? emitterNode(emitter) : nullptr;
-				const scenegraph::SceneGraphNodeBlobData blobData =
-					node != nullptr ? node->blobData() : scenegraph::SceneGraphNodeBlobData{};
-				if (!blobData || blobData->empty() || blobData->size() > particle::MaxSpriteBytes ||
-					!io::Filesystem::sysWrite(path, blobData->data(), blobData->size())) {
-					_message = _("Could not export the embedded PNG.");
+			[this, blob, format](const core::String &path, const io::FormatDescription *) {
+				const bool png = format->mimetype == pngFormat[0].mimetype;
+				bool saved;
+				if (png) {
+					saved = io::Filesystem::sysWrite(path, blob->data(), blob->size());
 				} else {
-					_message.clear();
+					const image::ImagePtr image = image::loadImageLimited(
+						"sprite" + format->mainExtension(true), blob->data(), (int)blob->size(),
+						image::MaxEmbeddedImageDimension);
+					saved = image && image::writeImage(image, path);
 				}
+				_message = saved ? "" : _("Could not export the sprite as PNG.");
 				_hasRuntimeError = false;
 			},
-			{}, pngFormat,
-			name.empty() ? core::String("sprite.png") : core::string::extractFilenameWithExtension(name));
+			{}, pngFormat, name);
 	}
-	ImGui::SetItemTooltipUnformatted(_("Save a copy of the emitter's sprite as a PNG file."));
-	ImGui::SameLine();
-	if (ImGui::Button(_("Remove PNG"))) {
-		if (_sceneMgr->nodeSetParticleSprite(emitter, "", {})) {
-			if (emitter == _emitter) {
-				_settings.sprite.clear();
-			}
-			_restart = true;
-			_message.clear();
-		} else {
-			_message = _("Could not remove the sprite PNG.");
-		}
-		_hasRuntimeError = false;
-	}
-	ImGui::SetItemTooltipUnformatted(_("Remove the sprite PNG from the particle emitter."));
 	ImGui::EndDisabled();
 	ImGui::EndDisabled();
 }
 
 void ParticlePanel::appearance() {
 	const char *shapes[] = {C_("Shape", "Flame"), C_("Shape", "Smoke"), C_("Shape", "Spark"),
-							C_("Shape", "Shockwave"), C_("Shape", "Custom PNG sprite")};
+							C_("Shape", "Shockwave"), C_("Shape", "Custom sprite")};
 	combo(Parameter::Shape, _("Shape"), shapes, lengthof(shapes),
 		  _("Choose the shape or custom sprite drawn for each particle."));
 	if ((particle::Shape)(int)_settings.value(Parameter::Shape) == particle::Shape::Sprite) {
-		ImGui::TextUnformatted(_settings.sprite.empty() ? _("No sprite loaded") : _settings.sprite.c_str());
 		spriteFiles();
 	}
 	const char *blends[] = {C_("Blend", "Alpha"), C_("Blend", "Additive"), C_("Blend", "Opaque"),
@@ -806,7 +824,6 @@ void ParticlePanel::prepare() {
 		_previewScene.clear();
 		_time = 0;
 		_emitter = core::UUID{};
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -816,7 +833,6 @@ void ParticlePanel::prepare() {
 	const core::UUID active = scene.activeNodeUUID();
 	if (!emitterNode(_emitter)) {
 		_emitter = core::UUID{};
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -830,7 +846,6 @@ void ParticlePanel::prepare() {
 	}
 	if (emitterNode(active) && active != _emitter) {
 		_emitter = active;
-		_lastBlobData = nullptr;
 		_pendingCommit = false;
 		_curveDragging = false;
 		_editingName = false;
@@ -840,8 +855,7 @@ void ParticlePanel::prepare() {
 	const double now = _app->nowSeconds();
 	const double delta = _lastFrame > 0 ? math::clamp(now - _lastFrame, 0.0, 0.1) : 0;
 	_lastFrame = now;
-	const scenegraph::SceneGraphNodeParticleEmitter *currentEmitter = emitterNode(_emitter);
-	if (!currentEmitter) {
+	if (!emitterNode(_emitter)) {
 		return;
 	}
 	if (!_pendingCommit) {
@@ -850,14 +864,24 @@ void ParticlePanel::prepare() {
 		const size_t mementoSize = history.stateSize();
 		if (!_settingsSynced || _lastMementoPos != mementoPos || _lastMementoSize != mementoSize) {
 			const scenegraph::SceneGraphNodeParticleEmitter::Settings currentSettings = readSettings();
-			const scenegraph::BlobData *currentBlobData = currentEmitter->blobData().get();
-			_restart |= !(_settings == currentSettings) || _lastBlobData != currentBlobData;
+			_restart |= !(_settings == currentSettings);
+			for (auto it = _previewScene.begin(scenegraph::SceneGraphNodeType::ParticleEmitter);
+				 !_restart && it != _previewScene.end(); ++it) {
+				const auto &cached = scenegraph::toParticleEmitterNode(*it);
+				if (cached.uuid() == _emitter) {
+					continue;
+				}
+				const auto *layer = emitterNode(cached.uuid());
+				_restart = !layer || cached.spriteUUID() != layer->spriteUUID() || cached.shape() != layer->shape();
+			}
 			_settings = currentSettings;
 			_lastMementoPos = mementoPos;
 			_lastMementoSize = mementoSize;
-			_lastBlobData = currentBlobData;
 			_settingsSynced = true;
 		}
+	}
+	if (_runtime.spriteResourcesChanged()) {
+		_restart = true;
 	}
 	if (_restart || (_loop && _playing && _time >= _period)) {
 		restart();

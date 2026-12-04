@@ -436,6 +436,23 @@ static ToolContext textContext(SceneManager *sceneMgr, TextResultCapture &captur
 	return ctx;
 }
 
+TEST_F(ToolsTest, reportsToolErrorsWithoutTreatingToolAsUnknown) {
+	ToolRegistry registry;
+	registry.registerTool(new CommandTool());
+	TextResultCapture capture;
+	ToolContext ctx = textContext(_sceneMgr.get(), capture);
+	const json::Json id = json::Json::parse("1");
+	const json::Json args = json::Json::object();
+	EXPECT_TRUE(registry.call("voxedit_cmd", id, args, ctx));
+	EXPECT_TRUE(capture.called);
+	EXPECT_TRUE(capture.isError);
+	EXPECT_EQ("Missing required parameter 'command'", capture.text);
+
+	capture.called = false;
+	EXPECT_FALSE(registry.call("unknown_tool", id, args, ctx));
+	EXPECT_FALSE(capture.called);
+}
+
 TEST_F(ToolsTest, drawSlicesAndShape) {
 	scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphModelNodeByUUID(_sceneMgr->activeNodeUUID());
 	ASSERT_NE(nullptr, node);

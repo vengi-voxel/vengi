@@ -21,7 +21,7 @@ public:
 	void registerTool(Tool *tool);
 	bool unregisterTool(const core::String &toolName);
 	/**
-	 * @return @c true if the call was succesfully executed - @c false otherwise
+	 * @return @c true if a registered tool handled the call and reported its result, @c false if the tool was unknown.
 	 */
 	bool call(const core::String &toolName, const json::Json &id, const json::Json &input, ToolContext &ctx);
 	void addRegisteredTools(json::Json &tools);

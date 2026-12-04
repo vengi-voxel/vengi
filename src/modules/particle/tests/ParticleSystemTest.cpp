@@ -3,8 +3,11 @@
  */
 
 #include "app/tests/AbstractTest.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
 #include "io/FileStream.h"
 #include "io/Filesystem.h"
+#include "io/FormatDescription.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 
@@ -15,6 +18,55 @@ class ParticleSystemTest : public app::AbstractTest {};
 TEST_F(ParticleSystemTest, testRejectsOversizedSpriteResources) {
 	const scenegraph::BlobData bytes(MaxSpriteBytes + 1);
 	EXPECT_FALSE(ParticleSystem::loadSprite("oversized.png", bytes));
+}
+
+TEST_F(ParticleSystemTest, testEmitterLayersUseSceneImagesAndSeeReplacement) {
+	scenegraph::SceneGraph scene;
+	const uint8_t red[] = {255, 0, 0, 255};
+	const uint8_t blue[] = {0, 0, 255, 255};
+	io::BufferedReadWriteStream redPNG, bluePNG;
+	ASSERT_TRUE(image::Image::writePNG(redPNG, red, 1, 1, 4));
+	ASSERT_TRUE(image::Image::writePNG(bluePNG, blue, 1, 1, 4));
+	scenegraph::SceneGraphNode redImage(scenegraph::SceneGraphNodeType::Data);
+	redImage.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(redImage.setBlobData(redPNG.getBuffer(), redPNG.size()));
+	const int redId = scene.emplace(core::move(redImage));
+	ASSERT_NE(InvalidNodeId, redId);
+	scenegraph::SceneGraphNode blueImage(scenegraph::SceneGraphNodeType::Data);
+	blueImage.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(blueImage.setBlobData(bluePNG.getBuffer(), bluePNG.size()));
+	const int blueId = scene.emplace(core::move(blueImage));
+	ASSERT_NE(InvalidNodeId, blueId);
+
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setShape((int)Shape::Sprite);
+	emitter.setCount(1);
+	emitter.setSpriteUUID(scene.uuid(redId));
+	const int parent = scene.emplace(core::move(emitter));
+	ASSERT_NE(InvalidNodeId, parent);
+	scenegraph::SceneGraphNodeParticleEmitter layer;
+	layer.setShape((int)Shape::Sprite);
+	layer.setCount(1);
+	layer.setSpriteUUID(scene.uuid(blueId));
+	ASSERT_NE(InvalidNodeId, scene.emplace(core::move(layer), parent));
+	ParticleSystem particles;
+	ASSERT_TRUE(particles.start(scene));
+	ASSERT_TRUE(particles.emit(parent)) << particles.error().c_str();
+	ASSERT_TRUE(particles.update(ParticleSystem::FixedTimeStep));
+	ASSERT_EQ(2u, particles.particles().size());
+	EXPECT_NE(particles.particles()[0].sprite->colorAt(0, 0), particles.particles()[1].sprite->colorAt(0, 0));
+	EXPECT_FALSE(particles.spriteResourcesChanged());
+	scene.node(redId).setBlobData(scene.node(blueId).blobData());
+	EXPECT_TRUE(particles.spriteResourcesChanged());
+	ASSERT_TRUE(particles.emit(parent));
+	ASSERT_TRUE(particles.update(ParticleSystem::FixedTimeStep));
+	ASSERT_EQ(4u, particles.particles().size());
+	int blueParticles = 0;
+	for (const Particle &p : particles.particles()) {
+		blueParticles += p.sprite->colorAt(0, 0) == color::RGBA(0, 0, 255, 255);
+	}
+	EXPECT_EQ(3, blueParticles);
+	EXPECT_FALSE(particles.spriteResourcesChanged());
 }
 
 TEST_F(ParticleSystemTest, testPreviewsWithWorldTransformsAndRestartsDeterministically) {
@@ -31,13 +83,17 @@ TEST_F(ParticleSystemTest, testPreviewsWithWorldTransformsAndRestartsDeterminist
 	emitter.setLayers(false);
 	emitter.setSeed(17);
 	emitter.setShape((int)Shape::Sprite);
-	emitter.setSprite("sprites/test.png");
 
 	io::FileStream png(io::filesystem()->open("particle-interlaced.png"));
 	ASSERT_TRUE(png.valid());
 	scenegraph::BlobData bytes(png.size());
 	ASSERT_EQ((int)bytes.size(), png.read(bytes.data(), bytes.size()));
-	ASSERT_TRUE(emitter.setBlobData(bytes.data(), bytes.size()));
+	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	sprite.setProperty("mimetype", io::format::png().mimeType());
+	ASSERT_TRUE(sprite.setBlobData(bytes.data(), bytes.size()));
+	const int spriteId = scene.emplace(core::move(sprite));
+	ASSERT_NE(InvalidNodeId, spriteId);
+	emitter.setSpriteUUID(scene.uuid(spriteId));
 	const int id = scene.emplace(core::move(emitter), parentId);
 	scene.updateTransforms();
 
@@ -98,12 +154,12 @@ TEST_F(ParticleSystemTest, testExplosionEmitsLayersAndRejectsMissingSprite) {
 	scenegraph::SceneGraph badScene;
 	scenegraph::SceneGraphNodeParticleEmitter missingSprite;
 	missingSprite.setShape((int)Shape::Sprite);
-	missingSprite.setSprite("sprites/does-not-exist.png");
+	missingSprite.setSpriteUUID(core::UUID::generate());
 	const int badId = badScene.emplace(core::move(missingSprite));
 	badScene.updateTransforms();
 	ASSERT_TRUE(preview.start(badScene));
 	EXPECT_FALSE(preview.emit(badId));
-	EXPECT_TRUE(preview.error().contains("embedded PNG"));
+	EXPECT_TRUE(preview.error().contains("sprite image is missing"));
 }
 
 TEST_F(ParticleSystemTest, testCustomSettingsAndAutomaticEmissionWorkWithoutLua) {

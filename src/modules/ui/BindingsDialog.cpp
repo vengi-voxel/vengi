@@ -354,7 +354,7 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 	}
 
 	if (ImGui::Begin(_("Bindings"), &show, ImGuiWindowFlags_AlwaysAutoResize)) {
-		const util::BindMap &bindings = keybindingHandler.bindings();
+		const util::BindMap bindings = keybindingHandler.bindingsForDisplay();
 
 		// Show recording status
 		if (_recordingBinding) {
@@ -425,8 +425,10 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 			for (util::BindMap::const_iterator i = bindings.begin(); i != bindings.end(); ++i, ++currentIndex) {
 				const util::CommandModifierPair &pair = i->second;
 				const core::String &command = pair.command;
-				const core::String &keyBinding =
-					util::KeyBindingHandler::toString(i->first, i->second.modifier, pair.count);
+				const bool bound = i->first != 0;
+				const core::String keyBinding =
+					bound ? util::KeyBindingHandler::toString(i->first, pair.modifier, pair.count) : core::String();
+				const char *keyLabel = bound ? keyBinding.c_str() : _("Unbound");
 				const command::Command *cmd = nullptr;
 				if (command.contains(" ")) {
 					cmd = command::Command::getCommand(command.substr(0, command.find(" ")));
@@ -435,8 +437,8 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 				}
 				if (_bindingsFilter.size() >= 2u) {
 					const bool matchCmd = core::string::icontains(command, _bindingsFilter);
-					const bool matchKey = core::string::icontains(keyBinding, _bindingsFilter);
-					const bool matchHelp = cmd ? core::string::icontains(cmd->help(), _bindingsFilter) : true;
+					const bool matchKey = core::string::icontains(keyLabel, _bindingsFilter);
+					const bool matchHelp = cmd && core::string::icontains(cmd->help(), _bindingsFilter);
 					if (!matchCmd && !matchKey && !matchHelp) {
 						continue;
 					}
@@ -476,7 +478,7 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 				}
 
 				ImGui::SameLine();
-				ImGui::TextUnformatted(keyBinding.c_str());
+				ImGui::TextUnformatted(keyLabel);
 
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(command.c_str());
@@ -494,7 +496,7 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 				ImGui::TableNextColumn();
 				const core::String &deleteButton = core::String::format(ICON_LC_TRASH "###del-key-%i", n);
 				ImGui::SetNextItemAllowOverlap();
-				if (ImGui::Button(deleteButton.c_str())) {
+				if (bound && ImGui::Button(deleteButton.c_str())) {
 					command::executeCommands(core::String::format("unbind \"%s\" \"%s\"", keyBinding.c_str(),
 																  core::bindingContextString(pair.context).c_str()),
 											 &lastExecutedCommand);
@@ -503,7 +505,9 @@ void BindingsDialog::render(bool &show, util::KeyBindingHandler &keybindingHandl
 						ImKeyboard::ClearHighlights();
 					}
 				}
-				ImGui::TooltipTextUnformatted(_("Delete binding"));
+				if (bound) {
+					ImGui::TooltipTextUnformatted(_("Delete binding"));
+				}
 				++n;
 			}
 

@@ -24,6 +24,8 @@ General:
 VoxEdit:
 
    - Added particle system and editor
+   - Added embedded data nodes and opt-in Lua scene scripts
+   - Bumped the editor networking and session recording protocol to version 10
 
 VoxConvert:
 

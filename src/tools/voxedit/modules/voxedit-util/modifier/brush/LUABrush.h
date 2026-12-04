@@ -10,7 +10,6 @@
 #include "core/collection/DynamicArray.h"
 #include "io/Filesystem.h"
 #include "io/Stream.h"
-#include "noise/Noise.h"
 #include "voxelgenerator/LUAApi.h"
 #include "math/Mat4f.h"
 
@@ -34,7 +33,6 @@ class LUABrush : public AABBBrush {
 private:
 	using Super = AABBBrush;
 
-	noise::Noise _noise;
 	voxelgenerator::LuaDirtyRegions _dirtyRegions;
 	io::FilesystemPtr _filesystem;
 

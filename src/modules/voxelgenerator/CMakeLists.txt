@@ -1,13 +1,6 @@
 set(LIB voxelgenerator)
 
 set(LUA_SRCS
-	scripts/modules/perlin.lua
-	scripts/modules/volume.lua
-	scripts/modules/JSON.lua
-	scripts/modules/stb_aos.lua
-	scripts/modules/tree_utils.lua
-	scripts/modules/url.lua
-	scripts/modules/util.lua
 	scripts/align.lua
 	scripts/anim_export.lua
 	scripts/anim_import.lua
@@ -93,7 +86,7 @@ set(SRCS
 	LSystem.h LSystem.cpp
 	LUAApi.h LUAApi.cpp
 )
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil voxelfont voxelformat noise commonlua scenegraph json)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil voxelformat noise commonlua scenegraph json)
 
 set(TEST_SRCS
 	tests/GenlandTest.cpp

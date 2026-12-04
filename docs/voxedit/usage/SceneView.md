@@ -22,6 +22,12 @@ New native saves use VENGI version 10, which supports particle emitter nodes. Op
 
 To layer an effect, add a particle emitter under another emitter in the Scene Graph. When the parent fires, its child emitters fire with it.
 
+For a custom sprite, choose an embedded Data node from **Sprite image** under
+**Appearance**. Each emitter in a layered effect can choose its own image.
+The same scene image can be shared by multiple emitters. **Import PNG** creates
+an image Data node at the scene root and assigns it to the selected emitter.
+Choose **None** to clear the assignment while keeping the Data node in the scene.
+
 Use the timeline below the preview to play, step through, or scrub the effect, and set the playback speed and loop period. **Reset camera** restores the preview angle and fits the current particles.
 
 The **Scene preview** menu controls playback in the scene viewport and ground visibility in the particle preview. A running scene preview picks up emitter settings without resetting the playhead.
