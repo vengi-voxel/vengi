@@ -98,6 +98,10 @@
 #ifndef CUTE_ASEPRITE_H
 #define CUTE_ASEPRITE_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct ase_t ase_t;
 
 ase_t* cute_aseprite_load_from_file(const char* path, void* mem_ctx);
@@ -306,11 +310,19 @@ struct ase_t
 	void* mem_ctx;
 };
 
+#ifdef __cplusplus
+}
+#endif
+
 #endif // CUTE_ASEPRITE_H
 
 #ifdef CUTE_ASEPRITE_IMPLEMENTATION
 #ifndef CUTE_ASEPRITE_IMPLEMENTATION_ONCE
 #define CUTE_ASEPRITE_IMPLEMENTATION_ONCE
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #ifndef _CRT_SECURE_NO_WARNINGS
 	#define _CRT_SECURE_NO_WARNINGS
@@ -739,7 +751,7 @@ typedef struct ase_state_t
 
 static uint8_t s_read_uint8(ase_state_t* s)
 {
-	CUTE_ASEPRITE_ASSERT(s->in <= s->end + sizeof(uint8_t));
+	CUTE_ASEPRITE_ASSERT((size_t)(s->end - s->in) >= sizeof(uint8_t));
 	uint8_t** p = &s->in;
 	uint8_t value = **p;
 	++(*p);
@@ -748,7 +760,7 @@ static uint8_t s_read_uint8(ase_state_t* s)
 
 static uint16_t s_read_uint16(ase_state_t* s)
 {
-	CUTE_ASEPRITE_ASSERT(s->in <= s->end + sizeof(uint16_t));
+	CUTE_ASEPRITE_ASSERT((size_t)(s->end - s->in) >= sizeof(uint16_t));
 	uint8_t** p = &s->in;
 	uint16_t value;
 	value = (*p)[0];
@@ -767,7 +779,7 @@ static ase_fixed_t s_read_fixed(ase_state_t* s)
 
 static uint32_t s_read_uint32(ase_state_t* s)
 {
-	CUTE_ASEPRITE_ASSERT(s->in <= s->end + sizeof(uint32_t));
+	CUTE_ASEPRITE_ASSERT((size_t)(s->end - s->in) >= sizeof(uint32_t));
 	uint8_t** p = &s->in;
 	uint32_t value;
 	value  = (*p)[0];
@@ -782,7 +794,7 @@ static uint32_t s_read_uint32(ase_state_t* s)
 // s_read_uint64() is not currently used.
 static uint64_t s_read_uint64(ase_state_t* s)
 {
-	CUTE_ASEPRITE_ASSERT(s->in <= s->end + sizeof(uint64_t));
+	CUTE_ASEPRITE_ASSERT((size_t)(s->end - s->in) >= sizeof(uint64_t));
 	uint8_t** p = &s->in;
 	uint64_t value;
 	value  = (*p)[0];
@@ -824,7 +836,7 @@ static const char* s_read_string(ase_state_t* s)
 
 static void s_skip(ase_state_t* ase, int num_bytes)
 {
-	CUTE_ASEPRITE_ASSERT(ase->in <= ase->end + num_bytes);
+	CUTE_ASEPRITE_ASSERT(num_bytes >= 0 && (ase->end - ase->in) >= num_bytes);
 	ase->in += num_bytes;
 }
 
@@ -1318,6 +1330,10 @@ void cute_aseprite_free(ase_t* ase)
 	CUTE_ASEPRITE_FREE(ase, ase->mem_ctx);
 }
 
+#ifdef __cplusplus
+}
+#endif
+
 #endif // CUTE_ASEPRITE_IMPLEMENTATION_ONCE
 #endif // CUTE_ASEPRITE_IMPLEMENTATION
 
@@ -1326,7 +1342,7 @@ void cute_aseprite_free(ase_t* ase)
 	This software is available under 2 licenses - you may choose the one you like.
 	------------------------------------------------------------------------------
 	ALTERNATIVE A - zlib license
-	Copyright (c) 2017 Randy Gaul http://www.randygaul.net
+	Copyright (c) 2026 Randy Gaul https://randygaul.github.io
 	This software is provided 'as-is', without any express or implied warranty.
 	In no event will the authors be held liable for any damages arising from
 	the use of this software.

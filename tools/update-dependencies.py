@@ -452,7 +452,6 @@ def update_brotli():
     )
 
 def update_lz4():
-    # Level 3 (frame) build from https://github.com/lz4/lz4 - needed for streaming LZ4F API
     update_target(
         "lz4",
         "https://github.com/lz4/lz4.git",
@@ -467,6 +466,15 @@ def update_lz4():
             ("lib/xxhash.c", "contrib/libs/lz4/xxhash.c"),
             ("lib/xxhash.h", "contrib/libs/lz4/xxhash.h"),
             ("lib/LICENSE", "contrib/libs/lz4/LICENSE"),
+        ]
+    )
+
+def update_cuteheaders():
+    update_target(
+        "cute_headers",
+        "https://github.com/RandyGaul/cute_headers",
+        [
+            ("cute_aseprite.h", "src/modules/voxelformat/external")
         ]
     )
 
@@ -545,7 +553,8 @@ def main():
         update_lz4,
         update_opengametools,
         update_imgui_markdown,
-        update_gif_h
+        update_gif_h,
+        update_cuteheaders
     ]
 
     if args.list:
