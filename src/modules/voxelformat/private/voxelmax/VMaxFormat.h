@@ -152,6 +152,8 @@ namespace voxelformat {
  *
  * File formats are versioned though, so should be upgradeable in the future.
  *
+ * The format spec is at https://github.com/ndreca/voxelmax-file-format
+ *
  * @ingroup Formats
  */
 class VMaxFormat : public PaletteFormat {
