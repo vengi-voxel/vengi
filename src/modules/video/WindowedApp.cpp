@@ -717,8 +717,10 @@ app::AppState WindowedApp::onConstruct() {
 }
 
 app::AppState WindowedApp::onCleanup() {
-	deferredDestroyFlushAll();
-	uploadRingShutdown();
+	if (_rendererContext != nullptr) {
+		deferredDestroyFlushAll();
+		uploadRingShutdown();
+	}
 	core::Singleton<video::EventHandler>::getInstance().removeObserver(this);
 	video::destroyContext(_rendererContext);
 	if (_window != nullptr) {
