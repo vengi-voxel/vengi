@@ -1,0 +1,27 @@
+# Scene View
+
+![voxedit-scene](../../img/voxedit-scene.png)
+
+Here you can see all the nodes and their hierarchy in the scene. You can change the parents by using drag and drop and use a actions from the context menu for each nodes.
+
+You can hide or show nodes from the viewport or lock them to execute some actions on all locked nodes at the same time.
+
+It's also possible to use the play button to loop through all nodes in your scene. Make sure to check out the `Model animation speed` in the options menu to change the animation speed.
+
+Next to these options you can create new nodes - e.g. __model__, __camera__ or __group__ nodes here.
+
+## Particle Editor
+
+Use **File -> New particle** or **File -> Load preset** to add an emitter to the scene, or select an existing emitter in the Scene Graph. The preview stays empty until an emitter is created or selected, and changes apply to the emitter as you edit using the scene's global undo/redo history. **File -> Save** saves the scene to disk.
+
+Use **File -> Load preset** to copy a built-in preset's values into the selected emitter, or create a new emitter with those values when none is selected yet. Use **Edit -> Duplicate** to clone an existing customized emitter. Drag swatches from the Palette panel onto **Birth color**, **Middle color**, or **End color** to set the particle's color and opacity at that point in its life.
+
+With an emitter selected, the Palette panel shows swatches from its closest model ancestor, or the scene's first model when there is no model ancestor. In a scene without models it shows the default palette.
+
+New native saves use VENGI version 10, which supports particle emitter nodes. Opening those files requires a build that supports version 10.
+
+To layer an effect, add a particle emitter under another emitter in the Scene Graph. When the parent fires, its child emitters fire with it.
+
+Use the timeline below the preview to play, step through, or scrub the effect, and set the playback speed and loop period. **Reset camera** restores the preview angle and fits the current particles.
+
+The **Scene preview** menu controls playback in the scene viewport and ground visibility in the particle preview. A running scene preview picks up emitter settings without resetting the playhead.
