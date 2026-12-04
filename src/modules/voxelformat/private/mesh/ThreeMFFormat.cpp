@@ -37,7 +37,7 @@
 
 namespace voxelformat {
 
-namespace {
+namespace threemf {
 
 constexpr const char *CoreNs = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
 constexpr const char *MaterialNs = "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
@@ -1297,7 +1297,7 @@ static void splitNonManifoldFans(core::DynamicArray<math::Vec3f> &verts,
 bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGraph &sceneGraph,
 								 const ChunkMeshes &meshes, const math::Vec3f &scale, bool withColor, bool volumetric,
 								 bool (*stop)()) {
-	core::DynamicArray<ExportedObject> objects;
+	core::DynamicArray<threemf::ExportedObject> objects;
 	objects.reserve(meshes.size());
 	size_t maxGlobalColors = 0;
 	for (const ChunkMeshExt &meshExt : meshes) {
@@ -1308,7 +1308,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	globalColors.reserve(core_max((size_t)16, maxGlobalColors));
 	core::Map<uint32_t, int, 1031> globalColorMap(core_max(16, (int)maxGlobalColors));
 
-	auto registerColors = [&](ExportedObject &object, const palette::Palette &palette, const uint8_t *used) {
+	auto registerColors = [&](threemf::ExportedObject &object, const palette::Palette &palette, const uint8_t *used) {
 		if (!withColor) {
 			return;
 		}
@@ -1367,7 +1367,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		const palette::Palette &palette = sceneGraph.resolvePalette(node);
 		const voxel::RawVolume *volume = sceneGraph.resolveVolume(node);
 		if (volumetric && volume != nullptr) {
-			ExportedObject object;
+			threemf::ExportedObject object;
 			object.meshIndex = meshIndex;
 			object.meshPart = -1;
 			object.name = meshExt.name;
@@ -1400,7 +1400,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 					}
 					const core::String path =
 						core::String::format("%s/sheet%04i.png", object.folder.c_str(), y);
-					if (!writeSlice(zip, path, *volume, palette, object.lower, object.dim.x, object.dim.z, y)) {
+					if (!threemf::writeSlice(zip, path, *volume, palette, object.lower, object.dim.x, object.dim.z, y)) {
 						Log::error("Failed to write 3MF slice %s", path.c_str());
 						return false;
 					}
@@ -1416,7 +1416,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				if (mesh->isEmpty()) {
 					continue;
 				}
-				ExportedObject object;
+				threemf::ExportedObject object;
 				object.meshIndex = meshIndex;
 				object.meshPart = part;
 				object.name = (part == 1 && hasOpaque && !meshExt.name.empty()) ? (meshExt.name + "_transparent")
@@ -1448,8 +1448,8 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	if (!globalColors.empty()) {
 		globalColorGroupId = nextId++;
 	}
-	core::DynamicArray<AssemblyObject> assemblies;
-	for (ExportedObject &object : objects) {
+	core::DynamicArray<threemf::AssemblyObject> assemblies;
+	for (threemf::ExportedObject &object : objects) {
 		if (object.volumetric) {
 			object.imageId = nextId++;
 			object.functionId = nextId++;
@@ -1457,15 +1457,15 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		}
 		object.objectId = nextId++;
 		if (!object.componentGroup.empty()) {
-			AssemblyObject *target = nullptr;
-			for (AssemblyObject &assembly : assemblies) {
+			threemf::AssemblyObject *target = nullptr;
+			for (threemf::AssemblyObject &assembly : assemblies) {
 				if (assembly.groupKey == object.componentGroup) {
 					target = &assembly;
 					break;
 				}
 			}
 			if (target == nullptr) {
-				AssemblyObject created;
+				threemf::AssemblyObject created;
 				created.groupKey = object.componentGroup;
 				created.name = object.componentName;
 				assemblies.push_back(core::move(created));
@@ -1474,7 +1474,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			target->childObjectIds.push_back(object.objectId);
 		}
 	}
-	for (AssemblyObject &assembly : assemblies) {
+	for (threemf::AssemblyObject &assembly : assemblies) {
 		assembly.objectId = nextId++;
 	}
 
@@ -1491,7 +1491,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 									  "<Default Extension=\"png\" ContentType=\"image/png\"/>\n"
 									  "<Override PartName=\"/3D/3dmodel.model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n"
 									  "</Types>\n",
-									  TypesNs)) {
+									  threemf::TypesNs)) {
 			return false;
 		}
 	}
@@ -1502,7 +1502,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 											  "<Relationships xmlns=\"%s\">\n"
 											  "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" Type=\"%s\"/>\n"
 											  "</Relationships>\n",
-											  RelNs, ModelRel)) {
+											  threemf::RelNs, threemf::ModelRel)) {
 			return false;
 		}
 	}
@@ -1510,7 +1510,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	bool anyVolume = false;
 	bool anyColor = false;
 	int textureRels = 0;
-	for (const ExportedObject &object : objects) {
+	for (const threemf::ExportedObject &object : objects) {
 		anyVolume = anyVolume || object.volumetric;
 		anyColor = anyColor || object.useColor;
 		if (object.volumetric) {
@@ -1519,43 +1519,43 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 	}
 	if (textureRels > 0) {
 		core::ScopedPtr<io::SeekableWriteStream> rels(zip.writeStream("3D/_rels/3dmodel.model.rels"));
-		if (!rels || !writeAll(*rels, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")) {
+		if (!rels || !threemf::writeAll(*rels, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")) {
 			return false;
 		}
-		if (!rels->writeStringFormat(false, "<Relationships xmlns=\"%s\">\n", RelNs)) {
+		if (!rels->writeStringFormat(false, "<Relationships xmlns=\"%s\">\n", threemf::RelNs)) {
 			return false;
 		}
 		int rel = 0;
-		for (const ExportedObject &object : objects) {
+		for (const threemf::ExportedObject &object : objects) {
 			if (!object.volumetric) {
 				continue;
 			}
 			for (int y = 0; y < object.dim.y; ++y) {
 				if (!rels->writeStringFormat(false, "<Relationship Target=\"/%s/sheet%04i.png\" Id=\"tex%i\" Type=\"%s\"/>\n",
-											 object.folder.c_str(), y, rel++, TextureRel)) {
+											 object.folder.c_str(), y, rel++, threemf::TextureRel)) {
 					return false;
 				}
 			}
 		}
-		if (!writeAll(*rels, "</Relationships>\n")) {
+		if (!threemf::writeAll(*rels, "</Relationships>\n")) {
 			return false;
 		}
 	}
 
-	core::ScopedPtr<io::SeekableWriteStream> model(zip.writeStream(ModelPart));
-	if (!model || !writeAll(*model, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")) {
+	core::ScopedPtr<io::SeekableWriteStream> model(zip.writeStream(threemf::ModelPart));
+	if (!model || !threemf::writeAll(*model, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")) {
 		return false;
 	}
-	if (!model->writeStringFormat(false, "<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"%s\"", CoreNs)) {
+	if (!model->writeStringFormat(false, "<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"%s\"", threemf::CoreNs)) {
 		return false;
 	}
-	if (anyColor && !model->writeStringFormat(false, " xmlns:m=\"%s\"", MaterialNs)) {
+	if (anyColor && !model->writeStringFormat(false, " xmlns:m=\"%s\"", threemf::MaterialNs)) {
 		return false;
 	}
-	if (anyVolume && !model->writeStringFormat(false, " xmlns:v=\"%s\"", VolumetricNs)) {
+	if (anyVolume && !model->writeStringFormat(false, " xmlns:v=\"%s\"", threemf::VolumetricNs)) {
 		return false;
 	}
-	if (!writeAll(*model, ">\n<metadata name=\"Application\">vengi</metadata>\n<resources>\n")) {
+	if (!threemf::writeAll(*model, ">\n<metadata name=\"Application\">vengi</metadata>\n<resources>\n")) {
 		return false;
 	}
 
@@ -1569,12 +1569,12 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				return false;
 			}
 		}
-		if (!writeAll(*model, "</m:colorgroup>\n")) {
+		if (!threemf::writeAll(*model, "</m:colorgroup>\n")) {
 			return false;
 		}
 	}
 
-	for (const ExportedObject &object : objects) {
+	for (const threemf::ExportedObject &object : objects) {
 		if (stop != nullptr && stop()) {
 			return false;
 		}
@@ -1631,13 +1631,13 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				return false;
 			}
 		}
-		if (!writeAll(*model, ">\n<mesh")) {
+		if (!threemf::writeAll(*model, ">\n<mesh")) {
 			return false;
 		}
 		if (object.volumetric && !model->writeStringFormat(false, " volumeid=\"%i\"", object.volumeId)) {
 			return false;
 		}
-		if (!writeAll(*model, ">\n<vertices>\n")) {
+		if (!threemf::writeAll(*model, ">\n<vertices>\n")) {
 			return false;
 		}
 		const int partStart = object.meshPart >= 0 ? object.meshPart : 0;
@@ -1659,10 +1659,10 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		}
 
 		core::DynamicArray<math::Vec3f> localVerts;
-		core::DynamicArray<ExportTriangle> triangles;
+		core::DynamicArray<threemf::ExportTriangle> triangles;
 		localVerts.reserve(totalRawVerts);
 		triangles.reserve(totalTris);
-		core::Map<QuantizedVertexKey, int, 1031, QuantizedVertexHash> vertexMap(core_max(4096, (int)totalRawVerts));
+		core::Map<threemf::QuantizedVertexKey, int, 1031, threemf::QuantizedVertexHash> vertexMap(core_max(4096, (int)totalRawVerts));
 		constexpr double QuantScale = 10000.0;
 
 		for (int part = partStart; part <= partEnd; ++part) {
@@ -1676,7 +1676,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			remapVerts.resize(vertices.size());
 			for (size_t vi = 0; vi < vertices.size(); ++vi) {
 				const math::Vec3f localPos = vertices[vi].position + lowerOffset;
-				const QuantizedVertexKey key{
+				const threemf::QuantizedVertexKey key{
 					(int64_t)math::round((double)localPos.x * QuantScale),
 					(int64_t)math::round((double)localPos.y * QuantScale),
 					(int64_t)math::round((double)localPos.z * QuantScale)
@@ -1703,7 +1703,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 					const int colorIndex = vertices[indices[i]].colorIndex;
 					p1 = colorIndex < 256 && object.remap[colorIndex] >= 0 ? object.remap[colorIndex] : 0;
 				}
-				triangles.push_back(ExportTriangle{i0, i1, i2, p1});
+				triangles.push_back(threemf::ExportTriangle{i0, i1, i2, p1});
 			}
 		}
 
@@ -1714,7 +1714,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			if (!object.volumetric && meshExt.applyTransform) {
 				pos = math::Vec3f(worldMat * math::Vec4f(pos, 1.0f));
 			}
-			verts3mf.push_back(to3mf(pos, scale));
+			verts3mf.push_back(threemf::to3mf(pos, scale));
 		}
 
 		if (!object.volumetric) {
@@ -1726,10 +1726,10 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				return false;
 			}
 		}
-		if (!writeAll(*model, "</vertices>\n<triangles>\n")) {
+		if (!threemf::writeAll(*model, "</vertices>\n<triangles>\n")) {
 			return false;
 		}
-		for (const ExportTriangle &tri : triangles) {
+		for (const threemf::ExportTriangle &tri : triangles) {
 			if (!model->writeStringFormat(false, "<triangle v1=\"%i\" v2=\"%i\" v3=\"%i\"", tri.v0, tri.v1, tri.v2)) {
 				return false;
 			}
@@ -1737,15 +1737,15 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				!model->writeStringFormat(false, " pid=\"%i\" p1=\"%i\"", globalColorGroupId, tri.p1)) {
 				return false;
 			}
-			if (!writeAll(*model, "/>\n")) {
+			if (!threemf::writeAll(*model, "/>\n")) {
 				return false;
 			}
 		}
-		if (!writeAll(*model, "</triangles>\n</mesh>\n</object>\n")) {
+		if (!threemf::writeAll(*model, "</triangles>\n</mesh>\n</object>\n")) {
 			return false;
 		}
 	}
-	for (const AssemblyObject &assembly : assemblies) {
+	for (const threemf::AssemblyObject &assembly : assemblies) {
 		const core::String name = util::xmlEscape(assembly.name.c_str());
 		if (!model->writeStringFormat(false, "<object id=\"%i\" type=\"model\"", assembly.objectId)) {
 			return false;
@@ -1753,7 +1753,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 		if (!name.empty() && !model->writeStringFormat(false, " name=\"%s\"", name.c_str())) {
 			return false;
 		}
-		if (!writeAll(*model, ">\n<components>\n")) {
+		if (!threemf::writeAll(*model, ">\n<components>\n")) {
 			return false;
 		}
 		for (int childId : assembly.childObjectIds) {
@@ -1761,14 +1761,14 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 				return false;
 			}
 		}
-		if (!writeAll(*model, "</components>\n</object>\n")) {
+		if (!threemf::writeAll(*model, "</components>\n</object>\n")) {
 			return false;
 		}
 	}
-	if (!writeAll(*model, "</resources>\n<build>\n")) {
+	if (!threemf::writeAll(*model, "</resources>\n<build>\n")) {
 		return false;
 	}
-	for (const ExportedObject &object : objects) {
+	for (const threemf::ExportedObject &object : objects) {
 		if (!object.componentGroup.empty()) {
 			continue;
 		}
@@ -1788,7 +1788,7 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			}
 			const math::Mat4f itemMat3mf = math::convertCoordinateSystem(math::CoordinateSystem::Vengi,
 																		 math::CoordinateSystem::ThreeMF, scaledMat);
-			if (!isIdentityMat4(itemMat3mf)) {
+			if (!threemf::isIdentityMat4(itemMat3mf)) {
 				if (!model->writeStringFormat(
 						false,
 						"<item objectid=\"%i\" transform=\"%.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\"/>\n",
@@ -1804,12 +1804,12 @@ bool ThreeMFFormat::writePackage(io::ZipArchive &zip, const scenegraph::SceneGra
 			return false;
 		}
 	}
-	for (const AssemblyObject &assembly : assemblies) {
+	for (const threemf::AssemblyObject &assembly : assemblies) {
 		if (!model->writeStringFormat(false, "<item objectid=\"%i\"/>\n", assembly.objectId)) {
 			return false;
 		}
 	}
-	return writeAll(*model, "</build>\n</model>\n");
+	return threemf::writeAll(*model, "</build>\n</model>\n");
 }
 
 bool ThreeMFFormat::save(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
@@ -2016,13 +2016,13 @@ bool ThreeMFFormat::voxelizeGroups(const core::String &filename, const io::Archi
 		Log::error("%s is not a 3MF package", filename.c_str());
 		return false;
 	}
-	const core::String part = modelPartPath(zip);
+	const core::String part = threemf::modelPartPath(zip);
 	if (part.empty()) {
 		Log::error("3MF package has no model part");
 		return false;
 	}
-	ModelCache cache(zip);
-	const Model3MF *rootModel = cache.load(part, &progress);
+	threemf::ModelCache cache(zip);
+	const threemf::Model3MF *rootModel = cache.load(part, &progress);
 	if (rootModel == nullptr) {
 		return false;
 	}
@@ -2030,8 +2030,8 @@ bool ThreeMFFormat::voxelizeGroups(const core::String &filename, const io::Archi
 		Log::error("3MF model has no build items");
 		return false;
 	}
-	SlicerMetadata slicerMeta;
-	parseSlicerMetadata(zip, slicerMeta);
+	threemf::SlicerMetadata slicerMeta;
+	threemf::parseSlicerMetadata(zip, slicerMeta);
 	const auto stop = []() { return stopExecution(); };
 	bool any = false;
 	core::StepProgress itemSteps(progress, (int)rootModel->items.size());
@@ -2039,10 +2039,10 @@ bool ThreeMFFormat::voxelizeGroups(const core::String &filename, const io::Archi
 		if (stopExecution()) {
 			return false;
 		}
-		const BuildItem &item = rootModel->items[i];
+		const threemf::BuildItem &item = rootModel->items[i];
 		core::ProgressRange itemRange = itemSteps.range(i);
-		core::DynamicArray<ObjectRefKey> stack;
-		const core::String itemPart = resolvePartPath(zip, part, item.path);
+		core::DynamicArray<threemf::ObjectRefKey> stack;
+		const core::String itemPart = threemf::resolvePartPath(zip, part, item.path);
 		if (!importObject(*this, cache, slicerMeta, itemPart, item.objectId, item.transform, sceneGraph, stack, 0, -1,
 						  core::String(), color::RGBA(255, 255, 255, 255), &itemRange, stop)) {
 			return false;
