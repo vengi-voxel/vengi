@@ -2492,6 +2492,9 @@ bool SceneManager::nodeCut(int nodeId) {
 		_copy = {};
 		return false;
 	}
+	if (nodeId == activeNode()) {
+		_modifier->selectBrush().box3D().setSelectionRegion(voxel::Region::InvalidRegion);
+	}
 	const int64_t dismissMillis = core::getVar(cfg::VoxEditModificationDismissMillis)->intVal();
 	modified(nodeId, modifiedRegion, SceneModifiedFlags::All, dismissMillis);
 	return true;

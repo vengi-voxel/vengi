@@ -204,7 +204,7 @@ Script errors are reported to the editor. Changes made before an error remain pa
 The select brush doesn't modify voxels directly. Instead, it creates selection regions that limit where other operations can affect voxels (like the [script](../../LUAScript.md) execution) or for copy/pasting.
 
 Choose **Select > None** to clear the selection before operating on the whole
-volume again.
+volume again. Cutting the selection also releases that restriction.
 
 **Using selections:**
 

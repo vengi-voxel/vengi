@@ -5,6 +5,7 @@
 #include "voxedit-util/SceneManager.h"
 #include "memento/MementoHandler.h"
 #include "voxedit-util/modifier/Modifier.h"
+#include "voxedit-util/modifier/brush/SelectBrush.h"
 #include "voxedit-util/modifier/brush/ShapeBrush.h"
 #include "voxedit-util/modifier/brush/StampBrush.h"
 #include "voxedit-util/modifier/brush/PaintBrush.h"
@@ -439,6 +440,25 @@ TEST_F(SceneManagerTest, testSceneJobQueueCancelPending) {
 	waitForSceneJob();
 	ASSERT_NE(nullptr, testVolume());
 	EXPECT_EQ((voxel::Region(2, 2, 2, 3, 2, 2)), testVolume()->region());
+}
+
+TEST_F(SceneManagerTest, testCutReleasesBoxSelection) {
+	const core::UUID nodeUUID = _sceneMgr->activeNodeUUID();
+	const math::Vec3i cutPos(1, 1, 1);
+	const math::Vec3i editPos(0, 1, 1);
+	const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	ASSERT_TRUE(testVolume()->setVoxel(cutPos, voxel));
+	ASSERT_TRUE(testVolume()->setVoxel(editPos, voxel));
+	Modifier &modifier = _sceneMgr->modifier();
+	modifier.selectBrush().setSelectMode(SelectMode::Box3D);
+	_sceneMgr->selectionSetBounds(nodeUUID, voxel::Region(cutPos, cutPos));
+	ASSERT_TRUE(_sceneMgr->hasSelection(nodeUUID));
+	ASSERT_TRUE(_sceneMgr->nodeCut(nodeUUID));
+	EXPECT_FALSE(_sceneMgr->hasSelection(nodeUUID));
+	EXPECT_TRUE(voxel::isAir(testVolume()->voxel(cutPos).getMaterial()));
+	ASSERT_TRUE(testSetVoxelOnRealNode(editPos, 2));
+	EXPECT_EQ(2, testVolume()->voxel(editPos).getColor());
+	modifier.endBrush();
 }
 
 TEST_F(SceneManagerTest, testUndoRedoModification) {
