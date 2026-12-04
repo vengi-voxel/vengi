@@ -278,7 +278,7 @@ extern "C" {
  *
  * This hint should be set before a window is created.
  *
- * \since This hint is available since SDL 3.5.0.
+ * \since This hint is available since SDL 3.6.0.
  */
 #define SDL_HINT_APPLE_TV_REMOTE_SWIPE_GESTURES "SDL_APPLE_TV_REMOTE_SWIPE_GESTURES"
 
@@ -1317,6 +1317,8 @@ extern "C" {
  *
  * This hint should be set before the OpenXR loader is loaded. For example,
  * creating an OpenXR GPU device will load the OpenXR loader.
+ *
+ * \since This hint is available since SDL 3.6.0.
  */
 #define SDL_HINT_OPENXR_LIBRARY "SDL_OPENXR_LIBRARY"
 
@@ -1557,7 +1559,7 @@ extern "C" {
  *
  * This hint can be set anytime.
  *
- * \since This hint is available since SDL 3.4.4.
+ * \since This hint is available since SDL 3.6.0.
  */
 #define SDL_HINT_JOYSTICK_DRUM_DEVICES "SDL_JOYSTICK_DRUM_DEVICES"
 
@@ -1713,7 +1715,7 @@ extern "C" {
  *
  * This hint can be set anytime.
  *
- * \since This hint is available since SDL 3.4.4.
+ * \since This hint is available since SDL 3.6.0.
  */
 #define SDL_HINT_JOYSTICK_GUITAR_DEVICES "SDL_JOYSTICK_GUITAR_DEVICES"
 
@@ -2162,7 +2164,7 @@ extern "C" {
  *
  * This hint should be set before initializing joysticks and gamepads.
  *
- * \since This hint is available since SDL 3.5.0.
+ * \since This hint is available since SDL 3.6.0.
  */
 #define SDL_HINT_JOYSTICK_HIDAPI_GAMESIR "SDL_JOYSTICK_HIDAPI_GAMESIR"
 
@@ -3300,6 +3302,18 @@ extern "C" {
 #define SDL_HINT_OPENGL_FORCE_SRGB_FRAMEBUFFER "SDL_OPENGL_FORCE_SRGB_FRAMEBUFFER"
 
 /**
+ * Mechanism to specify openvr_api library location
+ *
+ * By default, when using the OpenVR driver, it will search for the API
+ * library in the current folder. But, if you wish to use a system API you can
+ * specify that by using this hint. This should be the full or relative path
+ * to a .dll on Windows or .so on Linux.
+ *
+ * \since This hint is available since SDL 3.2.0.
+ */
+#define SDL_HINT_OPENVR_LIBRARY              "SDL_OPENVR_LIBRARY"
+
+/**
  * A variable controlling which orientations are allowed on iOS/Android.
  *
  * In some circumstances it is necessary to be able to explicitly control
@@ -3311,6 +3325,10 @@ extern "C" {
  * - "LandscapeRight"
  * - "Portrait"
  * - "PortraitUpsideDown"
+ *
+ * If this hint isn't set, Android uses the orientation from the activity's
+ * android:screenOrientation in the manifest, if any, and iOS uses the
+ * orientations from the application's Info.plist.
  *
  * This hint should be set before SDL is initialized.
  *

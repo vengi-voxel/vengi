@@ -142,6 +142,7 @@ static jclass mControllerManagerClass;
 static jmethodID midDetectDevices;
 static jmethodID midJoystickSetLED;
 static jmethodID midJoystickSetSensorsEnabled;
+static jmethodID midJoystickSendPowerInfo;
 #endif // SDL_ANDROID_NEED_CONTROLLER_MANAGER
 
 #ifndef SDL_HAPTIC_DISABLED
@@ -450,6 +451,10 @@ JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(onNativeJoySensor)(
     JNIEnv *env, jclass jcls,
     jint device_id, jint sensor_type, jlong sensor_timestamp, jfloat x, jfloat y, jfloat z);
 
+JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(onNativePowerInfo)(
+    JNIEnv *env, jclass jcls,
+    jint device_id, jint state, jint percent);
+
 JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(nativeAddJoystick)(
     JNIEnv *env, jclass jcls,
     jint device_id, jstring device_name, jstring device_desc, jint vendor_id, jint product_id,
@@ -480,6 +485,7 @@ static JNINativeMethod SDLControllerManager_tab[] = {
     { "onNativeJoy", "(IIF)V", SDL_JAVA_CONTROLLER_INTERFACE(onNativeJoy) },
     { "onNativeHat", "(IIII)V", SDL_JAVA_CONTROLLER_INTERFACE(onNativeHat) },
     { "onNativeJoySensor", "(IIJFFF)V", SDL_JAVA_CONTROLLER_INTERFACE(onNativeJoySensor) },
+    { "onNativePowerInfo", "(III)V", SDL_JAVA_CONTROLLER_INTERFACE(onNativePowerInfo) },
     { "nativeAddJoystick", "(ILjava/lang/String;Ljava/lang/String;IIIIIIZZZZZ)V", SDL_JAVA_CONTROLLER_INTERFACE(nativeAddJoystick) },
     { "nativeRemoveJoystick", "(I)V", SDL_JAVA_CONTROLLER_INTERFACE(nativeRemoveJoystick) },
 #ifndef SDL_HAPTIC_DISABLED
@@ -840,6 +846,8 @@ JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(nativeSetupJNI)(JNIEnv *env
                                               "joystickSetLED", "(IIII)V");
     midJoystickSetSensorsEnabled = (*env)->GetStaticMethodID(env, mControllerManagerClass,
                                               "joystickSetSensorsEnabled", "(IZ)V");
+    midJoystickSendPowerInfo = (*env)->GetStaticMethodID(env, mControllerManagerClass,
+                                              "joystickSendPowerInfo", "(I)V");
 #ifndef SDL_HAPTIC_DISABLED
     midDetectHapticDevices = (*env)->GetStaticMethodID(env, mControllerManagerClass,
                                                      "detectHapticDevices", "()V");
@@ -851,7 +859,7 @@ JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(nativeSetupJNI)(JNIEnv *env
                                               "hapticStop", "(I)V");
 #endif // !SDL_HAPTIC_DISABLED
 
-    if (!midDetectDevices || !midJoystickSetLED || !midJoystickSetSensorsEnabled
+    if (!midDetectDevices || !midJoystickSetLED || !midJoystickSetSensorsEnabled || !midJoystickSendPowerInfo
 #ifndef SDL_HAPTIC_DISABLED
         || !midDetectHapticDevices || !midHapticRun || !midHapticRumble || !midHapticStop
 #endif
@@ -1094,6 +1102,15 @@ JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(onNativeJoySensor)(
 #ifdef SDL_JOYSTICK_ANDROID
     // In Java there's no Uint64 type, so pass Sint64 as if it was Uint64.
     Android_OnJoySensor(device_id, sensor_type, sensor_timestamp, x, y, z);
+#endif // SDL_JOYSTICK_ANDROID
+}
+
+JNIEXPORT void JNICALL SDL_JAVA_CONTROLLER_INTERFACE(onNativePowerInfo)(
+    JNIEnv *env, jclass jcls,
+    jint device_id, jint state, jint percent)
+{
+#ifdef SDL_JOYSTICK_ANDROID
+    Android_OnJoyPowerInfo(device_id, state, percent);
 #endif // SDL_JOYSTICK_ANDROID
 }
 
@@ -3453,6 +3470,12 @@ void Android_JNI_JoystickSetSensorsEnabled(int device_id, bool enabled)
 {
     JNIEnv *env = Android_JNI_GetEnv();
     (*env)->CallStaticVoidMethod(env, mControllerManagerClass, midJoystickSetSensorsEnabled, device_id, (enabled == 1));
+}
+
+void Android_JNI_JoystickSendPowerInfo(int device_id)
+{
+    JNIEnv *env = Android_JNI_GetEnv();
+    (*env)->CallStaticVoidMethod(env, mControllerManagerClass, midJoystickSendPowerInfo, device_id);
 }
 #endif // !SDL_JOYSTICK_DISABLED
 

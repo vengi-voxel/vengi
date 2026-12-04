@@ -1226,7 +1226,11 @@ static void handle_xdg_toplevel_configure(void *data, struct xdg_toplevel *xdg_t
 
                     // Clamp the window to the toplevel bounds, if any are set.
                     if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_WAITING_FOR_CONFIGURE && wind->toplevel_bounds.width) {
-                        width = SDL_min(wind->toplevel_bounds.width, width);
+                        if (!wind->scale_to_display) {
+                            width = SDL_min(wind->toplevel_bounds.width, width);
+                        } else {
+                            width = SDL_min(PointToPixel(window, wind->toplevel_bounds.width), width);
+                        }
                     }
                 } else {
                     width = window->windowed.w;
@@ -1259,7 +1263,11 @@ static void handle_xdg_toplevel_configure(void *data, struct xdg_toplevel *xdg_t
 
                     // Clamp the window to the toplevel bounds, if any are set.
                     if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_WAITING_FOR_CONFIGURE && wind->toplevel_bounds.height) {
-                        height = SDL_min(wind->toplevel_bounds.height, height);
+                        if (!wind->scale_to_display) {
+                            height = SDL_min(wind->toplevel_bounds.height, height);
+                        } else {
+                            height = SDL_min(PointToPixel(window, wind->toplevel_bounds.height), height);
+                        }
                     }
                 } else {
                     height = window->windowed.h;
@@ -1683,7 +1691,11 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
 
                     // Clamp the window to the toplevel bounds, if any are set.
                     if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_WAITING_FOR_CONFIGURE && wind->toplevel_bounds.width) {
-                        width = SDL_min(wind->toplevel_bounds.width, width);
+                        if (!wind->scale_to_display) {
+                            width = SDL_min(wind->toplevel_bounds.width, width);
+                        } else {
+                            width = SDL_min(PointToPixel(window, wind->toplevel_bounds.width), width);
+                        }
                     }
                 } else {
                     width = window->windowed.w;
@@ -1723,7 +1735,11 @@ static void decoration_frame_configure(struct libdecor_frame *frame,
 
                     // Clamp the window to the toplevel bounds, if any are set.
                     if (wind->shell_surface_status == WAYLAND_SHELL_SURFACE_STATUS_WAITING_FOR_CONFIGURE && wind->toplevel_bounds.height) {
-                        height = SDL_min(wind->toplevel_bounds.height, height);
+                        if (!wind->scale_to_display) {
+                            height = SDL_min(wind->toplevel_bounds.height, height);
+                        } else {
+                            height = SDL_min(PointToPixel(window, wind->toplevel_bounds.height), height);
+                        }
                     }
                 } else {
                     height = window->windowed.h;
@@ -3556,17 +3572,16 @@ static int icon_sort_callback(const void *a, const void *b)
 bool Wayland_SetWindowIcon(SDL_VideoDevice *_this, SDL_Window *window, SDL_Surface *icon)
 {
     SDL_WindowData *wind = window->internal;
+    SDL_Surface **images = NULL;
     Wayland_SHMPool *shm_pool = NULL;
-    struct xdg_toplevel *toplevel = NULL;
 
     if (!_this->internal->xdg_toplevel_icon_manager_v1) {
         return SDL_SetError("wayland: cannot set icon; required xdg_toplevel_icon_v1 protocol not supported");
     }
 
-    int image_count = 0;
-    SDL_Surface **images = SDL_GetSurfaceImages(icon, &image_count);
-    if (!images || !image_count) {
-        return false;
+    // Only toplevel window types can have icons set.
+    if (wind->shell_surface_type != WAYLAND_SHELL_SURFACE_TYPE_XDG_TOPLEVEL && wind->shell_surface_type != WAYLAND_SHELL_SURFACE_TYPE_LIBDECOR) {
+        return SDL_SetError("wayland: icons can only be set on toplevel windows");
     }
 
     // Release the old icon resources.
@@ -3580,96 +3595,96 @@ bool Wayland_SetWindowIcon(SDL_VideoDevice *_this, SDL_Window *window, SDL_Surfa
     }
     wind->icon_buffer_count = 0;
 
-    wind->xdg_toplevel_icon_v1 = xdg_toplevel_icon_manager_v1_create_icon(_this->internal->xdg_toplevel_icon_manager_v1);
-    wind->icon_buffers = SDL_realloc(wind->icon_buffers, image_count * sizeof(struct wl_buffer *));
-    if (!wind->icon_buffers) {
-        goto failure_cleanup;
-    }
-
-    // Calculate the size of the buffer pool.
-    size_t pool_size = 0;
-    for (int i = 0; i < image_count; ++i) {
-        // Images must be square. Non-square images will be centered.
-        const int size = SDL_max(images[i]->w, images[i]->h);
-        pool_size += size * size * 4;
-    }
-
-    // Sort the images in ascending order by size.
-    SDL_qsort(images, image_count, sizeof(SDL_Surface *), icon_sort_callback);
-
-    shm_pool = Wayland_AllocSHMPool(pool_size);
-    if (!shm_pool) {
-        SDL_SetError("wayland: failed to allocate an SHM pool for the icon");
-        goto failure_cleanup;
-    }
-
-    const double base_size = (double)SDL_max(icon->w, icon->h);
-    for (int i = 0; i < image_count; ++i) {
-        SDL_Surface *surface = images[i];
-
-        // Choose the largest image for each integer scale, ignoring any below the base size.
-        const int level_size = SDL_max(surface->w, surface->h);
-        const int scale = (int)SDL_floor((double)level_size / base_size);
-        if (!scale) {
-            continue;
+    if (icon) {
+        int image_count = 0;
+        images = SDL_GetSurfaceImages(icon, &image_count);
+        if (!images || !image_count) {
+            goto failure_cleanup;
         }
 
-        if (surface->format != SDL_PIXELFORMAT_ARGB8888) {
-            surface = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_ARGB8888);
-            if (!surface) {
-                SDL_SetError("wayland: failed to convert the icon image to ARGB8888 format");
+        wind->xdg_toplevel_icon_v1 = xdg_toplevel_icon_manager_v1_create_icon(_this->internal->xdg_toplevel_icon_manager_v1);
+        wind->icon_buffers = SDL_realloc(wind->icon_buffers, image_count * sizeof(struct wl_buffer *));
+        if (!wind->icon_buffers) {
+            goto failure_cleanup;
+        }
+
+        // Calculate the size of the buffer pool.
+        size_t pool_size = 0;
+        for (int i = 0; i < image_count; ++i) {
+            // Images must be square. Non-square images will be centered.
+            const int size = SDL_max(images[i]->w, images[i]->h);
+            pool_size += size * size * 4;
+        }
+
+        // Sort the images in ascending order by size.
+        SDL_qsort(images, image_count, sizeof(SDL_Surface *), icon_sort_callback);
+
+        shm_pool = Wayland_AllocSHMPool(pool_size);
+        if (!shm_pool) {
+            SDL_SetError("wayland: failed to allocate an SHM pool for the icon");
+            goto failure_cleanup;
+        }
+
+        const double base_size = (double)SDL_max(icon->w, icon->h);
+        for (int i = 0; i < image_count; ++i) {
+            SDL_Surface *surface = images[i];
+
+            // Choose the largest image for each integer scale, ignoring any below the base size.
+            const int level_size = SDL_max(surface->w, surface->h);
+            const int scale = (int)SDL_floor((double)level_size / base_size);
+            if (!scale) {
+                continue;
+            }
+
+            if (surface->format != SDL_PIXELFORMAT_ARGB8888) {
+                surface = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_ARGB8888);
+                if (!surface) {
+                    SDL_SetError("wayland: failed to convert the icon image to ARGB8888 format");
+                    goto failure_cleanup;
+                }
+            }
+
+            void *buffer_mem;
+            struct wl_buffer *buffer = Wayland_AllocBufferFromPool(shm_pool, level_size, level_size, &buffer_mem);
+            if (!buffer) {
+                // Clean up the temporary conversion surface.
+                if (surface != images[i]) {
+                    SDL_DestroySurface(surface);
+                }
+                SDL_SetError("wayland: failed to allocate a wl_buffer for the icon");
                 goto failure_cleanup;
             }
-        }
 
-        void *buffer_mem;
-        struct wl_buffer *buffer = Wayland_AllocBufferFromPool(shm_pool, level_size, level_size, &buffer_mem);
-        if (!buffer) {
+            wind->icon_buffers[wind->icon_buffer_count++] = buffer;
+
+            // Center non-square images.
+            if (surface->w < level_size) {
+                SDL_memset(buffer_mem, 0, level_size * level_size * 4);
+                buffer_mem = (Uint8 *)buffer_mem + (((level_size - surface->w) / 2) * 4);
+            } else if (surface->h < level_size) {
+                SDL_memset(buffer_mem, 0, level_size * level_size * 4);
+                buffer_mem = (Uint8 *)buffer_mem + (((level_size - surface->h) / 2) * (level_size * 4));
+            }
+
+            SDL_PremultiplyAlpha(surface->w, surface->h, surface->format, surface->pixels, surface->pitch,
+                                 SDL_PIXELFORMAT_ARGB8888, buffer_mem, level_size * 4, true);
+
+            xdg_toplevel_icon_v1_add_buffer(wind->xdg_toplevel_icon_v1, buffer, scale);
+
             // Clean up the temporary conversion surface.
             if (surface != images[i]) {
                 SDL_DestroySurface(surface);
             }
-            SDL_SetError("wayland: failed to allocate a wl_buffer for the icon");
-            goto failure_cleanup;
         }
 
-        wind->icon_buffers[wind->icon_buffer_count++] = buffer;
-
-        // Center non-square images.
-        if (surface->w < level_size) {
-            SDL_memset(buffer_mem, 0, level_size * level_size * 4);
-            buffer_mem = (Uint8 *)buffer_mem + (((level_size - surface->w) / 2) * 4);
-        } else if (surface->h < level_size) {
-            SDL_memset(buffer_mem, 0, level_size * level_size * 4);
-            buffer_mem = (Uint8 *)buffer_mem + (((level_size - surface->h) / 2) * (level_size * 4));
-        }
-
-        SDL_PremultiplyAlpha(surface->w, surface->h, surface->format, surface->pixels, surface->pitch,
-                             SDL_PIXELFORMAT_ARGB8888, buffer_mem, level_size * 4, true);
-
-        xdg_toplevel_icon_v1_add_buffer(wind->xdg_toplevel_icon_v1, buffer, scale);
-
-        // Clean up the temporary scaled or conversion surface.
-        if (surface != images[i]) {
-            SDL_DestroySurface(surface);
-        }
+        Wayland_ReleaseSHMPool(shm_pool);
+        SDL_free(images);
     }
 
-#ifdef HAVE_LIBDECOR_H
-    if (wind->shell_surface_type == WAYLAND_SHELL_SURFACE_TYPE_LIBDECOR && wind->shell_surface.libdecor.frame) {
-        toplevel = libdecor_frame_get_xdg_toplevel(wind->shell_surface.libdecor.frame);
-    } else
-#endif
-        if (wind->shell_surface_type == WAYLAND_SHELL_SURFACE_TYPE_XDG_TOPLEVEL && wind->shell_surface.xdg.toplevel.xdg_toplevel) {
-        toplevel = wind->shell_surface.xdg.toplevel.xdg_toplevel;
-    }
-
+    struct xdg_toplevel *toplevel = GetToplevelForWindow(wind);
     if (toplevel) {
         xdg_toplevel_icon_manager_v1_set_icon(_this->internal->xdg_toplevel_icon_manager_v1, toplevel, wind->xdg_toplevel_icon_v1);
     }
-
-    Wayland_ReleaseSHMPool(shm_pool);
-    SDL_free(images);
 
     return true;
 
