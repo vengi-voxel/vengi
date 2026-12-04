@@ -29,90 +29,8 @@
 #include "math/Quatf.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_video.h>
 
 namespace voxedit {
-
-namespace {
-
-class ViewportPointer {
-private:
-	SDL_Window *_window;
-
-	ImVec2 localPosition(ImVec2 position) const {
-		if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-			int x = 0;
-			int y = 0;
-			SDL_GetWindowPosition(_window, &x, &y);
-			return {position.x - x, position.y - y};
-		}
-		return position;
-	}
-
-public:
-	explicit ViewportPointer(int viewportId) {
-		ImGuiWindow *window = ImGui::FindWindowByName(Viewport::viewportId(viewportId).c_str());
-		_window = window ? SDL_GetWindowFromID((SDL_WindowID)(intptr_t)window->Viewport->PlatformHandle) : nullptr;
-	}
-
-	bool valid() const {
-		return _window != nullptr;
-	}
-
-	bool touch(SDL_EventType type, SDL_FingerID finger, ImVec2 position) const {
-		int width = 0;
-		int height = 0;
-		SDL_GetWindowSize(_window, &width, &height);
-		const ImVec2 local = localPosition(position);
-		SDL_Event event{};
-		event.type = type;
-		event.tfinger.windowID = SDL_GetWindowID(_window);
-		event.tfinger.touchID = 100;
-		event.tfinger.fingerID = finger;
-		event.tfinger.x = local.x / width;
-		event.tfinger.y = local.y / height;
-		return SDL_PushEvent(&event);
-	}
-
-	bool pressure(ImVec2 position, float value) const {
-		const ImVec2 local = localPosition(position);
-		SDL_Event event{};
-		event.type = SDL_EVENT_PEN_AXIS;
-		event.paxis.windowID = SDL_GetWindowID(_window);
-		event.paxis.which = 10;
-		event.paxis.axis = SDL_PEN_AXIS_PRESSURE;
-		event.paxis.x = local.x;
-		event.paxis.y = local.y;
-		event.paxis.value = value;
-		return SDL_PushEvent(&event);
-	}
-
-	bool pen(SDL_EventType type, ImVec2 position, bool eraser = false) const {
-		SDL_Event event{};
-		event.type = type;
-		if (type == SDL_EVENT_PEN_PROXIMITY_OUT) {
-			event.pproximity.windowID = SDL_GetWindowID(_window);
-			event.pproximity.which = 10;
-		} else if (type == SDL_EVENT_PEN_MOTION) {
-			const ImVec2 local = localPosition(position);
-			event.pmotion.windowID = SDL_GetWindowID(_window);
-			event.pmotion.which = 10;
-			event.pmotion.x = local.x;
-			event.pmotion.y = local.y;
-		} else {
-			const ImVec2 local = localPosition(position);
-			event.ptouch.windowID = SDL_GetWindowID(_window);
-			event.ptouch.which = 10;
-			event.ptouch.x = local.x;
-			event.ptouch.y = local.y;
-			event.ptouch.eraser = eraser;
-		}
-		return SDL_PushEvent(&event);
-	}
-};
-
-} // namespace
 
 void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 	IM_REGISTER_TEST(engine, testCategory(), "viewport multisampling support")->TestFunc = [=](ImGuiTestContext *ctx) {
@@ -136,8 +54,8 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(viewport != nullptr);
 		viewport->resetCamera();
 		IM_CHECK(centerOnViewport(ctx, _sceneMgr, viewportId));
-		const ViewportPointer pointer(viewportId);
-		IM_CHECK(pointer.valid());
+		SDL_Window *window = sdlWindow(Viewport::viewportId(viewportId).c_str());
+		IM_CHECK(window != nullptr);
 		const ImVec2 center = ImGui::GetIO().MousePos;
 		video::Camera &camera = viewport->camera();
 		const math::Vec3f direction = camera.forward();
@@ -146,12 +64,12 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		const voxel::RawVolume *volume = node->volume();
 		util::ScopedVarChange grid(cfg::VoxEditGridsize, "1");
 
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 1, center));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, center));
 		ctx->Yield(2);
 		IM_CHECK(!_sceneMgr->modifier().isEditActive());
 		const ImVec2 away(center.x + 75.0f, center.y);
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 1, away));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_UP, 1, away));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, away));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 1, away));
 		ctx->Yield(2);
 		IM_CHECK(camera.forward() != direction);
 		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 0);
@@ -161,30 +79,30 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		const ImVec2 right(center.x + 40.0f, center.y);
 		const ImVec2 downLeft(left.x, left.y + 45.0f);
 		const ImVec2 downRight(right.x, right.y + 45.0f);
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 1, left));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 2, right));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 1, downLeft));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 2, downRight));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, left));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 2, right));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, downLeft));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, downRight));
 		ctx->Yield(2);
 		IM_CHECK(camera.target() != target);
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 1, {downLeft.x - 50.0f, downLeft.y}));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 2, {downRight.x + 50.0f, downRight.y}));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, {downLeft.x - 50.0f, downLeft.y}));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, {downRight.x + 50.0f, downRight.y}));
 		const math::Vec3f pannedEye = camera.worldPosition();
 		const float pannedZoom = camera.orthoZoom();
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_UP, 2, {downRight.x + 50.0f, downRight.y}));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_UP, 1, {downLeft.x - 50.0f, downLeft.y}));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 2, {downRight.x + 50.0f, downRight.y}));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 1, {downLeft.x - 50.0f, downLeft.y}));
 		ctx->Yield(2);
 		IM_CHECK(camera.isOrthographic() ? camera.orthoZoom() < pannedZoom : camera.worldPosition() != pannedEye);
 		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 0);
 
 		viewport->resetCamera();
 		ctx->Yield(2);
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 1, center));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_CANCELED, 1, center));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, center));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_CANCELED, 1, center));
 		ctx->Yield(2);
 		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 0);
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 1, center));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_UP, 1, center));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, center));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 1, center));
 		ctx->Yield(3);
 		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 1);
 
@@ -194,11 +112,11 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		brush.setRadius(0);
 		const ImVec2 strokeStart(center.x - 45.0f, center.y);
 		const math::Vec3f beforeStroke = camera.forward();
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_DOWN, 1, strokeStart));
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_MOTION, 1, away));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, strokeStart));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, away));
 		ctx->Yield(2);
 		IM_CHECK(_sceneMgr->modifier().isEditActive());
-		IM_CHECK(pointer.touch(SDL_EVENT_FINGER_UP, 1, away));
+		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 1, away));
 		ctx->Yield(2);
 		IM_CHECK(!_sceneMgr->modifier().isEditActive());
 		IM_CHECK(camera.forward() == beforeStroke);
@@ -214,8 +132,8 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(viewport != nullptr);
 		viewport->resetCamera();
 		IM_CHECK(centerOnViewport(ctx, _sceneMgr, viewportId));
-		const ViewportPointer pointer(viewportId);
-		IM_CHECK(pointer.valid());
+		SDL_Window *window = sdlWindow(Viewport::viewportId(viewportId).c_str());
+		IM_CHECK(window != nullptr);
 		const ImVec2 center = ImGui::GetIO().MousePos;
 		const ImVec2 right(center.x + 48.0f, center.y);
 		Modifier &modifier = _sceneMgr->modifier();
@@ -230,21 +148,21 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		util::ScopedVarChange maxRadius(cfg::VoxEditPenRadiusMax, "5");
 		util::ScopedVarChange eraser(cfg::VoxEditPenEraserSwitchesMode, "true");
 
-		IM_CHECK(pointer.pressure(center, 0.25f));
+		IM_CHECK(pushPenPressureEvent(window, center, 0.25f));
 		ctx->Yield(2);
 		IM_CHECK_EQ(brush.effectiveRadius(), 2);
-		IM_CHECK(pointer.pen(SDL_EVENT_PEN_DOWN, center));
+		IM_CHECK(pushPenEvent(window, SDL_EVENT_PEN_DOWN, center));
 		ctx->Yield(2);
 		IM_CHECK(modifier.isEditActive());
 		const uint64_t editId = modifier.editId();
-		IM_CHECK(pointer.pen(SDL_EVENT_PEN_MOTION, right));
-		IM_CHECK(pointer.pressure(right, 0.75f));
+		IM_CHECK(pushPenEvent(window, SDL_EVENT_PEN_MOTION, right));
+		IM_CHECK(pushPenPressureEvent(window, right, 0.75f));
 		ctx->Yield(2);
 		IM_CHECK_EQ(brush.radius(), 2);
 		IM_CHECK_EQ(brush.effectiveRadius(), 4);
 		IM_CHECK_EQ(modifier.editId(), editId);
-		IM_CHECK(pointer.pressure(right, 0.0f));
-		IM_CHECK(pointer.pen(SDL_EVENT_PEN_UP, right));
+		IM_CHECK(pushPenPressureEvent(window, right, 0.0f));
+		IM_CHECK(pushPenEvent(window, SDL_EVENT_PEN_UP, right));
 		ctx->Yield(2);
 		IM_CHECK(!modifier.isEditActive());
 		IM_CHECK_EQ(brush.effectiveRadius(), 2);
@@ -254,11 +172,11 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		const int painted = voxelutil::countVoxels(*volume);
 		IM_CHECK(painted > 1);
 
-		IM_CHECK(pointer.pressure(right, 1.0f));
-		IM_CHECK(pointer.pen(SDL_EVENT_PEN_DOWN, right, true));
+		IM_CHECK(pushPenPressureEvent(window, right, 1.0f));
+		IM_CHECK(pushPenEvent(window, SDL_EVENT_PEN_DOWN, right, true));
 		ctx->Yield(2);
 		IM_CHECK(modifier.modifierType() == ModifierType::Erase);
-		IM_CHECK(pointer.pen(SDL_EVENT_PEN_PROXIMITY_OUT, right));
+		IM_CHECK(pushPenEvent(window, SDL_EVENT_PEN_PROXIMITY_OUT, right));
 		ctx->Yield(2);
 		IM_CHECK(!modifier.isEditActive());
 		IM_CHECK(modifier.modifierType() == ModifierType::Place);

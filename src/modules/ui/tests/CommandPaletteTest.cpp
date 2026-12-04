@@ -18,17 +18,11 @@ void CommandPalette::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	};
 
 	auto focusPalette = [](ImGuiTestContext *ctx) -> bool {
-		Panel *panel = imguiApp()->findPanel("filedialog");
-		if (panel == nullptr) {
-			return false;
-		}
-		return panel->focusWindow(ctx, POPUP_TITLE_COMMAND_PALETTE);
+		return Panel::focusWindow(ctx, POPUP_TITLE_COMMAND_PALETTE);
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "open and cancel")->TestFunc = [=](ImGuiTestContext *ctx) {
-		Panel *panel = imguiApp()->findPanel("filedialog");
-		IM_CHECK(panel != nullptr);
-		IM_CHECK(panel->focusWindow(ctx, "###app"));
+		IM_CHECK(Panel::focusWindow(ctx, "###app"));
 		command::executeCommands("ui_commandpalette");
 		ctx->Yield(2);
 		IM_CHECK(Panel::isPopupOpen(POPUP_TITLE_COMMAND_PALETTE));
@@ -40,9 +34,7 @@ void CommandPalette::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "open and cancel")->TeardownFunc = closePalette;
 
 	IM_REGISTER_TEST(engine, testCategory(), "filter and run")->TestFunc = [=](ImGuiTestContext *ctx) {
-		Panel *panel = imguiApp()->findPanel("filedialog");
-		IM_CHECK(panel != nullptr);
-		IM_CHECK(panel->focusWindow(ctx, "###app"));
+		IM_CHECK(Panel::focusWindow(ctx, "###app"));
 		show();
 		ctx->Yield(2);
 		IM_CHECK(Panel::isPopupOpen(POPUP_TITLE_COMMAND_PALETTE));
@@ -58,9 +50,7 @@ void CommandPalette::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "filter and run")->TeardownFunc = closePalette;
 
 	IM_REGISTER_TEST(engine, testCategory(), "params visible after selection")->TestFunc = [=](ImGuiTestContext *ctx) {
-		Panel *panel = imguiApp()->findPanel("filedialog");
-		IM_CHECK(panel != nullptr);
-		IM_CHECK(panel->focusWindow(ctx, "###app"));
+		IM_CHECK(Panel::focusWindow(ctx, "###app"));
 		show();
 		ctx->Yield(2);
 		IM_CHECK(Panel::isPopupOpen(POPUP_TITLE_COMMAND_PALETTE));

@@ -16,7 +16,6 @@
 #include "voxedit-util/modifier/brush/SelectBrush.h"
 #include "voxel/RawVolume.h"
 #include "voxelutil/VolumeVisitor.h"
-#include <SDL3/SDL.h>
 #include "math/Vec3i.h"
 #include "math/Vec2i.h"
 
@@ -44,16 +43,7 @@ void SlicePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 			IM_CHECK(_sceneMgr->modifier().isSliceMode());
 			IM_CHECK(isHovered());
 			_sceneMgr->modifier().setCursorVoxel(voxel::createVoxel(voxel::VoxelType::Generic, 7));
-			SDL_Event event{};
-			event.type = SDL_EVENT_KEY_DOWN;
-			event.key.windowID = SDL_GetWindowID((SDL_Window *)_app->windowHandle());
-			event.key.key = SDLK_C;
-			event.key.scancode = SDL_SCANCODE_C;
-			SDL_PushEvent(&event);
-			ctx->Yield(2);
-			event.type = SDL_EVENT_KEY_UP;
-			SDL_PushEvent(&event);
-			ctx->Yield();
+			IM_CHECK(pressKey(ctx, SDLK_C));
 			IM_CHECK_EQ(_sceneMgr->modifier().cursorVoxel().getColor(), 42);
 		}
 	};

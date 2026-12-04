@@ -7,8 +7,10 @@
 #include "TestUtil.h"
 #include "app/Async.h"
 #include "color/RGBA.h"
+#include "core/ScopedValue.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/File.h"
+#include "io/ScopedTempFile.h"
 #include "math/Vec2i.h"
 #include "math/Vec3f.h"
 #include "ui/IMGUIApp.h"
@@ -21,17 +23,6 @@ namespace voxedit {
 
 namespace {
 
-template<typename T>
-struct ScopedValue {
-	T &ref;
-	T saved;
-	explicit ScopedValue(T &target) : ref(target), saved(target) {
-	}
-	~ScopedValue() {
-		ref = saved;
-	}
-};
-
 struct ScopedPreviewCleanup {
 	SceneManagerPtr sceneMgr;
 	~ScopedPreviewCleanup() {
@@ -41,28 +32,7 @@ struct ScopedPreviewCleanup {
 	}
 };
 
-struct ScopedTempFile {
-	core::String path;
-	explicit ScopedTempFile(const core::String &p) : path(p) {
-	}
-	~ScopedTempFile() {
-		io::Filesystem::sysRemoveFile(path);
-	}
-};
-
 } // namespace
-
-static ImGuiWindow *particleChildWindow(const char *id, const char *childName) {
-	const ImGuiWindow *editor = ImGui::FindWindowByName(id);
-	if (editor) {
-		for (ImGuiWindow *child : editor->DC.ChildWindows) {
-			if (strstr(child->Name, childName)) {
-				return child;
-			}
-		}
-	}
-	return nullptr;
-}
 
 void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	ImGuiTest *isolatedTest = IM_REGISTER_TEST(engine, testCategory(), "isolated preview, presets, and undo");
@@ -104,8 +74,8 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(_emitter == uuid);
 		ctx->MenuClick("File/Load preset/impact");
 		ctx->Yield();
-		ScopedValue<bool> restorePlaying(_playing);
-		ScopedValue<bool> restoreLoop(_loop);
+		core::ScopedValue<bool> restorePlaying(_playing);
+		core::ScopedValue<bool> restoreLoop(_loop);
 		_playing = false;
 		_loop = false;
 		_settings.setValue(Parameter::Count, 12);
@@ -169,7 +139,7 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const core::UUID uuid = _emitter;
 		ScopedPreviewCleanup stopPreview{_sceneMgr};
 		util::ScopedVarChange restoreAnimPlaying(cfg::VoxEditAnimationPlaying, 0);
-		ScopedValue<bool> restoreLoop(_loop);
+		core::ScopedValue<bool> restoreLoop(_loop);
 		_loop = false;
 		_settings.setValue(Parameter::Count, 12);
 		_settings.setValue(Parameter::Life, 5);
@@ -220,7 +190,7 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		Viewport *viewport = viewportById(_app, viewportEditMode(ctx, _app));
 		IM_CHECK(viewport != nullptr);
 		video::Camera &camera = viewport->camera();
-		ScopedValue<video::Camera> restoreCamera(camera);
+		core::ScopedValue<video::Camera> restoreCamera(camera);
 		const math::Vec3f target = preview.particles().front().position;
 		camera.setWorldPosition(target + math::Vec3f(0, 8, 20));
 		camera.lookAt(target);
@@ -350,7 +320,7 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const core::UUID emitter = _emitter;
 		ctx->Yield(2);
 		IM_CHECK(_sceneMgr->activeNodeUUID() == emitter);
-		ImGuiWindow *settings = particleChildWindow(id, "/settings_");
+		ImGuiWindow *settings = findChildWindow(id, "/settings_");
 		ImGuiWindow *paletteWindow = ImGui::FindWindowByName(TITLE_PALETTE);
 		IM_CHECK(settings != nullptr && paletteWindow != nullptr && paletteWindow->WasActive);
 		ctx->SetRef(settings);
@@ -386,7 +356,7 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(focusWindow(ctx, id));
 		ctx->MenuClick("File/New particle");
 		ctx->Yield();
-		ImGuiWindow *settings = particleChildWindow(id, "/settings_");
+		ImGuiWindow *settings = findChildWindow(id, "/settings_");
 		IM_CHECK(settings != nullptr);
 		ctx->SetRef(settings);
 		ctx->ItemOpen("appearance-section/Appearance");
@@ -398,8 +368,10 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const io::FilesystemPtr &fs = _app->filesystem();
 		const core::String srcPath = fs->homeWritePath("test-sprite.png");
 		const core::String dstPath = fs->homeWritePath("sprite-copy.png");
-		ScopedTempFile cleanupSrc(srcPath);
-		ScopedTempFile cleanupDst(dstPath);
+		io::ScopedTempFile cleanupSrc(srcPath);
+		io::ScopedTempFile cleanupDst(dstPath);
+		IM_CHECK(cleanupSrc.valid());
+		IM_CHECK(cleanupDst.valid());
 		IM_CHECK(io::Filesystem::sysWrite(srcPath, png.getBuffer(), png.size()));
 		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homePath().str());
 		ctx->Yield();

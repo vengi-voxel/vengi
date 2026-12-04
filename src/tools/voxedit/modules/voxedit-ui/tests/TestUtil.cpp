@@ -277,45 +277,4 @@ int prepareBrushViewport(ImGuiTestContext *ctx, const SceneManagerPtr &sceneMgr,
 	return viewportId;
 }
 
-void dragFromTo(ImGuiTestContext *ctx, const ImVec2 &from, const ImVec2 &to) {
-	ctx->MouseMoveToPos(from);
-	ctx->SleepStandard();
-	ctx->MouseDown(ImGuiMouseButton_Left);
-	ctx->Yield();
-	ctx->MouseLiftDragThreshold();
-	ctx->MouseMoveToPos(to);
-	ctx->SleepStandard();
-	ctx->MouseUp(ImGuiMouseButton_Left);
-	ctx->Yield();
-}
-
-bool toggleMenuCheckbox(ImGuiTestContext *ctx, const char *menuPath, const char *cvarName) {
-	core::VarPtr var = core::getVar(cvarName);
-	IM_CHECK_RETV(var, false);
-	const bool before = var->boolVal();
-	ctx->MenuClick(menuPath);
-	ctx->Yield();
-	IM_CHECK_RETV(var->boolVal() != before, false);
-	ctx->MenuClick(menuPath);
-	ctx->Yield();
-	IM_CHECK_RETV(var->boolVal() == before, false);
-	return true;
-}
-
-bool ensurePanelVisible(ImGuiTestContext *ctx, const char *menuPath, const char *cvarName) {
-	core::VarPtr var = core::getVar(cvarName);
-	IM_CHECK_RETV(var, false);
-	if (var->boolVal()) {
-		return true;
-	}
-	ImGuiWindow *appWindow = ImGui::FindWindowByName("###app");
-	IM_CHECK_RETV(appWindow != nullptr, false);
-	ctx->WindowFocus(appWindow->ID);
-	ctx->SetRef(appWindow);
-	ctx->MenuClick(menuPath);
-	ctx->Yield(2);
-	IM_CHECK_RETV(var->boolVal(), false);
-	return true;
-}
-
 } // namespace voxedit

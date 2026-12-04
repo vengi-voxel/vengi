@@ -27,6 +27,7 @@ set(SRCS
 	LZMAReadStream.cpp LZMAReadStream.h
 	MemoryArchive.cpp MemoryArchive.h
 	MemoryReadStream.cpp MemoryReadStream.h
+	ScopedTempFile.cpp ScopedTempFile.h
 	StdStreamBuf.h
 	StderrWriteStream.h
 	StdoutWriteStream.h

@@ -10,13 +10,13 @@
 #include "../ViewMode.h"
 #include "core/StringUtil.h"
 #include "io/Filesystem.h"
+#include "io/ScopedTempFile.h"
 #include "ui/PopupAbout.h"
 #include "util/KeybindingHandler.h"
 #include "util/VarUtil.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxel/RawVolume.h"
 #include "math/Vec3i.h"
-#include <SDL3/SDL.h>
 
 namespace voxedit {
 
@@ -393,6 +393,12 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const core::String projectPath = filesystem->homeWritePath(stem + ".vengi");
 		const core::String exportName = stem + "-export.vox";
 		const core::String exportPath = filesystem->homeWritePath(exportName);
+		io::ScopedTempFile cleanupSource(sourcePath);
+		io::ScopedTempFile cleanupProject(projectPath);
+		io::ScopedTempFile cleanupExport(exportPath);
+		IM_CHECK(cleanupSource.valid());
+		IM_CHECK(cleanupProject.valid());
+		IM_CHECK(cleanupExport.valid());
 		IM_CHECK(setVoxel(_sceneMgr, _sceneMgr->sceneGraphModelNode(_sceneMgr->activeNode()), math::Vec3i(1, 1, 1),
 						  voxel::createVoxel(voxel::VoxelType::Generic, 1)));
 		io::FileDescription source;
@@ -404,19 +410,6 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 			const core::String bytes = filesystem->load(sourcePath);
 			return bytes.size() == original.size() && SDL_memcmp(bytes.c_str(), original.c_str(), bytes.size()) == 0;
 		};
-		const auto pressSaveShortcut = [&]() {
-			SDL_Event event{};
-			event.type = SDL_EVENT_KEY_DOWN;
-			event.key.windowID = SDL_GetWindowID(static_cast<SDL_Window *>(_app->windowHandle()));
-			event.key.key = SDLK_S;
-			event.key.scancode = SDL_SCANCODE_S;
-			event.key.mod = SDL_KMOD_LCTRL;
-			SDL_PushEvent(&event);
-			ctx->Yield(2);
-			event.type = SDL_EVENT_KEY_UP;
-			SDL_PushEvent(&event);
-			ctx->Yield();
-		};
 		IM_CHECK(_sceneMgr->load(source));
 		for (int i = 0; i < 60 && _sceneMgr->isLoading(); ++i) {
 			ctx->Yield();
@@ -426,14 +419,14 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		_sceneMgr->markDirty();
 
 		IM_CHECK(focusWindow(ctx, id));
-		pressSaveShortcut();
+		IM_CHECK(pressKey(ctx, SDLK_S, SDL_KMOD_LCTRL));
 		IM_CHECK(cancelSaveFile(ctx));
 		IM_CHECK(_sceneMgr->dirty());
 		IM_CHECK(!filesystem->exists(projectPath));
 		IM_CHECK(sourceUnchanged());
 
 		IM_CHECK(focusWindow(ctx, id));
-		pressSaveShortcut();
+		IM_CHECK(pressKey(ctx, SDLK_S, SDL_KMOD_LCTRL));
 		IM_CHECK(saveFile(ctx, stem.c_str()));
 		IM_CHECK(_sceneMgr->projectFilename() == projectPath);
 		IM_CHECK(!_sceneMgr->dirty());
@@ -448,12 +441,12 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(_sceneMgr->projectFilename() == projectPath);
 
 		IM_CHECK(focusWindow(ctx, id));
-		pressSaveShortcut();
+		IM_CHECK(pressKey(ctx, SDLK_S, SDL_KMOD_LCTRL));
 		IM_CHECK(!_sceneMgr->dirty());
 		IM_CHECK(sourceUnchanged());
-		IM_CHECK(filesystem->sysRemoveFile(sourcePath));
-		IM_CHECK(filesystem->sysRemoveFile(projectPath));
-		IM_CHECK(filesystem->sysRemoveFile(exportPath));
+		IM_CHECK(cleanupSource.remove());
+		IM_CHECK(cleanupProject.remove());
+		IM_CHECK(cleanupExport.remove());
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "bindings dialog delete")->TestFunc = [=](ImGuiTestContext *ctx) {

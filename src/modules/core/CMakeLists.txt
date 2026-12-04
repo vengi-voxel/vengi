@@ -69,6 +69,7 @@ set(SRCS
 	ProgressScope.cpp ProgressScope.h
 	SharedProgress.h
 	ResultType.h
+	ScopedValue.h
 	SharedPtr.h
 	Singleton.h
 	StandardLib.h
