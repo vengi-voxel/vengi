@@ -38,6 +38,7 @@ ifeq ($(OS),)
 endif
 
 ANDROID_SCRIPT := $(CURDIR)/contrib/scripts/android.sh
+DEB_SCRIPT := $(CURDIR)/contrib/scripts/deb.sh
 
 .PHONY: android android-setup android-apk android-emulator android-run android-tests android-install android-start android-stop android-logs android-clean
 
@@ -191,8 +192,18 @@ debian/vengi-thumbnailer.bash-completion: thumbnailer
 .PHONY: deb-bash-completion
 deb-bash-completion: debian/vengi-palconvert.bash-completion debian/vengi-voxconvert.bash-completion debian/vengi-voxedit.bash-completion debian/vengi-thumbnailer.bash-completion
 
-deb: deb-changelog deb-bash-completion
-	$(Q)debuild -b -ui -uc -us
+.PHONY: deb deb-image deb-shell deb-clean
+deb:
+	$(Q)DEB_OUT_DIR="$${DEB_OUT_DIR:-$(BUILDDIR)/deb}" $(DEB_SCRIPT) build
+
+deb-image:
+	$(Q)$(DEB_SCRIPT) image
+
+deb-shell:
+	$(Q)DEB_OUT_DIR="$${DEB_OUT_DIR:-$(BUILDDIR)/deb}" $(DEB_SCRIPT) shell
+
+deb-clean:
+	$(Q)DEB_OUT_DIR="$${DEB_OUT_DIR:-$(BUILDDIR)/deb}" $(DEB_SCRIPT) clean
 
 tests:
 	$(Q)ctest --test-dir $(BUILDDIR) $(CTEST_FLAGS)

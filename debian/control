@@ -9,6 +9,7 @@ Build-Depends:
  dh-cmake-compat (= 1),
  dh-sequence-cmake,
  debhelper,
+ ninja-build,
  binutils-dev,
  libunwind-dev,
  libcurl-ssl-dev,

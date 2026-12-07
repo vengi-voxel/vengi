@@ -100,7 +100,8 @@ jobs:
 
         - name: Ubuntu
           run: |
-            make deb
+            make deb-changelog deb-bash-completion
+            debuild -b -ui -uc -us
             mv ../*.deb .
             zip linux-debian.zip vengi*.deb
 

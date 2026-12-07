@@ -1,0 +1,22 @@
+ARG BASE_IMAGE=debian:trixie
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY debian/control /tmp/vengi-deb/debian/control
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        ccache \
+        devscripts \
+        fakeroot \
+        git \
+        libcurl4-gnutls-dev \
+        lintian \
+        ninja-build \
+        python3 \
+        python3-dateutil && \
+    apt-get build-dep -y --no-install-recommends /tmp/vengi-deb && \
+    rm -rf /tmp/vengi-deb /var/lib/apt/lists/*
