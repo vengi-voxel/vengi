@@ -254,7 +254,11 @@ void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, c
 	} else {
 		meshState->gray(idx, false);
 	}
-	meshState->setLocked(idx, node.locked());
+	if (renderContext.markLocked) {
+		meshState->setLocked(idx, node.locked());
+	} else {
+		meshState->setLocked(idx, false);
+	}
 	meshState->setOpacity(idx, node.opacity());
 }
 

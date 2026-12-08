@@ -106,6 +106,7 @@ image::ImagePtr volumeThumbnail(const scenegraph::SceneGraph &sceneGraph, const 
 	renderContext.renderMode = RenderMode::Scene;
 	renderContext.sceneGraph = &sceneGraph;
 	renderContext.onlyModels = true;
+	renderContext.markLocked = false;
 	const voxel::MeshStatePtr meshState = core::make_shared<voxel::MeshState>();
 	meshState->construct();
 	meshState->init();
@@ -131,6 +132,7 @@ bool volumeTurntable(const scenegraph::SceneGraph &sceneGraph, const core::Strin
 	renderContext.renderMode = RenderMode::Scene;
 	renderContext.sceneGraph = &sceneGraph;
 	renderContext.onlyModels = true;
+	renderContext.markLocked = false;
 	const voxel::MeshStatePtr meshState = core::make_shared<voxel::MeshState>();
 	meshState->construct();
 	meshState->init();

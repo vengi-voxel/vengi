@@ -32,6 +32,7 @@ struct RenderContext : public core::NonCopyable {
 	bool hideInactive = false;
 	bool grayInactive = false;
 	bool onlyModels = false;
+	bool markLocked = true;
 	// Per-target bloom switch (FBOs stay allocated). Callers combine this with cl_bloom.
 	bool enableBloom = true;
 	bool sceneHasGlow = false;
