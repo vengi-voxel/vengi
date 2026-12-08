@@ -525,6 +525,7 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 				uint8_t color = 0;
 				uint8_t normal = NO_NORMAL;
 				uint8_t bone = 0;
+				uint8_t normalIndex = NO_NORMAL;
 				if (version >= 4u) {
 					if (!reader.u8(color) || !reader.u8(normal)) {
 						return false;
@@ -532,10 +533,16 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 					if (version >= 8u && !reader.u8(bone)) {
 						return false;
 					}
+					// with version 6 NO_NORMAL was changed from 255 to 0
+					if (version <= 6) {
+						normalIndex = normal == 0xFF ? NO_NORMAL : normal + NORMAL_PALETTE_OFFSET;
+					} else {
+						normalIndex = normal;
+					}
 				} else if (!reader.u8(color)) {
 					return false;
 				}
-				const voxel::Voxel vox = voxel::createVoxel(palette, color, normal, 0u, bone);
+				const voxel::Voxel vox = voxel::createVoxel(palette, color, normalIndex, 0u, bone);
 				if (data != nullptr) {
 					data[row + (int64_t)z * zStride].overwrite(vox);
 				} else {

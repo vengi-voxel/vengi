@@ -25,6 +25,7 @@ voxel::Voxel createVoxelFromColor(const palette::Palette &pal, color::RGBA color
 	return createVoxel(pal, idx);
 }
 
+// the normal index is offset by NORMAL_PALETTE_OFFSET, NO_NORMAL (0) indicates that no normal is set at all
 voxel::Voxel createVoxel(const palette::Palette &pal, uint8_t index, uint8_t normalIndex, uint8_t flags, uint8_t boneIdx) {
 	if (index < pal.size()) {
 		const color::RGBA color = pal.color(index);

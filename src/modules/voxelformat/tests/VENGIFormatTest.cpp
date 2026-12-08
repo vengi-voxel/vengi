@@ -366,9 +366,9 @@ TEST_F(VENGIFormatTest, testSaveLoadBoneIndices) {
 	pal.magicaVoxel();
 	const voxel::Region &region = voxel::Region::fromSize(2);
 	voxel::RawVolume original(region);
-	ASSERT_TRUE(original.setVoxel(0, 0, 0, voxel::createVoxel(pal, 1, 0u, 0u, 3u)));
-	ASSERT_TRUE(original.setVoxel(1, 0, 0, voxel::createVoxel(pal, 2, 0u, 0u, 7u)));
-	ASSERT_TRUE(original.setVoxel(0, 1, 0, voxel::createVoxel(pal, 3, 0u, 0u, 255u)));
+	ASSERT_TRUE(original.setVoxel(0, 0, 0, voxel::createVoxel(pal, 1, NO_NORMAL, 0u, 3u)));
+	ASSERT_TRUE(original.setVoxel(1, 0, 0, voxel::createVoxel(pal, 2, NO_NORMAL, 0u, 7u)));
+	ASSERT_TRUE(original.setVoxel(0, 1, 0, voxel::createVoxel(pal, 3, NO_NORMAL, 0u, 255u)));
 
 	scenegraph::SceneGraph sceneGraphSave;
 	{
