@@ -19,6 +19,11 @@
 
 namespace voxedit {
 
+void AnimationTimeline::setFPS(double fps) {
+	_fps = math::isfinite(fps) ? math::clamp(fps, 1.0, 240.0) : 22.0;
+	_frameTimeSeconds = 0.0;
+}
+
 void AnimationTimeline::header(scenegraph::FrameIndex currentFrame, scenegraph::FrameIndex maxFrame) {
 	if (ImGui::DisabledIconButton(ICON_LC_PLUS, _("Add"), _animationPlaying->boolVal())) {
 		_sceneMgr->nodeGroupAddKeyFrame(currentFrame);
@@ -74,8 +79,7 @@ void AnimationTimeline::header(scenegraph::FrameIndex currentFrame, scenegraph::
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(ImGui::Size(5));
 	if (ImGui::InputDouble(_("FPS"), &_fps, 0.0, 0.0, "%.0f")) {
-		_fps = math::isfinite(_fps) ? math::clamp(_fps, 1.0, 240.0) : 22.0;
-		_frameTimeSeconds = 0.0;
+		setFPS(_fps);
 	}
 }
 

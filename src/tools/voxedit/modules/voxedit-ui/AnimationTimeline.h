@@ -66,6 +66,7 @@ public:
 	}
 	bool init();
 	bool update(const char *id, double deltaFrameSeconds);
+	void setFPS(double fps);
 	void resetFrames();
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 	void registerUITests(ImGuiTestEngine *engine, const char *id) override;
