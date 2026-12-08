@@ -44,6 +44,8 @@ enum class ValidateFlags {
 	OccupiedExact = 8192,		// src and dest occupied world cells must match
 	OccupiedDestSubset = 16384, // every dest occupied world cell exists in src (surface dest)
 
+	SceneGraphHierarchy = 32768, // compare the ordered children of every node, including groups
+
 	Transform = Animations | Scale | Pivot | Translation,
 	All = Palette | Color | Transform | SceneGraphModels | SceneGraphModelsParent, // no region here
 	Mesh = Color | Animations | Scale | Pivot | Translation | SceneGraphModels | SceneGraphModelsParent | IgnoreHollow,

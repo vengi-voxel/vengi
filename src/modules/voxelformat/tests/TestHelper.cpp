@@ -531,8 +531,31 @@ void occupiedWorldComparator(const scenegraph::SceneGraph &src, const scenegraph
 	}
 }
 
+static void hierarchyComparator(const scenegraph::SceneGraph &graph1, const scenegraph::SceneGraphNode &node1,
+								const scenegraph::SceneGraph &graph2, const scenegraph::SceneGraphNode &node2) {
+	SCOPED_TRACE(node1.name().c_str());
+	const auto &children1 = node1.children();
+	const auto &children2 = node2.children();
+	ASSERT_EQ(children1.size(), children2.size()) << "Child count differs";
+	for (size_t i = 0; i < children1.size(); ++i) {
+		const scenegraph::SceneGraphNode *child1 = graph1.findNodeByUUID(children1[i]);
+		const scenegraph::SceneGraphNode *child2 = graph2.findNodeByUUID(children2[i]);
+		ASSERT_NE(nullptr, child1);
+		ASSERT_NE(nullptr, child2);
+		ASSERT_EQ(child1->name(), child2->name());
+		// Formats without instances may materialize a model reference as a model.
+		if (!child1->isAnyModelNode() || !child2->isAnyModelNode()) {
+			ASSERT_EQ(child1->type(), child2->type()) << child1->name();
+		}
+		ASSERT_NO_FATAL_FAILURE(hierarchyComparator(graph1, *child1, graph2, *child2));
+	}
+}
+
 void sceneGraphComparator(const scenegraph::SceneGraph &graph1, const scenegraph::SceneGraph &graph2,
 						  ValidateFlags flags, float maxDelta) {
+	if ((flags & ValidateFlags::SceneGraphHierarchy) == ValidateFlags::SceneGraphHierarchy) {
+		ASSERT_NO_FATAL_FAILURE(hierarchyComparator(graph1, graph1.root(), graph2, graph2.root()));
+	}
 	if ((flags & ValidateFlags::OccupiedDestSubset) == ValidateFlags::OccupiedDestSubset) {
 		occupiedWorldComparator(graph1, graph2, true);
 	} else if ((flags & ValidateFlags::OccupiedExact) == ValidateFlags::OccupiedExact) {

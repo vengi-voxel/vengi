@@ -500,7 +500,7 @@ TEST_F(ConvertTest, testVengiToVoxAquarium) {
 	VoxFormat target;
 	// compare merged volumes at world positions to check both transparency and positioning
 	// the palette merge across nodes can introduce color quantization error
-	const voxel::ValidateFlags flags = voxel::ValidateFlags::Color;
+	const voxel::ValidateFlags flags = voxel::ValidateFlags::Color | voxel::ValidateFlags::SceneGraphHierarchy;
 	testConvert("aquarium.vengi", src, "convert-aquarium.vox", target, flags, 0.84f);
 }
 
