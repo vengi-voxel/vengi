@@ -26,7 +26,12 @@ core::AtomicInt gChunkedStorageThreshold{DefaultChunkedStorageThreshold};
 static inline bool shouldUseSparseStorage(const Region &region) {
 	const int threshold = (int)gChunkedStorageThreshold;
 	const int64_t limit = (int64_t)threshold * (int64_t)threshold * (int64_t)threshold;
-	return region.voxels() >= limit;
+	if (region.voxels() >= limit) {
+		return true;
+	}
+	// Flat/wide slabs can stay under the cubic voxel limit while still allocating huge dense
+	// buffers. Treat any axis at or above the threshold as large enough for lazy sparse storage
+	return region.getWidthInVoxels() >= threshold || region.getHeightInVoxels() >= threshold || region.getDepthInVoxels() >= threshold;
 }
 
 } // namespace
