@@ -587,14 +587,16 @@ void sceneGraphComparator(const scenegraph::SceneGraph &graph1, const scenegraph
 	for (; iter1 != graph1.end() && iter2 != graph2.end(); ++iter1, ++iter2) {
 		const scenegraph::SceneGraphNode &node1 = *iter1;
 		const scenegraph::SceneGraphNode &node2 = *iter2;
+		const palette::Palette &palette1 = graph1.resolvePalette(node1);
+		const palette::Palette &palette2 = graph2.resolvePalette(node2);
 		if ((flags & ValidateFlags::Palette) == ValidateFlags::Palette) {
-			voxel::paletteComparator(node1.palette(), node2.palette(), maxDelta);
+			voxel::paletteComparator(palette1, palette2, maxDelta);
 		} else if ((flags & ValidateFlags::PaletteMinMatchingColors) == ValidateFlags::PaletteMinMatchingColors) {
-			voxel::partialPaletteComparator(node1.palette(), node2.palette(), flags, maxDelta);
+			voxel::partialPaletteComparator(palette1, palette2, flags, maxDelta);
 		} else if ((flags & voxel::ValidateFlags::PaletteColorsScaled) == voxel::ValidateFlags::PaletteColorsScaled) {
-			voxel::paletteComparatorScaled(node1.palette(), node2.palette(), (int)maxDelta);
+			voxel::paletteComparatorScaled(palette1, palette2, (int)maxDelta);
 		} else if ((flags & voxel::ValidateFlags::PaletteColorOrderDiffers) == voxel::ValidateFlags::PaletteColorOrderDiffers) {
-			voxel::orderPaletteComparator(node1.palette(), node2.palette(), maxDelta);
+			voxel::orderPaletteComparator(palette1, palette2, maxDelta);
 		}
 
 		if ((flags & ValidateFlags::SceneGraphModelsParent) == ValidateFlags::SceneGraphModelsParent) {
@@ -611,7 +613,7 @@ void sceneGraphComparator(const scenegraph::SceneGraph &graph1, const scenegraph
 		const voxel::RawVolume *v2 = graph2.resolveVolume(node2);
 		ASSERT_NE(nullptr, v1) << "Failed to resolve volume for node " << node1.name();
 		ASSERT_NE(nullptr, v2) << "Failed to resolve volume for node " << node2.name();
-		volumeComparator(*v1, node1.palette(), *v2, node2.palette(), flags, maxDelta);
+		volumeComparator(*v1, palette1, *v2, palette2, flags, maxDelta);
 		if ((flags & ValidateFlags::Pivot) == ValidateFlags::Pivot) {
 			EXPECT_VEC_NEAR(node1.pivot(), node2.pivot(), 0.0001f) << "Pivot failed";
 		}

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "io/Stream.h"
+#include "math/Vec3i.h"
 #include "math/Vec3u.h"
 #include "voxelformat/Format.h"
 
@@ -25,39 +26,36 @@ class QBCLFormat : public Format {
 private:
 	struct Header {
 		uint32_t magic = 0;
-		uint32_t version = 0; // (major, minor, release, build)
-		uint32_t fileVersion = 0;
+		uint32_t programVersion = 0; // (major, minor, release, build)
+		uint32_t editionId = 0;
 		uint32_t thumbWidth = 0;
 		uint32_t thumbHeight = 0;
 		core::String title;
 		core::String desc;
-		core::String metadata;
+		core::String keywords;
 		core::String author;
 		core::String company;
 		core::String website;
 		core::String copyright;
-		uint64_t timestamp1;
-		uint64_t timestamp2;
+		double creationDate = 0.0; // Delphi TDateTime
+		double modificationDate = 0.0;
 	};
 	struct NodeHeader {
 		bool visible;
-		bool unknown;
+		bool designVisible;
 		bool locked;
+		void applyTo(scenegraph::SceneGraphNode &node) const;
 	};
-	bool saveMatrix(io::SeekableWriteStream &stream, const scenegraph::SceneGraph &sceneGraph,
-					const scenegraph::SceneGraphNode &node) const;
-	bool saveModel(io::SeekableWriteStream &stream, const scenegraph::SceneGraph &sceneGraph,
-				   const scenegraph::SceneGraphNode &node) const;
+	bool saveModel(io::SeekableWriteStream &stream, const scenegraph::SceneGraphNode &node) const;
 	bool saveNode(io::SeekableWriteStream &stream, const scenegraph::SceneGraph &sceneGraph,
-				  const scenegraph::SceneGraphNode &node) const;
-	bool saveCompound(io::SeekableWriteStream &stream, const scenegraph::SceneGraph &sceneGraph,
-					  const scenegraph::SceneGraphNode &node) const;
+				  const scenegraph::SceneGraphNode &node, const math::Vec3i &parentGridOffset = math::Vec3i(0)) const;
 
 	bool readHeader(io::SeekableReadStream &stream, Header &header);
 	template<class Visitor>
 	bool readVoxels(io::SeekableReadStream &stream, const math::Vec3u &size, uint32_t compressedSize, Visitor &&visit);
 	bool readMatrix(io::SeekableReadStream &stream, scenegraph::SceneGraph *sceneGraph, int parent,
-					const core::String &name, const NodeHeader &nodeHeader, palette::RGBABuffer *colors);
+					const core::String &name, const NodeHeader &nodeHeader, palette::RGBABuffer *colors,
+					int *nodeId = nullptr);
 	bool readNodes(io::SeekableReadStream &stream, scenegraph::SceneGraph *sceneGraph, int parent,
 				   palette::RGBABuffer *colors, const LoadContext &ctx);
 	bool loadGroups(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,

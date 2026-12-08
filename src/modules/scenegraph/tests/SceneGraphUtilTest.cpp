@@ -4,6 +4,7 @@
 
 #include "scenegraph/SceneGraphUtil.h"
 #include "app/tests/AbstractTest.h"
+#include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxel/RawVolume.h"
@@ -543,17 +544,24 @@ TEST_F(SceneGraphUtilTest, testCopySceneGraphNoVolumeCopy) {
 
 TEST_F(SceneGraphUtilTest, testCopySceneGraphResolveReferencesNoVolumeCopy) {
 	SceneGraph source;
+	palette::Palette modelPalette;
+	modelPalette.setColor(0, color::RGBA(120, 125, 123, 255));
+	modelPalette.setSize(1);
 	int modelNodeId = -1;
 	{
 		SceneGraphNode node(SceneGraphNodeType::Model);
 		node.setName("model");
 		node.createVolume(voxel::Region(0, 0));
+		node.setPalette(modelPalette);
 		modelNodeId = source.emplace(core::move(node));
 	}
 	{
 		SceneGraphNode node(SceneGraphNodeType::ModelReference);
 		node.setName("reference");
 		ASSERT_TRUE(node.setReference(source.node(modelNodeId)));
+		palette::Palette stalePalette = modelPalette;
+		stalePalette.setColor(0, color::RGBA(220, 159, 180, 255));
+		node.setPalette(stalePalette);
 		source.emplace(core::move(node));
 	}
 
@@ -566,6 +574,7 @@ TEST_F(SceneGraphUtilTest, testCopySceneGraphResolveReferencesNoVolumeCopy) {
 		const SceneGraphNode &node = *iter;
 		// volume should be shared with source, not copied
 		EXPECT_EQ(source.node(modelNodeId).volume(), node.volume());
+		EXPECT_EQ(modelPalette.color(0), node.palette().color(0));
 		modelCount++;
 	}
 	EXPECT_EQ(2, modelCount);

@@ -314,6 +314,9 @@ static int copySceneGraphNodeResolveRef_r(SceneGraph &target, const SceneGraph &
 	}
 	SceneGraphNode newNode(type);
 	copy(sourceNode, newNode);
+	if (sourceNode.isReferenceNode()) {
+		newNode.setPalette(source.resolvePalette(sourceNode));
+	}
 	if (type == SceneGraphNodeType::Model) {
 		const voxel::RawVolume *srcVol = source.resolveVolume(sourceNode);
 		if (srcVol) {

@@ -482,6 +482,7 @@ set(TEST_FILES
 	"tests/voxlap5.kv6"
 	"tests/vox-to-kv6-broken.vox"
 	"voxedit/chr_knight.vengi"
+	"voxedit/chr_knight2.vengi"
 	"voxedit/aquarium.vengi"
 )
 

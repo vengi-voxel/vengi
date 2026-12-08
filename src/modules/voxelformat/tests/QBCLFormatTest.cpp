@@ -5,6 +5,8 @@
 #include "AbstractFormatTest.h"
 #include "voxelformat/tests/TestHelper.h"
 #include "voxelformat/private/qubicle/QBCLFormat.h"
+#include "voxelformat/FormatThumbnail.h"
+#include "image/Image.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraph.h"
 #include "io/MemoryArchive.h"
@@ -25,7 +27,16 @@ TEST_F(QBCLFormatTest, testPalettePerModel) {
 }
 
 TEST_F(QBCLFormatTest, testLoad) {
-	testLoad("qubicle.qbcl", 30);
+	scenegraph::SceneGraph graph;
+	ASSERT_NO_FATAL_FAILURE(testLoad(graph, "qubicle.qbcl", 30));
+	const scenegraph::SceneGraphNode *child = graph.findNodeByName("Lena_25");
+	ASSERT_NE(nullptr, child);
+	const scenegraph::SceneGraphNode *parent = graph.parentNode(*child);
+	ASSERT_NE(nullptr, parent);
+	EXPECT_TRUE(parent->isModelNode());
+	EXPECT_EQ("Compound", parent->name());
+	// Compound grid origin + child grid offset + child pivot.
+	EXPECT_VEC_NEAR(math::Vec3f(95.0f, 3.0f, -60.5f), child->transform(0).worldTranslation(), 0.0001f);
 }
 
 TEST_F(QBCLFormatTest, testSaveSmallVoxel) {
@@ -50,6 +61,26 @@ TEST_F(QBCLFormatTest, testLoadScreenshot) {
 	testLoadScreenshot("chr_knight.qbcl", 100, 100, color::RGBA(147, 53, 53), 59, 1);
 }
 
+TEST_F(QBCLFormatTest, testSaveThumbnailSize) {
+	testSaveCtx.thumbnailCreator = [](const scenegraph::SceneGraph &, const ThumbnailContext &ctx) {
+		EXPECT_EQ(math::Vec2i(100), ctx.outputSize);
+		static const uint8_t rgba[100 * 100 * 4] = {};
+		image::ImagePtr thumbnail = image::createEmptyImage("qbcl thumbnail");
+		EXPECT_TRUE(thumbnail->loadRGBA(rgba, 100, 100));
+		return thumbnail;
+	};
+	const io::ArchivePtr archive = helper_filesystemarchive();
+	QBCLFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("rgb_small.qbcl", archive, graph, testLoadCtx));
+	const io::MemoryArchivePtr output = io::openMemoryArchive();
+	ASSERT_TRUE(format.save(graph, "thumbnail.qbcl", output, testSaveCtx));
+	const image::ImagePtr thumbnail = format.loadScreenshot("thumbnail.qbcl", output, testLoadCtx);
+	ASSERT_TRUE(thumbnail);
+	EXPECT_EQ(100, thumbnail->width());
+	EXPECT_EQ(100, thumbnail->height());
+}
+
 TEST_F(QBCLFormatTest, testLoadCrabby) {
 	scenegraph::SceneGraph qbclsceneGraph;
 	testLoad(qbclsceneGraph, "crabby.qbcl", 2);
@@ -68,8 +99,10 @@ TEST_F(QBCLFormatTest, testPivotAndOpaqueModelDataRoundTrip) {
 	scenegraph::SceneGraphNode &root = graph.node(graph.root().id());
 	root.setName("root metadata");
 	root.setProperty("qbcl_model_data", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIj");
+	root.setProperty("qbcl_design_visible", false);
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 	node.setName("pivoted");
+	node.setProperty("qbcl_design_visible", false);
 	node.setPivot(math::Vec3f(0.25f, 0.5f, 0.75f));
 	voxel::RawVolume *volume = new voxel::RawVolume(voxel::Region(0, 1));
 	volume->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 0));
@@ -91,9 +124,48 @@ TEST_F(QBCLFormatTest, testPivotAndOpaqueModelDataRoundTrip) {
 	loaded.updateTransforms();
 	ASSERT_NE(nullptr, loaded.firstModelNode());
 	EXPECT_EQ(root.property("qbcl_model_data"), loaded.root().property("qbcl_model_data"));
+	EXPECT_EQ("false", loaded.root().property("qbcl_design_visible"));
+	EXPECT_EQ("false", loaded.firstModelNode()->property("qbcl_design_visible"));
+	EXPECT_TRUE(loaded.firstModelNode()->visible());
 	EXPECT_EQ(root.name(), loaded.root().name());
 	EXPECT_VEC_NEAR(graph.firstModelNode()->pivot(), loaded.firstModelNode()->pivot(), 0.0001f);
 	EXPECT_VEC_NEAR(graph.firstModelNode()->transform(0).localTranslation(), loaded.firstModelNode()->transform(0).localTranslation(), 0.0001f);
+}
+
+TEST_F(QBCLFormatTest, testShiftedCompoundPivots) {
+	scenegraph::SceneGraph graph;
+	const auto addModel = [&](const char *name, const math::Vec3i &mins, const math::Vec3f &pivot,
+							  const math::Vec3f &translation, int parent) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.setName(name);
+		node.setPivot(pivot);
+		node.createVolume(voxel::Region(mins, mins + math::Vec3i(1)));
+		node.volume()->setVoxel(mins, voxel::createVoxel(voxel::VoxelType::Generic, 0));
+		node.transform(0).setLocalTranslation(translation);
+		return graph.emplace(core::move(node), parent);
+	};
+	const int compoundId = addModel("compound", {2, -3, 5}, {0.25f, 0.5f, 0.75f}, {4.5f, 5.0f, 6.5f}, 0);
+	ASSERT_NE(InvalidNodeId, compoundId);
+	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+	group.transform(0).setLocalTranslation(math::Vec3f(2.0f, -1.0f, 3.0f));
+	const int groupId = graph.emplace(core::move(group), compoundId);
+	ASSERT_NE(InvalidNodeId, groupId);
+	ASSERT_NE(InvalidNodeId, addModel("child", {-2, 1, -1}, math::Vec3f(0.5f), {-1.5f, 2.0f, -0.5f}, groupId));
+	graph.updateTransforms();
+
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
+	QBCLFormat format;
+	ASSERT_TRUE(format.save(graph, "compound-pivots.qbcl", archive, testSaveCtx));
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.load("compound-pivots.qbcl", archive, loaded, testLoadCtx));
+	const scenegraph::SceneGraphNode *compound = loaded.findNodeByName("compound");
+	const scenegraph::SceneGraphNode *child = loaded.findNodeByName("child");
+	ASSERT_NE(nullptr, compound);
+	ASSERT_NE(nullptr, child);
+	EXPECT_EQ(compound, loaded.parentNode(*child));
+	EXPECT_VEC_NEAR(math::Vec3f(4.5f, 5.0f, 6.5f), compound->transform(0).worldTranslation(), 0.0001f);
+	EXPECT_VEC_NEAR(math::Vec3f(5.0f, 6.0f, 9.0f), child->transform(0).worldTranslation(), 0.0001f);
+	voxel::occupiedWorldComparator(graph, loaded, false);
 }
 
 TEST_F(QBCLFormatTest, testRejectsMalformedVoxelRuns) {

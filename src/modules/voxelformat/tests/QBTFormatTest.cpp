@@ -180,7 +180,9 @@ TEST_F(QBTFormatTest, testCompoundRelativePlacement) {
 	ASSERT_TRUE(format.save(graph, "compound.qbt", archive, testSaveCtx));
 	scenegraph::SceneGraph loaded;
 	ASSERT_TRUE(format.load("compound.qbt", archive, loaded, testLoadCtx));
-	voxel::sceneGraphComparator(graph, loaded, voxel::ValidateFlags::OccupiedExact | voxel::ValidateFlags::Color);
+	const voxel::ValidateFlags flags =
+		voxel::ValidateFlags::OccupiedExact | voxel::ValidateFlags::Color | voxel::ValidateFlags::SceneGraphHierarchy;
+	voxel::sceneGraphComparator(graph, loaded, flags);
 
 	util::ScopedVarChange mergedCompounds(cfg::VoxformatQBTMergeCompounds, "true");
 	scenegraph::SceneGraph merged;

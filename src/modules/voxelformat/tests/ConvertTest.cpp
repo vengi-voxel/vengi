@@ -271,7 +271,36 @@ TEST_F(ConvertTest, testQbToVXL) {
 TEST_F(ConvertTest, testQBCLToQBCL) {
 	QBCLFormat src;
 	QBCLFormat target;
-	testLoadSaveAndLoadSceneGraph("chr_knight.qbcl", src, "convert-chr_knight.qbcl", target);
+	const voxel::ValidateFlags flags = voxel::ValidateFlags::All | voxel::ValidateFlags::SceneGraphHierarchy;
+	testLoadSaveAndLoadSceneGraph("chr_knight.qbcl", src, "convert-chr_knight.qbcl", target, flags);
+}
+
+TEST_F(ConvertTest, testVengiToQBCLKnight) {
+	VENGIFormat src;
+	QBCLFormat target;
+	const io::ArchivePtr archive = helper_filesystemarchive();
+	scenegraph::SceneGraph expected;
+	ASSERT_TRUE(src.load("chr_knight2.vengi", archive, expected, testLoadCtx));
+	ASSERT_TRUE(target.save(expected, "convert-chr_knight2.qbcl", archive, testSaveCtx));
+	const scenegraph::SceneGraphNode *group = expected.findNodeByName("chr_knight2");
+	ASSERT_NE(nullptr, group);
+	ASSERT_TRUE(group->isGroupNode());
+	// QBCL stores the model hierarchy directly below its project root.
+	ASSERT_TRUE(expected.removeNode(group->id(), false));
+	expected.updateTransforms();
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(target.load("convert-chr_knight2.qbcl", archive, loaded, testLoadCtx));
+	const voxel::ValidateFlags flags =
+		voxel::ValidateFlags::Color | voxel::ValidateFlags::Pivot | voxel::ValidateFlags::SceneGraphModels |
+		voxel::ValidateFlags::SceneGraphHierarchy;
+	voxel::sceneGraphComparator(expected, loaded, flags);
+}
+
+TEST_F(ConvertTest, testVengiToVengiKnight) {
+	VENGIFormat src;
+	VENGIFormat target;
+	const voxel::ValidateFlags flags = voxel::ValidateFlags::All | voxel::ValidateFlags::SceneGraphHierarchy;
+	testConvert("chr_knight2.vengi", src, "convert-chr_knight2.vengi", target, flags);
 }
 
 TEST_F(ConvertTest, testVXMToQb) {
