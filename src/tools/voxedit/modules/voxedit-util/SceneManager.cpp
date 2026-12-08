@@ -4220,6 +4220,8 @@ void SceneManager::construct() {
 	core::Var::registerVar(voxEditShowParticleEditor);
 	const core::VarDef voxEditShowRender(cfg::VoxEditShowRender, true, N_("Render"), N_("Show the render panel"));
 	core::Var::registerVar(voxEditShowRender);
+	const core::VarDef voxEditShowBuild(cfg::VoxEditShowBuild, false, N_("Build"), N_("Show the brick-by-brick build panel"));
+	core::Var::registerVar(voxEditShowBuild);
 	const core::VarDef voxEditShowAnimationSettings(cfg::VoxEditShowAnimationSettings, true, N_("Animation"), N_("Show the animation settings panel"));
 	core::Var::registerVar(voxEditShowAnimationSettings);
 	const core::VarDef voxEditShowAnimationTimeline(cfg::VoxEditShowAnimationTimeline, true, N_("Animation timeline"), N_("Show the animation timeline panel"));

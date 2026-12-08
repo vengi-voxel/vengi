@@ -46,6 +46,7 @@
 #include "engine-config.h"
 #include "voxedit-util/Config.h"
 
+#include "voxedit-ui/BuildPanel.h"
 #include "voxedit-ui/RenderPanel.h"
 #include "voxelrender/RenderUtil.h"
 
@@ -94,6 +95,7 @@ private:
 	SceneManagerPtr _sceneMgr;
 
 	RenderPanel _renderPanel;
+	BuildPanel _buildPanel;
 	LSystemPanel _lsystemPanel;
 	BrushPanel _brushPanel;
 	SceneGraphPanel _sceneGraphPanel;

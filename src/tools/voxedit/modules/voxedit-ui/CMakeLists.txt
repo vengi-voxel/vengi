@@ -27,6 +27,7 @@ set(SRCS
 	PalettePanel.h PalettePanel.cpp
 	PixelArtPanel.h PixelArtPanel.cpp
 	RenderPanel.h RenderPanel.cpp
+	BuildPanel.h BuildPanel.cpp
 	SceneDebugPanel.h SceneDebugPanel.cpp
 	SceneGraphPanel.h SceneGraphPanel.cpp
 	SceneGraphUtil.h
@@ -83,6 +84,7 @@ if (USE_IMGUITESTENGINE)
 		tests/PalettePanelTest.cpp
 		tests/PixelArtPanelTest.cpp
 		tests/RenderPanelTest.cpp
+		tests/BuildPanelTest.cpp
 		tests/SceneDebugPanelTest.cpp
 		tests/SceneGraphPanelTest.cpp
 		tests/SceneSettingsPanelTest.cpp

@@ -114,7 +114,7 @@ MainWindow::MainWindow(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, const
 					   const voxelcollection::CollectionManagerPtr &collectionMgr, const io::FilesystemPtr &filesystem,
 					   palette::PaletteCache &paletteCache, const SceneRendererPtr &sceneRenderer)
 	: Super(app, "main"), _texturePool(texturePool), _sceneMgr(sceneMgr),
-	  _renderPanel(app, _sceneMgr),
+	  _renderPanel(app, _sceneMgr), _buildPanel(app, _sceneMgr),
 	  _lsystemPanel(app, _sceneMgr), _brushPanel(app, _sceneMgr, texturePool),
 	  _sceneGraphPanel(app, _sceneMgr), _toolsPanel(app, _sceneMgr),
 	  _modelAssetPanel(app, _sceneMgr, collectionMgr, texturePool),
@@ -224,6 +224,7 @@ bool MainWindow::init() {
 	}
 
 	_renderPanel.init();
+	_buildPanel.init();
 	_sceneSettingsPanel.init();
 	_sceneGraphPanel.init();
 	_lsystemPanel.init();
@@ -274,6 +275,7 @@ void MainWindow::shutdown() {
 	}
 	_particlePanel.shutdown();
 	_renderPanel.shutdown();
+	_buildPanel.shutdown();
 	_lsystemPanel.shutdown();
 	_nodeInspectorPanel.shutdown();
 	_nodePropertiesPanel.shutdown();
@@ -397,6 +399,7 @@ void MainWindow::leftWidget() {
 
 void MainWindow::configureMainTopWidgetDock(ImGuiID dockId) {
 	ImGui::DockBuilderDockWindow(TITLE_RENDER, dockId);
+	ImGui::DockBuilderDockWindow(TITLE_BUILD, dockId);
 	ImGui::DockBuilderDockWindow(TITLE_PARTICLES, dockId);
 	for (int i = 0; i < cfg::MaxViewports; ++i) {
 		ImGui::DockBuilderDockWindow(Viewport::viewportId(i).c_str(), dockId);
@@ -445,6 +448,7 @@ void MainWindow::mainWidget(double nowSeconds, ImGuiID dockSpace) {
 		active->renderHud();
 	}
 	_renderPanel.update(TITLE_RENDER, _sceneMgr->sceneGraph());
+	_buildPanel.update(TITLE_BUILD, _sceneMgr->sceneGraph());
 	if (const ImGuiDockNode *dock = ImGui::DockBuilderGetCentralNode(dockSpace)) {
 		ImGui::SetNextWindowDockID(dock->ID, ImGuiCond_FirstUseEver);
 	}
@@ -520,7 +524,9 @@ void MainWindow::rightWidget() {
 	_animationPanel.update(TITLE_ANIMATION_SETTINGS, listener, &_animationTimeline);
 	_mementoPanel.update(TITLE_MEMENTO, listener);
 	video::Camera *camera = nullptr;
-	if (_renderPanel.isHovered()) {
+	if (_buildPanel.isHovered()) {
+		camera = &_buildPanel.camera();
+	} else if (_renderPanel.isHovered()) {
 		camera = &_renderPanel.camera();
 	} else if (Viewport *hovered = hoveredViewport()) {
 		camera = &hovered->camera();

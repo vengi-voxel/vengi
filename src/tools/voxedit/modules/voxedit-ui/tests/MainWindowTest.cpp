@@ -43,6 +43,7 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	_palettePanel.registerUITests(engine, TITLE_PALETTE);
 	_pixelArtPanel.registerUITests(engine, TITLE_PIXELART);
 	_renderPanel.registerUITests(engine, TITLE_RENDER);
+	_buildPanel.registerUITests(engine, TITLE_BUILD);
 	_voxBoxBrowserPanel.registerUITests(engine, TITLE_VOXBOX_BROWSER);
 	_sceneDebugPanel.registerUITests(engine, TITLE_SCENEDEBUGPANEL);
 	_sceneGraphPanel.registerUITests(engine, TITLE_SCENEGRAPH);

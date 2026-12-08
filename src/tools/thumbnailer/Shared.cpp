@@ -236,3 +236,17 @@ bool volumeTurntable(const core::String &fileName, const core::String &imageFile
 	Log::info("Render turntable");
 	return voxelrender::volumeTurntable(sceneGraph, imageFile, ctx, loops);
 }
+
+bool volumeBuildVideo(const core::String &fileName, const core::String &videoFile,
+					  const voxelrender::BuildVideoSettings &settings) {
+	scenegraph::SceneGraph sceneGraph;
+	const io::ArchivePtr &archive = io::openFilesystemArchive(io::filesystem());
+	voxelformat::LoadContext loadctx;
+	io::FileDescription fileDesc;
+	fileDesc.set(fileName);
+	if (!voxelformat::loadFormat(fileDesc, archive, sceneGraph, loadctx)) {
+		Log::error("Failed to load given input file: %s", fileName.c_str());
+		return false;
+	}
+	return voxelrender::volumeBuildVideo(sceneGraph, videoFile, settings);
+}

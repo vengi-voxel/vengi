@@ -25,6 +25,7 @@ General:
 VoxEdit:
 
    - Added particle system and editor
+   - Added brick-by-brick Build panel with assembly modes and AVI/MPEG2/GIF export
 
 VoxConvert:
 
@@ -33,6 +34,7 @@ VoxConvert:
 Thumbnailer:
 
    - Fixed thumbnailer on gnome running in a sandbox
+   - Added `--build-mode` for brick-by-brick assembly styles
 
 ## 0.7.1 (2026-11-29)
 

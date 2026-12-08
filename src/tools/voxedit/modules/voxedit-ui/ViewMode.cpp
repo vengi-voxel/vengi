@@ -23,7 +23,8 @@ static const uint64_t SIMLPE_FLAGS =
 static const uint64_t COMMANDANDCONQUER_FLAGS =
 	SIMLPE_FLAGS | VIEWMODE_FLAG_NORMALPALETTE | VIEWMODE_FLAG_PALFORMAT6BIT | VIEWMODE_FLAG_SLICES;
 static const uint64_t MINECRAFTSKIN_FLAGS =
-	SIMLPE_FLAGS & ~(VIEWMODE_FLAG_GAMEMODEPANEL | VIEWMODE_FLAG_ASSETPANEL | VIEWMODE_FLAG_ANIMATIONS | VIEWMODE_FLAG_RENDERPANEL);
+	SIMLPE_FLAGS & ~(VIEWMODE_FLAG_GAMEMODEPANEL | VIEWMODE_FLAG_ASSETPANEL | VIEWMODE_FLAG_ANIMATIONS |
+					 VIEWMODE_FLAG_RENDERPANEL | VIEWMODE_FLAG_BUILDPANEL);
 static const uint64_t ACEOFSPADES_FLAGS = (DEFAULT_FLAGS & ~(VIEWMODE_FLAG_ANIMATIONS)) | VIEWMODE_FLAG_NOSPLIT;
 static const uint64_t MINIMAL_FLAGS = VIEWMODE_FLAG_BRUSHES | VIEWMODE_FLAG_PALETTEPANEL;
 
@@ -69,6 +70,7 @@ void applyViewModePanelCvars(ViewMode viewMode) {
 	core::getVar(cfg::VoxEditShowAssets)->setVal((flags & VIEWMODE_FLAG_ASSETPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowParticleEditor)->setVal((flags & VIEWMODE_FLAG_PARTICLEEDITORPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowRender)->setVal((flags & VIEWMODE_FLAG_RENDERPANEL) != 0u);
+	core::getVar(cfg::VoxEditShowBuild)->setVal((flags & VIEWMODE_FLAG_BUILDPANEL) != 0u);
 	const bool animations = (flags & VIEWMODE_FLAG_ANIMATIONS) != 0u;
 	core::getVar(cfg::VoxEditShowAnimationSettings)->setVal(animations);
 	core::getVar(cfg::VoxEditShowAnimationTimeline)->setVal(animations);

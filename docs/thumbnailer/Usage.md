@@ -15,18 +15,22 @@ vengi-thumbnailer --help
 > `source <(vengi-thumbnailer --completion bash)` (or replace `bash` by `zsh` or `powershell`)
 
 * `--angles <pitch:yaw:roll>`: Set the camera angles (pitch:yaw:roll) in degrees (default: 0:0:0)
+* `--build`: Render a brick-by-brick build animation to avi/mpeg/mpg/gif (`--output`)
+* `--build-bounce <0-1>`: Build animation bounce strength (default: 0.7). Only used with `--build`
+* `--build-mode <mode>`: Assembly style: `fall`, `circle`, `spiral`, `chaos`, `rise`, `grow`, `vortex` (default: `fall`). Only used with `--build`
+* `--build-seconds <1-30>`: Build animation length in seconds (default: 6). Only used with `--build`
 * `--camera-mode <mode>`: Allow to change the camera positioning for rendering (default: Free)
 * `--distance <distance>`: Set the camera distance to the target (default: -1)
 * `--fallback`: Create a fallback thumbnail if an error occurs
 * `--image`: Create a simple 2d side view image of the scene - doesn't take any camera settings or lighting settings into account
 * `--input <file>`: The input file to create a thumbnail for
 * `--isometric`: Create an isometric thumbnail of the input file when `--image` is used
-* `--output <file>`: The output image file
+* `--output <file>`: The output image or build-video file
 * `--pathtracer`: Render with the GPU pathtracer instead of the forward renderer (ignores embedded format screenshots)
 * `--position <x:y:z>`: Set the camera position (default: 0:0:0)
 * `--quality <default|preview|high>`: Pathtracer quality (default: `default`). Only used with `--pathtracer`
 * `--samples <n>`: Override the pathtracer sample count from `--quality`. Only used with `--pathtracer`
-* `--size <size>`: Size of the thumbnail in pixels (default: 128)
+* `--size <size>`: Size of the thumbnail or build video in pixels (default: 128; 512 when `--build` is used without `--size`)
 * `--sunazimuth <azimuth>`: Set the sun azimuth (default: 135)
 * `--sunelevation <elevation>`: Set the sun elevation (default: 45)
 * `--turntable`: Render in different angles (16 by default)

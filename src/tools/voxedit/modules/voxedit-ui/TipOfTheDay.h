@@ -7,6 +7,7 @@ static const char *tips[]{
 	N_("Switch between scene and edit mode (not in simple UI mode) by pressing the <cmd:togglescene> key."),
 	N_("Use the file dialog options for format specific options."),
 	N_("You can record a video of your rotating model in the viewport by using the 'View' menu and the 'Video' option. Make sure to set the camera rotation speed to e.g. 1."),
+	N_("Open the Build panel from the View menu to preview a brick-by-brick assembly and export it as avi, mpeg or gif."),
 	N_("When saving to a foreign format you might lose scene details if the format doesn't support particular features. Make sure to use the vengi format for highest compatibility."),
 	N_("Change the color reduction mode to improve the quality of the palette especially for importing RGBA or mesh based formats."),
 	N_("Drag a model from the assets panel to the stamp brush to use it."),

@@ -37,6 +37,7 @@ constexpr const char *VoxEditShowGameMode = "ve_showgamemode";
 constexpr const char *VoxEditShowAssets = "ve_showassets";
 constexpr const char *VoxEditShowParticleEditor = "ve_showparticleeditor";
 constexpr const char *VoxEditShowRender = "ve_showrender";
+constexpr const char *VoxEditShowBuild = "ve_showbuild";
 constexpr const char *VoxEditShowAnimationSettings = "ve_showanimationsettings";
 constexpr const char *VoxEditShowAnimationTimeline = "ve_showanimationtimeline";
 constexpr const char *VoxEditShowScene = "ve_showscene";

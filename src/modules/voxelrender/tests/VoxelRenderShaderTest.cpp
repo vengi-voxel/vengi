@@ -3,6 +3,7 @@
  */
 
 #include "video/tests/AbstractGLTest.h"
+#include "BuildviewShader.h"
 #include "VoxelShader.h"
 #include "VoxelnormShader.h"
 #include "VoxeloitShader.h"
@@ -14,6 +15,12 @@ namespace voxelrender {
 
 class VoxelRenderShaderTest : public video::AbstractShaderTest {
 };
+
+TEST_P(VoxelRenderShaderTest, testBuildviewShader) {
+	shader::BuildviewShader shader;
+	EXPECT_TRUE(shader.setup());
+	shader.shutdown();
+}
 
 TEST_P(VoxelRenderShaderTest, testVoxelShader) {
 	shader::VoxelShader shader;

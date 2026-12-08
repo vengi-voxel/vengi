@@ -21,6 +21,7 @@
 #include "voxelformat/FormatThumbnail.h"
 #include "voxelpathtracer/PathTracerConfig.h"
 #include "voxelpathtracer/PathTracerState.h"
+#include "voxelrender/BuildView.h"
 #include "voxelrender/RenderUtil.h"
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
@@ -103,6 +104,22 @@ app::AppState Thumbnailer::onConstruct() {
 	for (int i = 0; i < (int)voxelrender::SceneCameraMode::Max; ++i) {
 		cameraMode.addValidValue(voxelrender::SceneCameraModeStr[i]);
 	}
+	registerArg("--build")
+		.setDescription("Render a brick-by-brick build animation to avi/mpeg/mpg/gif (--output)")
+		.addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--build-seconds")
+		.setDefaultValue("6")
+		.setDescription("Build animation length in seconds (1-30). Only used with --build");
+	registerArg("--build-bounce")
+		.setDefaultValue("0.7")
+		.setDescription("Build animation bounce strength (0-1). Only used with --build");
+	Argument &buildMode =
+		registerArg("--build-mode")
+			.setDefaultValue(voxelrender::buildview::BuildModeArgs[(int)voxelrender::buildview::DefaultMode])
+			.setDescription("Build assembly style. Only used with --build");
+	for (int i = 0; i < (int)voxelrender::buildview::BuildMode::Max; ++i) {
+		buildMode.addValidValue(voxelrender::buildview::BuildModeArgs[i]);
+	}
 
 	return state;
 }
@@ -158,6 +175,29 @@ app::AppState Thumbnailer::onRunning() {
 	}
 
 	const int outputSize = core::string::toInt(getArgVal("--size"));
+
+	if (hasArg("--build")) {
+		if (hasArg("--turntable") || hasArg("--pathtracer") || hasArg("--image")) {
+			Log::warn("--build ignores --turntable, --pathtracer and --image");
+		}
+		voxelrender::BuildVideoSettings settings;
+		// Prefer an explicit --size; otherwise use a larger default than thumbnails.
+		const int buildSize = hasArg("--size") ? outputSize : 512;
+		settings.size = math::Vec2i(buildSize > 0 ? buildSize : 512);
+		settings.seconds = core::string::toFloat(getArgVal("--build-seconds", "6"));
+		settings.bounce = core::string::toFloat(getArgVal("--build-bounce", "0.7"));
+		settings.mode = voxelrender::buildview::parseBuildMode(
+			getArgVal("--build-mode", voxelrender::buildview::BuildModeArgs[(int)voxelrender::buildview::DefaultMode]));
+		if (!volumeBuildVideo(infile, _outfile, settings)) {
+			Log::error("Failed to create build video %s", _outfile.c_str());
+			return app::AppState::Cleanup;
+		}
+		requestQuit();
+		return state;
+	}
+	if (hasArg("--build-seconds") || hasArg("--build-bounce") || hasArg("--build-mode")) {
+		Log::warn("--build-seconds, --build-bounce and --build-mode only apply when --build is set");
+	}
 
 	voxelformat::ThumbnailContext ctx;
 	ctx.outputSize = math::Vec2i(outputSize);

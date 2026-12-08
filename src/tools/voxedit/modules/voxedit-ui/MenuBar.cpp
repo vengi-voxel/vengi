@@ -218,6 +218,7 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			ImGui::CheckboxVar(cfg::VoxEditShowAssets);
 			ImGui::CheckboxVar(cfg::VoxEditShowParticleEditor);
 			ImGui::CheckboxVar(cfg::VoxEditShowRender);
+			ImGui::CheckboxVar(cfg::VoxEditShowBuild);
 			ImGui::CheckboxVar(cfg::UIShowConsole);
 			ImGui::CheckboxVar(cfg::VoxEditShowHelp);
 			ImGui::CheckboxVar(cfg::VoxEditShowPixelArt);

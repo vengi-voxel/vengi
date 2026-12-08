@@ -4,6 +4,7 @@ A few of the features are:
 
 * Layer and key frame [animation](Animation.md) support with auto-keyframe and IK constraints
 * [Viewport screenshots and video recording](usage/Viewport.md#screenshots-and-video) (AVI, MPEG2, GIF)
+* Brick-by-brick [Build](usage/Build.md) view with AVI/MPEG2/GIF export
 * Customizable UI with internationalization (multi-language) support
 * Multiple viewports to view the model from all sides while editing it
 * Multi monitor support
@@ -60,6 +61,7 @@ Autosave writes edited scenes to separate `autosave-*.vengi` files in VoxEdit's 
 * [2D Views](usage/2DViews.md)
 * [Animations](usage/Animations.md)
 * [Assets](usage/Assets.md)
+* [Build](usage/Build.md)
 * [Brushes](usage/Brushes.md)
 * [Camera](usage/Camera.md)
 * [Console](usage/Console.md)

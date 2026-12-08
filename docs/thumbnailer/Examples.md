@@ -47,3 +47,13 @@ The thumbnailer is able to generate scene turntables with 16 images.
 ./vengi-thumbnailer -s 256 --pathtracer --quality preview --input somevoxel.vox --output somevoxel.png
 ./vengi-thumbnailer -s 512 --pathtracer --quality high --samples 512 --input somevoxel.vox --output somevoxel.png
 ```
+
+## Build animation video
+
+Render the brick-by-brick Build view into avi, mpeg/mpg, or gif. Size comes from `-s` / `--size`.
+
+```sh
+./vengi-thumbnailer -s 512 --build --input somevoxel.vox --output somevoxel.build.gif
+./vengi-thumbnailer -s 512 --build --build-seconds 8 --build-bounce 0.5 --input somevoxel.vox --output somevoxel.build.avi
+./vengi-thumbnailer -s 512 --build --build-mode spiral --input somevoxel.vox --output somevoxel.spiral.gif
+```

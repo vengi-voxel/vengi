@@ -1,5 +1,7 @@
 set(LIB voxelrender)
 set(SRCS
+	BuildView.h BuildView.cpp
+	BuildViewRenderer.h BuildViewRenderer.cpp
 	CameraMovement.h CameraMovement.cpp
 	SceneGraphRenderer.cpp SceneGraphRenderer.h
 	Shadow.h Shadow.cpp
@@ -12,6 +14,7 @@ set(SRCS
 	ImageGenerator.h ImageGenerator.cpp
 )
 set(SHADERS
+	buildview
 	voxel
 	voxelnorm
 	voxeloit
@@ -38,6 +41,8 @@ engine_add_module(TARGET ${LIB} SRCS ${SRCS} ${SRCS_SHADERS} DEPENDENCIES render
 engine_generate_shaders(${LIB} ${SHADERS})
 
 set(TEST_SRCS
+	tests/BuildViewTest.cpp
+	tests/BuildVideoTest.cpp
 	tests/CameraMovementTest.cpp
 	tests/VoxelRenderShaderTest.cpp
 	tests/RenderUtilTest.cpp
