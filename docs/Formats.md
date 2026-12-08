@@ -109,7 +109,7 @@ Point cloud support for `ply` and `gtlf` is implemented, too.
 | Photoshop Palette               | aco       | X       | X      |
 | Pixelorama                      | json      | X       | X      |
 | Portable Network Graphics       | png       | X       | X      |
-| Qubicle Palette                 | qsm       | X       |        |
+| Qubicle Palette                 | qsm       | X       | X      |
 | RGB Palette                     | pal       | X       | X      |
 | Tiberian Sun Palette            | vpl       | X       |        |
 
