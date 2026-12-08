@@ -99,12 +99,10 @@ bool VXMFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core:
 
 	const voxel::Region &region = sceneGraph.region();
 	const math::Vec3i &mins = region.getLowerCorner();
-	const math::Vec3i &maxs = region.getUpperCorner();
 	const uint32_t width = region.getWidthInVoxels();
 	const uint32_t height = region.getHeightInVoxels();
 	const uint32_t depth = region.getDepthInVoxels();
 
-	// we have to flip depth with height for our own coordinate system
 	wrapBool(stream->writeUInt32(width))
 	wrapBool(stream->writeUInt32(height))
 	wrapBool(stream->writeUInt32(depth))
@@ -238,7 +236,7 @@ bool VXMFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core:
 		bool firstLoop = true;
 
 		voxel::RawVolume::Sampler sampler(sceneGraph.resolveVolume(node));
-		sampler.setPosition(maxs.x, mins.y, mins.z);
+		sampler.setPosition(mins.x, mins.y, mins.z);
 		for (uint32_t x = 0u; x < width; ++x) {
 			voxel::RawVolume::Sampler sampler2 = sampler;
 			for (uint32_t y = 0u; y < height; ++y) {
@@ -262,7 +260,7 @@ bool VXMFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core:
 				}
 				sampler2.movePositiveY();
 			}
-			sampler.moveNegativeX();
+			sampler.movePositiveX();
 		}
 		if (rleCount > 0) {
 			wrapBool(writeRLE(*stream, rleCount, prevVoxel, node.palette(), palette))
@@ -324,11 +322,6 @@ bool VXMFormat::loadGroupsPalette(const core::String &filename, const io::Archiv
 		wrap(stream->readFloat(normalizedPivot.x));
 		wrap(stream->readFloat(normalizedPivot.y));
 		wrap(stream->readFloat(normalizedPivot.z));
-		if (version <= 10) {
-			// older VoxEdit versions stored pivots in the opposite X convention
-			// voxel data is stored with X mirrored (size.x - x - 1), so flip the pivot to match
-			normalizedPivot.x = 1.0f - normalizedPivot.x;
-		}
 	}
 	if (version >= 9) {
 		uint8_t surface;
@@ -558,13 +551,13 @@ bool VXMFormat::loadGroupsPalette(const core::String &filename, const io::Archiv
 
 			const voxel::Voxel voxel = voxel::createVoxel(palette, matIdx);
 
-			// left to right, bottom to top, front to back
+			// Sandbox/VoxEdit: x+, y+, z+ with no X mirror (see importVXMD)
 			// TODO: PERF: use volume sampler - see BinVoxFormat.cpp
 			for (int i = idx; i < idx + length; i++) {
 				const int x = i / (int)(size.y * size.z);
 				const int y = (i / (int)size.z) % (int)size.y;
 				const int z = i % (int)size.z;
-				volume->setVoxel(size.x - x - 1, y, z, voxel);
+				volume->setVoxel(x, y, z, voxel);
 			}
 			idx += length;
 		}
