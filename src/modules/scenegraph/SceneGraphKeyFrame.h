@@ -37,6 +37,12 @@ static constexpr const char *InterpolationTypeStr[]{
 	NC_("InterpolationType", "CubicBezier"),   NC_("InterpolationType", "CatmullRom")};
 static_assert(int(scenegraph::InterpolationType::Max) == lengthof(InterpolationTypeStr), "Array sizes don't match Max");
 
+enum class KeyFrameVisibility : uint8_t {
+	Inherit,
+	Hidden,
+	Visible
+};
+
 /**
  * @ingroup SceneGraph
  */
@@ -51,6 +57,7 @@ public:
 	// ones of different polarity takes the longer path
 	// Controls the segment to the next keyframe. The quaternion dot must be <= 0 for the long path.
 	bool longRotation = false;
+	KeyFrameVisibility visibility = KeyFrameVisibility::Inherit;
 
 	inline void setTransform(const SceneGraphTransform &transform) {
 		_transform = transform;

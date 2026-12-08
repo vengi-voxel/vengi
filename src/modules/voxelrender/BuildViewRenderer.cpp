@@ -145,7 +145,7 @@ bool BuildViewRenderer::extract(const scenegraph::SceneGraph &sceneGraph, sceneg
 	_instances.reserve(4096);
 	for (const auto &e : sceneGraph.nodes()) {
 		const scenegraph::SceneGraphNode &node = e->value;
-		if (!node.isAnyModelNode() || !node.visible()) {
+		if (!node.isAnyModelNode() || !sceneGraph.visibleForFrame(node, frame)) {
 			continue;
 		}
 		const voxel::RawVolume *volume = sceneGraph.resolveVolume(node);

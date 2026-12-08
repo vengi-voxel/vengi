@@ -688,6 +688,27 @@ bool SceneGraphNode::keyFramesValidate() const {
 	return true;
 }
 
+KeyFrameVisibility SceneGraphNode::visibilityForFrame(FrameIndex frame) const {
+	const auto &keys = keyFrames();
+	if (keys.empty() || keys.front().visibility == KeyFrameVisibility::Inherit) {
+		return KeyFrameVisibility::Inherit;
+	}
+	size_t next = 0, end = keys.size();
+	while (next < end) {
+		const size_t mid = next + (end - next) / 2;
+		if (keys[mid].frameIdx <= frame) {
+			next = mid + 1;
+		} else {
+			end = mid;
+		}
+	}
+	size_t key = next == 0 ? 0 : next - 1;
+	while (key > 0 && keys[key].visibility == KeyFrameVisibility::Inherit) {
+		--key;
+	}
+	return keys[key].visibility;
+}
+
 SceneGraphTransform &SceneGraphNode::transform(KeyFrameIndex keyFrameIdx) {
 	return keyFrame(keyFrameIdx).transform();
 }

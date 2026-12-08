@@ -732,6 +732,19 @@ FrameTransform SceneGraph::transformForFrame(const SceneGraphNode &node, FrameIn
 	return transform;
 }
 
+bool SceneGraph::visibleForFrame(const SceneGraphNode &node, FrameIndex frame) const {
+	const KeyFrameVisibility visibility = node.visibilityForFrame(frame);
+	if (visibility == KeyFrameVisibility::Hidden || (visibility == KeyFrameVisibility::Inherit && !node.visible())) {
+		return false;
+	}
+	for (const SceneGraphNode *parent = parentNode(node); parent != nullptr; parent = parentNode(*parent)) {
+		if (parent->visibilityForFrame(frame) == KeyFrameVisibility::Hidden) {
+			return false;
+		}
+	}
+	return true;
+}
+
 bool SceneGraph::updateTransforms_r(SceneGraphNode &n, bool updateChildren) {
 	bool changed = false;
 	for (SceneGraphKeyFrame &keyframe : *n.keyFrames()) {

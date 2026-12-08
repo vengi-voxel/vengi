@@ -110,6 +110,11 @@ bool VENGIFormat::saveAnimation(const scenegraph::SceneGraphNode &node, const co
 	wrapBool(stream.writePascalStringUInt16LE(animation))
 	for (const scenegraph::SceneGraphKeyFrame &keyframe : node.keyFrames(animation)) {
 		wrapBool(saveNodeKeyFrame(keyframe, stream))
+		if (keyframe.visibility != scenegraph::KeyFrameVisibility::Inherit) {
+			wrapBool(stream.writeUInt32(FourCC('V', 'I', 'S', 'I')))
+			wrapBool(stream.writeInt32(keyframe.frameIdx))
+			wrapBool(stream.writeUInt32((uint32_t)keyframe.visibility))
+		}
 	}
 	wrapBool(stream.writeUInt32(FourCC('E', 'N', 'D', 'A')))
 	return true;
@@ -703,6 +708,16 @@ bool VENGIFormat::loadAnimation(scenegraph::SceneGraph &sceneGraph, scenegraph::
 			if (!loadNodeKeyFrame(sceneGraph, node, version, stream)) {
 				return false;
 			}
+		} else if (chunkMagic == FourCC('V', 'I', 'S', 'I')) {
+			scenegraph::FrameIndex frame;
+			uint32_t visibility;
+			wrap(stream.readInt32(frame))
+			wrap(stream.readUInt32(visibility))
+			scenegraph::KeyFrameIndex key;
+			if (visibility > (uint32_t)scenegraph::KeyFrameVisibility::Visible || !node.hasKeyFrameForFrame(frame, &key)) {
+				return false;
+			}
+			node.keyFrame(key).visibility = (scenegraph::KeyFrameVisibility)visibility;
 		} else if (chunkMagic == FourCC('E', 'N', 'D', 'A')) {
 			return true;
 		}

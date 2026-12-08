@@ -625,7 +625,7 @@ app::AppState VoxConvert::onInit() {
 			if (!node.isModelNode()) {
 				continue;
 			}
-			if (!node.hasVoxels()) {
+			if (node.visibilityForFrame(0) == scenegraph::KeyFrameVisibility::Inherit && !node.hasVoxels()) {
 				emptyNodes.push_back(node.id());
 			}
 		}

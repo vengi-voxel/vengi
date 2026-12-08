@@ -244,6 +244,7 @@ public:
 	const core::UUID &uuid() const;
 	void setName(const core::String &name);
 	bool visible() const;
+	KeyFrameVisibility visibilityForFrame(FrameIndex frame) const;
 	void setVisible(bool visible);
 	bool locked() const;
 	void setLocked(bool locked);

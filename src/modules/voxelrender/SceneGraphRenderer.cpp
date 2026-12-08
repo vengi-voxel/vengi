@@ -245,7 +245,8 @@ void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, c
 			hideNode = node.id() != activeNode.id();
 		}
 	} else {
-		hideNode = !node.visible();
+		hideNode = renderContext.isSceneMode() ? !renderContext.sceneGraph->visibleForFrame(node, renderContext.frame)
+												: !node.visible();
 	}
 	meshState->hide(idx, hideNode);
 
@@ -309,7 +310,7 @@ void SceneGraphRenderer::prepareCameraNodes(const RenderContext &renderContext) 
 			continue;
 		}
 		const scenegraph::SceneGraphNodeCamera &cameraNode = scenegraph::toCameraNode(node);
-		if (!cameraNode.visible()) {
+		if (!sceneGraph.visibleForFrame(cameraNode, renderContext.frame)) {
 			continue;
 		}
 		core_trace_scoped(PrepareCameraNode);

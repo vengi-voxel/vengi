@@ -202,6 +202,7 @@ public:
 	 * @note Prefer @c buildFrameTransforms() once per frame before many parallel lookups.
 	 */
 	FrameTransform transformForFrame(const SceneGraphNode &node, FrameIndex frameIdx) const;
+	bool visibleForFrame(const SceneGraphNode &node, FrameIndex frame) const;
 
 	/**
 	 * @brief Top-down fill of world matrices for @p frameIdx. Call once before parallel
