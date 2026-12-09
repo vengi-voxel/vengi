@@ -55,7 +55,7 @@ TEST_F(GLTFFormatTest, testPunctualLights) {
 	ASSERT_TRUE(loadFormat({"rig.gltf", {}}, archive, source, testLoadCtx));
 	ASSERT_EQ(3u, source.size(scenegraph::SceneGraphNodeType::Light));
 
-	auto verify = [](const scenegraph::SceneGraph &graph, bool pointVisible, float scale) {
+	auto verify = [this](const scenegraph::SceneGraph &graph, bool pointVisible, float scale) {
 		const auto *point = graph.findNodeByName("Point");
 		const auto *spot = graph.findNodeByName("Spot");
 		const auto *sun = graph.findNodeByName("Sun");
@@ -65,7 +65,7 @@ TEST_F(GLTFFormatTest, testPunctualLights) {
 		EXPECT_EQ(scenegraph::LightType::Point, scenegraph::toLightNode(*point).lightType());
 		EXPECT_FLOAT_EQ(0.0f, scenegraph::toLightNode(*point).range());
 		EXPECT_FLOAT_EQ(10.0f, scenegraph::toLightNode(*point).intensity());
-		EXPECT_EQ(color::RGBA(255, 0, 0), scenegraph::toLightNode(*point).lightColor());
+		expectLightColor(scenegraph::toLightNode(*point), color::RGBA(255, 0, 0), 1);
 		EXPECT_EQ(pointVisible, point->visible());
 		EXPECT_EQ(scenegraph::LightType::Spot, scenegraph::toLightNode(*spot).lightType());
 		EXPECT_FLOAT_EQ(32.0f * scale, scenegraph::toLightNode(*spot).range());

@@ -80,7 +80,7 @@ TEST_F(VoxFormatTest, testNativeSunRoundTrip) {
 	ASSERT_TRUE(loadedSun && loadedSun->isLightNode());
 	const auto &light = scenegraph::toLightNode(*loadedSun);
 	EXPECT_EQ(scenegraph::LightType::Directional, light.lightType());
-	EXPECT_EQ(color::RGBA(82, 133, 201), light.lightColor());
+	expectLightColor(light, color::RGBA(82, 133, 201));
 	EXPECT_FLOAT_EQ(1.7f, light.intensity());
 	EXPECT_FLOAT_EQ(21.75f, light.angularRadius());
 	EXPECT_EQ("true", light.property(scenegraph::PropSunDisk));

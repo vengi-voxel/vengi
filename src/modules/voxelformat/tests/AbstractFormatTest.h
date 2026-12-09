@@ -18,6 +18,7 @@ class Palette;
 }
 namespace scenegraph {
 class SceneGraph;
+class SceneGraphNodeLight;
 }
 namespace voxel {
 class RawVolume;
@@ -67,6 +68,9 @@ protected:
 	// load test_material.vox and check the material for the given target format (identified by the filename)
 	void testMaterial(scenegraph::SceneGraph &sceneGraph, const core::String &filename,
 					  const core::Buffer<palette::MaterialProperty> &ignoredMaterials = {}, bool ignoreType = false);
+
+	// Mesh formats can lose one RGB step when converting between linear and byte sRGB.
+	void expectLightColor(const scenegraph::SceneGraphNodeLight &light, color::RGBA expected, int rgbTolerance = 0);
 
 	void testTransform(const core::String &filename);
 	void testTransform(scenegraph::SceneGraph &sceneGraph, const core::String &filename);

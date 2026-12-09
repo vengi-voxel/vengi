@@ -82,7 +82,7 @@ TEST_F(FBXFormatTest, testSceneLightsRoundTrip) {
 	EXPECT_FLOAT_EQ(0.0f, scenegraph::toLightNode(*loadedPoint).range());
 	EXPECT_FALSE(loadedPoint->visible());
 	EXPECT_EQ(scenegraph::LightType::Directional, scenegraph::toLightNode(*loadedSun).lightType());
-	EXPECT_EQ(color::RGBA(48, 128, 196), scenegraph::toLightNode(*loadedSun).lightColor());
+	expectLightColor(scenegraph::toLightNode(*loadedSun), color::RGBA(48, 128, 196), 1);
 
 	for (const char *name : {"Spot", "Child"}) {
 		SCOPED_TRACE(name);

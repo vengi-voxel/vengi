@@ -23,6 +23,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "util/VarUtil.h"
 #include "voxel/MaterialColor.h"
@@ -116,6 +117,16 @@ void AbstractFormatTest::testSaveMesh(const core::String &inputFile, const core:
 			<< "Could not load " << modeFilename.c_str();
 		voxel::sceneGraphComparator(sceneGraph, sceneGraphLoad, flags, maxDelta);
 	}
+}
+
+void AbstractFormatTest::expectLightColor(const scenegraph::SceneGraphNodeLight &light, color::RGBA expected,
+										  int rgbTolerance) {
+	SCOPED_TRACE(light.name().c_str());
+	const color::RGBA actual = light.lightColor();
+	EXPECT_NEAR(expected.r, actual.r, rgbTolerance) << "red";
+	EXPECT_NEAR(expected.g, actual.g, rgbTolerance) << "green";
+	EXPECT_NEAR(expected.b, actual.b, rgbTolerance) << "blue";
+	EXPECT_EQ(expected.a, actual.a);
 }
 
 void AbstractFormatTest::testTransform(const core::String &filename) {
