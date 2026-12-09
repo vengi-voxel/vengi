@@ -399,16 +399,28 @@ find-undocumented-cvars:
 		if [ $$? -ne 0 ]; then echo $$i; fi; \
 	done
 
-.PHONY: coverage
+COVERAGE_BUILDDIR ?= $(BUILDDIR)/coverage
+COVERAGE_TARGETS  ?= $(ALLTARGET)
+COVERAGE_GCOV     ?= gcov
+GCOVR             ?= gcovr
+
+.PHONY: coverage coverage-reset coverage-report
 coverage:
-	$(Q)$(MAKE) CMAKE_OPTIONS="-DUSE_COVERAGE=1" BUILDDIR=coverage
-	$(Q)cd coverage && ctest -V -C $(BUILDTYPE) || true
-	$(Q)lcov --capture --directory coverage --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '/usr/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '*/contrib/libs/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '*/external/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '*/generated/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '*/third_party/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)lcov --remove coverage/coverage.info '*/tests/*' --output-file coverage/coverage.info --ignore-errors inconsistent,unused
-	$(Q)genhtml coverage/coverage.info --output-directory coverage/out
-	$(Q)xdg-open coverage/out/index.html
+	$(Q)$(CMAKE) -S "$(CURDIR)" -B "$(COVERAGE_BUILDDIR)" $(filter-out --graphviz=%,$(CMAKE_INTERNAL_OPTIONS)) $(CMAKE_OPTIONS) -DUSE_IMGUITESTENGINE=ON -DUSE_COVERAGE=ON -DUSE_SANITIZERS=OFF -DUSE_LINK_TIME_OPTIMIZATION=OFF -DUNITTESTS=ON
+	$(Q)$(CMAKE) --build "$(COVERAGE_BUILDDIR)" --config $(BUILDTYPE) --target engine_codegen $(COVERAGE_TARGETS)
+	$(Q)$(MAKE) coverage-reset
+	$(Q)status=0; \
+		ctest --test-dir "$(COVERAGE_BUILDDIR)" -C $(BUILDTYPE) --output-on-failure --no-tests=error $(CTEST_FLAGS) || status=$$?; \
+		$(MAKE) coverage-report || exit $$?; \
+		exit $$status
+
+coverage-reset:
+	$(Q)find "$(COVERAGE_BUILDDIR)" -type f -name '*.gcda' -delete
+
+coverage-report:
+	$(Q)$(CMAKE) -E make_directory "$(COVERAGE_BUILDDIR)/out"
+	$(Q)$(GCOVR) --root "$(CURDIR)" --gcov-ignore-parse-errors --gcov-executable "$(COVERAGE_GCOV)" --filter 'src/' \
+		--exclude 'src/(.*/)?(external|third_party|tests|dearimgui|tracy)/' --exclude '.*Benchmark.cpp' --print-summary \
+		--json "$(COVERAGE_BUILDDIR)/coverage.json" --html-details "$(COVERAGE_BUILDDIR)/out/index.html" \
+		"$(COVERAGE_BUILDDIR)"
+	$(Q)xdg-open "$(COVERAGE_BUILDDIR)/out/index.html"
