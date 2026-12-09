@@ -106,6 +106,11 @@ TEST_F(PaletteTest, testCSVPalette) {
 	testSaveLoad("test.csv", flags);
 }
 
+TEST_F(PaletteTest, testQSMPalette) {
+	const ValidateFlags flags = ValidateFlags::SkipName | ValidateFlags::SkipColorNames | ValidateFlags::SkipMaterials;
+	testSaveLoad("test.qsm", flags);
+}
+
 TEST_F(PaletteTest, testRGBPalette) {
 	const ValidateFlags flags = ValidateFlags::SkipName | ValidateFlags::SkipColorNames | ValidateFlags::SkipMaterials;
 	testSaveLoad("test.pal", flags);
