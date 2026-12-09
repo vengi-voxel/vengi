@@ -788,6 +788,37 @@ void ShapeBuilder::camera(const Camera& camera) {
 	}
 }
 
+void ShapeBuilder::wireLightBulb(const math::Vec4f &baseColor) {
+	constexpr int slices = 16;
+	constexpr float baseRadius = 0.5f;
+	constexpr float baseTop = -0.8660254f;
+	constexpr float baseBottom = -1.65f;
+	const math::Vec4f globeColor = _color;
+	for (int i = 0; i < slices; ++i) {
+		const float t0 = (float)i / slices;
+		const float t1 = (float)(i + 1) / slices;
+		const float a0 = math::twoPi * t0;
+		const float a1 = math::twoPi * t1;
+		const float arc0 = math::pi * (5.0f * t0 - 1.0f) / 3.0f;
+		const float arc1 = math::pi * (5.0f * t1 - 1.0f) / 3.0f;
+		const float x0 = math::cos(a0), z0 = math::sin(a0);
+		const float x1 = math::cos(a1), z1 = math::sin(a1);
+		setColor(globeColor);
+		line({x0, 0, z0}, {x1, 0, z1});
+		line({math::cos(arc0), math::sin(arc0), 0}, {math::cos(arc1), math::sin(arc1), 0});
+		line({0, math::sin(arc0), math::cos(arc0)}, {0, math::sin(arc1), math::cos(arc1)});
+		setColor(baseColor);
+		const math::Vec3f top(x0 * baseRadius, baseTop, z0 * baseRadius);
+		const math::Vec3f bottom(x0 * baseRadius, baseBottom, z0 * baseRadius);
+		line(top, {x1 * baseRadius, baseTop, z1 * baseRadius});
+		line(bottom, {x1 * baseRadius, baseBottom, z1 * baseRadius});
+		if (i % 4 == 0) {
+			line(top, bottom);
+		}
+	}
+	setColor(globeColor);
+}
+
 void ShapeBuilder::axis(const math::Vec3f& scale) {
 	setColor(color::Red());
 	line(math::Vec3f(0.0f), math::right() * scale);
