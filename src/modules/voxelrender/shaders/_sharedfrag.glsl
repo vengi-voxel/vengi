@@ -105,13 +105,17 @@ vec3 calculateShadowUVZ(in vec4 lightspacepos, in int cascade) {
 	return uv;
 }
 
+int shadowCascade(vec3 position) {
+	float viewz = dot(position - u_camerapos.xyz, u_cameradir.xyz);
+	int cascade = int(dot(vec4(greaterThan(vec4(viewz), u_distances)), vec4(1)));
+	return clamp(cascade, 0, MaxDepthBuffers - 1);
+}
+
 vec3 shadow(in vec4 lightspacepos, vec3 color, in vec3 diffuse, in vec3 ambient) {
 	if (u_shadowmap == 0) {
 		return color * (ambient + diffuse);
 	}
-	float viewz = dot(lightspacepos.xyz - u_camerapos.xyz, u_cameradir.xyz);
-	int cascade = int(dot(vec4(greaterThan(vec4(viewz), u_distances)), vec4(1)));
-	cascade = clamp(cascade, 0, MaxDepthBuffers - 1);
+	int cascade = shadowCascade(lightspacepos.xyz);
 
 	vec3 uv = calculateShadowUVZ(lightspacepos, cascade);
 	float shadow = filteredShadow(cascade, uv, lightspacepos.xyz);
