@@ -94,6 +94,24 @@ For a touch smoke test, tap or drag with the mouse in the emulator window. Hold 
 
 `make android-tests` builds the gtest suites for the host CPU (`x86_64` or `arm64-v8a`), pushes each binary and its data files to `/data/local/tmp/vengi-tests` on the emulator, and runs them there. `GTEST_FILTER` is passed through to gtest. `ANDROID_TEST_TIMEOUT` is the per-suite limit in seconds (default 900). Results are written to `build/android-tests/android-test-results.txt`.
 
+## Test coverage
+
+On Linux, use GCC with its matching `gcov` and install `gcovr`.
+`make coverage` builds an instrumented copy, resets counters, runs CTest, and
+writes line and branch coverage to `build/coverage/coverage.json` and
+`build/coverage/out/index.html`. Set `COVERAGE_GCOV` if the matching tool has a
+versioned name such as `gcov-14`.
+
+To measure a single suite, select its build target and CTest name.
+
+```bash
+make coverage COVERAGE_TARGETS=tests-voxelformat CTEST_FLAGS="-R tests-voxelformat"
+```
+
+Use `GTEST_FILTER` to select or omit specific GoogleTest cases. For another
+measurement with the same build, use `make coverage-reset`, run the chosen
+tests from the coverage build, then use `make coverage-report`.
+
 ## Hints
 
 If you encounter any problems, it's also a good start to check out the build pipelines of the project.
