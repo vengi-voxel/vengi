@@ -3197,6 +3197,8 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		shaderDrawParamsEnabled = true;
 	}
 
+	const void *baseDeviceFeatures = devicePNext;
+	const uint32_t baseDeviceExtensionCount = deviceExtensionCount;
 	bool wantRayQuery = canTryRayQuery && queryBda.bufferDeviceAddress == VK_TRUE &&
 						queryAs.accelerationStructure == VK_TRUE && queryRq.rayQuery == VK_TRUE;
 	if (wantRayQuery) {
@@ -3253,11 +3255,21 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 	deviceCreateInfo.ppEnabledExtensionNames = deviceExtensions;
 	deviceCreateInfo.pEnabledFeatures = &enabledFeatures;
 
-	result = vkCreateDevice(s.physicalDevice, &deviceCreateInfo, nullptr, &s.device);
+	VkDevice device = VK_NULL_HANDLE;
+	result = vkCreateDevice(s.physicalDevice, &deviceCreateInfo, nullptr, &device);
+	if (result == VK_ERROR_INITIALIZATION_FAILED && wantRayQuery) {
+		// Some drivers reject optional ray-query features under AddressSanitizer.
+		Log::warn("Vulkan device initialization failed with hardware ray queries. Retrying without them.");
+		deviceCreateInfo.pNext = baseDeviceFeatures;
+		deviceCreateInfo.enabledExtensionCount = baseDeviceExtensionCount;
+		wantRayQuery = false;
+		result = vkCreateDevice(s.physicalDevice, &deviceCreateInfo, nullptr, &device);
+	}
 	if (result != VK_SUCCESS) {
 		Log::error("vkCreateDevice failed: %s", _priv::vkResultStr(result));
 		return false;
 	}
+	s.device = device;
 
 	s.rayQueryEnabled = false;
 	if (wantRayQuery) {
