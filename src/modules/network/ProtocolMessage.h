@@ -486,7 +486,7 @@ protected:
 				return false;
 			}
 			if (blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
-				Log::error("Node blob exceeds max byte limit (%zu)", blobData->size());
+				Log::error("Node blob exceeds max byte limit (%u)", (uint32_t)blobData->size());
 				return false;
 			}
 			const uint32_t size = (uint32_t)blobData->size();

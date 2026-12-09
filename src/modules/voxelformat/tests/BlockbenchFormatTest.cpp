@@ -3,11 +3,11 @@
  */
 
 #include "AbstractFormatTest.h"
+#include "core/StringUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "core/ScopedPtr.h"
 #include "core/Unicode.h"
 #include "core/collection/Buffer.h"
-#include "io/BufferedReadWriteStream.h"
 #include "io/MemoryArchive.h"
 #include "palette/Palette.h"
 #include "math/tests/TestMathHelper.h"
@@ -20,7 +20,6 @@
 #include "voxelformat/private/mesh/BlockbenchFormat.h"
 #include "voxelformat/private/mesh/LZUTF8.h"
 #include "voxelformat/tests/TestHelper.h"
-#include <SDL3/SDL_stdinc.h>
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
@@ -114,7 +113,7 @@ protected:
 TEST_F(BlockbenchFormatTest, testLZUTF8RoundTrip) {
 	const char *json =
 		"{\"meta\":{\"format_version\":\"5.0\",\"model_format\":\"free\"},\"elements\":[],\"outliner\":[],\"textures\":[]}";
-	const size_t len = SDL_strlen(json);
+	const size_t len = core::string::len(json);
 	core::Buffer<uint16_t> encoded;
 	ASSERT_TRUE(lzutf8::encodeStorageBinaryString((const uint8_t *)json, len, encoded));
 	core::Buffer<uint8_t> decoded;
