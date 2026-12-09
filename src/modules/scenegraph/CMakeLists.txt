@@ -18,6 +18,7 @@ set(SRCS
 	SceneGraphNode.h SceneGraphNode.cpp
 	SceneGraphNodeBlob.h
 	SceneGraphNodeCamera.h SceneGraphNodeCamera.cpp
+	SceneGraphNodeLight.h SceneGraphNodeLight.cpp
 	SceneGraphNodeParticleEmitter.h SceneGraphNodeParticleEmitter.cpp
 	SceneGraphNodeProperties.h
 	SceneGraphNodeType.h

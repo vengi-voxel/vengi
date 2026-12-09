@@ -24,6 +24,8 @@ inline const char *nodeIcon(scenegraph::SceneGraphNodeType type) {
 		return ICON_LC_GROUP;
 	case scenegraph::SceneGraphNodeType::Camera:
 		return ICON_LC_CAMERA;
+	case scenegraph::SceneGraphNodeType::Light:
+		return ICON_LC_LIGHTBULB;
 	case scenegraph::SceneGraphNodeType::Unknown:
 		return ICON_LC_CIRCLE_QUESTION_MARK;
 	case scenegraph::SceneGraphNodeType::AllModels:

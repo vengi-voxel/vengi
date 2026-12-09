@@ -27,6 +27,7 @@
 #include "math/OBB.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -189,6 +190,21 @@ protected:
 		return testVolume()->region().getUpperCorner();
 	}
 };
+
+TEST_F(SceneManagerTest, testNewSceneHasOneDirectionalSun) {
+	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	ASSERT_EQ(1u, graph.size(scenegraph::SceneGraphNodeType::Light));
+	const scenegraph::SceneGraphNodeLight &sun = scenegraph::toLightNode(*graph.begin(scenegraph::SceneGraphNodeType::Light));
+	EXPECT_EQ(scenegraph::LightType::Directional, sun.lightType());
+	EXPECT_EQ(graph.root().id(), graph.parentId(sun));
+	EXPECT_TRUE(graph.node(graph.activeNode()).isModelNode());
+	EXPECT_FALSE(_sceneMgr->mementoHandler().canUndo());
+	const math::Mat4f world = graph.worldMatrix(sun, 0);
+	const math::Vec2f angles = scenegraph::SceneGraphNodeLight::anglesForDirection(math::Vec3f(world[2]));
+	EXPECT_NEAR(35.0f, angles.x, 0.001f);
+	EXPECT_NEAR(135.0f, angles.y, 0.001f);
+	EXPECT_EQ(color::getRGBA(math::Vec4f(0.7f, 0.7f, 0.7f, 1.0f)), sun.lightColor());
+}
 
 TEST_F(SceneManagerTest, testColorPaletteRemapPreservesNormals) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
@@ -1345,38 +1361,38 @@ TEST_F(SceneManagerTest, testRemoveUnusedColors) {
 TEST_F(SceneManagerTest, testDuplicateAndRemove) {
 	// prepare scenegraph with multiple nodes and a reference
 	const int nodeId = _sceneMgr->sceneGraph().activeNode();
-	ASSERT_EQ(2u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(3u, _sceneMgr->sceneGraph().nodeSize());
 	const int cnodeId = _sceneMgr->addModelChild("children", 1, 1, 1);
 	ASSERT_NE(cnodeId, InvalidNodeId);
 	const int crnodeId = _sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(cnodeId));
 	ASSERT_NE(crnodeId, InvalidNodeId);
-	ASSERT_EQ(4u, _sceneMgr->sceneGraph().nodeSize());
-
-	core::UUID newNodeUUID;
-	ASSERT_TRUE(_sceneMgr->nodeDuplicate(_sceneMgr->sceneGraph().uuid(nodeId), &newNodeUUID));
-	ASSERT_TRUE(newNodeUUID.isValid());
-	ASSERT_EQ(7u, _sceneMgr->sceneGraph().nodeSize());
-	ASSERT_TRUE(_sceneMgr->nodeRemove(newNodeUUID, true));
-	ASSERT_EQ(4u, _sceneMgr->sceneGraph().nodeSize());
-}
-
-TEST_F(SceneManagerTest, testDuplicateAndRemoveChild) {
-	// prepare scenegraph with multiple nodes and a reference
-	const int nodeId = _sceneMgr->sceneGraph().activeNode();
-	ASSERT_EQ(2u, _sceneMgr->sceneGraph().nodeSize());
-	const int cnodeId = _sceneMgr->addModelChild("children", 1, 1, 1);
-	ASSERT_NE(cnodeId, InvalidNodeId);
-	const int crnodeId = _sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(cnodeId));
-	ASSERT_NE(crnodeId, InvalidNodeId);
-	_sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(cnodeId));
 	ASSERT_EQ(5u, _sceneMgr->sceneGraph().nodeSize());
 
 	core::UUID newNodeUUID;
 	ASSERT_TRUE(_sceneMgr->nodeDuplicate(_sceneMgr->sceneGraph().uuid(nodeId), &newNodeUUID));
 	ASSERT_TRUE(newNodeUUID.isValid());
-	ASSERT_EQ(9u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(8u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_TRUE(_sceneMgr->nodeRemove(newNodeUUID, true));
+	ASSERT_EQ(5u, _sceneMgr->sceneGraph().nodeSize());
+}
+
+TEST_F(SceneManagerTest, testDuplicateAndRemoveChild) {
+	// prepare scenegraph with multiple nodes and a reference
+	const int nodeId = _sceneMgr->sceneGraph().activeNode();
+	ASSERT_EQ(3u, _sceneMgr->sceneGraph().nodeSize());
+	const int cnodeId = _sceneMgr->addModelChild("children", 1, 1, 1);
+	ASSERT_NE(cnodeId, InvalidNodeId);
+	const int crnodeId = _sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(cnodeId));
+	ASSERT_NE(crnodeId, InvalidNodeId);
+	_sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(cnodeId));
+	ASSERT_EQ(6u, _sceneMgr->sceneGraph().nodeSize());
+
+	core::UUID newNodeUUID;
+	ASSERT_TRUE(_sceneMgr->nodeDuplicate(_sceneMgr->sceneGraph().uuid(nodeId), &newNodeUUID));
+	ASSERT_TRUE(newNodeUUID.isValid());
+	ASSERT_EQ(10u, _sceneMgr->sceneGraph().nodeSize());
 	ASSERT_TRUE(_sceneMgr->nodeRemove(_sceneMgr->sceneGraph().uuid(cnodeId), true));
-	ASSERT_EQ(4u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(5u, _sceneMgr->sceneGraph().nodeSize());
 }
 
 TEST_F(SceneManagerTest, testHideOthersKeepsReferencesInGroup) {
@@ -1424,13 +1440,13 @@ TEST_F(SceneManagerTest, testUnReferenceAndUndo) {
 	const voxel::RawVolume *v1 = _sceneMgr->volume(_sceneMgr->sceneGraph().uuid(nodeId));
 	const int rnodeId = _sceneMgr->nodeReference(_sceneMgr->sceneGraph().uuid(nodeId));
 	ASSERT_NE(rnodeId, InvalidNodeId);
-	ASSERT_EQ(3u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(4u, _sceneMgr->sceneGraph().nodeSize());
 	ASSERT_EQ(1u, _sceneMgr->sceneGraph().size()) << _sceneMgr->sceneGraph();
 	EXPECT_TRUE(_sceneMgr->nodeUnreference(_sceneMgr->sceneGraph().uuid(rnodeId)));
 	ASSERT_EQ(2u, _sceneMgr->sceneGraph().size()) << _sceneMgr->sceneGraph();
 	ASSERT_NE(v1, _sceneMgr->volume(_sceneMgr->sceneGraph().uuid(rnodeId)));
 	EXPECT_TRUE(_sceneMgr->undo());
-	ASSERT_EQ(3u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(4u, _sceneMgr->sceneGraph().nodeSize());
 	ASSERT_EQ(1u, _sceneMgr->sceneGraph().size()) << _sceneMgr->sceneGraph();
 	ASSERT_EQ(v1, _sceneMgr->volume(_sceneMgr->sceneGraph().uuid(rnodeId)));
 	EXPECT_TRUE(_sceneMgr->redo());
@@ -1473,7 +1489,7 @@ TEST_F(SceneManagerTest, testUnReferenceAndUndoForLoadedScene) {
 
 TEST_F(SceneManagerTest, testChangePivotOfParentThenUndo) {
 	const int nodeId = _sceneMgr->sceneGraph().activeNode();
-	ASSERT_EQ(2u, _sceneMgr->sceneGraph().nodeSize());
+	ASSERT_EQ(3u, _sceneMgr->sceneGraph().nodeSize());
 	const int cnodeId = _sceneMgr->addModelChild("children", 1, 1, 1);
 	ASSERT_NE(cnodeId, InvalidNodeId);
 	const math::Vec3f clocalTranslationVec = math::Vec3f(10.0f);

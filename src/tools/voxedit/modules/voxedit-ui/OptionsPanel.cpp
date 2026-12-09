@@ -5,9 +5,9 @@
 #include "OptionsPanel.h"
 #include "core/TraceScoped.h"
 #include "IMGUIStyle.h"
-#include "SunAngleSettings.h"
 #include "core/Common.h"
 #include "voxedit-util/SceneManager.h"
+#include "voxedit-util/ShadingMode.h"
 #include "MenuBar.h"
 #include "core/ConfigVar.h"
 #include "core/StringUtil.h"
@@ -80,7 +80,7 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 		return matchesVarFilter(cfg::ClientShadowMapSize) || matchesVarFilter(cfg::ClientGamma) ||
 			   matchesVarFilter(cfg::ClientVSync);
 	case OptionCategory::Pathtracer:
-		return matchesVarFilter(cfg::VoxEditSunAngle) || matchesVarFilter(cfg::PathTracerSamples) ||
+		return matchesVarFilter(cfg::PathTracerSamples) ||
 			   matchesVarFilter(cfg::PathTracerBounces) || matchesVarFilter(cfg::PathTracerSamplesThisPass) ||
 			   matchesVarFilter(cfg::PathTracerResolution) || matchesVarFilter(cfg::PathTracerExposure) ||
 			   matchesVarFilter(cfg::PathTracerToneMapping) || matchesVarFilter(cfg::PathTracerContrast) ||
@@ -88,8 +88,7 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 			   matchesVarFilter(cfg::PathTracerBloom) || matchesVarFilter(cfg::PathTracerVoxelEdge) ||
 			   matchesVarFilter(cfg::PathTracerRenderScale) || matchesVarFilter(cfg::PathTracerDepthOfField) ||
 			   matchesVarFilter(cfg::PathTracerAperture) || matchesVarFilter(cfg::PathTracerFocusDistance) ||
-			   matchesVarFilter(cfg::PathTracerSunIntensity) || matchesVarFilter(cfg::PathTracerSunSoftness) ||
-			   matchesVarFilter(cfg::PathTracerSunColor) || matchesVarFilter(cfg::PathTracerSkyTop) ||
+			   matchesVarFilter(cfg::PathTracerSkyTop) ||
 			   matchesVarFilter(cfg::PathTracerSkyHorizon) || matchesVarFilter(cfg::PathTracerSkyIntensity) ||
 			   matchesVarFilter(cfg::PathTracerFloor) || matchesVarFilter(cfg::PathTracerFloorColor) ||
 			   matchesVarFilter(cfg::PathTracerFloorY) || matchesVarFilter(cfg::PathTracerBackground) ||
@@ -295,17 +294,16 @@ void OptionsPanel::renderRendering() {
 
 	if (matchesVarFilter(cfg::VoxEditShadingMode)) {
 		const core::VarPtr &shadingVar = core::getVar(cfg::VoxEditShadingMode);
-		const char *shadingModeLabels[] = {_("Unlit"), _("Lit"), _("Shadows")};
 		int currentShadingMode = shadingVar->intVal();
-		const char *currentLabel = (currentShadingMode >= 0 && currentShadingMode < (int)lengthof(shadingModeLabels))
-									   ? shadingModeLabels[currentShadingMode]
+		const char *currentLabel = (currentShadingMode >= 0 && currentShadingMode < (int)lengthof(ShadingModeLabels))
+									   ? _(ShadingModeLabels[currentShadingMode])
 									   : _("Unknown");
 
 		if (ImGui::BeginIconCombo(ICON_LC_SPOTLIGHT, _(shadingVar->title().c_str()), currentLabel)) {
-			for (int i = 0; i < (int)lengthof(shadingModeLabels); ++i) {
+			for (int i = 0; i < (int)lengthof(ShadingModeLabels); ++i) {
 				const bool isSelected = (currentShadingMode == i);
-				if (ImGui::Selectable(shadingModeLabels[i], isSelected)) {
-					shadingVar->setVal(i);
+				if (ImGui::Selectable(_(ShadingModeLabels[i]), isSelected)) {
+					_sceneMgr.setShadingMode((ShadingMode)i);
 				}
 				if (isSelected) {
 					ImGui::SetItemDefaultFocus();
@@ -338,10 +336,6 @@ void OptionsPanel::renderRenderer() {
 }
 
 void OptionsPanel::renderPathtracer() {
-	if (matchesVarFilter(cfg::VoxEditSunAngle)) {
-		sunAngleSettings(core::getVar(cfg::VoxEditSunAngle), true);
-		ImGui::Separator();
-	}
 	if (matchesVarFilter(cfg::PathTracerSamples)) {
 		ImGui::InputVarInt(cfg::PathTracerSamples);
 	}
@@ -386,15 +380,6 @@ void OptionsPanel::renderPathtracer() {
 	}
 	if (matchesVarFilter(cfg::PathTracerFocusDistance)) {
 		ImGui::SliderVarFloat(cfg::PathTracerFocusDistance);
-	}
-	if (matchesVarFilter(cfg::PathTracerSunIntensity)) {
-		ImGui::SliderVarFloat(cfg::PathTracerSunIntensity);
-	}
-	if (matchesVarFilter(cfg::PathTracerSunSoftness)) {
-		ImGui::SliderVarFloat(cfg::PathTracerSunSoftness);
-	}
-	if (matchesVarFilter(cfg::PathTracerSunColor)) {
-		ImGui::ColorEdit3Var(cfg::PathTracerSunColor);
 	}
 	if (matchesVarFilter(cfg::PathTracerSkyTop)) {
 		ImGui::ColorEdit3Var(cfg::PathTracerSkyTop);

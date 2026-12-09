@@ -8,13 +8,13 @@ Rendering starts when you open the viewport. Its camera initially matches the la
 
 ## Settings
 
-* **Quality presets** - Reset all restores defaults. High quality uses 1024 samples and 8 bounces, with rounded voxel edges and bloom. Preview uses 16 samples and 2 bounces. These are pathtracer quality shortcuts, not the sun presets.
+* **Quality presets** - Reset all restores defaults. High quality uses 1024 samples and 8 bounces, with rounded voxel edges and bloom. Preview uses 16 samples and 2 bounces.
 * **Quality** - More samples reduce noise; more bounces allow longer light paths (up to 12). Samples per pass controls how much work is submitted each frame. Voxel edge rounds exposed corners. Render scale (0.25-1) reduces the image dimensions, including the saved PNG.
 * **Output** - Image dimensions (square, default 512), exposure, tone mapping, contrast, saturation, vignette and bloom.
 * **Camera** - Depth of field, aperture and focus distance.
-* **Lighting** - Sun direction, intensity, softness and color; sky colors; floor; background; fog and atmosphere.
+* **Lighting** - Sky colors, floor, background, fog and atmosphere.
 
-Sun elevation, azimuth and the **Preset: Noon / Evening / Morning** sun shortcuts are shared with **Scene settings**. Changing the direction in either panel updates both renderers.
+The ray tracer uses the same scene light nodes as the viewport. Select a directional light in the Node Inspector to edit its elevation, azimuth, color, or intensity. The first visible directional light with a positive angular radius is rendered as the sun disk.
 
 ## Scene size and performance
 

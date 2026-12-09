@@ -35,11 +35,9 @@ private:
 	uint64_t _prepStamp = 0;
 	core::Future<voxelpathtracer::PreparedGpuScene> _prepFuture;
 	core::SharedProgress _prepProgress;
-	core::VarPtr _sunAngle;
 
-	void applySceneSun();
-	void renderSettings(const scenegraph::SceneGraph &sceneGraph);
-	void renderMenuBar(const scenegraph::SceneGraph &sceneGraph);
+	void renderSettings();
+	void renderMenuBar();
 	void renderCameraManipulator(video::Camera &camera, float headerSize, bool sceneMode);
 	void updateCameraInput(float headerSize);
 	void ensureTraceCamera(const scenegraph::SceneGraph &sceneGraph);

@@ -38,6 +38,9 @@ class SceneGraphNode;
 
 namespace voxelformat {
 
+// ogt_vox documents an angular extent of approximately 43.5 degrees at sun area 1.
+static constexpr float VoxSunRadiusPerArea = 43.5f * 0.5f;
+
 struct MVSceneContext {
 	core::Buffer<ogt_vox_group> groups;
 	core::Buffer<ogt_vox_model> models;

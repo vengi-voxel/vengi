@@ -35,6 +35,8 @@ struct RenderContext : public core::NonCopyable {
 	bool markLocked = true;
 	// Per-target bloom switch (FBOs stay allocated). Callers combine this with cl_bloom.
 	bool enableBloom = true;
+	bool enableSceneLights = true;
+	bool shadowSceneLight = false;
 	bool sceneHasGlow = false;
 	// render the built-in normals
 	bool renderNormals = false;

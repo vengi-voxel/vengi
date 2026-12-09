@@ -394,6 +394,7 @@ vec4 runTrace(vec3 rayOrigin, vec3 rayDir) {
 		addEnvironmentMis(radiance, pathWeight, scatterOrigin, normal, viewDir, albedo, roughness, metallic,
 			specularStrength, specularProbability, bounce < maxBounce);
 		addEmitNee(radiance, pathWeight, scatterOrigin, normal, viewDir, albedo, roughness, metallic, specularStrength, hit.cell, !hit.floor);
+		addSceneLight(radiance, pathWeight, scatterOrigin, normal, viewDir, albedo, roughness, metallic, specularStrength);
 		if (bounce == maxBounce) {
 			break;
 		}

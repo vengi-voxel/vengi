@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "voxelformat/private/magicavoxel/VoxFormat.h"
 #include "scenegraph/SceneGraph.h"
 #include "voxelformat/private/magicavoxel/MagicaVoxel.h"
@@ -38,6 +39,57 @@
 namespace voxelformat {
 
 class VoxFormatTest : public AbstractFormatTest {};
+
+TEST_F(VoxFormatTest, testNativeSunRoundTrip) {
+	scenegraph::SceneGraph source;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0, 0, 0, 0, 0));
+	model.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	source.emplace(core::move(model));
+
+	scenegraph::SceneGraphNodeLight hiddenSun;
+	hiddenSun.setLightType(scenegraph::LightType::Directional);
+	hiddenSun.setVisible(false);
+	source.emplace(core::move(hiddenSun));
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.setLightColor(color::RGBA(82, 133, 201));
+	sun.setIntensity(1.7f);
+	sun.setAngularRadius(21.75f);
+	sun.setProperty(scenegraph::PropSunDisk, true);
+	sun.transform(0).setLocalOrientation(scenegraph::SceneGraphNodeLight::orientationForAngles({37, 61}));
+	const int sunId = source.emplace(core::move(sun));
+	source.updateTransforms();
+
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
+	ASSERT_TRUE(saveFormat(source, "sun.vox", nullptr, archive, testSaveCtx));
+	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream("sun.vox"));
+	ASSERT_TRUE(stream);
+	core::Buffer<uint8_t> bytes;
+	bytes.resize((size_t)stream->size());
+	ASSERT_EQ((int)bytes.size(), stream->read(bytes.data(), bytes.size()));
+	const ogt_vox_scene *voxScene = ogt_vox_read_scene(bytes.data(), (uint32_t)bytes.size());
+	ASSERT_NE(nullptr, voxScene);
+	const float area = voxScene->sun ? voxScene->sun->area : -1.0f;
+	ogt_vox_destroy_scene(voxScene);
+	EXPECT_FLOAT_EQ(1.0f, area);
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(loadFormat({"sun.vox", {}}, archive, loaded, testLoadCtx));
+	ASSERT_EQ(1u, loaded.size(scenegraph::SceneGraphNodeType::Light));
+	const auto *loadedSun = loaded.findNodeByName("Sun");
+	ASSERT_TRUE(loadedSun && loadedSun->isLightNode());
+	const auto &light = scenegraph::toLightNode(*loadedSun);
+	EXPECT_EQ(scenegraph::LightType::Directional, light.lightType());
+	EXPECT_EQ(color::RGBA(82, 133, 201), light.lightColor());
+	EXPECT_FLOAT_EQ(1.7f, light.intensity());
+	EXPECT_FLOAT_EQ(21.75f, light.angularRadius());
+	EXPECT_EQ("true", light.property(scenegraph::PropSunDisk));
+	const math::Vec3f expected(source.worldMatrix(source.node(sunId), 0)[2]);
+	const math::Vec3f actual(loaded.worldMatrix(light, 0)[2]);
+	EXPECT_NEAR(expected.x, actual.x, 0.001f);
+	EXPECT_NEAR(expected.y, actual.y, 0.001f);
+	EXPECT_NEAR(expected.z, actual.z, 0.001f);
+}
 
 static voxel::ValidateFlags voxIgnoreFlags() {
 	// MagicaVoxel pivot is floor(size/2). Transform round-trip can differ by up to one voxel from

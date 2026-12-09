@@ -58,6 +58,10 @@ private:
 		int32_t addNodePreview = -1;
 		/** @brief for visualizing particle emitter nodes and directions. */
 		int32_t particleEmitters = -1;
+		int32_t lightBulb = -1;
+		int32_t lightRange = -1;
+		int32_t lightCone = -1;
+		int32_t lightArrows = -1;
 	} _indices;
 
 	AddNodePreview _addNodePreview;
@@ -90,6 +94,8 @@ private:
 	void doUpdateBoneMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frameIdx);
 	void doUpdateParticleEmitterMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,
 									 scenegraph::FrameIndex frameIdx);
+	bool initLightGuides();
+	void renderLightMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera);
 	void doUpdateSliceRegionMesh();
 	void doUpdateAddNodePreviewMesh();
 

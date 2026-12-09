@@ -17,7 +17,13 @@ layout(std140, binding = 1) uniform u_frag {
 	int u_shadowmap;
 	vec4 u_camerapos;
 	vec4 u_cameradir; // xyz = forward, w = orthographic projection
+	vec4 u_sceneLightData[96];
+	int u_sceneLightCount;
+	int u_sceneShadowLight;
 };
+
+#include "_scenelights.glsl"
+#include "_tonemapping.glsl"
 
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_glow;
@@ -200,7 +206,32 @@ vec3 shadeLit(in vec3 normal, in vec3 color) {
 	vec3 ambient = u_ambientcolor * mix(1.0, mix(0.70, 1.0, sky), lit);
 	vec3 keyDiffuse = u_diffusecolor * key;
 	vec3 fillDiffuse = u_diffusecolor * fill * 0.35 * lit;
-	return shadow(color, keyDiffuse, ambient + fillDiffuse);
+	bool debugShadow = u_shadowmap != 0 && (u_debugshadow != 0 || u_debugcascade != 0);
+	bool sceneShadow = u_shadowmap != 0 && u_sceneShadowLight >= 0;
+	vec3 shaded = sceneShadow && !debugShadow ? color * ambient : shadow(color, keyDiffuse, ambient + fillDiffuse);
+	if (u_sceneLightCount == 0 || debugShadow) {
+		return shaded;
+	}
+	float visibility = 1.0;
+	if (sceneShadow) {
+		int cascade = shadowCascade(v_lightspacepos);
+		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
+		visibility = filteredShadow(cascade, uv, v_lightspacepos);
+	}
+	vec3 irradiance = vec3(0.0);
+	for (int i = 0; i < u_sceneLightCount; ++i) {
+		vec3 lightDir;
+		float distanceToLight;
+		vec3 incoming = sampleSceneLight(i, v_lightspacepos, lightDir, distanceToLight);
+		float lightVisibility = i == u_sceneShadowLight ? visibility : 1.0;
+		irradiance += incoming * (lightVisibility * max(dot(n, lightDir), 0.0));
+	}
+	if (!any(greaterThan(irradiance, vec3(0.0)))) {
+		return shaded;
+	}
+	// The path tracer's diffuse BRDF uses linear albedo divided by pi.
+	const float invPi = 0.31830988618;
+	return linearToSrgb(srgbToLinear(shaded) + srgbToLinear(color) * irradiance * invPi);
 }
 
 // https://thebookofshaders.com

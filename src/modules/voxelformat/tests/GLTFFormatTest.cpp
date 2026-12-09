@@ -2,6 +2,9 @@
  * @file
  */
 
+#include "math/Mat4f.h"
+#include "scenegraph/SceneGraphNodeLight.h"
+#include "voxelformat/VolumeFormat.h"
 #include "voxelformat/private/mesh/GLTFFormat.h"
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
@@ -28,6 +31,72 @@
 namespace voxelformat {
 
 class GLTFFormatTest : public AbstractFormatTest {};
+
+TEST_F(GLTFFormatTest, testPunctualLights) {
+	const char json[] = R"({
+		"asset":{"version":"2.0"},
+		"extensionsUsed":["KHR_lights_punctual"],
+		"extensions":{"KHR_lights_punctual":{"lights":[
+			{"type":"point","color":[1,0,0],"intensity":10},
+			{"type":"spot","range":32,"spot":{"innerConeAngle":0.2,"outerConeAngle":0.6}},
+			{"type":"directional","intensity":2}
+		]}},
+		"nodes":[
+			{"name":"Rig","translation":[1,2,3],"children":[1,2,3]},
+			{"name":"Point","extensions":{"KHR_lights_punctual":{"light":0}}},
+			{"name":"Spot","translation":[4,0,0],"extensions":{"KHR_lights_punctual":{"light":1}}},
+			{"name":"Sun","extensions":{"KHR_lights_punctual":{"light":2}}}
+		],
+		"scenes":[{"nodes":[0]}],"scene":0
+	})";
+	const io::MemoryArchivePtr archive = io::openMemoryArchive();
+	ASSERT_TRUE(archive->add("rig.gltf", (const uint8_t *)json, sizeof(json) - 1));
+	scenegraph::SceneGraph source;
+	ASSERT_TRUE(loadFormat({"rig.gltf", {}}, archive, source, testLoadCtx));
+	ASSERT_EQ(3u, source.size(scenegraph::SceneGraphNodeType::Light));
+
+	auto verify = [](const scenegraph::SceneGraph &graph, bool pointVisible, float scale) {
+		const auto *point = graph.findNodeByName("Point");
+		const auto *spot = graph.findNodeByName("Spot");
+		const auto *sun = graph.findNodeByName("Sun");
+		ASSERT_TRUE(point && point->isLightNode());
+		ASSERT_TRUE(spot && spot->isLightNode());
+		ASSERT_TRUE(sun && sun->isLightNode());
+		EXPECT_EQ(scenegraph::LightType::Point, scenegraph::toLightNode(*point).lightType());
+		EXPECT_FLOAT_EQ(0.0f, scenegraph::toLightNode(*point).range());
+		EXPECT_FLOAT_EQ(10.0f, scenegraph::toLightNode(*point).intensity());
+		EXPECT_EQ(color::RGBA(255, 0, 0), scenegraph::toLightNode(*point).lightColor());
+		EXPECT_EQ(pointVisible, point->visible());
+		EXPECT_EQ(scenegraph::LightType::Spot, scenegraph::toLightNode(*spot).lightType());
+		EXPECT_FLOAT_EQ(32.0f * scale, scenegraph::toLightNode(*spot).range());
+		EXPECT_NEAR(22.9183f, scenegraph::toLightNode(*spot).innerConeAngle(), 0.001f);
+		EXPECT_NEAR(68.7549f, scenegraph::toLightNode(*spot).coneAngle(), 0.001f);
+		const math::Mat4f world = graph.worldMatrix(*spot, 0);
+		EXPECT_EQ(math::Vec3f(5, 2, 3) * scale, math::Vec3f(world[3]));
+		EXPECT_EQ(math::Vec3f(0, 0, scale), math::Vec3f(world[2]));
+		EXPECT_EQ(scenegraph::LightType::Directional, scenegraph::toLightNode(*sun).lightType());
+		EXPECT_FLOAT_EQ(2.0f, scenegraph::toLightNode(*sun).intensity());
+	};
+	verify(source, true, 1.0f);
+	auto *point = source.findNodeByName("Point");
+	ASSERT_NE(nullptr, point);
+	point->setVisible(false);
+	for (const char *name : {"saved-rig.gltf", "saved-rig.glb"}) {
+		SCOPED_TRACE(name);
+		const bool glb = core::String(name) == "saved-rig.glb";
+		const float scale = glb ? 2.0f : 1.0f;
+		if (glb) {
+			GLTFFormat format;
+			ASSERT_TRUE(format.saveMeshes({}, source, {}, name, archive, math::Vec3f(scale), false, false, false));
+		} else {
+			ASSERT_TRUE(saveFormat(source, name, nullptr, archive, testSaveCtx));
+		}
+		scenegraph::SceneGraph loaded;
+		ASSERT_TRUE(loadFormat({name, {}}, archive, loaded, testLoadCtx));
+		ASSERT_EQ(3u, loaded.size(scenegraph::SceneGraphNodeType::Light));
+		verify(loaded, false, scale);
+	}
+}
 
 TEST_F(GLTFFormatTest, testImportTextureOrigin) {
 	util::ScopedVarChange createPalette(cfg::VoxelCreatePalette, "true");

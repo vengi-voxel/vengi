@@ -17,6 +17,7 @@
 #include "core/collection/Map.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
@@ -624,7 +625,7 @@ bool VoxFormat::loadScene(const ogt_vox_scene *scene, scenegraph::SceneGraph &sc
 	return true;
 }
 
-void VoxFormat::saveInstance(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node,
+void VoxFormat::saveInstance(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
 							 MVSceneContext &ctx, uint32_t parentGroupIdx, uint32_t layerIdx, uint32_t modelIdx) {
 	ctx.nodeToModel.put(node.id(), modelIdx);
 	ogt_vox_instance ogt_instance;
@@ -641,7 +642,7 @@ void VoxFormat::saveInstance(const scenegraph::SceneGraph &sceneGraph, scenegrap
 	ctx.instances.push_back(ogt_instance);
 }
 
-uint32_t VoxFormat::saveModel(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node,
+uint32_t VoxFormat::saveModel(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
 							  MVSceneContext &ctx) {
 	const voxel::Region region = sceneGraph.resolveRegion(node);
 	ogt_vox_model ogt_model;
@@ -658,7 +659,7 @@ uint32_t VoxFormat::saveModel(const scenegraph::SceneGraph &sceneGraph, scenegra
 	return (uint32_t)(ctx.models.size() - 1);
 }
 
-void VoxFormat::saveNode(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node,
+void VoxFormat::saveNode(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
 						 MVSceneContext &ctx, uint32_t parentGroupIdx, uint32_t layerIdx) {
 	Log::debug("Save node '%s' with parent group %u and layer %u", node.name().c_str(), parentGroupIdx, layerIdx);
 	if (node.isRootNode() || node.isGroupNode()) {
@@ -677,7 +678,7 @@ void VoxFormat::saveNode(const scenegraph::SceneGraph &sceneGraph, scenegraph::S
 				uint32_t firstModelIdx = 0;
 				bool first = true;
 				for (const core::UUID &childUUID : node.children()) {
-					scenegraph::SceneGraphNode *child = const_cast<scenegraph::SceneGraphNode *>(sceneGraph.findNodeByUUID(childUUID));
+					const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
 					if (child == nullptr) {
 						continue;
 					}
@@ -815,7 +816,14 @@ void VoxFormat::saveNode(const scenegraph::SceneGraph &sceneGraph, scenegraph::S
 			saveInstance(sceneGraph, node, ctx, parentGroupIdx, layerIdx, iter->second);
 		}
 		for (const core::UUID &childUUID : node.children()) {
-			scenegraph::SceneGraphNode *child = const_cast<scenegraph::SceneGraphNode *>(sceneGraph.findNodeByUUID(childUUID));
+			const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
+			if (child != nullptr) {
+				saveNode(sceneGraph, *child, ctx, parentGroupIdx, layerIdx);
+			}
+		}
+	} else if (node.isLightNode()) {
+		for (const core::UUID &childUUID : node.children()) {
+			const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
 			if (child != nullptr) {
 				saveNode(sceneGraph, *child, ctx, parentGroupIdx, layerIdx);
 			}
@@ -987,13 +995,40 @@ bool VoxFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core:
 		}
 	}
 
-	ogt_vox_sun sun;
-	core_memset(&sun, 0, sizeof(sun));
+	ogt_vox_sun sun{};
+	bool hasDirectionalLight = false;
+	for (auto it = sceneGraph.begin(scenegraph::SceneGraphNodeType::Light); it != sceneGraph.end(); ++it) {
+		const auto &light = scenegraph::toLightNode(*it);
+		if (light.lightType() != scenegraph::LightType::Directional) {
+			continue;
+		}
+		hasDirectionalLight = true;
+		if (!sceneGraph.visibleForFrame(light, 0)) {
+			continue;
+		}
+		const math::Mat4f world = sceneGraph.worldMatrix(light, 0);
+		const math::Vec2f angles = scenegraph::SceneGraphNodeLight::anglesForDirection(math::Vec3f(world[2]));
+		const color::RGBA color = light.lightColor();
+		sun.intensity = light.intensity();
+		sun.rgba = {color.r, color.g, color.b, color.a};
+		sun.area = light.angularRadius() / VoxSunRadiusPerArea;
+		// The VOX sun dictionary stores whole degrees.
+		sun.angle[0] = math::round(angles.x);
+		sun.angle[1] = math::round(angles.y);
+		if (sun.angle[1] == 360.0f) {
+			sun.angle[1] = 0.0f;
+		}
+		const core::String &disk = light.property(scenegraph::PropSunDisk);
+		sun.disk = disk.empty() ? sun.area > 0.0f : disk == "true";
+		output_scene.sun = &sun;
+		break;
+	}
 	const scenegraph::SceneGraphNode &rootNode = sceneGraph.root();
 	const scenegraph::SceneGraphNodeProperties &sunProperties = rootNode.properties();
-	if (sunProperties.hasKey(scenegraph::PropSunIntensity) || sunProperties.hasKey(scenegraph::PropSunColor) ||
-		sunProperties.hasKey(scenegraph::PropSunElevation) || sunProperties.hasKey(scenegraph::PropSunAzimuth) ||
-		sunProperties.hasKey(scenegraph::PropSunArea) || sunProperties.hasKey(scenegraph::PropSunDisk)) {
+	if (!hasDirectionalLight &&
+		(sunProperties.hasKey(scenegraph::PropSunIntensity) || sunProperties.hasKey(scenegraph::PropSunColor) ||
+		 sunProperties.hasKey(scenegraph::PropSunElevation) || sunProperties.hasKey(scenegraph::PropSunAzimuth) ||
+		 sunProperties.hasKey(scenegraph::PropSunArea) || sunProperties.hasKey(scenegraph::PropSunDisk))) {
 		sun.intensity = sunProperties.hasKey(scenegraph::PropSunIntensity) ? rootNode.propertyf(scenegraph::PropSunIntensity) : 1.0f;
 		sun.rgba = {255, 255, 255, 255};
 		sun.area = rootNode.propertyf(scenegraph::PropSunArea);

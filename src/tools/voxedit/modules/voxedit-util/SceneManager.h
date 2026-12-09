@@ -125,6 +125,8 @@ public:
  *
  * @note The data is shared across all viewports.
  */
+enum class ShadingMode : uint8_t;
+
 class SceneManager : public core::DeltaFrameSeconds {
 	friend class LUAApiListener;
 	friend class CreateReferenceButton;
@@ -702,17 +704,15 @@ public:
 	 * @param[in] mode Only a successful project save updates the project path and clears unsaved changes.
 	 */
 	bool save(const io::FileDescription &file, SceneSaveMode mode = SceneSaveMode::ByExtension);
-	/** @brief Store current sun cvars on the scene root. UI actions support undo. */
-	bool sceneSaveSun(bool undo = true);
-	/** @brief Apply the scene root's sun properties to the editor and pathtracer cvars. */
-	bool sceneLoadSun();
+	/** @brief Change viewport lighting and shadow mode. */
+	void setShadingMode(ShadingMode mode, bool dirty = true);
 	bool saveSelection(const io::FileDescription &file);
 	/**
 	 * @brief Loads a volume from the given file
 	 * @param[in] file The file to load. The volume format is determined by the file extension.
 	 */
 	bool load(const io::FileDescription &file);
-	bool load(const io::FileDescription &file, const uint8_t *data, size_t size);
+	bool loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size);
 	bool isLoading() const;
 	/**
 	 * @brief Normalized load progress in [0, 1] while @c isLoading() is true.

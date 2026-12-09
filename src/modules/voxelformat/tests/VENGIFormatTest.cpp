@@ -54,7 +54,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 		io::ZipReadStream payload(stream, stream.size());
 		uint32_t version = 0;
 		ASSERT_NE(-1, payload.readUInt32(version));
-		EXPECT_EQ(10u, version);
+		EXPECT_EQ(11u, version);
 	}
 	stream.seek(0);
 	scenegraph::SceneGraph loaded;

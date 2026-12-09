@@ -38,6 +38,9 @@ class PathTracer : public core::NonCopyable {
 private:
 	PathTracerState _state;
 	bool _initialized = false;
+	bool _useSceneSun = false;
+	math::Vec3f _sceneSunDirection{0, 1, 0};
+	math::Vec4f _sceneSun{0, 0, 0, 1};
 	video::Buffer _vbo;
 	int32_t _bufferIndex = -1;
 	int32_t _texIndex = -1;
@@ -74,6 +77,7 @@ private:
 	bool initGpu();
 	void shutdownGpu();
 	bool createScene(const scenegraph::SceneGraph &sceneGraph, const video::Camera *camera);
+	void uploadSceneLights(const scenegraph::SceneGraph &sceneGraph);
 	void setupTraceCamera(const scenegraph::SceneGraph &sceneGraph, const video::Camera *camera);
 	bool createEmptyGpuScene();
 	bool uploadSparseVolume(const SparseGpuVolume &volume, size_t materialCount);
@@ -98,6 +102,8 @@ public:
 		return _state;
 	}
 
+	/** Use the scene's directional lights as the only sun sources. Set before starting. */
+	void useSceneSun() { _useSceneSun = true; }
 	bool init();
 	void shutdown();
 

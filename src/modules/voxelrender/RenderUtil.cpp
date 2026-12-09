@@ -3,8 +3,10 @@
  */
 
 #include "RenderUtil.h"
+#include "color/ColorUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "video/Camera.h"
 #include "math/Quatf.h"
 #include "math/QuatOps.h"
@@ -14,6 +16,40 @@
 #include "math/Scalar.h"
 
 namespace voxelrender {
+
+int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
+					size_t capacity) {
+	int count = 0;
+	for (auto iter = graph.begin(scenegraph::SceneGraphNodeType::Light); iter != graph.end(); ++iter) {
+		const auto &light = scenegraph::toLightNode(*iter);
+		const float intensity = light.intensity();
+		if (intensity <= 0.0f || !graph.visibleForFrame(light, frame)) {
+			continue;
+		}
+		const math::Mat4f world = graph.worldMatrix(light, frame);
+		const math::Vec3f position(world[3]);
+		const math::Vec3f forward = -math::Vec3f(world[2]);
+		const float lengthSquared = math::dot(forward, forward);
+		const scenegraph::LightType type = light.lightType();
+		if (!math::all(math::isfinite(position)) ||
+			(type != scenegraph::LightType::Point && (!math::isfinite(lengthSquared) || lengthSquared <= 0.0f))) {
+			continue;
+		}
+		if ((size_t)count == capacity / 3) {
+			break;
+		}
+		const math::Vec3f direction = type == scenegraph::LightType::Point ? math::Vec3f(0.0f) : math::normalize(forward);
+		const float angle = math::radians(light.coneAngle() * 0.5f);
+		const math::Vec3f radiance = color::srgbToLinear(math::Vec3f(color::fromRGBA(light.lightColor()))) * intensity;
+		const bool directional = type == scenegraph::LightType::Directional;
+		data[count * 3] = math::Vec4f(position, directional ? -1.0f : light.range());
+		data[count * 3 + 1] = math::Vec4f(direction, type == scenegraph::LightType::Spot ? math::max(0.0f, math::cos(angle)) : -1.0f);
+		const float innerCos = directional ? math::cos(math::radians(light.angularRadius())) : math::cos(math::radians(light.innerConeAngle() * 0.5f));
+		data[count * 3 + 2] = math::Vec4f(radiance, innerCos);
+		++count;
+	}
+	return count;
+}
 
 scenegraph::SceneGraphNodeCamera toCameraNode(const video::Camera &camera) {
 	scenegraph::SceneGraphNodeCamera cameraNode;

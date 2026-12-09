@@ -35,7 +35,7 @@ public:
 		  _voxBoxBrowserPanel(voxBoxBrowserPanel) {
 	}
 
-	static void viewportOptions();
+	static void viewportOptions(SceneManager &sceneMgr);
 	static void viewModeOption();
 
 	void init();

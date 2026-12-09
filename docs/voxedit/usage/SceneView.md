@@ -10,6 +10,12 @@ It's also possible to use the play button to loop through all nodes in your scen
 
 Next to these options you can create new nodes - e.g. __model__, __camera__ or __group__ nodes here.
 
+## Lights
+
+New scenes start with a directional **Sun**. Select it in the Inspector to edit its color, intensity, elevation, or azimuth. The **Noon**, **Evening**, and **Morning** presets rotate the selected directional light. The direction is part of the node transform and can be animated.
+
+Scene Mode uses assigned voxel normals for lighting and uses face normals on cubic voxels with no assigned normal. The path tracer shades from voxel geometry at frame zero and computes light-node shadows and illumination from emissive voxels. Both renderers use up to 32 visible light nodes.
+
 ## Particle Editor
 
 Use **File -> New particle** or **File -> Load preset** to add an emitter to the scene, or select an existing emitter in the Scene Graph. The preview stays empty until an emitter is created or selected, and changes apply to the emitter as you edit using the scene's global undo/redo history. **File -> Save** saves the scene to disk.

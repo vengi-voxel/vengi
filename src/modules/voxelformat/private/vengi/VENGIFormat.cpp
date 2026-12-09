@@ -41,7 +41,7 @@
 
 namespace voxelformat {
 
-static constexpr uint32_t VengiVersion = 10;
+static constexpr uint32_t VengiVersion = 11;
 
 static scenegraph::SceneGraphNodeType toNodeType(const core::String &type) {
 	for (int i = 0; i < lengthof(scenegraph::SceneGraphNodeTypeStr); ++i) {
@@ -766,6 +766,10 @@ bool VENGIFormat::loadNode(scenegraph::SceneGraph &sceneGraph, int parent, uint3
 	core::String type;
 	wrapBool(stream.readPascalStringUInt16LE(type))
 	scenegraph::SceneGraphNodeType nodeType = toNodeType(type);
+	if (nodeType == scenegraph::SceneGraphNodeType::Light && version < 11) {
+		Log::error("Unexpected light node in vengi version %u", version);
+		return false;
+	}
 	if (nodeType == scenegraph::SceneGraphNodeType::Max) {
 		Log::error("Could not load node type %s", type.c_str());
 		return false;

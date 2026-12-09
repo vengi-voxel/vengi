@@ -12,7 +12,7 @@ A VENGI file consists of the following main sections:
 
 1. **Magic Number**: A 4-byte identifier `VENG`.
 2. **Zip data**: zlib header (0x78, 0xDA)
-    * **Version**: A 4-byte version number. The current supported version is `10`.
+    * **Version**: A 4-byte version number. The current supported version is `11`.
     * **Scene Graph Data**: Contains information about the scene graph nodes.
 
 ## Node Structure
@@ -70,6 +70,7 @@ Node types are:
 * `Camera`
 * `Point`
 * `ParticleEmitter` (since version 10)
+* `Light` (since version 11)
 
 Each node has the FourCC `ENDN` at its end
 

@@ -44,6 +44,8 @@ layout(std140, binding = 6) uniform u_params {
 	ivec3 u_volumesize;
 	int u_bricksperrow;
 	int u_brickspercol;
+	vec4 u_sceneLightData[96];
+	int u_sceneLightCount;
 };
 
 layout(location = 0) out vec4 o_fragcolor;
@@ -56,6 +58,7 @@ layout(location = 0) out vec4 o_fragcolor;
 #include "_struct.glsl"
 #include "_dda.glsl"
 #include "_sky.glsl"
+#include "_scenelights.glsl"
 #include "_nee.glsl"
 #include "_sobol.glsl"
 #include "_camera.glsl"

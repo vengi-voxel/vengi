@@ -3,17 +3,21 @@
  */
 
 #include "NodeInspectorPanel.h"
+#include "SunAngleSettings.h"
+#include "math/Mat4Ops.h"
 #include "core/TraceScoped.h"
 #include "voxedit-util/modifier/Modifier.h"
 #include "core/ArrayLength.h"
 #include "core/Common.h"
 #include "core/String.h"
+#include "core/StringUtil.h"
 #include "core/collection/DynamicArray.h"
 #include "palette/Palette.h"
 #include "palette/PaletteColorUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
@@ -431,6 +435,49 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 			_sceneMgr->nodeSetOpacity(node.uuid(), opacityPct / 100.0f);
 		}
 		ImGui::TooltipTextUnformatted(_("Fade the whole node without changing voxels"));
+	} else if (node.isLightNode()) {
+		using scenegraph::LightType;
+		using scenegraph::SceneGraphNodeLight;
+		const auto &light = scenegraph::toLightNode(node);
+		auto set = [&](const char *key, const core::String &value) { _sceneMgr->nodeSetProperty(node.uuid(), key, value); };
+		const char *labels[] = {_("Point"), _("Spot"), _("Directional")};
+		int type = (int)light.lightType();
+		if (ImGui::Combo(_("Light type"), &type, labels, lengthof(labels))) {
+			set(SceneGraphNodeLight::TypeProperty, SceneGraphNodeLight::TypeNames[type]);
+		}
+		ImGui::SetItemTooltipUnformatted(_("Point lights emit in all directions. Spot and directional lights follow rotation."));
+		math::Vec4f rgb = color::fromRGBA(light.lightColor());
+		if (ImGui::ColorEdit3(_("Light color"), &rgb.x)) {
+			set(SceneGraphNodeLight::ColorProperty, core::string::toString(color::getRGBA(rgb).rgba));
+		}
+		float intensity = light.intensity();
+		if (ImGui::DragFloat(_("Intensity"), &intensity, 0.1f, 0.0f, 1000000.0f)) {
+			set(SceneGraphNodeLight::IntensityProperty, core::string::toString(intensity));
+		}
+		if (type == (int)LightType::Directional) {
+			float radius = light.angularRadius();
+			if (ImGui::DragFloat(_("Angular radius"), &radius, 0.05f, 0.0f, SceneGraphNodeLight::MaxAngularRadius, _("%.2f deg"))) {
+				set(scenegraph::PropSunArea, core::string::toString(radius));
+			}
+			ImGui::SetItemTooltipUnformatted(_("The first visible directional light with a radius defines the path tracer sun disk."));
+		}
+		float range = light.range();
+		if (type != (int)LightType::Directional) {
+			if (ImGui::DragFloat(_("Range"), &range, 0.1f, 0.0f, 1000000.0f)) {
+				set(SceneGraphNodeLight::RangeProperty, core::string::toString(range));
+			}
+			ImGui::SetItemTooltipUnformatted(_("Set range to zero for no distance cutoff."));
+		}
+		if (type == (int)LightType::Spot) {
+			float angle = light.coneAngle();
+			if (ImGui::DragFloat(_("Cone angle"), &angle, 0.5f, 0.01f, 180.0f, _("%.1f deg"))) {
+				set(SceneGraphNodeLight::ConeAngleProperty, core::string::toString(angle));
+			}
+			float innerAngle = light.innerConeAngle();
+			if (ImGui::DragFloat(_("Inner cone angle"), &innerAngle, 0.5f, 0.0f, angle, _("%.1f deg"))) {
+				set(SceneGraphNodeLight::InnerConeAngleProperty, core::string::toString(innerAngle));
+			}
+		}
 	}
 
 	bool change = false;
@@ -439,6 +486,13 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 
 	const scenegraph::FrameIndex frameIdx = _sceneMgr->currentFrame();
 	scenegraph::KeyFrameIndex keyFrameIdx = node.keyFrameForFrame(frameIdx);
+	math::Vec2f lightAngles;
+	bool lightAimChanged = false;
+	if (node.isLightNode() && scenegraph::toLightNode(node).lightType() == scenegraph::LightType::Directional) {
+		const math::Mat4f world = _sceneMgr->sceneGraph().worldMatrix(node, frameIdx);
+		lightAngles = scenegraph::SceneGraphNodeLight::anglesForDirection(math::Vec3f(world[2]));
+		lightAimChanged = sunAngleSettings(lightAngles);
+	}
 	scenegraph::SceneGraphTransform &transform = node.keyFrame(keyFrameIdx).transform();
 	math::Vec3f matrixTranslation = _localSpace->boolVal() ? transform.localTranslation() : transform.worldTranslation();
 	math::Vec3f matrixScale = _localSpace->boolVal() ? transform.localScale() : transform.worldScale();
@@ -560,7 +614,7 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 		ikConstraintSettings(node);
 	}
 
-	if (change) {
+	if (change || lightAimChanged) {
 		const bool autoKeyFrame = core::getVar(cfg::VoxEditAutoKeyFrame)->boolVal();
 		// check if a new keyframe should get generated automatically
 		if (autoKeyFrame && node.keyFrame(keyFrameIdx).frameIdx != frameIdx) {
@@ -571,7 +625,17 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 				keyFrameIdx = newKeyFrameIdx;
 			}
 		}
-		if (pivotChanged) {
+		if (lightAimChanged) {
+			const auto &current = node.keyFrame(keyFrameIdx).transform();
+			const math::Vec3f scale = current.worldScale();
+			if (scale.z < 0.0f) {
+				lightAngles = {-lightAngles.x, lightAngles.y + 180.0f};
+			}
+			const math::Quatf aim = scenegraph::SceneGraphNodeLight::orientationForAngles(lightAngles);
+			math::Mat4f world = math::scale(math::mat4_cast(aim), scale);
+			world[3] = math::Vec4f(current.worldTranslation(), 1.0f);
+			_sceneMgr->nodeUpdateTransform(node.uuid(), world, keyFrameIdx, false);
+		} else if (pivotChanged) {
 			_sceneMgr->nodeUpdatePivot(node.uuid(), pivot);
 		} else {
 			_sceneMgr->nodeUpdateTransform(node.uuid(), matrixRotation, matrixScale, matrixTranslation, keyFrameIdx,

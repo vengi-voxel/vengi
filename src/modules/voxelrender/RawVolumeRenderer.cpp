@@ -319,6 +319,11 @@ bool RawVolumeRenderer::init(bool normals) {
 	_voxelShaderFragData.diffusecolor = math::Vec3f(0.0f, 0.0f, 0.0f);
 	_voxelShaderFragData.ambientcolor = math::Vec3f(1.0f, 1.0f, 1.0f);
 	_voxelShaderFragData.gamma = _gamma->floatVal();
+	_voxelShaderFragData.sceneLightCount = 0;
+	_voxelShaderFragData.sceneShadowLight = -1;
+	for (math::Vec4f &lightData : _voxelShaderFragData.sceneLightData) {
+		lightData = math::Vec4f(0.0f);
+	}
 
 	_voxelData.create(_voxelShaderFragData);
 	_voxelData.create(_voxelShaderVertData);
@@ -1598,6 +1603,25 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	const int prepareIdx = 1 - _submitFrameIdx;
 	prepareRenderFrame(meshState, camera, _renderFrames[prepareIdx], useOit);
 	_submitFrameIdx = prepareIdx;
+
+	auto &lightData = _voxelShaderFragData.sceneLightData;
+	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights &&
+		renderContext.isSceneMode() && renderContext.sceneGraph != nullptr
+		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData))
+		: 0;
+	_voxelShaderFragData.sceneShadowLight = -1;
+	if (shadow && renderContext.shadowSceneLight) {
+		for (int i = 0; i < _voxelShaderFragData.sceneLightCount; ++i) {
+			if (lightData[i * 3].w < 0.0f) {
+				const math::Vec3f direction = -math::Vec3f(lightData[i * 3 + 1]);
+				const math::Vec3f up = math::abs(direction.y) < 0.99f ? math::up() : math::Vec3f(1, 0, 0);
+				_shadow.setPosition(direction * 1000.0f, math::Vec3f(0.0f), up);
+				_voxelShaderFragData.sceneShadowLight = i;
+				break;
+			}
+		}
+		shadow = _voxelShaderFragData.sceneShadowLight >= 0;
+	}
 
 	_shadowCasterScratch.clear();
 	if (_shadowMap->boolVal()) {

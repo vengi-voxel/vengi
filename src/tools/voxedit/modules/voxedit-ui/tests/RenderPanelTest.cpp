@@ -152,27 +152,6 @@ void RenderPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(math::length(vp->camera().worldPosition() - viewportBefore) < 0.01f);
 	};
 
-	IM_REGISTER_TEST(engine, testCategory(), "shared sun angles")->TestFunc = [=](ImGuiTestContext *ctx) {
-		IM_CHECK(prepareRenderPanel(ctx));
-		_sunAngle->setVal("40.0 180.0 0.0");
-		ctx->Yield(2);
-		auto &params = _pathTracer.state().params;
-		IM_CHECK_EQ(params.sunElevation, 40.0f);
-		IM_CHECK_EQ(params.sunAzimuth, 180.0f);
-		ctx->MenuAction(ImGuiTestAction_Open, "Settings/Lighting");
-		ctx->ItemClick("//$FOCUSED/sunangle/Preset: Morning");
-		ctx->Yield();
-		IM_CHECK_STR_EQ(_sunAngle->strVal().c_str(), "15.00 45.00 0.00");
-		IM_CHECK_EQ(params.sunElevation, 15.0f);
-		IM_CHECK_EQ(params.sunAzimuth, 45.0f);
-		ctx->MenuAction(ImGuiTestAction_Open, "Settings/Lighting");
-		ctx->ItemClick("//$FOCUSED/sunangle/Preset: Evening");
-		ctx->Yield();
-		IM_CHECK_STR_EQ(_sunAngle->strVal().c_str(), "15.00 225.00 0.00");
-		IM_CHECK_EQ(params.sunElevation, 15.0f);
-		IM_CHECK_EQ(params.sunAzimuth, 225.0f);
-	};
-
 	IM_REGISTER_TEST(engine, testCategory(), "gpu preview")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareRenderPanel(ctx));
 		const video::TexturePtr preview = _pathTracer.texture();

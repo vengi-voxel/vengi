@@ -7,7 +7,6 @@ flat in uint v_flags;
 #include "_shared.glsl"
 #define CUBICSHADOWRECEIVER
 #include "_sharedfrag.glsl"
-#include "_tonemapping.glsl"
 
 vec4 calcColor(void) {
 	vec3 normal;

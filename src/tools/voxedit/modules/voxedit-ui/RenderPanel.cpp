@@ -4,7 +4,6 @@
 
 #include "RenderPanel.h"
 #include "core/TraceScoped.h"
-#include "SunAngleSettings.h"
 #include "app/Async.h"
 #include "core/ArrayLength.h"
 #include "core/ProgressScope.h"
@@ -47,39 +46,14 @@ static const char *BackgroundItems[] = {"Sky", "Solid", "Transparent"};
 } // namespace
 
 bool RenderPanel::init() {
-	_sunAngle = core::getVar(cfg::VoxEditSunAngle);
+	_pathTracer.useSceneSun();
 	return _pathTracer.init();
 }
 
-void RenderPanel::applySceneSun() {
-	if (!_sunAngle) {
-		return;
-	}
-	math::Vec3f sunAngle(35.0f, 135.0f, 0.0f);
-	_sunAngle->vec3Val(&sunAngle[0]);
-	voxelpathtracer::PathTracerState &state = _pathTracer.state();
-	voxelpathtracer::PathTracerParams &params = state.params;
-	if (math::abs(params.sunElevation - sunAngle.x) > 0.01f || math::abs(params.sunAzimuth - sunAngle.y) > 0.01f) {
-		params.sunElevation = sunAngle.x;
-		params.sunAzimuth = sunAngle.y;
-		voxelpathtracer::PathTracerConfig::saveParams(params);
-		_pathTracer.resetAccumulation();
-	}
-}
-
-void RenderPanel::renderSettings(const scenegraph::SceneGraph &sceneGraph) {
-	voxelpathtracer::PathTracerState &pstate = _pathTracer.state();
-	voxelpathtracer::PathTracerParams &state = pstate.params;
-	const voxelpathtracer::PathTracerParams previous = state;
+void RenderPanel::renderSettings() {
+	voxelpathtracer::PathTracerParams &state = _pathTracer.state().params;
 	// Pick up Options panel / -set changes before editing the live params.
 	voxelpathtracer::PathTracerConfig::loadParams(state);
-	applySceneSun();
-	if (previous.sunElevation != state.sunElevation || previous.sunAzimuth != state.sunAzimuth ||
-		previous.sunIntensity != state.sunIntensity || previous.sunSoftness != state.sunSoftness || previous.sunColor != state.sunColor)
-		_pathTracer.resetAccumulation();
-	const float sunIntensity = state.sunIntensity;
-	const float sunSoftness = state.sunSoftness;
-	const math::Vec3f sunColor = state.sunColor;
 	int changed = 0;
 
 	const float itemWidth = ImGui::GetFontSize() * 10.0f;
@@ -148,23 +122,7 @@ void RenderPanel::renderSettings(const scenegraph::SceneGraph &sceneGraph) {
 	}
 
 	if (ImGui::BeginIconMenu(ICON_LC_SUN, _("Lighting"))) {
-		if (sunAngleSettings(_sunAngle, true)) {
-			applySceneSun();
-			_sceneMgr->markDirty();
-			++changed;
-		}
-		ImGui::Separator();
 		ImGui::PushItemWidth(itemWidth);
-		changed += ImGui::SliderFloat(_("Sun intensity"), &state.sunIntensity, 0.0f, 10.0f);
-		changed += ImGui::SliderFloat(_("Sun softness"), &state.sunSoftness, 0.05f, 20.0f);
-		ImGui::TooltipTextUnformatted(_("Sun disk size in degrees."));
-		changed += ImGui::ColorEdit3(_("Sun color"), &state.sunColor.x);
-		voxelpathtracer::PathTracerConfig::saveParams(state);
-		if (sceneSunSettings(*_sceneMgr.get())) {
-			voxelpathtracer::PathTracerConfig::loadParams(state);
-			applySceneSun();
-			++changed;
-		}
 		changed += ImGui::ColorEdit3(_("Sky top"), &state.skyTop.x);
 		changed += ImGui::ColorEdit3(_("Sky horizon"), &state.skyHorizon.x);
 		changed += ImGui::SliderFloat(_("Sky intensity"), &state.skyIntensity, 0.0f, 4.0f);
@@ -185,17 +143,15 @@ void RenderPanel::renderSettings(const scenegraph::SceneGraph &sceneGraph) {
 
 	// Keep cvars in sync even for post-process-only tweaks that do not reset accumulation.
 	voxelpathtracer::PathTracerConfig::saveParams(state);
-	if (sunIntensity != state.sunIntensity || sunSoftness != state.sunSoftness || sunColor != state.sunColor)
-		_sceneMgr->markDirty();
 	if (changed > 0) {
 		_pathTracer.resetAccumulation();
 	}
 }
 
-void RenderPanel::renderMenuBar(const scenegraph::SceneGraph &sceneGraph) {
+void RenderPanel::renderMenuBar() {
 	if (ImGui::BeginMenuBar()) {
 		if (ImGui::BeginIconMenu(ICON_LC_SETTINGS, _("Settings"))) {
-			renderSettings(sceneGraph);
+			renderSettings();
 			ImGui::EndMenu();
 		}
 		if (_currentSample > 0) {
@@ -429,8 +385,7 @@ void RenderPanel::update(const char *id, const scenegraph::SceneGraph &sceneGrap
 		return;
 	}
 
-	renderMenuBar(sceneGraph);
-	applySceneSun();
+	renderMenuBar();
 
 	ensureTraceCamera(sceneGraph);
 

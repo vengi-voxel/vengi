@@ -113,6 +113,9 @@ public:
 	bool isReferenceable() const;
 	bool isAnyModelNode() const;
 	bool isCameraNode() const;
+	bool isLightNode() const {
+		return _type == SceneGraphNodeType::Light;
+	}
 	bool isModelNode() const;
 	bool isGroupNode() const;
 	bool isRootNode() const;

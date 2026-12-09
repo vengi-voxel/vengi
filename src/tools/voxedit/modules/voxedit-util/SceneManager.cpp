@@ -8,6 +8,7 @@
 #include "modifier/brush/PaintBrush.h"
 #include "modifier/brush/SelectBrush.h"
 #include "voxedit-util/AddNodePreview.h"
+#include "voxedit-util/ShadingMode.h"
 #include "sound/SoundManager.h"
 #include "voxelrender/CameraMovement.h"
 
@@ -52,6 +53,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -73,6 +75,7 @@
 #include "voxelformat/Format.h"
 #include "voxelformat/FormatConfig.h"
 #include "voxelpathtracer/PathTracerConfig.h"
+#include "voxelpathtracer/PathTracerState.h"
 #include "voxelformat/VolumeFormat.h"
 #include "voxelformat/private/vengi/VENGIFormat.h"
 #include "voxelgenerator/LSystem.h"
@@ -794,74 +797,81 @@ bool SceneManager::saveModels(const core::String& dir) {
 	return state;
 }
 
-bool SceneManager::sceneSaveSun(bool undo) {
-	if (isLocked())
-		return false;
-	scenegraph::SceneGraphNode settings(scenegraph::SceneGraphNodeType::Group);
-	if (const auto sunAngleVar = core::findVar(cfg::VoxEditSunAngle)) {
-		math::Vec3f sunAngle;
-		sunAngleVar->vec3Val(&sunAngle[0]);
-		settings.setProperty(scenegraph::PropSunElevation, sunAngle.x);
-		settings.setProperty(scenegraph::PropSunAzimuth, sunAngle.y);
+void SceneManager::setShadingMode(ShadingMode mode, bool dirty) {
+	if (const auto shadingMode = core::findVar(cfg::VoxEditShadingMode)) {
+		shadingMode->setVal((int)mode);
 	}
-	settings.setProperty(scenegraph::PropSunIntensity, core::getVar(cfg::PathTracerSunIntensity)->floatVal());
-	settings.setProperty(scenegraph::PropSunArea, core::getVar(cfg::PathTracerSunSoftness)->floatVal());
-	math::Vec3f sunColor;
-	core::getVar(cfg::PathTracerSunColor)->vec3Val(&sunColor[0]);
-	settings.setProperty(scenegraph::PropSunColor, color::getRGB(sunColor));
-	if (const auto shadingMode = core::findVar(cfg::VoxEditShadingMode))
-		settings.setProperty(scenegraph::PropSunShadows, shadingMode->intVal() == 2);
-	auto &root = _sceneGraph.node(_sceneGraph.root().id());
-	bool changed = false;
-	for (const auto &entry : settings.properties()) {
-		changed |= root.property(entry->key) != entry->value;
+	if (const auto renderShadow = core::findVar(cfg::VoxEditRendershadow)) {
+		renderShadow->setVal(usesSunShadows(mode));
 	}
-	if (!changed)
-		return false;
-	for (const auto &entry : settings.properties())
-		root.setProperty(entry->key, entry->value);
-	if (undo) {
-		_mementoHandler->markNodePropertyChange(_sceneGraph, root);
+	if (dirty) {
 		markDirty();
 	}
-	return true;
 }
 
-bool SceneManager::sceneLoadSun() {
-	const auto &root = _sceneGraph.root();
-	if (!root.property(scenegraph::PropSunElevation).empty() || !root.property(scenegraph::PropSunAzimuth).empty()) {
-		math::Vec3f angle;
-		angle = math::Vec3f(35.0f, 135.0f, 0.0f);
-		const auto sunAngleVar = core::findVar(cfg::VoxEditSunAngle);
-		if (sunAngleVar)
-			sunAngleVar->vec3Val(&angle[0]);
-		if (!root.property(scenegraph::PropSunElevation).empty())
-			angle.x = root.propertyf(scenegraph::PropSunElevation);
-		if (!root.property(scenegraph::PropSunAzimuth).empty())
-			angle.y = root.propertyf(scenegraph::PropSunAzimuth);
-		if (sunAngleVar)
-			sunAngleVar->setVal(core::String::format("%.9g %.9g 0", angle.x, angle.y));
-		core::getVar(cfg::PathTracerSunElevation)->setVal(angle.x);
-		core::getVar(cfg::PathTracerSunAzimuth)->setVal(angle.y);
+static bool hasDirectionalLight(const scenegraph::SceneGraph &graph) {
+	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Light); it != graph.end(); ++it) {
+		if (scenegraph::toLightNode(*it).lightType() == scenegraph::LightType::Directional) {
+			return true;
+		}
 	}
-	if (!root.property(scenegraph::PropSunIntensity).empty())
-		core::getVar(cfg::PathTracerSunIntensity)->setVal(root.propertyf(scenegraph::PropSunIntensity));
-	if (!root.property(scenegraph::PropSunArea).empty())
-		core::getVar(cfg::PathTracerSunSoftness)->setVal(root.propertyf(scenegraph::PropSunArea));
-	if (!root.property(scenegraph::PropSunColor).empty()) {
-		const math::Vec4f c = color::fromRGBA(color::fromHex(root.property(scenegraph::PropSunColor).c_str()));
-		core::getVar(cfg::PathTracerSunColor)->setVal(core::String::format("%.9g %.9g %.9g", c.r, c.g, c.b));
+	return false;
+}
+
+static void addSun(scenegraph::SceneGraph &graph) {
+	const auto &settings = graph.root();
+	math::Vec3f defaultAngles(35.0f, 135.0f, 0.0f);
+	math::Vec3f defaultColor(0.7f);
+	if (const auto var = core::findVar(cfg::VoxEditSunAngle)) {
+		var->vec3Val(&defaultAngles[0]);
 	}
-	if (!root.property(scenegraph::PropSunShadows).empty()) {
-		const bool shadows = root.property(scenegraph::PropSunShadows) == "true";
-		if (const auto shadingMode = core::findVar(cfg::VoxEditShadingMode))
-			shadingMode->setVal(shadows ? 2 : 1);
-		if (const auto renderShadow = core::findVar(cfg::VoxEditRendershadow))
-			renderShadow->setVal(shadows);
+	if (const auto var = core::findVar(cfg::VoxEditDiffuseColor)) {
+		var->vec3Val(&defaultColor[0]);
 	}
-	return !root.property(scenegraph::PropSunElevation).empty() || !root.property(scenegraph::PropSunAzimuth).empty() ||
-		   !root.property(scenegraph::PropSunIntensity).empty() || !root.property(scenegraph::PropSunColor).empty() ||
-		   !root.property(scenegraph::PropSunArea).empty() || !root.property(scenegraph::PropSunShadows).empty();
+	const auto number = [&](const char *key, float fallback) {
+		const float v = settings.property(key).empty() ? fallback : settings.propertyf(key);
+		return math::isfinite(v) ? v : fallback;
+	};
+	const voxelpathtracer::PathTracerParams defaults;
+	const math::Vec2f angles(math::clamp(number(scenegraph::PropSunElevation, defaultAngles.x), -90.0f, 90.0f),
+							math::mod(number(scenegraph::PropSunAzimuth, defaultAngles.y), 360.0f));
+	const core::String &storedColor = settings.property(scenegraph::PropSunColor);
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setName(_("Sun"));
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.setLightColor(storedColor.empty() ? color::getRGBA(math::Vec4f(defaultColor, 1.0f))
+										 : color::fromHex(storedColor.c_str()));
+	sun.setIntensity(number(scenegraph::PropSunIntensity, defaults.sunIntensity));
+	sun.setAngularRadius(number(scenegraph::PropSunArea, defaults.sunSoftness));
+	sun.transform(0).setLocalOrientation(scenegraph::SceneGraphNodeLight::orientationForAngles(angles));
+	const voxel::Region region = graph.sceneRegion();
+	if (region.isValid()) {
+		math::Vec3f position(region.getCenter());
+		position.y = region.getUpperY() + 2.0f;
+		sun.transform(0).setLocalTranslation(position);
+	}
+	if (graph.emplace(core::move(sun)) != InvalidNodeId) {
+		graph.updateTransforms();
+	}
+}
+
+static void convertLegacySun(scenegraph::SceneGraph &graph, bool addDefault) {
+	const auto &root = graph.root();
+	constexpr const char *legacyKeys[] = {scenegraph::PropSunElevation, scenegraph::PropSunAzimuth,
+										  scenegraph::PropSunColor, scenegraph::PropSunIntensity, scenegraph::PropSunArea};
+	bool legacy = false;
+	for (const char *key : legacyKeys) {
+		legacy |= !root.property(key).empty();
+	}
+	if ((legacy || addDefault) && !hasDirectionalLight(graph)) {
+		addSun(graph);
+	}
+	if (legacy && hasDirectionalLight(graph)) {
+		auto &properties = graph.node(graph.root().id()).properties();
+		for (const char *key : legacyKeys) {
+			properties.remove(key);
+		}
+	}
 }
 
 bool SceneManager::save(const io::FileDescription &file, SceneSaveMode mode) {
@@ -903,7 +913,10 @@ bool SceneManager::writeScene(const io::FileDescription &file) {
 		Log::debug("No filename given for saving");
 		return false;
 	}
-	sceneSaveSun(false);
+	if (const auto shadingMode = core::findVar(cfg::VoxEditShadingMode)) {
+		const ShadingMode mode = shadingModeFromValue(shadingMode->intVal());
+		_sceneGraph.node(_sceneGraph.root().id()).setProperty(SceneShadingModeProperty, (uint32_t)mode);
+	}
 	voxelformat::SaveContext saveCtx;
 	saveCtx.thumbnailCreator = voxelrender::volumeThumbnail;
 	const io::ArchivePtr &archive = io::openFilesystemArchive(_filesystem);
@@ -1007,7 +1020,7 @@ bool SceneManager::load(const io::FileDescription& file) {
 	return true;
 }
 
-bool SceneManager::load(const io::FileDescription& file, const uint8_t *data, size_t size) {
+bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size) {
 	if (isLocked() || isLoading()) {
 		return false;
 	}
@@ -1015,7 +1028,11 @@ bool SceneManager::load(const io::FileDescription& file, const uint8_t *data, si
 	io::MemoryArchivePtr archive = io::openMemoryArchive();
 	archive->add(file.name, data, size);
 	voxelformat::LoadContext loadCtx;
-	return voxelformat::loadFormat(file, archive, newSceneGraph, loadCtx) && loadSceneGraph(core::move(newSceneGraph));
+	if (!voxelformat::loadFormat(file, archive, newSceneGraph, loadCtx)) {
+		return false;
+	}
+	convertLegacySun(newSceneGraph, true);
+	return loadSceneGraph(core::move(newSceneGraph));
 }
 
 void SceneManager::setMousePos(int x, int y) {
@@ -3507,7 +3524,8 @@ void SceneManager::onNewNodeAdded(int newNodeId, bool isChildren) {
 			if (!isChildren) {
 				nodeActivate(newNodeId);
 			}
-		} else if (!isChildren && (node->isPointNode() || node->isParticleEmitterNode() || node->isCameraNode())) {
+		} else if (!isChildren &&
+				   (node->isPointNode() || node->isParticleEmitterNode() || node->isCameraNode() || node->isLightNode())) {
 			nodeActivate(newNodeId);
 		}
 	}
@@ -3544,7 +3562,16 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 		core_trace_scoped(LoadSceneGraphAssign);
 		_sceneGraph = core::move(sceneGraph);
 	}
-	sceneLoadSun();
+	convertLegacySun(_sceneGraph, false);
+	const auto &root = _sceneGraph.root();
+	const core::String &storedMode = root.property(SceneShadingModeProperty);
+	const int mode = storedMode.toInt();
+	if (!storedMode.empty() && mode >= 0 && mode <= LegacyShadowsAndLightsMode) {
+		setShadingMode(shadingModeFromValue(mode), false);
+	} else if (!root.property(scenegraph::PropSunShadows).empty()) {
+		setShadingMode(root.property(scenegraph::PropSunShadows) == "true" ? ShadingMode::Shadows : ShadingMode::Lit,
+					   false);
+	}
 	{
 		core_trace_scoped(LoadSceneGraphRendererClear);
 		_sceneRenderer->clear();
@@ -3557,13 +3584,14 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 	const bool hasParticleEmitters = !_sceneGraph.empty(scenegraph::SceneGraphNodeType::ParticleEmitter);
 	if (nodesAdded == 0) {
 		const int modelSize = 128;
-		if (_sceneGraph.empty(scenegraph::SceneGraphNodeType::Point) && !hasParticleEmitters) {
+		if (_sceneGraph.empty(scenegraph::SceneGraphNodeType::Point) && !hasParticleEmitters &&
+			_sceneGraph.empty(scenegraph::SceneGraphNodeType::Light)) {
 			Log::warn("Failed to load any model volumes");
 			const voxel::Region &region = voxel::Region::fromSize(modelSize);
 			newScene(true, "", region);
 			return false;
 		} else {
-			// only found points or particle emitters, let's create a new model node to please the editor
+			// The editor needs a model even when the file only contains non-model nodes.
 			addModelChild("", modelSize, modelSize, modelSize);
 		}
 	}
@@ -3677,6 +3705,18 @@ uint64_t SceneManager::calculateHash() const {
 	}
 	for (const auto &e : _sceneGraph.nodes()) {
 		const scenegraph::SceneGraphNode &node = e->value;
+		if (node.isLightNode()) {
+			if (_sceneGraph.visibleForFrame(node, 0)) {
+				mix((uint64_t)node.id());
+				const auto world = _sceneGraph.worldMatrix(node);
+				mix(core::hash(math::value_ptr(world), sizeof(world)));
+				for (const auto &property : node.properties()) {
+					mix(core::hash(property->key.c_str()));
+					mix(core::hash(property->value.c_str()));
+				}
+			}
+			continue;
+		}
 		if (!node.isAnyModelNode() || !node.visible()) {
 			continue;
 		}
@@ -3795,6 +3835,7 @@ bool SceneManager::newScene(bool force, const core::String &name, voxel::RawVolu
 		Log::error("Failed to add empty volume to new scene graph");
 		return false;
 	}
+	addSun(_sceneGraph);
 	setReferencePosition(v->region().getLowerCenter());
 	resetSceneState();
 	_sceneFile.clear();
@@ -4135,7 +4176,8 @@ void SceneManager::construct() {
 	core::Var::registerVar(voxEditShowBones);
 	const core::VarDef voxEditRendershadow(cfg::VoxEditRendershadow, false, N_("Render shadows"), N_("Render with shadows - make sure to set the scene lighting up properly"));
 	core::Var::registerVar(voxEditRendershadow);
-	const core::VarDef voxEditShadingMode(cfg::VoxEditShadingMode, 1, 0, 2, N_("Shading mode"), N_("Shading mode: 0=Unlit (pure colors), 1=Lit (no shadows), 2=Shadows"));
+	const core::VarDef voxEditShadingMode(cfg::VoxEditShadingMode, 1, 0, (int)ShadingMode::Max - 1, N_("Shading mode"),
+										  N_("Shading mode: 0=Unlit, 1=Lit, 2=Shadows, 3=Shadows + Lights"));
 	core::Var::registerVar(voxEditShadingMode);
 	const core::VarDef voxEditAnimationSpeed(cfg::VoxEditAnimationSpeed, 100, N_("Model animation speed"), N_("Millisecond delay between frames hide/unhide when using the scene graph panel play button to animate the models in the scene"));
 	core::Var::registerVar(voxEditAnimationSpeed);
@@ -5259,6 +5301,33 @@ void SceneManager::construct() {
 			const int id = args.intVal("depth", ih);
 			addModelChild(name, iw, ih, id);
 		}).setHelp(_("Add a new model node to the current active node (with a given name and width, height, depth)"));
+
+	command::Command::registerCommand("lightadd")
+		.addArg({"type", command::ArgType::String, true, "point", "Light type: point, spot, or directional"})
+		.addArg({"nodeid", command::ArgType::String, true, "", "Parent node ID or UUID"})
+		.addArg({"name", command::ArgType::String, true, "", "Light name"})
+		.setHandler([this](const command::CommandArgs &args) {
+			using scenegraph::LightType;
+			using scenegraph::SceneGraphNodeLight;
+			const core::String &typeName = args.str("type");
+			LightType type = LightType::Max;
+			for (int i = 0; i < lengthof(SceneGraphNodeLight::TypeNames); ++i) {
+				if (typeName == SceneGraphNodeLight::TypeNames[i]) {
+					type = (LightType)i;
+					break;
+				}
+			}
+			if (type == LightType::Max) {
+				Log::error("Unknown light type '%s'", typeName.c_str());
+				return;
+			}
+			SceneGraphNodeLight light;
+			light.setLightType(type);
+			light.setName(args.str("name").empty() ? _("Light") : args.str("name").c_str());
+			light.transform().setLocalTranslation(math::Vec3f(referencePosition()) + math::Vec3f(0.0f, 4.0f, 0.0f));
+			light.transform().setLocalOrientation(math::angleAxis(-math::halfPi, math::Vec3f(1.0f, 0.0f, 0.0f)));
+			moveNodeToSceneGraph(light, toNodeId(args, activeNode()));
+		}).setHelp(_("Add a light node. Point and spot lights start above the reference position"));
 
 	command::Command::registerCommand("modeladd_face")
 		.setHandler([&] (const command::CommandArgs& args) {

@@ -19,12 +19,13 @@
 #include "ui/IconsLucide.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
+#include "voxedit-util/ShadingMode.h"
 #include "voxel/SurfaceExtractor.h"
 #include "voxelrender/RenderUtil.h"
 
 namespace voxedit {
 
-void MenuBar::viewportOptions() {
+void MenuBar::viewportOptions(SceneManager &sceneMgr) {
 	ImGui::IconCheckboxVar(ICON_LC_GRID_3X3, cfg::VoxEditShowgrid);
 	ImGui::IconCheckboxVar(ICON_LC_ROTATE_3D, cfg::VoxEditShowaxis);
 	ImGui::IconCheckboxVar(ICON_LC_LOCK, cfg::VoxEditShowlockedaxis);
@@ -41,16 +42,15 @@ void MenuBar::viewportOptions() {
 	}
 	ImGui::IconCheckboxVar(ICON_LC_BRICK_WALL, cfg::RenderCheckerBoard);
 	ImGui::EndDisabled();
-	const char* shadingModeLabels[] = { _("Unlit"), _("Lit"), _("Shadows") };
 	int currentShadingMode = core::getVar(cfg::VoxEditShadingMode)->intVal();
-	const char* currentLabel = (currentShadingMode >= 0 && currentShadingMode < (int)lengthof(shadingModeLabels)) ?
-		shadingModeLabels[currentShadingMode] : _("Unknown");
+	const char* currentLabel = (currentShadingMode >= 0 && currentShadingMode < (int)lengthof(ShadingModeLabels)) ?
+		_(ShadingModeLabels[currentShadingMode]) : _("Unknown");
 
 	if (ImGui::BeginIconCombo(ICON_LC_SPOTLIGHT, _("Shading"), currentLabel)) {
-		for (int i = 0; i < (int)lengthof(shadingModeLabels); ++i) {
+		for (int i = 0; i < (int)lengthof(ShadingModeLabels); ++i) {
 			const bool isSelected = (currentShadingMode == i);
-			if (ImGui::Selectable(shadingModeLabels[i], isSelected)) {
-				core::getVar(cfg::VoxEditShadingMode)->setVal(i);
+			if (ImGui::Selectable(_(ShadingModeLabels[i]), isSelected)) {
+				sceneMgr.setShadingMode((ShadingMode)i);
 			}
 			if (isSelected) {
 				ImGui::SetItemDefaultFocus();

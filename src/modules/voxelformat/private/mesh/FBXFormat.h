@@ -25,6 +25,7 @@ private:
 	bool saveMeshesBinary(const ChunkMeshes &meshes, const core::String &filename, io::SeekableWriteStream &stream,
 						  const math::Vec3f &scale, bool quad, bool withColor, bool withTexCoords,
 						  const scenegraph::SceneGraph &sceneGraph);
+	bool supportsLights() const override { return true; }
 	bool voxelizeGroups(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
 						const LoadContext &ctx) override;
 	int addNode_r(const ufbx_scene *scene, const ufbx_node *node, const core::String &filename,
@@ -33,7 +34,7 @@ private:
 				  core::IProgress *progress, int meshCount, int &meshIdx) const;
 	int addMeshNode(const ufbx_scene *scene, const ufbx_node *node, const core::String &filename,
 					const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph, int parent,
-					core::IProgress *progress, int meshCount, int &meshIdx) const;
+					const math::Vec3f &scale, core::IProgress *progress, int meshCount, int &meshIdx) const;
 	int addGroupNode(const ufbx_scene *scene, const ufbx_node *node, scenegraph::SceneGraph &sceneGraph,
 					 int parent, const math::Vec3f &scale) const;
 	void importAnimations(const ufbx_scene *scene, scenegraph::SceneGraph &sceneGraph,

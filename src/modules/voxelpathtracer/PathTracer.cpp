@@ -510,9 +510,33 @@ bool PathTracer::uploadPreparedScene(PreparedGpuScene &prepared) {
 	return true;
 }
 
+void PathTracer::uploadSceneLights(const scenegraph::SceneGraph &sceneGraph) {
+	auto &lightData = _paramsUniforms.sceneLightData;
+	int &count = _paramsUniforms.sceneLightCount;
+	count = voxelrender::packSceneLights(sceneGraph, 0, lightData, lengthof(lightData));
+	_sceneSun = {0, 0, 0, 1};
+	if (!_useSceneSun) {
+		return;
+	}
+	// Use the first directional light with a finite disk for environment sampling.
+	for (int i = 0; i < count; ++i) {
+		if (lightData[i * 3].w >= 0.0f || lightData[i * 3 + 2].w >= 1.0f) {
+			continue;
+		}
+		_sceneSunDirection = -math::Vec3f(lightData[i * 3 + 1]);
+		_sceneSun = lightData[i * 3 + 2];
+		--count;
+		for (int j = i * 3; j < count * 3; ++j) {
+			lightData[j] = lightData[j + 3];
+		}
+		break;
+	}
+}
+
 bool PathTracer::createScene(const scenegraph::SceneGraph &sceneGraph, const video::Camera *camera) {
 	core_trace_scoped(PathTracerCreateScene);
 	setupTraceCamera(sceneGraph, camera);
+	uploadSceneLights(sceneGraph);
 	PreparedGpuScene prepared = prepareGpuScene(sceneGraph, maxTextureAxis());
 	return uploadPreparedScene(prepared);
 }
@@ -522,8 +546,9 @@ void PathTracer::tracePass(int samples) {
 	const PathTracerParams &params = _state.params;
 	const math::Mat4f invViewProj = math::inverse(_traceCamera.viewProjectionMatrix());
 	const float elevScale = math::clamp((_state.params.sunElevation + 6.0f) / 12.0f, 0.1f, 1.0f);
-	const math::Vec3f sunColor = color::srgbToLinear(params.sunColor) * (params.sunIntensity * elevScale);
-	const float sunCosAngle = math::cos(math::radians(math::max(params.sunSoftness, 0.05f)));
+	const math::Vec3f sunColor = _useSceneSun ? math::Vec3f(_sceneSun)
+										  : color::srgbToLinear(params.sunColor) * (params.sunIntensity * elevScale);
+	const float sunCosAngle = _useSceneSun ? _sceneSun.w : math::cos(math::radians(math::max(params.sunSoftness, 0.05f)));
 
 	_paramsUniforms.invviewproj = invViewProj;
 	for (int sample = 0; sample < samples; ++sample) {
@@ -537,7 +562,7 @@ void PathTracer::tracePass(int samples) {
 	_paramsUniforms.cameraright = _traceCamera.right();
 	_paramsUniforms.cameraup = _traceCamera.up();
 	_paramsUniforms.cameraforward = _traceCamera.forward();
-	_paramsUniforms.sundir = sunDirection(params);
+	_paramsUniforms.sundir = _useSceneSun ? _sceneSunDirection : sunDirection(params);
 	_paramsUniforms.suncolor = sunColor;
 	_paramsUniforms.skytop = color::srgbToLinear(params.skyTop) * params.skyIntensity;
 	_paramsUniforms.skyhorizon = color::srgbToLinear(params.skyHorizon) * params.skyIntensity;
@@ -730,6 +755,7 @@ bool PathTracer::startPrepared(PreparedGpuScene &&prepared, const scenegraph::Sc
 	}
 	Log::debug("Upload prepared pathtracer scene");
 	setupTraceCamera(sceneGraph, camera);
+	uploadSceneLights(sceneGraph);
 	if (!uploadPreparedScene(prepared)) {
 		return false;
 	}

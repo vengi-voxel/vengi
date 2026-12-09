@@ -25,6 +25,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "voxel/Mesh.h"
 #include "voxel/VoxelVertex.h"
@@ -46,6 +47,58 @@
 #include "math/Scalar.h"
 
 namespace voxelformat {
+
+static bool hasDirectedLight(const scenegraph::SceneGraphNode &node) {
+	return node.isLightNode() && scenegraph::toLightNode(node).lightType() != scenegraph::LightType::Point;
+}
+
+static void convertFbxLightAxes(scenegraph::SceneGraphTransform &transform, bool directedLight,
+								bool parentDirectedLight, bool toFbx) {
+	if (!directedLight && !parentDirectedLight) {
+		return;
+	}
+	const math::Quatf basis = math::angleAxis(toFbx ? math::halfPi : -math::halfPi, math::Vec3f(1, 0, 0));
+	if (directedLight) {
+		// FBX lights point down local -Y. Vengi lights point down local -Z.
+		transform.setLocalOrientation(transform.localOrientation() * basis);
+		const math::Vec3f scale = transform.localScale();
+		transform.setLocalScale({scale.x, scale.z, scale.y});
+	}
+	if (parentDirectedLight) {
+		const math::Quatf inverse = math::conjugate(basis);
+		transform.setLocalTranslation(inverse * transform.localTranslation());
+		transform.setLocalOrientation(inverse * transform.localOrientation());
+	}
+}
+
+static void saveFbxLight(ufbxw_scene *scene, ufbxw_node node, const scenegraph::SceneGraphNodeLight &source,
+						 bool visible, const math::Vec3f &scale) {
+	const scenegraph::LightType type = source.lightType();
+	const ufbxw_light light = ufbxw_create_light(scene, node);
+	if (type == scenegraph::LightType::Directional) {
+		ufbxw_light_set_type(scene, light, UFBXW_LIGHT_DIRECTIONAL);
+	} else if (type == scenegraph::LightType::Spot) {
+		ufbxw_light_set_type(scene, light, UFBXW_LIGHT_SPOT);
+		ufbxw_light_set_inner_angle(scene, light, source.innerConeAngle());
+		ufbxw_light_set_outer_angle(scene, light, source.coneAngle());
+	} else {
+		ufbxw_light_set_type(scene, light, UFBXW_LIGHT_POINT);
+	}
+	const math::Vec3f color = color::srgbToLinear(math::Vec3f(color::fromRGBA(source.lightColor())));
+	ufbxw_light_set_color(scene, light, {color.x, color.y, color.z});
+	ufbxw_light_set_intensity(scene, light, source.intensity() * 100.0);
+	ufbxw_set_bool(scene, light.id, "CastLight", visible);
+	if (type != scenegraph::LightType::Directional) {
+		ufbxw_light_set_decay(scene, light, UFBXW_LIGHT_DECAY_QUADRATIC);
+		const math::Vec3f absScale = math::abs(scale);
+		const float range = source.range() * math::max(absScale.x, math::max(absScale.y, absScale.z));
+		if (range > 0.0f) {
+			ufbxw_set_bool(scene, light.id, "EnableFarAttenuation", true);
+			ufbxw_set_real(scene, light.id, "FarAttenuationStart", range * 0.8f);
+			ufbxw_set_real(scene, light.id, "FarAttenuationEnd", range);
+		}
+	}
+}
 
 bool FBXFormat::saveMeshes(const core::Map<int, int> &, const scenegraph::SceneGraph &sceneGraph,
 						   const ChunkMeshes &meshes, const core::String &filename, const io::ArchivePtr &archive,
@@ -115,10 +168,13 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 	}
 
 	const int fps = 30;
+	ufbxw_scene_set_time_mode(ws, UFBXW_TIME_MODE_30_FPS);
+	// Keep model transforms in the hierarchy when lights can inherit them.
+	const bool preserveHierarchy = !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light);
 
 	// Recursive function to create nodes
 	const auto createNodes = [&](const auto &self, const scenegraph::SceneGraphNode &sgNode,
-								 ufbxw_node parentWNode) -> void {
+								 ufbxw_node parentWNode, bool parentDirectedLight) -> void {
 		ufbxw_node wNode = ufbxw_create_node(ws);
 		ufbxw_set_name(ws, wNode.id, sgNode.name().c_str());
 		if (parentWNode.id != 0) {
@@ -133,21 +189,27 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 			int mi = -1;
 			meshNodeMap.get(sgNode.id(), mi);
 			if (mi >= 0) {
-				meshAppliesTransform = meshes[mi].applyTransform;
+				meshAppliesTransform = meshes[mi].applyTransform && !preserveHierarchy;
 			}
 		}
 
 		const scenegraph::KeyFrameIndex kfIdx = 0;
 		const scenegraph::SceneGraphTransform &transform = sgNode.transform(kfIdx);
+		const bool directedLight = hasDirectedLight(sgNode);
 		if (!meshAppliesTransform) {
-			const math::Vec3f &t = transform.localTranslation();
-			const math::Quatf &r = transform.localOrientation();
-			const math::Vec3f &s = transform.localScale();
+			scenegraph::SceneGraphTransform pose = transform;
+			convertFbxLightAxes(pose, directedLight, parentDirectedLight, true);
+			const math::Vec3f &t = pose.localTranslation();
+			const math::Quatf &r = pose.localOrientation();
+			const math::Vec3f &s = pose.localScale();
 			ufbxw_node_set_translation(ws, wNode, {t.x, t.y, t.z});
 			ufbxw_node_set_rotation_quat(ws, wNode, {r.x, r.y, r.z, r.w}, UFBXW_ROTATION_ORDER_XYZ);
 			ufbxw_node_set_scaling(ws, wNode, {s.x, s.y, s.z});
 		}
 		ufbxw_node_set_visibility(ws, wNode, sgNode.visible());
+		if (sgNode.isLightNode()) {
+			saveFbxLight(ws, wNode, scenegraph::toLightNode(sgNode), sceneGraph.visibleForFrame(sgNode, 0), scale);
+		}
 
 		// Attach mesh
 		int meshIdx = -1;
@@ -164,7 +226,7 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 					continue;
 				}
 				const voxel::VoxelVertex *vertices = vmesh->getRawVertexData();
-				const math::Mat3f normalMatrix = meshExt.normalMatrix(transform, scale);
+				const math::Mat3f normalMatrix = preserveHierarchy ? math::Mat3f(1.0f) : meshExt.normalMatrix(transform, scale);
 				const voxel::IndexType *indices = vmesh->getRawIndexData();
 
 				ufbxw_mesh wMesh = ufbxw_create_mesh(ws);
@@ -173,12 +235,16 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 				core::DynamicArray<ufbxw_vec3> verts(nv);
 				for (int j = 0; j < nv; ++j) {
 					math::Vec3f pos;
-					if (meshExt.applyTransform) {
+					if (meshAppliesTransform) {
 						pos = transform.apply(vertices[j].position, meshExt.pivot * meshExt.size);
+					} else if (meshExt.applyTransform) {
+						pos = vertices[j].position + math::Vec3f(vmesh->getOffset()) - meshExt.pivot * meshExt.size;
 					} else {
 						pos = vertices[j].position;
 					}
-					pos *= scale;
+					if (!preserveHierarchy) {
+						pos *= scale;
+					}
 					verts[j] = {pos.x, pos.y, pos.z};
 				}
 				ufbxw_mesh_set_vertices(ws, wMesh, ufbxw_copy_vec3_array(ws, verts.data(), nv));
@@ -312,12 +378,14 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 			ufbxw_anim_prop animS = ufbxw_node_animate_scaling(ws, wNode, layer);
 			for (const scenegraph::SceneGraphKeyFrame &kf : kfs) {
 				const ufbxw_ktime time = (ufbxw_ktime)kf.frameIdx * UFBXW_KTIME_SECOND / fps;
-				const math::Vec3f &kt = kf.transform().localTranslation();
+				scenegraph::SceneGraphTransform pose = kf.transform();
+				convertFbxLightAxes(pose, directedLight, parentDirectedLight, true);
+				const math::Vec3f &kt = pose.localTranslation();
 				ufbxw_anim_add_keyframe_vec3(ws, animT, time, {kt.x, kt.y, kt.z}, UFBXW_KEYFRAME_LINEAR);
-				const math::Quatf &kr = kf.transform().localOrientation();
+				const math::Quatf &kr = pose.localOrientation();
 				const math::Vec3f euler = math::degrees(math::eulerAngles(kr));
 				ufbxw_anim_add_keyframe_vec3(ws, animR, time, {euler.x, euler.y, euler.z}, UFBXW_KEYFRAME_LINEAR);
-				const math::Vec3f &ks = kf.transform().localScale();
+				const math::Vec3f &ks = pose.localScale();
 				ufbxw_anim_add_keyframe_vec3(ws, animS, time, {ks.x, ks.y, ks.z}, UFBXW_KEYFRAME_LINEAR);
 			}
 		}
@@ -325,16 +393,22 @@ bool FBXFormat::saveMeshesBinary(const ChunkMeshes &meshes, const core::String &
 		for (const core::UUID &childUUID : sgNode.children()) {
 			const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
 			if (child != nullptr) {
-				self(self, *child, wNode);
+				self(self, *child, wNode, directedLight);
 			}
 		}
 	};
 
 	const scenegraph::SceneGraphNode &root = sceneGraph.root();
+	ufbxw_node exportRoot = ufbxw_null_node;
+	if (preserveHierarchy && scale != math::Vec3f(1.0f)) {
+		exportRoot = ufbxw_create_node(ws);
+		ufbxw_set_name(ws, exportRoot.id, "Scene Scale");
+		ufbxw_node_set_scaling(ws, exportRoot, {scale.x, scale.y, scale.z});
+	}
 	for (const core::UUID &childUUID : root.children()) {
 		const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
 		if (child != nullptr) {
-			createNodes(createNodes, *child, ufbxw_null_node);
+			createNodes(createNodes, *child, exportRoot, false);
 		}
 	}
 
@@ -484,8 +558,10 @@ static color::RGBA _ufbx_to_rgba(const ufbx_material_map &materialMap) {
 
 int FBXFormat::addMeshNode(const ufbx_scene *ufbxScene, const ufbx_node *ufbxNode, const core::String &filename,
 						   const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph, int parent,
-						   core::IProgress *progress, int meshCount, int &meshIdx) const {
+						   const math::Vec3f &scale, core::IProgress *progress, int meshCount, int &meshIdx) const {
 	Log::debug("Add model node");
+	// Keep the mesh's local origin so lights and geometry share its node transform.
+	const bool preserveTransform = ufbxScene->lights.count > 0;
 	ufbx_vec2 ufbxDefaultUV;
 	core_memset(&ufbxDefaultUV, 0, sizeof(ufbxDefaultUV));
 	const ufbx_mesh *ufbxMesh = ufbxNode->mesh;
@@ -692,10 +768,10 @@ int FBXFormat::addMeshNode(const ufbx_scene *ufbxScene, const ufbx_node *ufbxNod
 		core::ProgressRange range(*progress, (float)meshIdx / (float)meshCount,
 								  (float)(meshIdx + 1) / (float)meshCount);
 		range.setText(name.c_str());
-		nodeId = importMesh(name, sceneGraph, core::move(mesh), parent, true, &range);
+		nodeId = importMesh(name, sceneGraph, core::move(mesh), parent, !preserveTransform, &range);
 		++meshIdx;
 	} else {
-		nodeId = importMesh(name, sceneGraph, core::move(mesh), parent, true, progress);
+		nodeId = importMesh(name, sceneGraph, core::move(mesh), parent, !preserveTransform, progress);
 	}
 	if (nodeId < 0) {
 		Log::error("Failed to voxelize node %s", name.c_str());
@@ -704,6 +780,9 @@ int FBXFormat::addMeshNode(const ufbx_scene *ufbxScene, const ufbx_node *ufbxNod
 
 	scenegraph::SceneGraphNode &sceneGraphNode = sceneGraph.node(nodeId);
 	sceneGraphNode.setVisible(ufbxNode->visible);
+	if (preserveTransform) {
+		priv::_ufbx_to_transform(sceneGraphNode.transform(0), ufbxNode->local_transform, scale);
+	}
 
 	for (const ufbx_prop &ufbxProp : ufbxNode->props.props) {
 		if ((ufbxProp.flags & UFBX_PROP_FLAG_NO_VALUE) != 0) {
@@ -760,8 +839,7 @@ void FBXFormat::importAnimations(const ufbx_scene *ufbxScene, scenegraph::SceneG
 		}
 
 		const double timeBegin = bake->key_time_min;
-		const double keyDuration = bake->key_time_max - bake->key_time_min;
-		const scenegraph::FrameIndex maxFrame = (scenegraph::FrameIndex)(keyDuration * fps);
+		const scenegraph::FrameIndex maxFrame = _timeToFrame(bake->key_time_max, timeBegin, fps);
 
 		for (size_t ni = 0; ni < bake->nodes.count; ++ni) {
 			const ufbx_baked_node &bakedNode = bake->nodes.data[ni];
@@ -826,6 +904,8 @@ void FBXFormat::importAnimations(const ufbx_scene *ufbxScene, scenegraph::SceneG
 				transform.setLocalOrientation(priv::_ufbx_to_quat(r));
 				const ufbx_vec3 s = ufbx_evaluate_baked_vec3(bakedNode.scale_keys, time);
 				transform.setLocalScale(priv::_ufbx_to_vec3(s));
+				const auto &parent = sceneGraph.node(sceneGraph.parentId(sceneGraphNode));
+				convertFbxLightAxes(transform, hasDirectedLight(sceneGraphNode), hasDirectedLight(parent), false);
 			}
 		}
 
@@ -873,15 +953,60 @@ int FBXFormat::addCameraNode(const ufbx_scene *ufbxScene, const ufbx_node *ufbxN
 	return sceneGraph.emplace(core::move(camNode), parent);
 }
 
+static scenegraph::LightType fbxLightType(const ufbx_light *light) {
+	if (light == nullptr) {
+		return scenegraph::LightType::Max;
+	}
+	switch (light->type) {
+	case UFBX_LIGHT_POINT:
+		return scenegraph::LightType::Point;
+	case UFBX_LIGHT_SPOT:
+		return scenegraph::LightType::Spot;
+	case UFBX_LIGHT_DIRECTIONAL:
+		return scenegraph::LightType::Directional;
+	default:
+		return scenegraph::LightType::Max;
+	}
+}
+
+static int addFbxLight(const ufbx_node &node, scenegraph::LightType type, scenegraph::SceneGraph &graph,
+					   int parent, const math::Vec3f &scale) {
+	const ufbx_light &source = *node.light;
+	scenegraph::SceneGraphNodeLight light;
+	light.setName(priv::_ufbx_to_string(node.name));
+	light.setLightType(type);
+	light.setIntensity((float)source.intensity);
+	light.setVisible(node.visible && source.cast_light);
+	const math::Vec3f linear = priv::_ufbx_to_vec3(source.color);
+	if (math::all(math::isfinite(linear))) {
+		light.setLightColor(color::getRGBA(math::Vec4f(color::linearToSrgb(math::clamp(linear, 0.0f, 1.0f)), 1.0f)));
+	}
+	if (type != scenegraph::LightType::Directional) {
+		const bool finiteRange = ufbx_find_bool(&source.props, "EnableFarAttenuation", false);
+		const float range = finiteRange ? (float)ufbx_find_real(&source.props, "FarAttenuationEnd", 0.0) : 0.0f;
+		const math::Vec3f absScale = math::abs(scale);
+		light.setRange(range * math::max(absScale.x, math::max(absScale.y, absScale.z)));
+	}
+	if (type == scenegraph::LightType::Spot) {
+		light.setConeAngle((float)source.outer_angle);
+		light.setInnerConeAngle((float)source.inner_angle);
+	}
+	priv::_ufbx_to_transform(light.transform(0), node.local_transform, scale);
+	return graph.emplace(core::move(light), parent);
+}
+
 int FBXFormat::addNode_r(const ufbx_scene *ufbxScene, const ufbx_node *ufbxNode, const core::String &filename,
 						 const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph, int parent,
 						 const math::Vec3f &scale, core::Map<const ufbx_node *, int> &ufbxNodeMap,
 						 core::IProgress *progress, int meshCount, int &meshIdx) const {
 	int nodeId = parent;
+	const scenegraph::LightType lightType = fbxLightType(ufbxNode->light);
 	if (ufbxNode->attrib_type == UFBX_ELEMENT_MESH) {
-		nodeId = addMeshNode(ufbxScene, ufbxNode, filename, archive, sceneGraph, parent, progress, meshCount, meshIdx);
+		nodeId = addMeshNode(ufbxScene, ufbxNode, filename, archive, sceneGraph, parent, scale, progress, meshCount, meshIdx);
 	} else if (ufbxNode->attrib_type == UFBX_ELEMENT_CAMERA) {
 		nodeId = addCameraNode(ufbxScene, ufbxNode, sceneGraph, parent, scale);
+	} else if (lightType != scenegraph::LightType::Max) {
+		nodeId = addFbxLight(*ufbxNode, lightType, sceneGraph, parent, scale);
 	} else {
 		nodeId = addGroupNode(ufbxScene, ufbxNode, sceneGraph, parent, scale);
 	}
@@ -890,6 +1015,10 @@ int FBXFormat::addNode_r(const ufbx_scene *ufbxScene, const ufbx_node *ufbxNode,
 		return nodeId;
 	}
 
+	if (nodeId != parent) {
+		auto &node = sceneGraph.node(nodeId);
+		convertFbxLightAxes(node.transform(0), hasDirectedLight(node), hasDirectedLight(sceneGraph.node(parent)), false);
+	}
 	ufbxNodeMap.put(ufbxNode, nodeId);
 
 	for (const ufbx_node *ufbxChildNode : ufbxNode->children) {
@@ -918,7 +1047,6 @@ static void configureUFBXOpts(ufbx_load_opts &ufbxOpts, const core::String &file
 
 	// TODO: VOXELFORMAT: see issue https://github.com/vengi-voxel/vengi/issues/227
 	ufbxOpts.target_axes = ufbx_axes_right_handed_y_up;
-	ufbxOpts.target_light_axes = ufbxOpts.target_axes;
 	ufbxOpts.target_camera_axes = ufbxOpts.target_axes;
 	ufbxOpts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
 	ufbxOpts.geometry_transform_handling = UFBX_GEOMETRY_TRANSFORM_HANDLING_MODIFY_GEOMETRY_NO_FALLBACK;
@@ -1065,7 +1193,7 @@ bool FBXFormat::voxelizeGroups(const core::String &filename, const io::ArchivePt
 	sceneGraph.setAnimation(DEFAULT_ANIMATION);
 
 	ufbx_free_scene(ufbxScene);
-	return !sceneGraph.empty();
+	return !sceneGraph.empty() || !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light);
 }
 
 image::ImagePtr FBXFormat::loadScreenshot(const core::String &filename, const io::ArchivePtr &archive,

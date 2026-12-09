@@ -26,6 +26,7 @@ namespace voxelformat {
  */
 class GLTFFormat : public MeshFormat {
 private:
+	bool supportsLights() const override { return true; }
 	bool voxelizeGroups(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
 						const LoadContext &ctx) override;
 	int addNode_r(const cgltf_data *data, const cgltf_node *node, const core::String &filename,

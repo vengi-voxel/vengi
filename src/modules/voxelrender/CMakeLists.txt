@@ -26,6 +26,7 @@ set(SRCS_SHADERS
 	shaders/_shared.glsl
 	shaders/_sharedvert.glsl
 	shaders/_sharedfrag.glsl
+	shaders/_scenelights.glsl
 	shaders/_tonemapping.glsl
 	shaders/_random.glsl
 	shaders/_sampling.glsl

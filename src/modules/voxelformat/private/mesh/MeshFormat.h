@@ -140,6 +140,7 @@ protected:
 																		voxel::IndexType, voxel::IndexType)> &callback) const;
 	};
 	using ChunkMeshes = core::DynamicArray<ChunkMeshExt>;
+	virtual bool supportsLights() const { return false; }
 	virtual bool saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const scenegraph::SceneGraph &sceneGraph,
 							const ChunkMeshes &meshes, const core::String &filename, const io::ArchivePtr &archive,
 							const math::Vec3f &scale = math::Vec3f(1.0f), bool quad = false, bool withColor = true,

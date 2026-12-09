@@ -11,16 +11,19 @@
 #include "core/concurrent/Thread.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneUtil.h"
 #include "ui/Style.h"
 #include "voxedit-util/AddNodePreview.h"
 #include "video/ScopedState.h"
 #include "voxedit-util/Config.h"
+#include "voxedit-util/ShadingMode.h"
 #include "voxel/RawVolume.h"
 #include "voxelrender/RawVolumeRenderer.h"
 #include "voxelrender/SceneGraphRenderer.h"
 #include "math/Mat4f.h"
+#include "math/Mat4Ops.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
@@ -39,9 +42,13 @@ bool SceneRenderer::init() {
 	_showAABB = core::getVar(cfg::VoxEditShowaabb);
 	_showBones = core::getVar(cfg::VoxEditShowBones);
 	_renderShadow = core::getVar(cfg::VoxEditRendershadow);
-	const core::VarDef voxEditShadingMode(cfg::VoxEditShadingMode, 1, 0, 2, N_("Shading mode"),
+	const core::VarDef voxEditShadingMode(cfg::VoxEditShadingMode, 1, 0, LegacyShadowsAndLightsMode, N_("Shading mode"),
 										  N_("Shading mode: 0=Unlit, 1=Lit, 2=Shadows"));
 	_shadingMode = core::Var::registerVar(voxEditShadingMode);
+	if (_shadingMode->intVal() == LegacyShadowsAndLightsMode) {
+		_shadingMode->setVal((int)ShadingMode::Shadows);
+		_renderShadow->setVal(true);
+	}
 	_grayInactive = core::getVar(cfg::VoxEditGrayInactive);
 	_hideInactive = core::getVar(cfg::VoxEditHideInactive);
 	const core::VarDef voxEditAmbientColor(cfg::VoxEditAmbientColor, "0.3 0.3 0.3", N_("Ambient color"),
@@ -66,8 +73,52 @@ bool SceneRenderer::init() {
 		Log::error("Failed to initialize the shape renderer");
 		return false;
 	}
+	_shapeBuilder.clear();
+	_shapeBuilder.setColor({1.0f, 0.83f, 0.28f, 1.0f});
+	_shapeBuilder.wireLightBulb({0.6f, 0.64f, 0.69f, 1.0f});
+	_indices.lightBulb = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
 
-	return true;
+	return _indices.lightBulb >= 0 && initLightGuides();
+}
+
+bool SceneRenderer::initLightGuides() {
+	constexpr int segments = 32;
+	_shapeBuilder.setColor({1.0f, 0.83f, 0.28f, 1.0f});
+	for (int i = 0; i < segments; ++i) {
+		const float a = math::twoPi * i / segments;
+		const float b = math::twoPi * (i + 1) / segments;
+		const float x0 = math::cos(a), y0 = math::sin(a);
+		const float x1 = math::cos(b), y1 = math::sin(b);
+		_shapeBuilder.line({x0, y0, 0}, {x1, y1, 0});
+		_shapeBuilder.line({x0, 0, y0}, {x1, 0, y1});
+		_shapeBuilder.line({0, x0, y0}, {0, x1, y1});
+	}
+	_indices.lightRange = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+
+	for (int i = 0; i < segments; ++i) {
+		const float a = math::twoPi * i / segments;
+		const float b = math::twoPi * (i + 1) / segments;
+		const math::Vec3f rim(math::cos(a), math::sin(a), -1.0f);
+		_shapeBuilder.line(rim, {math::cos(b), math::sin(b), -1});
+		if (i % (segments / 4) == 0) {
+			_shapeBuilder.line({0, 0, 0}, rim);
+		}
+	}
+	_indices.lightCone = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+
+	constexpr math::Vec3f arrowOrigins[] = {{-1.25f, -0.65f, 0}, {0, 0.65f, 0}, {1.25f, -0.65f, 0}};
+	for (const math::Vec3f &origin : arrowOrigins) {
+		const math::Vec3f tip = origin + math::Vec3f(0, 0, -5);
+		_shapeBuilder.line(origin, tip);
+		_shapeBuilder.arrow(origin + math::Vec3f(-0.4f, 0, -4), tip, origin + math::Vec3f(0.4f, 0, -4));
+		_shapeBuilder.arrow(origin + math::Vec3f(0, -0.4f, -4), tip, origin + math::Vec3f(0, 0.4f, -4));
+	}
+	_indices.lightArrows = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+	return _indices.lightRange >= 0 && _indices.lightCone >= 0 && _indices.lightArrows >= 0;
 }
 
 const voxel::Region &SceneRenderer::sliceRegion() const {
@@ -101,6 +152,10 @@ void SceneRenderer::shutdown() {
 	_indices.addNodeFace = -1;
 	_indices.addNodePreview = -1;
 	_indices.particleEmitters = -1;
+	_indices.lightBulb = -1;
+	_indices.lightRange = -1;
+	_indices.lightCone = -1;
+	_indices.lightArrows = -1;
 	_addNodePreview.reset();
 }
 
@@ -411,13 +466,10 @@ void SceneRenderer::update() {
 
 	handleCommandBuffer();
 
+	const bool unlit = _shadingMode->intVal() == (int)ShadingMode::Unlit;
 	math::Vec3f val;
 	_ambientColor->vec3Val(&val[0]);
-	_sceneGraphRenderer.setAmbientColor(val);
-	_diffuseColor->vec3Val(&val[0]);
-	_sceneGraphRenderer.setDiffuseColor(val);
-	_sunAngle->vec3Val(&val[0]);
-	_sceneGraphRenderer.setSunAngle(val);
+	_sceneGraphRenderer.setAmbientColor(unlit ? math::Vec3f(1.0f) : val);
 	_sceneGraphRenderer.update(_meshState);
 }
 
@@ -522,9 +574,73 @@ void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const
 	}
 	renderContext.hideInactive = hideInactiveNow;
 	renderContext.grayInactive = grayInactiveNow;
+	const ShadingMode mode = shadingModeFromValue(_shadingMode->intVal());
+	renderContext.enableSceneLights = usesSceneLights(mode);
+	renderContext.shadowSceneLight = renderContext.isSceneMode();
+	math::Vec3f studioDiffuse(0.0f);
+	if (renderContext.isEditMode()) {
+		math::Vec3f angle;
+		_sunAngle->vec3Val(&angle[0]);
+		_sceneGraphRenderer.setSunAngle(angle);
+		if (usesSceneLights(mode)) {
+			_diffuseColor->vec3Val(&studioDiffuse[0]);
+		}
+	}
+	_sceneGraphRenderer.setDiffuseColor(studioDiffuse);
 
 	video::ScopedState depthTest(video::State::DepthTest, true);
 	_sceneGraphRenderer.render(_meshState, renderContext, camera, _renderShadow->boolVal(), false);
+}
+
+void SceneRenderer::renderLightMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera) {
+	const scenegraph::SceneGraph &graph = *renderContext.sceneGraph;
+	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Light); it != graph.end(); ++it) {
+		const auto &light = scenegraph::toLightNode(*it);
+		const bool active = light.id() == graph.activeNode();
+		if ((renderContext.hideInactive && !active) || !graph.visibleForFrame(light, renderContext.frame)) {
+			continue;
+		}
+		const math::Mat4f world = graph.worldMatrix(light, renderContext.frame);
+		const math::Vec3f position(world[3]);
+		if (!math::all(math::isfinite(position))) {
+			continue;
+		}
+		const math::Mat4f marker = math::translate(math::Mat4f(1.0f), position);
+		_shapeRenderer.render(_indices.lightBulb, camera, marker);
+		if (!active) {
+			continue;
+		}
+		const scenegraph::LightType type = light.lightType();
+		if (type == scenegraph::LightType::Point) {
+			if (light.range() > 0.0f) {
+				_shapeRenderer.render(_indices.lightRange, camera, math::scale(marker, math::Vec3f(light.range())));
+			}
+			continue;
+		}
+
+		// The light shines along local -Z, with range measured in world units.
+		const math::Vec3f back(world[2]);
+		const float lengthSquared = math::dot(back, back);
+		if (!math::isfinite(lengthSquared) || lengthSquared <= 0.0f) {
+			continue;
+		}
+		const math::Vec3f z = back / math::sqrt(lengthSquared);
+		const math::Vec3f up = math::abs(z.y) < 0.99f ? math::Vec3f(0, 1, 0) : math::Vec3f(1, 0, 0);
+		const math::Vec3f x = math::normalize(math::cross(up, z));
+		const math::Vec3f y = math::cross(z, x);
+		const math::Mat4f aim(math::Vec4f(x, 0), math::Vec4f(y, 0), math::Vec4f(z, 0), marker[3]);
+		if (type == scenegraph::LightType::Directional) {
+			_shapeRenderer.render(_indices.lightArrows, camera, aim);
+			continue;
+		}
+
+		// The cone is clipped by a spherical range, so rim points lie at that distance from the apex.
+		const float halfAngle = math::radians(light.coneAngle() * 0.5f);
+		const float range = light.range() > 0.0f ? light.range() : 5.0f;
+		const float radius = range * math::sin(halfAngle);
+		const float length = range * math::cos(halfAngle);
+		_shapeRenderer.render(_indices.lightCone, camera, math::scale(aim, {radius, radius, length}));
+	}
 }
 
 void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const video::Camera &camera) {
@@ -553,6 +669,9 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 		}
 		if (_indices.particleEmitters >= 0) {
 			_shapeRenderer.render(_indices.particleEmitters, camera);
+		}
+		if (!renderContext.onlyModels) {
+			renderLightMarkers(renderContext, camera);
 		}
 		if (_addNodePreview.active && _addNodePreview.previewValid) {
 			video::ScopedState depthDepthTest(video::State::DepthTest, false);

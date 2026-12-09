@@ -32,6 +32,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "voxel/Mesh.h"
@@ -87,7 +88,7 @@ static bool writeGltfBuffer(const core::String &filename, const io::ArchivePtr &
 			// BIN chunk (padded to 4 bytes with zeros)
 			uint32_t binLen = (uint32_t)binSize;
 			uint32_t binPadded = (binLen + 3) & ~3u;
-			uint32_t totalLen = 12 + 8 + jsonPadded + 8 + binPadded;
+			uint32_t totalLen = 12 + 8 + jsonPadded + (binLen > 0 ? 8 + binPadded : 0);
 
 			stream->writeUInt32(glbMagic);
 			stream->writeUInt32(glbVersion);
@@ -99,12 +100,13 @@ static bool writeGltfBuffer(const core::String &filename, const io::ArchivePtr &
 			for (uint32_t p = jsonLen; p < jsonPadded; ++p) {
 				stream->writeUInt8(' ');
 			}
-			// BIN chunk
-			stream->writeUInt32(binPadded);
-			stream->writeUInt32(0x004E4942); // "BIN\0"
-			stream->write(binBuf, binLen);
-			for (uint32_t p = binLen; p < binPadded; ++p) {
-				stream->writeUInt8(0);
+			if (binLen > 0) {
+				stream->writeUInt32(binPadded);
+				stream->writeUInt32(0x004E4942); // "BIN\0"
+				stream->write(binBuf, binLen);
+				for (uint32_t p = binLen; p < binPadded; ++p) {
+					stream->writeUInt8(0);
+				}
 			}
 			success = true;
 		}
@@ -114,11 +116,12 @@ static bool writeGltfBuffer(const core::String &filename, const io::ArchivePtr &
 			stream->write(jsonBuf, jsonSize - 1);
 			success = true;
 		}
-		// Write binary buffer
-		const core::String binPath = core::string::replaceExtension(filename, "bin");
-		core::ScopedPtr<io::SeekableWriteStream> binStream(archive->writeStream(binPath));
-		if (binStream) {
-			binStream->write(binBuf, binSize);
+		if (binSize > 0) {
+			const core::String binPath = core::string::replaceExtension(filename, "bin");
+			core::ScopedPtr<io::SeekableWriteStream> binStream(archive->writeStream(binPath));
+			if (binStream) {
+				binStream->write(binBuf, binSize);
+			}
 		}
 	}
 	return success;
@@ -191,6 +194,7 @@ static const char *EXT_VENGI_PROPERTIES = "VENGI_properties";
 static const char *PropGltfPoint = "gltf_point";
 static const char *PropGltfDirectionalLight = "gltf_directional_light";
 static const char *PropGltfSceneSun = "gltf_scene_sun";
+static const char *PropGltfLightHidden = "gltf_light_hidden";
 
 static bool hasSceneSun(const scenegraph::SceneGraphNode &root) {
 	const auto &props = root.properties();
@@ -222,51 +226,64 @@ static void setSunLight(cgltf_light &light, const scenegraph::SceneGraphNode &no
 	}
 }
 
-static void loadDirectionalLight(const cgltf_node *node, scenegraph::SceneGraph &graph,
-								 scenegraph::SceneGraphNode &sgNode) {
-	if (node->light == nullptr || node->light->type != cgltf_light_type_directional) {
-		return;
+static scenegraph::LightType gltfLightType(const cgltf_light *light) {
+	if (light == nullptr) {
+		return scenegraph::LightType::Max;
 	}
-	bool mainSun = true;
-	for (auto iter = graph.beginAll(); iter != graph.end(); ++iter) {
-		const scenegraph::SceneGraphNode &candidate = *iter;
-		if (candidate.id() != sgNode.id() && candidate.property(PropGltfSceneSun) == "true") {
-			mainSun = false;
-			break;
-		}
+	switch (light->type) {
+	case cgltf_light_type_point:
+		return scenegraph::LightType::Point;
+	case cgltf_light_type_spot:
+		return scenegraph::LightType::Spot;
+	case cgltf_light_type_directional:
+		return scenegraph::LightType::Directional;
+	default:
+		return scenegraph::LightType::Max;
 	}
-	sgNode.setProperty(PropGltfDirectionalLight, true);
-	sgNode.setProperty(PropGltfSceneSun, mainSun);
-	sgNode.setProperty(scenegraph::PropSunIntensity, node->light->intensity);
-	const math::Vec3f linear(node->light->color[0], node->light->color[1], node->light->color[2]);
-	const math::Vec3f srgb = color::linearToSrgb(math::clamp(linear, 0.0f, 1.0f));
-	const color::RGBA rgb((uint8_t)math::round(srgb.r * 255.0f), (uint8_t)math::round(srgb.g * 255.0f),
-						  (uint8_t)math::round(srgb.b * 255.0f), 255);
-	sgNode.setProperty(scenegraph::PropSunColor, rgb);
-	if (!mainSun) {
-		return;
+}
+
+static void loadGltfLight(const cgltf_light &source, scenegraph::LightType type, scenegraph::SceneGraphNode &node,
+						  float distanceScale) {
+	scenegraph::SceneGraphNodeLight light;
+	light.setLightType(type);
+	const math::Vec3f linear(source.color[0], source.color[1], source.color[2]);
+	if (math::all(math::isfinite(linear))) {
+		light.setLightColor(color::getRGBA(math::Vec4f(color::linearToSrgb(math::clamp(linear, 0.0f, 1.0f)), 1.0f)));
 	}
-	math::Mat4f world;
-	cgltf_node_transform_world(node, math::value_ptr(world));
-	const math::Vec3f direction = math::Vec3f(world[2]);
-	const float length = math::length(direction);
-	if (!std::isfinite(length) || length < 0.000001f) {
-		return;
+	const bool hidden = node.property(PropGltfLightHidden) == "true";
+	if (!hidden) {
+		light.setIntensity(source.intensity);
 	}
-	scenegraph::SceneGraphNode &root = graph.node(graph.root().id());
-	root.setProperty(scenegraph::PropSunIntensity, node->light->intensity);
-	root.setProperty(scenegraph::PropSunColor, rgb);
-	root.setProperty(scenegraph::PropSunElevation, math::degrees(math::asin(math::clamp(direction.y / length, -1.0f, 1.0f))));
-	float azimuth = math::degrees(math::atan(direction.z, direction.x));
-	if (azimuth < -0.00001f) {
-		azimuth += 360.0f;
-	} else if (azimuth < 0.0f) {
-		azimuth = 0.0f;
+	if (type != scenegraph::LightType::Directional) {
+		light.setRange(source.range * distanceScale);
 	}
-	// Azimuth is undefined at the poles; retain the stored heading when available.
-	if (math::length(math::Vec2f(direction.x, direction.z)) > length * 0.000001f ||
-		root.property(scenegraph::PropSunAzimuth).empty()) {
-		root.setProperty(scenegraph::PropSunAzimuth, azimuth);
+	if (type == scenegraph::LightType::Spot) {
+		light.setConeAngle(math::degrees(source.spot_outer_cone_angle) * 2.0f);
+		light.setInnerConeAngle(math::degrees(source.spot_inner_cone_angle) * 2.0f);
+	}
+	node.setVisible(!hidden);
+	node.properties().remove(PropGltfLightHidden);
+	node.addProperties(light.properties());
+}
+
+static void saveGltfLight(const scenegraph::SceneGraphNodeLight &source, cgltf_light &light) {
+	const scenegraph::LightType type = source.lightType();
+	light.type = cgltf_light_type_point;
+	if (type == scenegraph::LightType::Directional) {
+		light.type = cgltf_light_type_directional;
+	} else if (type == scenegraph::LightType::Spot) {
+		light.type = cgltf_light_type_spot;
+		const float outer = math::min(math::radians(source.coneAngle() * 0.5f), math::halfPi - 1e-6f);
+		light.spot_outer_cone_angle = outer;
+		// glTF requires strictly different cone angles, including for a hard-edged spot.
+		light.spot_inner_cone_angle = math::min(math::radians(source.innerConeAngle() * 0.5f), outer - 1e-6f);
+	}
+	light.range = type == scenegraph::LightType::Directional ? 0.0f : source.range();
+	light.intensity = source.intensity();
+	light.name = const_cast<char *>(source.name().c_str());
+	const math::Vec3f linear = color::srgbToLinear(math::Vec3f(color::fromRGBA(source.lightColor())));
+	for (int i = 0; i < 3; ++i) {
+		light.color[i] = linear[i];
 	}
 }
 
@@ -820,16 +837,24 @@ int GLTFFormat::addNode_r(const cgltf_data *data, const cgltf_node *node, const 
 		}
 	}
 
-	// Non-mesh nodes (and mesh nodes that produced no volume) become groups so hierarchy
-	// and animation targets are preserved - including transform-only leaf joints.
+	const scenegraph::LightType lightType = gltfLightType(node->light);
+	// Keep transform-only nodes, including leaf joints, for hierarchy and animations.
 	if (nodeId == parent) {
 		const char *properties = findExtensionData(node->extensions, node->extensions_count, EXT_VENGI_PROPERTIES);
 		const json::Json props = properties ? json::Json::parse(properties) : json::Json::object();
 		const bool point = !node->light && props.contains(PropGltfPoint) && props.get(PropGltfPoint).str() == "true";
-		scenegraph::SceneGraphNode groupNode(node->camera ? scenegraph::SceneGraphNodeType::Camera :
-			(point ? scenegraph::SceneGraphNodeType::Point : scenegraph::SceneGraphNodeType::Group));
+		using NodeType = scenegraph::SceneGraphNodeType;
+		NodeType type = point ? NodeType::Point : NodeType::Group;
+		if (node->camera) {
+			type = NodeType::Camera;
+		} else if (lightType != scenegraph::LightType::Max) {
+			type = NodeType::Light;
+		}
+		scenegraph::SceneGraphNode groupNode(type);
 		if (node->name) {
 			groupNode.setName(node->name);
+		} else if (node->light && node->light->name) {
+			groupNode.setName(node->light->name);
 		}
 		nodeId = sceneGraph.emplace(core::move(groupNode), parent);
 		if (nodeId == InvalidNodeId) {
@@ -845,7 +870,19 @@ int GLTFFormat::addNode_r(const cgltf_data *data, const cgltf_node *node, const 
 		if (node->camera && sgNode.isCameraNode()) {
 			loadCamera(*node->camera, scenegraph::toCameraNode(sgNode));
 		}
-		loadDirectionalLight(node, sceneGraph, sgNode);
+		if (lightType != scenegraph::LightType::Max) {
+			const math::Vec3f scale = math::abs(sceneInputScale());
+			const float distanceScale = math::max(scale.x, math::max(scale.y, scale.z));
+			if (sgNode.isLightNode()) {
+				loadGltfLight(*node->light, lightType, sgNode, distanceScale);
+			} else {
+				// A glTF node may have a light as well as a mesh or camera.
+				scenegraph::SceneGraphNodeLight light;
+				light.setName(node->light->name ? node->light->name : sgNode.name());
+				loadGltfLight(*node->light, lightType, light, distanceScale);
+				sceneGraph.emplace(core::move(light), nodeId);
+			}
+		}
 	}
 
 	for (cgltf_size ci = 0; ci < node->children_count; ++ci) {
@@ -1337,7 +1374,7 @@ bool GLTFFormat::voxelizeGroups(const core::String &filename, const io::ArchiveP
 
 	cgltf_free(data);
 	core_free(buf);
-	return !sceneGraph.empty();
+	return !sceneGraph.empty() || !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light);
 }
 
 bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const scenegraph::SceneGraph &sceneGraph,
@@ -1363,7 +1400,7 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 			}
 		}
 	}
-	if (totalMeshes == 0) {
+	if (totalMeshes == 0 && sceneGraph.empty(scenegraph::SceneGraphNodeType::Light)) {
 		Log::error("No meshes to export");
 		return false;
 	}
@@ -1414,6 +1451,11 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 			meshInfos.push_back(info);
 		}
 	}
+
+	const bool scaleScene = scale != math::Vec3f(1.0f) && !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light);
+	const math::Vec3f vertexScale = scaleScene ? math::Vec3f(1.0f) : scale;
+	const math::Vec3f absScale = math::abs(scale);
+	const float lightDistanceScale = math::max(absScale.x, math::max(absScale.y, absScale.z));
 
 	// Pre-scan: for meshes with perColorMaterials, determine used colors and per-color index counts
 	// We store indices grouped by color in the buffer (after the original indices)
@@ -1476,13 +1518,13 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 			if (meshExt.applyTransform) {
 				pos += pivotOffset;
 			}
-			pos *= scale;
+			pos *= vertexScale;
 			int off = 0;
 			vBuf[j * stride + off++] = pos.x;
 			vBuf[j * stride + off++] = pos.y;
 			vBuf[j * stride + off++] = pos.z;
 			if (withNormals) {
-				const math::Vec3f normal = math::normalize(mesh->getNormalVector()[j] / scale);
+				const math::Vec3f normal = math::normalize(mesh->getNormalVector()[j] / vertexScale);
 				const int normalOffset = j * stride + stride - 3;
 				vBuf[normalOffset] = normal.x;
 				vBuf[normalOffset + 1] = normal.y;
@@ -1655,9 +1697,10 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 	}
 
 	const int totalNodes = totalMeshes + (int)groupNodeIds.size();
-	// Reserve one extra node for a scene sun that has no corresponding imported light.
-	cgltf_node *nodes = (cgltf_node *)core_malloc((totalNodes + 1) * sizeof(cgltf_node));
-	core_memset(nodes, 0, (totalNodes + 1) * sizeof(cgltf_node));
+	// Reserve extra nodes for a legacy scene sun and an optional export scale parent.
+	const size_t maxNodes = totalNodes + 1 + (scaleScene ? 1 : 0);
+	cgltf_node *nodes = (cgltf_node *)core_malloc(maxNodes * sizeof(cgltf_node));
+	core_memset(nodes, 0, maxNodes * sizeof(cgltf_node));
 	// Allocate children pointer arrays - worst case each node could have totalNodes children
 	cgltf_node ***childrenArrays = (cgltf_node ***)core_malloc(totalNodes * sizeof(cgltf_node **));
 	core_memset(childrenArrays, 0, totalNodes * sizeof(cgltf_node **));
@@ -2165,7 +2208,21 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 			saveCamera(scenegraph::toCameraNode(sgNode), cameras[cameraCount]);
 			nodes[gltfIdx].camera = &cameras[cameraCount++];
 		}
-		if (sgNode.property(PropGltfDirectionalLight) == "true") {
+		if (sgNode.isLightNode()) {
+			const auto &light = scenegraph::toLightNode(sgNode);
+			cgltf_light &gltfLight = lights[lightCount++];
+			saveGltfLight(light, gltfLight);
+			gltfLight.range *= lightDistanceScale;
+			if (!sceneGraph.visibleForFrame(light, 0)) {
+				json::Json props = nodeExtJson[gltfIdx].empty() ? json::Json::object() : json::Json::parse(nodeExtJson[gltfIdx]);
+				props.set(PropGltfLightHidden, "true");
+				props.set(scenegraph::SceneGraphNodeLight::IntensityProperty, core::string::toString(light.intensity()));
+				nodeExtJson[gltfIdx] = props.dump();
+				gltfLight.intensity = 0.0f;
+			}
+			nodes[gltfIdx].light = &gltfLight;
+			exportedSceneSun |= light.lightType() == scenegraph::LightType::Directional;
+		} else if (sgNode.property(PropGltfDirectionalLight) == "true") {
 			const bool mainSun = sgNode.property(PropGltfSceneSun) == "true";
 			setSunLight(lights[lightCount], mainSun && hasSceneSun(sceneGraph.root()) ? sceneGraph.root() : sgNode);
 			nodes[gltfIdx].light = &lights[lightCount++];
@@ -2303,6 +2360,17 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 	core_memset(&gltfScene, 0, sizeof(gltfScene));
 	gltfScene.nodes = sceneNodes;
 	gltfScene.nodes_count = rootIdx;
+	const int unscaledNodeCount = totalNodes + (createSceneSun ? 1 : 0);
+	cgltf_node *scaledRoot = &nodes[unscaledNodeCount];
+	if (scaleScene) {
+		scaledRoot->name = (char *)"Scene Scale";
+		scaledRoot->has_scale = true;
+		core_memcpy(scaledRoot->scale, math::value_ptr(scale), sizeof(scaledRoot->scale));
+		scaledRoot->children = sceneNodes;
+		scaledRoot->children_count = rootIdx;
+		gltfScene.nodes = &scaledRoot;
+		gltfScene.nodes_count = 1;
+	}
 	gltfScene.name = (char *)sceneGraph.root().name().c_str();
 	if (!sceneGraph.node(0).properties().empty()) {
 		sceneExtJson = propertiesToVengiExtensionJson(sceneGraph.node(0).properties());
@@ -2326,7 +2394,7 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 	gltfData.lights = lights.data();
 	gltfData.lights_count = lightCount;
 	gltfData.nodes = nodes;
-	gltfData.nodes_count = totalNodes + (createSceneSun ? 1 : 0);
+	gltfData.nodes_count = unscaledNodeCount + (scaleScene ? 1 : 0);
 	gltfData.scenes = &gltfScene;
 	gltfData.scenes_count = 1;
 	gltfData.scene = &gltfScene;
@@ -2700,6 +2768,11 @@ bool GLTFFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, const sce
 	} else {
 		writeOptions.type = cgltf_file_type_gltf;
 		gltfBuffer.uri = (char *)binFilename.c_str();
+	}
+
+	if (bufferSize == 0) {
+		gltfData.buffers = nullptr;
+		gltfData.buffers_count = 0;
 	}
 
 	// Get JSON size

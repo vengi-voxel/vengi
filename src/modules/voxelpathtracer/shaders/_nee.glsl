@@ -6,7 +6,7 @@ vec3 emitRadiance(vec3 albedo, GpuMaterial mat) {
 	return albedo * scale;
 }
 
-float shadowRay(vec3 rayOrigin, vec3 rayDir, float maxDist) {
+float shadowRay(vec3 rayOrigin, vec3 rayDir, float maxDist, float endTolerance) {
 	rayDir = avoidZero(rayDir);
 	float visibility = 1.0;
 	float walked = 0.0;
@@ -22,7 +22,7 @@ float shadowRay(vec3 rayOrigin, vec3 rayDir, float maxDist) {
 			return visibility;
 		}
 		walked += hitDist;
-		if (walked >= maxDist - 0.51) {
+		if (walked >= maxDist - endTolerance) {
 			return visibility;
 		}
 		if (!indexTransmits(index)) {
@@ -38,6 +38,10 @@ float shadowRay(vec3 rayOrigin, vec3 rayDir, float maxDist) {
 		walked += 1e-3;
 	}
 	return visibility;
+}
+
+float shadowRay(vec3 rayOrigin, vec3 rayDir, float maxDist) {
+	return shadowRay(rayOrigin, rayDir, maxDist, 0.51);
 }
 
 float sunShadow(vec3 rayOrigin, vec3 rayDir) {
@@ -71,6 +75,23 @@ vec3 surfaceBrdf(vec3 viewDir, vec3 lightDir, vec3 normal, vec3 albedo, float ro
 		return diffuse;
 	}
 	return diffuse + (evalBrdf(viewDir, lightDir, normal, albedo, roughness, metallic) - diffuse) * specularStrength;
+}
+
+void addSceneLight(inout vec3 radiance, vec3 pathWeight, vec3 scatterOrigin, vec3 normal, vec3 viewDir, vec3 albedo,
+				   float roughness, float metallic, float specularStrength) {
+	if (u_sceneLightCount == 0) {
+		return;
+	}
+	int index = min(int(nextRand() * float(u_sceneLightCount)), u_sceneLightCount - 1);
+	vec3 lightDir;
+	float distanceToLight;
+	vec3 incoming = sampleSceneLight(index, scatterOrigin, lightDir, distanceToLight);
+	float cosine = dot(normal, lightDir);
+	if (cosine > 0.0 && any(greaterThan(incoming, vec3(0.0)))) {
+		vec3 brdf = surfaceBrdf(viewDir, lightDir, normal, albedo, roughness, metallic, specularStrength);
+		float visibility = shadowRay(scatterOrigin, lightDir, distanceToLight, 1e-3);
+		radiance += pathWeight * brdf * incoming * (cosine * visibility * float(u_sceneLightCount));
+	}
 }
 
 // Next-event estimation with balance-heuristic multiple importance sampling (MIS).

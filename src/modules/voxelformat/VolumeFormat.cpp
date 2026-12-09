@@ -477,7 +477,7 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	const int models = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Model);
 	const int points = (int)newSceneGraph.size(scenegraph::SceneGraphNodeType::Point) +
 		(int)newSceneGraph.size(scenegraph::SceneGraphNodeType::ParticleEmitter);
-	if (models == 0 && points == 0) {
+	if (models == 0 && points == 0 && newSceneGraph.empty(scenegraph::SceneGraphNodeType::Light)) {
 		Log::error("Failed to load model file %s. Scene graph "
 				   "doesn't contain models.",
 				   filename.c_str());
@@ -549,7 +549,10 @@ bool isModelFormat(const core::String &filename) {
 
 bool saveFormat(scenegraph::SceneGraph &sceneGraph, const core::String &filename, const io::FormatDescription *desc,
 				const io::ArchivePtr &archive, const SaveContext &ctx) {
-	if (sceneGraph.empty()) {
+	const bool hasExportableLights = !sceneGraph.empty(scenegraph::SceneGraphNodeType::Light) &&
+		(io::isA(filename, GLTFFormat::format()) || io::isA(filename, FBXFormat::format()) ||
+		 io::isA(filename, VENGIFormat::format()));
+	if (sceneGraph.empty() && !hasExportableLights) {
 		Log::error("Failed to save model file %s - no volumes given", filename.c_str());
 		return false;
 	}

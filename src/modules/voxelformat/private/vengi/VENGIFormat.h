@@ -20,7 +20,7 @@ namespace voxelformat {
  * This format is our own format which stores a scene graph node hierarchy.
  *
  * It's a RIFF header based format. It stores one palette per model node.
- * Current file version: 10 (particle emitter nodes and sprites).
+ * Current file version: 11 (light nodes).
  *
  * @ingroup Formats
  */

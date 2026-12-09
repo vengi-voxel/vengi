@@ -121,7 +121,7 @@ MainWindow::MainWindow(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, const
 	  _imageAssetPanel(app, _sceneMgr, texturePool, filesystem), _mementoPanel(app, _sceneMgr),
 	  _nodeInspectorPanel(app, _sceneMgr), _nodePropertiesPanel(app, _sceneMgr),
 	  _palettePanel(app, _sceneMgr, paletteCache), _normalPalettePanel(app, _sceneMgr),
-	  _optionsPanel(app), _scriptBrowserPanel(app), _voxBoxBrowserPanel(app, _sceneMgr, texturePool),
+	  _optionsPanel(app, *_sceneMgr.get()), _scriptBrowserPanel(app), _voxBoxBrowserPanel(app, _sceneMgr, texturePool),
 	  _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel, &_voxBoxBrowserPanel),
 	  _networkPanel(app, _sceneMgr), _gameModePanel(app, this, _sceneMgr), _particlePanel(app, _sceneMgr),
 	  _statusBar(app, _sceneMgr),
@@ -562,7 +562,7 @@ void MainWindow::addTemplate(const TemplateModel &model) {
 	const core::String id = "##" + name;
 	if (ImGui::ImageButton(id.c_str(), texture->handle(), size)) {
 		ImGui::CloseCurrentPopup();
-		_sceneMgr->load(fileDesc, (const uint8_t *)model.data, (size_t)model.size);
+		_sceneMgr->loadTemplate(fileDesc, (const uint8_t *)model.data, (size_t)model.size);
 	}
 	ImGui::TooltipTextUnformatted(name.c_str());
 }

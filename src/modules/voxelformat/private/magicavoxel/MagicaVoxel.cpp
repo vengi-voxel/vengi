@@ -16,6 +16,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -660,14 +661,23 @@ void loadSun(const ogt_vox_scene *scene, scenegraph::SceneGraph &sceneGraph) {
 		return;
 	}
 	const ogt_vox_sun &sun = *scene->sun;
-	scenegraph::SceneGraphNode &root = sceneGraph.node(sceneGraph.root().id());
-	root.setProperty(scenegraph::PropSunIntensity, sun.intensity);
-	root.setProperty(scenegraph::PropSunArea, sun.area);
-	root.setProperty(scenegraph::PropSunElevation, sun.angle[0]);
-	root.setProperty(scenegraph::PropSunAzimuth, sun.angle[1]);
-	const color::RGBA sunColor(sun.rgba.r, sun.rgba.g, sun.rgba.b, sun.rgba.a);
-	root.setProperty(scenegraph::PropSunColor, sunColor);
-	root.setProperty(scenegraph::PropSunDisk, sun.disk);
+	scenegraph::SceneGraphNodeLight light;
+	light.setName("Sun");
+	light.setLightType(scenegraph::LightType::Directional);
+	light.setIntensity(sun.intensity);
+	light.setAngularRadius(sun.area * VoxSunRadiusPerArea);
+	light.setLightColor(color::RGBA(sun.rgba.r, sun.rgba.g, sun.rgba.b, sun.rgba.a));
+	light.setProperty(scenegraph::PropSunDisk, sun.disk);
+	const float elevation = math::isfinite(sun.angle[0]) ? sun.angle[0] : 0.0f;
+	const float azimuth = math::isfinite(sun.angle[1]) ? sun.angle[1] : 0.0f;
+	light.transform(0).setLocalOrientation(scenegraph::SceneGraphNodeLight::orientationForAngles({elevation, azimuth}));
+	const voxel::Region region = sceneGraph.sceneRegion();
+	if (region.isValid()) {
+		math::Vec3f position(region.getCenter());
+		position.y = region.getUpperY() + 2.0f;
+		light.transform(0).setLocalTranslation(position);
+	}
+	sceneGraph.emplace(core::move(light));
 }
 
 MVModelToNode::MVModelToNode() : volume(nullptr), nodeId(InvalidNodeId) {

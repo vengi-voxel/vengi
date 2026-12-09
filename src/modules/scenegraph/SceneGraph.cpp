@@ -509,7 +509,7 @@ math::Mat4f SceneGraph::worldMatrix(const scenegraph::SceneGraphNode &node, scen
 		core_assert(region.isValid());
 		const scenegraph::FrameTransform &transform = transformForFrame(node, frameIdx);
 		mat = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
-	} else if (node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode()) {
+	} else if (node.isPointNode() || node.isParticleEmitterNode() || node.isCameraNode() || node.isLightNode()) {
 		mat = transformForFrame(node, frameIdx).worldMatrix();
 	}
 	return mat;

@@ -12,6 +12,8 @@
 
 namespace voxedit {
 
+class SceneManager;
+
 enum class OptionCategory : uint8_t {
 	UserInterface,
 	Editor,
@@ -39,6 +41,7 @@ enum class OptionCategory : uint8_t {
 class OptionsPanel : public ui::Panel {
 private:
 	using Super = ui::Panel;
+	SceneManager &_sceneMgr;
 
 	core::String _filter;
 	core::String _lastFilter;
@@ -80,7 +83,7 @@ private:
 	void renderContent();
 
 public:
-	OptionsPanel(ui::IMGUIApp *app) : Super(app, "options") {
+	OptionsPanel(ui::IMGUIApp *app, SceneManager &sceneMgr) : Super(app, "options"), _sceneMgr(sceneMgr) {
 	}
 
 	void update(const char *id);

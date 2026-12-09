@@ -135,6 +135,7 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 			emitter.transform().setLocalTranslation(_sceneMgr->referencePosition());
 			_sceneMgr->moveNodeToSceneGraph(emitter, nodeId);
 		}
+		commandNodeMenu(ICON_LC_LIGHTBULB, _("Add new light"), "lightadd point", nodeId, true, &listener);
 		ImGui::EndPopup();
 	}
 }
@@ -158,6 +159,9 @@ bool SceneGraphPanel::isFiltered(const scenegraph::SceneGraphNode &node) const {
 			return true;
 		}
 		if (_filterType == scenegraph::SceneGraphNodeType::Point && !node.isPointNode()) {
+			return true;
+		}
+		if (_filterType == scenegraph::SceneGraphNodeType::Light && !node.isLightNode()) {
 			return true;
 		}
 	}
@@ -420,6 +424,7 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 		});
 		toolbar.commandButton(ICON_LC_EYE, "showall");
 		toolbar.commandButton(ICON_LC_EYE_OFF, "hideall");
+		toolbar.commandButton(ICON_LC_LIGHTBULB, "lightadd");
 		toolbar.end();
 
 		if (sceneGraph.nodes().size() > 10) {
@@ -432,7 +437,8 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 																  scenegraph::SceneGraphNodeType::Camera,
 																  scenegraph::SceneGraphNodeType::ModelReference,
 																  scenegraph::SceneGraphNodeType::Point,
-																  scenegraph::SceneGraphNodeType::ParticleEmitter};
+																  scenegraph::SceneGraphNodeType::ParticleEmitter,
+																  scenegraph::SceneGraphNodeType::Light};
 			const float modeMaxWidth = ImGui::CalcComboWidth(_(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]));
 			ImGui::SetNextItemWidth(modeMaxWidth);
 			if (ImGui::BeginCombo("##filtertype", _(scenegraph::SceneGraphNodeTypeStr[(int)_filterType]))) {

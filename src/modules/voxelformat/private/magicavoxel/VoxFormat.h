@@ -47,9 +47,9 @@ protected:
 	}
 
 private:
-	void saveInstance(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, MVSceneContext &ctx,
+	void saveInstance(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node, MVSceneContext &ctx,
 					  uint32_t parentGroupIdx, uint32_t layerIdx, uint32_t modelIdx);
-	uint32_t saveModel(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, MVSceneContext &ctx);
+	uint32_t saveModel(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node, MVSceneContext &ctx);
 	bool loadScene(const ogt_vox_scene *scene, scenegraph::SceneGraph &sceneGraph, const palette::Palette &palette,
 				   const LoadContext &ctx, const FroxelVoxData &froxel);
 	bool loadInstance(const ogt_vox_scene *scene, uint32_t ogt_instanceIdx, scenegraph::SceneGraph &sceneGraph,
@@ -63,7 +63,7 @@ private:
 						   scenegraph::SceneGraph &sceneGraph, palette::Palette &palette,
 						   const LoadContext &ctx) override;
 
-	void saveNode(const scenegraph::SceneGraph &sceneGraph, scenegraph::SceneGraphNode &node, MVSceneContext &ctx,
+	void saveNode(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node, MVSceneContext &ctx,
 				  uint32_t parentGroupIdx, uint32_t layerIdx);
 	bool saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
 					const io::ArchivePtr &archive, const SaveContext &ctx) override;
