@@ -18,8 +18,6 @@ Use **File -> Load preset** to copy a built-in preset's values into the selected
 
 With an emitter selected, the Palette panel shows swatches from its closest model ancestor, or the scene's first model when there is no model ancestor. In a scene without models it shows the default palette.
 
-New native saves use VENGI version 10, which supports particle emitter nodes. Opening those files requires a build that supports version 10.
-
 To layer an effect, add a particle emitter under another emitter in the Scene Graph. When the parent fires, its child emitters fire with it.
 
 Use the timeline below the preview to play, step through, or scrub the effect, and set the playback speed and loop period. **Reset camera** restores the preview angle and fits the current particles.
