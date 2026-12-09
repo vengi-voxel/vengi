@@ -14,6 +14,11 @@ namespace core {
 class StringUtilTest: public testing::Test {
 };
 
+TEST_F(StringUtilTest, testToLong) {
+	EXPECT_EQ(4294967295LL, string::toLong("4294967295"));
+	EXPECT_EQ(-4294967295LL, string::toLong("-4294967295"));
+}
+
 TEST_F(StringUtilTest, testParseDouble) {
 	const struct {
 		const char *input;

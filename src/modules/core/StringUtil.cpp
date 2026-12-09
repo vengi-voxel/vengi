@@ -121,7 +121,7 @@ size_t len(const char *string) {
 }
 
 int64_t toLong(const char *str) {
-	return ::atol(str);
+	return ::strtoll(str, nullptr, 10);
 }
 
 int toInt(const char *str) {
