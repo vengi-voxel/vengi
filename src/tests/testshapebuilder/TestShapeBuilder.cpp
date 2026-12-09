@@ -152,6 +152,10 @@ void TestShapeBuilder::onRenderUI() {
 			buildMesh = true;
 		}
 	}
+	if (ImGui::Button("Add wireframe bulb")) {
+		_shapeBuilder.wireLightBulb({0.6f, 0.64f, 0.69f, 1.0f});
+		buildMesh = true;
+	}
 	if (ImGui::CollapsingHeader("Pyramid", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_FramePadding)) {
 		if (ImGui::Button("Add Pyramid")) {
 			_shapeBuilder.pyramid(scale);
