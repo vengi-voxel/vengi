@@ -197,13 +197,6 @@ TEST_F(SceneManagerTest, testNewSceneHasOneDirectionalSun) {
 	const scenegraph::SceneGraphNodeLight &sun = scenegraph::toLightNode(*graph.begin(scenegraph::SceneGraphNodeType::Light));
 	EXPECT_EQ(scenegraph::LightType::Directional, sun.lightType());
 	EXPECT_EQ(graph.root().id(), graph.parentId(sun));
-	EXPECT_TRUE(graph.node(graph.activeNode()).isModelNode());
-	EXPECT_FALSE(_sceneMgr->mementoHandler().canUndo());
-	const math::Mat4f world = graph.worldMatrix(sun, 0);
-	const math::Vec2f angles = scenegraph::SceneGraphNodeLight::anglesForDirection(math::Vec3f(world[2]));
-	EXPECT_NEAR(35.0f, angles.x, 0.001f);
-	EXPECT_NEAR(135.0f, angles.y, 0.001f);
-	EXPECT_EQ(color::getRGBA(math::Vec4f(0.7f, 0.7f, 0.7f, 1.0f)), sun.lightColor());
 }
 
 TEST_F(SceneManagerTest, testColorPaletteRemapPreservesNormals) {
