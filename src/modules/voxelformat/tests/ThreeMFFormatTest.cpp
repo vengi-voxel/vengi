@@ -1317,15 +1317,17 @@ TEST_F(ThreeMFFormatTest, testBambuSlicerMetadataNamesAndColors) {
 	const scenegraph::SceneGraphNode *red = graph.findNodeByName("RED_PART");
 	ASSERT_NE(nullptr, red);
 	ASSERT_NE(nullptr, red->volume());
+	const color::RGBA redColor = color::fromHex("#C12E1F");
 	voxelutil::visitVolume(*red->volume(), [&](int, int, int, const voxel::Voxel &v) {
-		EXPECT_EQ(color::fromHex("#C12E1F"), red->palette().color(v.getColor()));
+		EXPECT_EQ(redColor, red->palette().color(v.getColor()));
 	});
 
 	const scenegraph::SceneGraphNode *blue = graph.findNodeByName("BLUE_PART");
 	ASSERT_NE(nullptr, blue);
 	ASSERT_NE(nullptr, blue->volume());
+	const color::RGBA blueColor = color::fromHex("#0086D6");
 	voxelutil::visitVolume(*blue->volume(), [&](int, int, int, const voxel::Voxel &v) {
-		EXPECT_EQ(color::fromHex("#0086D6"), blue->palette().color(v.getColor()));
+		EXPECT_EQ(blueColor, blue->palette().color(v.getColor()));
 	});
 }
 
