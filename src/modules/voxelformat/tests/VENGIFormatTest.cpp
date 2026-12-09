@@ -464,6 +464,11 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 	ASSERT_TRUE(f.load("testSceneScript.vengi", archive, sceneGraphLoad, testLoadCtx));
 	EXPECT_TRUE(sceneGraphLoad.hasScript());
 	EXPECT_EQ(script, sceneGraphLoad.script());
+	EXPECT_FALSE(sceneGraphLoad.root().hasBlobData());
+	ASSERT_NE(nullptr, sceneGraphLoad.scriptNode());
+	EXPECT_TRUE(sceneGraphLoad.scriptNode()->isDataNode());
+	EXPECT_FALSE(sceneGraphLoad.tick(0.016, 0.016, 0));
+	sceneGraphLoad.setScriptEnabled(true);
 	ASSERT_TRUE(sceneGraphLoad.tick(0.016, 0.016, 0));
 	const scenegraph::SceneGraphNode *loaded = sceneGraphLoad.firstModelNode();
 	ASSERT_NE(nullptr, loaded);

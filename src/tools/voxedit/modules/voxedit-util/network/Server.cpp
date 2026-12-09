@@ -39,7 +39,7 @@ bool Server::shouldRequestClientState(bool localServer) const {
 	if (localServer) {
 		return false;
 	}
-	if (_sceneGraph == nullptr || !_sceneGraph->empty()) {
+	if (_sceneGraph == nullptr || !_sceneGraph->isEmpty()) {
 		return false;
 	}
 	// the headless server is a client, itself. So the second client is basically the one we request the state from.
@@ -53,7 +53,7 @@ bool Server::shouldSendClientState(bool localServer) const {
 	if (_sceneGraph == nullptr || !_sceneGraph->hasNode(0)) {
 		return false;
 	}
-	return !_sceneGraph->empty();
+	return !_sceneGraph->isEmpty();
 }
 
 void Server::broadcastClientList() {
@@ -89,7 +89,7 @@ core::String Server::disambiguatedName(const network::ClientId &clientId) const 
 bool Server::initSession(const network::ClientId &clientId, uint32_t protocolVersion, const core::String &applicationVersion,
 						 const core::String &username, const core::String &password, bool localServer) {
 	if (protocolVersion != PROTOCOL_VERSION) {
-		Log::error("Client %u has incompatible protocol version %u (expected 1)", clientId, protocolVersion);
+		Log::error("Client %u has incompatible protocol version %u (expected %u)", clientId, protocolVersion, (unsigned)PROTOCOL_VERSION);
 		return false;
 	}
 

@@ -4,49 +4,42 @@
 
 #pragma once
 
+#include "SceneGraph.h"
 #include "commonlua/LUA.h"
-#include "core/String.h"
-#include "core/collection/DynamicMap.h"
-#include "scenegraph/SceneGraphKeyFrame.h"
-#include "scenegraph/SceneGraphNodeBlob.h"
-#include "voxel/Region.h"
 
 namespace scenegraph {
-
-class SceneGraph;
-
-using LuaDirtyRegions = core::DynamicMap<int, voxel::Region>;
 
 /**
  * @brief Per-SceneGraph Lua runtime supporting optional @c init() and @c tick(dt, now, frame) callbacks.
  *
- * The script source is stored in the scene graph root node's @c blobData().
+ * The script source is stored in a Data node under the scene root.
  */
 class SceneGraphScript {
 private:
-	lua::LUA _lua;
-	LuaDirtyRegions _dirtyRegions;
-	const BlobData *_loadedBlob = nullptr;
+	SceneScriptChanges _changes;
+	lua::LUA _lua{false, lua::Libraries::None};
 	core::String _error;
-	bool _initialized = false;
-	bool _hasTick = false;
+	bool _loaded = false;
+	bool _hasTick = true;
 	bool _failed = false;
 
-	bool load(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob);
+	bool open();
+	bool call(int arguments, int results = 0);
 
 public:
 	SceneGraphScript() = default;
 	~SceneGraphScript() = default;
 
-	bool tick(SceneGraph &sceneGraph, double deltaSeconds, double nowSeconds, FrameIndex frameIdx);
+	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
+			  FrameIndex frameIdx);
 	void reset();
 
 	const core::String &error() const {
 		return _error;
 	}
 
-	const LuaDirtyRegions &dirtyRegions() const {
-		return _dirtyRegions;
+	const SceneScriptChanges &changes() const {
+		return _changes;
 	}
 };
 

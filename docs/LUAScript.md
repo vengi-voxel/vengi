@@ -204,6 +204,13 @@ g_import.scene("model.vox", stream)
 
 * `y` going upwards - see [basics](Basics.md) for further details.
 
+## Scene scripts
+
+Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a VENGI scene.
+
+Review the source, then select **Enable scene script** to run that version. A scene loaded
+from disk or received over the network starts with scripting disabled.
+
 ## Brush scripts
 
 VoxEdit supports Lua-based brush scripts that let you create custom interactive brushes. Unlike generator scripts (which use `main()` and are executed once via the `xs` command), brush scripts define a `generate()` function that is called each time the brush is applied. They also provide an interactive preview in the viewport.

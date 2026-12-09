@@ -14,9 +14,9 @@ NodePropertiesHandler::NodePropertiesHandler(SceneManager *sceneMgr) : _sceneMgr
 void NodePropertiesHandler::execute(const network::ClientId &, NodePropertiesMessage *message) {
 	const core::UUID &uuid = message->nodeUUID();
 	scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraph().findNodeByUUID(uuid);
-	if (node == nullptr) {
+	if (node == nullptr || node->type() != message->nodeType()) {
 		const core::String &uuidStr = uuid.str();
-		Log::warn("Received properties changed for unknown node UUID %s", uuidStr.c_str());
+		Log::warn("Received properties for missing or incompatible node %s", uuidStr.c_str());
 		return;
 	}
 	Client &client = _sceneMgr->client();

@@ -5,10 +5,12 @@
 #include "AbstractSceneManagerTest.h"
 #include "core/String.h"
 #include "network/ProtocolHandler.h"
+#include "palette/Palette.h"
 #include "voxedit-util/network/Client.h"
 #include "voxedit-util/network/ClientNetwork.h"
 #include "voxedit-util/network/ProtocolIds.h"
 #include "voxedit-util/network/protocol/PingMessage.h"
+#include "voxel/RawVolume.h"
 
 namespace voxedit {
 
@@ -92,6 +94,70 @@ TEST_F(ClientTest, testLocalServerReceivesClientTraffic) {
 	ASSERT_TRUE(network.sendMessage(ping));
 	pumpNetwork();
 	EXPECT_EQ(0, network.pendingOutgoingBytes());
+}
+
+TEST_F(ClientTest, testSceneScriptSyncsHostEditsAndUndo) {
+	struct Peer : SceneManagerEx {
+		using SceneManagerEx::SceneManagerEx;
+		~Peer() {
+			shutdown();
+		}
+	} peer(_testApp->timeProvider(), _testApp->filesystem(), core::make_shared<ISceneRenderer>(),
+		   core::make_shared<IModifierRenderer>());
+	peer.construct();
+	ASSERT_TRUE(peer.init());
+	const core::String source = R"(
+		function init()
+			local node = g_scenegraph.get()
+			node:palette():setColor(1, 23, 45, 67, 255)
+			node:volume():setVoxel(0, 0, 0, 1)
+			node:setProperty("host", "ran")
+		end
+	)";
+	ASSERT_TRUE(_sceneMgr->setSceneScript(source));
+	ASSERT_TRUE(peer.connectToServer("127.0.0.1", TestPort));
+	const auto waitFor = [&](auto predicate) {
+		for (int i = 0; i < 500; ++i) {
+			_testApp->timeProvider()->updateTickTime();
+			const double now = _testApp->timeProvider()->tickSeconds();
+			_sceneMgr->update(now);
+			peer.update(now);
+			if (predicate()) {
+				return true;
+			}
+			wait(1);
+		}
+		return false;
+	};
+
+	ASSERT_TRUE(waitFor([&] { return peer.sceneScript() == source; }));
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	peer.setSceneScriptEnabled(true);
+	EXPECT_FALSE(peer.sceneScriptEnabled());
+	const auto &model = *peer.sceneGraph().firstModelNode();
+	EXPECT_TRUE(voxel::isAir(model.volume()->voxel(0, 0, 0).getMaterial()));
+
+	_sceneMgr->setSceneScriptEnabled(true);
+	ASSERT_TRUE(waitFor([&] { return model.property("host") == "ran"; }));
+	EXPECT_EQ(color::RGBA(23, 45, 67, 255), model.palette().color(1));
+	EXPECT_EQ(1, model.volume()->voxel(0, 0, 0).getColor());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	ASSERT_TRUE(waitFor([&] { return voxel::isAir(model.volume()->voxel(0, 0, 0).getMaterial()); }));
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+
+	ASSERT_TRUE(peer.setSceneScript("-- remote"));
+	ASSERT_TRUE(waitFor([&] { return _sceneMgr->sceneScript() == "-- remote"; }));
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	ASSERT_TRUE(_sceneMgr->setSceneScript(""));
+	ASSERT_TRUE(waitFor([&] { return !peer.hasSceneScript(); }));
+
+	scenegraph::SceneGraphNode extra(scenegraph::SceneGraphNodeType::Model);
+	extra.createVolume(voxel::Region(0, 1));
+	extra.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 2));
+	const core::UUID extraUUID = extra.uuid();
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(extra, 0));
+	ASSERT_TRUE(waitFor([&] { return peer.sceneGraph().findNodeByUUID(extraUUID) != nullptr; }));
+	EXPECT_EQ(2, peer.sceneGraph().findNodeByUUID(extraUUID)->volume()->voxel(0, 0, 0).getColor());
 }
 
 } // namespace voxedit

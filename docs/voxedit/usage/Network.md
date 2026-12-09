@@ -11,6 +11,9 @@ For [MCP](../MCP.md) clients, print a config document with the current network s
 ./vengi-voxedit --mcpjson
 ```
 
+Scene scripts are shared with the scene. The host can review and enable the current
+script in Scene Settings. The host sends the resulting scene edits to other clients.
+
 ## Remote console access
 
 In order to prevent running [commands](../../Configuration.md) on the server, you should make sure to set a remote console password. The client can now use the input field in the network panel to run commands on the server side.

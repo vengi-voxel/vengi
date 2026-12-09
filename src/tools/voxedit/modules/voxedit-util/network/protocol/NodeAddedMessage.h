@@ -30,6 +30,7 @@ private:
 	uint8_t *_compressedData = nullptr;
 	voxel::Region _region;
 	scenegraph::SceneGraphNodeBlobData _blobData;
+	bool _decoded = false;
 
 public:
 	NodeAddedMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_ADDED) {
@@ -70,7 +71,7 @@ public:
 				return;
 			}
 		}
-		if (!serializeNodeBlobs(state.blobData)) {
+		if (!serializeNodeBlobs(state.nodeType, state.blobData)) {
 			return;
 		}
 		if (!serializeKeyFrames(state.keyFrames)) {
@@ -97,11 +98,13 @@ public:
 			_name = "";
 			return;
 		}
-		if (in.readUInt8(*(uint8_t *)&_nodeType) == -1) {
+		uint8_t type;
+		if (in.readUInt8(type) == -1 || type >= (uint8_t)scenegraph::SceneGraphNodeType::Max) {
 			Log::error("Failed to read node type for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
 			_nodeType = scenegraph::SceneGraphNodeType::Unknown;
 			return;
 		}
+		_nodeType = (scenegraph::SceneGraphNodeType)type;
 		if (!deserializeVec3(in, _pivot)) {
 			Log::error("Failed to deserialize pivot for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
 			return;
@@ -124,7 +127,7 @@ public:
 				return;
 			}
 		}
-		if (!deserializeNodeBlobs(in, _blobData)) {
+		if (!deserializeNodeBlobs(in, _nodeType, _blobData)) {
 			Log::error("Failed to deserialize node blobs for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
 			return;
 		}
@@ -132,7 +135,13 @@ public:
 			Log::error("Failed to deserialize key frames for node: %s (%s)", _name.c_str(), _nodeUUID.str().c_str());
 			return;
 		}
+		_decoded = true;
 	}
+
+	bool decoded() const {
+		return _decoded;
+	}
+
 	~NodeAddedMessage() override {
 		delete[] _compressedData;
 	}
@@ -176,7 +185,7 @@ public:
 				return;
 			}
 		}
-		if (!serializeNodeBlobs(_blobData)) {
+		if (!serializeNodeBlobs(_nodeType, _blobData)) {
 			Log::error("Failed to serialize node blobs in NodeAddedMessage::writeBack");
 			return;
 		}

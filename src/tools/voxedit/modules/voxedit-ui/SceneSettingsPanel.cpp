@@ -66,8 +66,15 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 		ImGui::TextUnformatted(_("Scene Script"));
 
 		bool scriptEnabled = _sceneMgr->sceneScriptEnabled();
+		ImGui::BeginDisabled(!_sceneMgr->canRunSceneScript() || !_sceneMgr->hasSceneScript());
 		if (ImGui::Checkbox(_("Enable scene script"), &scriptEnabled)) {
 			_sceneMgr->setSceneScriptEnabled(scriptEnabled);
+		}
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("%s", _sceneMgr->canRunSceneScript()
+									? _("Enable only scripts you trust. Changes to the script require approval again.")
+									: _("Scene scripts run on the host."));
 		}
 
 		if (ImGui::IconButton(ICON_LC_CODE, _("Edit scene script"))) {
@@ -87,8 +94,7 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 				_sceneMgr->resetSceneScript();
 			}
 			ImGui::SameLine();
-			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear"))) {
-				_sceneMgr->setSceneScript("");
+			if (ImGui::IconButton(ICON_LC_TRASH, _("Clear")) && _sceneMgr->setSceneScript("")) {
 				_sceneScriptEditor.setText("");
 			}
 		}
@@ -109,13 +115,15 @@ bool SceneSettingsPanel::updateEditor(const char *id) {
 	_sceneScriptEditor.setError(_sceneMgr->sceneScriptError());
 	const core::String &title = makeTitle(ICON_LC_CODE, _("Scene Script Editor"), id);
 	ui::ScriptEditorCallbacks callbacks;
-	callbacks.saveTooltip = _("Store Lua script in the scene root node");
+	callbacks.saveTooltip = _("Store Lua script in the scene");
 	callbacks.onReload = [&]() {
 		_sceneScriptEditor.setText(_sceneMgr->sceneScript());
 		_sceneMgr->resetSceneScript();
 	};
 	callbacks.onSave = [&](const core::String &text) {
-		_sceneMgr->setSceneScript(text);
+		if (!_sceneMgr->setSceneScript(text)) {
+			Log::warn("Could not store scene script");
+		}
 	};
 	return _sceneScriptEditor.update(title.c_str(), id, callbacks);
 }

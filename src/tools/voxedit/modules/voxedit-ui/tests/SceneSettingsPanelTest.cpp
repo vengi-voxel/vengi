@@ -49,14 +49,17 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
 
-		ctx->ItemClick("Enable scene script");
-		ctx->Yield();
+		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
 		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), false);
+		ctx->Yield();
 		ctx->ItemClick("Enable scene script");
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), true);
+		ctx->ItemClick("Enable scene script");
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->sceneScriptEnabled(), false);
 
-		IM_CHECK(!_sceneMgr->hasSceneScript());
+		IM_CHECK(_sceneMgr->setSceneScript(""));
 		ctx->ItemClick("Edit scene script");
 		ctx->Yield();
 		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SCRIPT_EDITOR));
