@@ -9,7 +9,7 @@
 namespace core {
 
 TEST(HashMapTest, testPutGet) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	map.put(1, 1);
 	map.put(1, 2);
 	map.put(2, 1);
@@ -33,7 +33,7 @@ TEST(HashMapTest, testPutGet) {
 }
 
 TEST(HashMapTest, testCollision) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	for (int64_t i = 0; i < 128; ++i) {
 		map.put(i, i);
 	}
@@ -45,7 +45,7 @@ TEST(HashMapTest, testCollision) {
 }
 
 TEST(HashMapTest, testClear) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	for (int64_t i = 0; i < 16; ++i) {
 		map.put(i, i);
 	}
@@ -57,7 +57,7 @@ TEST(HashMapTest, testClear) {
 }
 
 TEST(HashMapTest, testFind) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	for (int64_t i = 0; i < 1024; i += 2) {
 		map.put(i, i);
 	}
@@ -70,7 +70,7 @@ TEST(HashMapTest, testFind) {
 }
 
 TEST(HashMapTest, testIterator) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	EXPECT_EQ(map.begin(), map.end());
 	EXPECT_EQ(map.end(), map.find(42));
 	map.put(1, 1);
@@ -93,7 +93,7 @@ TEST(HashMapTest, testStringMap) {
 
 TEST(HashMapTest, testIterate) {
 	// leave empty buckets
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	for (int64_t i = 0; i < 32; i += 2) {
 		map.put(i, i);
 	}
@@ -116,7 +116,7 @@ TEST(HashMapTest, testIterate) {
 }
 
 TEST(HashMapTest, testIterateRangeBased) {
-	core::Map<int64_t, int64_t, 11, std::hash<int64_t>> map;
+	core::Map<int64_t, int64_t> map;
 	for (int64_t i = 0; i < 32; i += 2) {
 		map.put(i, i);
 	}
@@ -130,7 +130,7 @@ TEST(HashMapTest, testIterateRangeBased) {
 }
 
 TEST(HashMapTest, testStringSharedPtr) {
-	core::StringMap<core::SharedPtr<core::String>, 4> map;
+	core::StringMap<core::SharedPtr<core::String>> map;
 	auto foobar = core::make_shared<core::String>("foobar");
 	map.put("foobar", foobar);
 	map.put("barfoo", core::make_shared<core::String>("barfoo"));
