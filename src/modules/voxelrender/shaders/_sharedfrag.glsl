@@ -89,7 +89,9 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	float s10 = sampleShadow(cascade, uv, base + vec2(texel.x, 0.0), depthGradient);
 	float s01 = sampleShadow(cascade, uv, base + vec2(0.0, texel.y), depthGradient);
 	float s11 = sampleShadow(cascade, uv, base + texel, depthGradient);
-	return mix(mix(s00, s10, fraction.x), mix(s01, s11, fraction.x), fraction.y);
+	float visibility = mix(mix(s00, s10, fraction.x), mix(s01, s11, fraction.x), fraction.y);
+	// A non-finite depth comparison must not suppress unrelated lighting.
+	return visibility >= 0.0 && visibility <= 1.0 ? visibility : 1.0;
 }
 
 vec3 calculateShadowUVZ(in vec4 lightspacepos, in int cascade) {
@@ -195,7 +197,7 @@ vec3 cubicWorldNormal(vec3 pos) {
 }
 
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
-vec3 shadeLit(in vec3 normal, in vec3 color) {
+vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	vec3 n = normalize(normal);
 	vec3 sun = normalize(u_lightdir);
 	float key = max(dot(n, sun), 0.0);
@@ -208,15 +210,19 @@ vec3 shadeLit(in vec3 normal, in vec3 color) {
 	vec3 fillDiffuse = u_diffusecolor * fill * 0.35 * lit;
 	bool debugShadow = u_shadowmap != 0 && (u_debugshadow != 0 || u_debugcascade != 0);
 	bool sceneShadow = u_shadowmap != 0 && u_sceneShadowLight >= 0;
-	vec3 shaded = sceneShadow && !debugShadow ? color * ambient : shadow(color, keyDiffuse, ambient + fillDiffuse);
-	if (u_sceneLightCount == 0 || debugShadow) {
-		return shaded;
-	}
 	float visibility = 1.0;
-	if (sceneShadow) {
+	vec3 shaded;
+	if (sceneShadow && !debugShadow) {
 		int cascade = shadowCascade(v_lightspacepos);
 		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
 		visibility = filteredShadow(cascade, uv, v_lightspacepos);
+		// Keep the shadow visible when ambient light dominates.
+		shaded = color * ambient * mix(0.25, 1.0, visibility);
+	} else {
+		shaded = shadow(color, keyDiffuse, ambient + fillDiffuse);
+	}
+	if (debugShadow) {
+		return shaded;
 	}
 	vec3 irradiance = vec3(0.0);
 	for (int i = 0; i < u_sceneLightCount; ++i) {
@@ -226,12 +232,10 @@ vec3 shadeLit(in vec3 normal, in vec3 color) {
 		float lightVisibility = i == u_sceneShadowLight ? visibility : 1.0;
 		irradiance += incoming * (lightVisibility * max(dot(n, lightDir), 0.0));
 	}
-	if (!any(greaterThan(irradiance, vec3(0.0)))) {
-		return shaded;
-	}
 	// The path tracer's diffuse BRDF uses linear albedo divided by pi.
 	const float invPi = 0.31830988618;
-	return linearToSrgb(srgbToLinear(shaded) + srgbToLinear(color) * irradiance * invPi);
+	vec3 linearLight = srgbToLinear(shaded) + srgbToLinear(color) * irradiance * invPi;
+	return linearToSrgb(tonemapping(linearLight * ambientOcclusion, u_tonemapping));
 }
 
 // https://thebookofshaders.com

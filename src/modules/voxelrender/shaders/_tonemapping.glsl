@@ -55,7 +55,7 @@ vec3 agx(vec3 val) {
 	val = agx_mat * val;
 
 	// Log2 space encoding
-	val = clamp(log2(val), min_ev, max_ev);
+	val = clamp(log2(max(val, vec3(1e-8))), min_ev, max_ev);
 	val = (val - min_ev) / (max_ev - min_ev);
 
 	// Apply sigmoid function approximation
@@ -76,7 +76,7 @@ vec3 agxEotf(vec3 val) {
 	// sRGB IEC 61966-2-1 2.2 Exponent Reference EOTF Display
 	// NOTE: We're linearizing the output here. Comment/adjust when
 	// *not* using a sRGB render target
-	val = pow(val, vec3(2.2));
+	val = pow(max(val, vec3(0.0)), vec3(2.2));
 
 	return val;
 }

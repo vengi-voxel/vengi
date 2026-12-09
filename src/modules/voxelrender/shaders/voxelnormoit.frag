@@ -10,7 +10,7 @@ flat in uint v_flags;
 
 vec4 calcColor(void) {
 	vec3 normal = v_normal;
-	vec3 shadowColor = shadeLit(normal, v_color.rgb);
+	vec3 shadowColor = shadeLit(normal, v_color.rgb, 1.0);
 	vec4 ocolor = vec4(shadowColor, v_color.a);
 	if ((v_flags & FLAGOUTLINE) != 0u) {
 		if (u_renderoutline != 0) {

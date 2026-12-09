@@ -23,7 +23,9 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 	for (auto iter = graph.begin(scenegraph::SceneGraphNodeType::Light); iter != graph.end(); ++iter) {
 		const auto &light = scenegraph::toLightNode(*iter);
 		const float intensity = light.intensity();
-		if (intensity <= 0.0f || !graph.visibleForFrame(light, frame)) {
+		const color::RGBA lightColor = light.lightColor();
+		if (intensity <= 0.0f || (lightColor.r == 0 && lightColor.g == 0 && lightColor.b == 0) ||
+			!graph.visibleForFrame(light, frame)) {
 			continue;
 		}
 		const math::Mat4f world = graph.worldMatrix(light, frame);
@@ -40,7 +42,7 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 		}
 		const math::Vec3f direction = type == scenegraph::LightType::Point ? math::Vec3f(0.0f) : math::normalize(forward);
 		const float angle = math::radians(light.coneAngle() * 0.5f);
-		const math::Vec3f radiance = color::srgbToLinear(math::Vec3f(color::fromRGBA(light.lightColor()))) * intensity;
+		const math::Vec3f radiance = color::srgbToLinear(math::Vec3f(color::fromRGBA(lightColor))) * intensity;
 		const bool directional = type == scenegraph::LightType::Directional;
 		data[count * 3] = math::Vec4f(position, directional ? -1.0f : light.range());
 		data[count * 3 + 1] = math::Vec4f(direction, type == scenegraph::LightType::Spot ? math::max(0.0f, math::cos(angle)) : -1.0f);

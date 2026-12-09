@@ -3,11 +3,15 @@
  */
 
 #include "SceneSettingsPanel.h"
+#include "color/ColorUtil.h"
+#include "math/Vec3f.h"
+#include "math/Vec4f.h"
+#include "scenegraph/SceneGraphNodeProperties.h"
+#include "voxelrender/RenderUtil.h"
 #include "core/Log.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "ui/ScopedPanel.h"
-#include "ui/ScopedStyle.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 
@@ -23,19 +27,25 @@ void SceneSettingsPanel::init() {
 }
 
 void SceneSettingsPanel::sceneColors(ShadingMode shadingMode) {
-	const bool lightingEnabled = (shadingMode != ShadingMode::Unlit);
+	const scenegraph::SceneGraphNode &root = _sceneMgr->sceneGraph().root();
+	const core::String &storedColor = root.property(scenegraph::PropAmbientColor);
+	math::Vec3f ambient(color::fromRGBA(color::fromHex(
+		storedColor.empty() ? scenegraph::DefaultAmbientColor : storedColor.c_str())));
 
-	ui::ScopedStyle style;
-	if (!lightingEnabled) {
-		style.setAlpha(ImGui::GetStyle().Alpha * 0.5f);
+	ImGui::BeginDisabled(shadingMode == ShadingMode::Unlit);
+	if (ImGui::ColorEdit3(_("Ambient color"), &ambient[0])) {
+		_sceneMgr->nodeSetProperty(root.uuid(), scenegraph::PropAmbientColor,
+								   color::toHex(color::getRGBA(math::Vec4f(ambient, 1.0f)), true));
 	}
-
-	ImGui::ColorEdit3Var(cfg::VoxEditAmbientColor);
-	if (lightingEnabled) {
-		ImGui::SetItemTooltipUnformatted(_("Base lighting that affects all surfaces equally"));
-	} else {
-		ImGui::SetItemTooltipUnformatted(_("Ambient color is disabled in Unlit mode"));
+	const core::String &storedIntensity = root.property(scenegraph::PropAmbientIntensity);
+	float intensity = storedIntensity.empty() ? 1.0f : storedIntensity.toFloat();
+	if (ImGui::SliderFloat(_("Ambient intensity"), &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+		_sceneMgr->nodeSetProperty(root.uuid(), scenegraph::PropAmbientIntensity, core::string::toString(intensity));
 	}
+	ImGui::SetItemTooltipUnformatted(_("Set to zero to light the scene using only its light nodes."));
+	ImGui::ComboVar(cfg::RenderToneMapping, voxelrender::ToneMappingItems, voxelrender::ToneMappingMax);
+	ImGui::SetItemTooltipUnformatted(_("Tone mapping preserves detail in bright areas. None clips highlights."));
+	ImGui::EndDisabled();
 
 }
 

@@ -1605,8 +1605,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	_submitFrameIdx = prepareIdx;
 
 	auto &lightData = _voxelShaderFragData.sceneLightData;
-	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights &&
-		renderContext.isSceneMode() && renderContext.sceneGraph != nullptr
+	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights && renderContext.sceneGraph != nullptr
 		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData))
 		: 0;
 	_voxelShaderFragData.sceneShadowLight = -1;
@@ -1727,7 +1726,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderFragData.checkerboard = _checkerboard->intVal();
 			_voxelShaderFragData.debugshadow = _debugShadow->intVal();
 			_voxelShaderFragData.debugcascade = _debugCascade->intVal();
-			_voxelShaderFragData.tonemapping = _tonemapping->intVal();
+			_voxelShaderFragData.tonemapping = renderContext.enableSceneLights ? _tonemapping->intVal() : ToneMappingNone;
 			_voxelShaderFragData.renderoutline = _renderOutline->intVal();
 			_voxelShaderFragData.shadowmap = _shadowMap->boolVal() && shadow ? 1 : 0;
 			core_assert_always(_voxelData.update(_voxelShaderFragData));

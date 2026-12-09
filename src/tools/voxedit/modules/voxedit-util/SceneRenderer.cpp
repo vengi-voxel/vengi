@@ -51,15 +51,12 @@ bool SceneRenderer::init() {
 	}
 	_grayInactive = core::getVar(cfg::VoxEditGrayInactive);
 	_hideInactive = core::getVar(cfg::VoxEditHideInactive);
-	const core::VarDef voxEditAmbientColor(cfg::VoxEditAmbientColor, "0.3 0.3 0.3", N_("Ambient color"),
-										   N_("Ambient color for lit rendering in r g b format"));
-	_ambientColor = core::Var::registerVar(voxEditAmbientColor);
-	const core::VarDef voxEditDiffuseColor(cfg::VoxEditDiffuseColor, "0.7 0.7 0.7", N_("Diffuse color"),
-										   N_("Diffuse color for lit rendering in r g b format"));
-	_diffuseColor = core::Var::registerVar(voxEditDiffuseColor);
-	const core::VarDef voxEditSunAngle(cfg::VoxEditSunAngle, "35.0 135.0 0.0", N_("Sun angle"),
-									   N_("pitch, yaw and ignored roll in degrees"));
-	_sunAngle = core::Var::registerVar(voxEditSunAngle);
+	const core::VarDef voxEditDiffuseColor(cfg::VoxEditDiffuseColor, "0.7 0.7 0.7", N_("Default Sun color"),
+										   N_("Color of the Sun created for new scenes, in r g b format"));
+	core::Var::registerVar(voxEditDiffuseColor);
+	const core::VarDef voxEditSunAngle(cfg::VoxEditSunAngle, "35.0 135.0 0.0", N_("Default Sun angle"),
+									   N_("Elevation and azimuth of the Sun created for new scenes, in degrees"));
+	core::Var::registerVar(voxEditSunAngle);
 
 	if (!_meshState->init()) {
 		Log::error("Failed to initialize the mesh state");
@@ -466,10 +463,6 @@ void SceneRenderer::update() {
 
 	handleCommandBuffer();
 
-	const bool unlit = _shadingMode->intVal() == (int)ShadingMode::Unlit;
-	math::Vec3f val;
-	_ambientColor->vec3Val(&val[0]);
-	_sceneGraphRenderer.setAmbientColor(unlit ? math::Vec3f(1.0f) : val);
 	_sceneGraphRenderer.update(_meshState);
 }
 
@@ -576,17 +569,19 @@ void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const
 	renderContext.grayInactive = grayInactiveNow;
 	const ShadingMode mode = shadingModeFromValue(_shadingMode->intVal());
 	renderContext.enableSceneLights = usesSceneLights(mode);
-	renderContext.shadowSceneLight = renderContext.isSceneMode();
-	math::Vec3f studioDiffuse(0.0f);
-	if (renderContext.isEditMode()) {
-		math::Vec3f angle;
-		_sunAngle->vec3Val(&angle[0]);
-		_sceneGraphRenderer.setSunAngle(angle);
-		if (usesSceneLights(mode)) {
-			_diffuseColor->vec3Val(&studioDiffuse[0]);
-		}
+	renderContext.shadowSceneLight = true;
+	math::Vec3f ambient(1.0f);
+	if (renderContext.enableSceneLights) {
+		const scenegraph::SceneGraphNode &root = renderContext.sceneGraph->root();
+		const core::String &storedColor = root.property(scenegraph::PropAmbientColor);
+		ambient = math::Vec3f(color::fromRGBA(color::fromHex(
+			storedColor.empty() ? scenegraph::DefaultAmbientColor : storedColor.c_str())));
+		const core::String &storedIntensity = root.property(scenegraph::PropAmbientIntensity);
+		const float intensity = storedIntensity.empty() ? 1.0f : storedIntensity.toFloat();
+		const float strength = math::isfinite(intensity) ? math::clamp(intensity, 0.0f, 1.0f) : 1.0f;
+		ambient = color::linearToSrgb(color::srgbToLinear(ambient) * strength);
 	}
-	_sceneGraphRenderer.setDiffuseColor(studioDiffuse);
+	_sceneGraphRenderer.setAmbientColor(ambient);
 
 	video::ScopedState depthTest(video::State::DepthTest, true);
 	_sceneGraphRenderer.render(_meshState, renderContext, camera, _renderShadow->boolVal(), false);
@@ -597,7 +592,7 @@ void SceneRenderer::renderLightMarkers(const voxelrender::RenderContext &renderC
 	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Light); it != graph.end(); ++it) {
 		const auto &light = scenegraph::toLightNode(*it);
 		const bool active = light.id() == graph.activeNode();
-		if ((renderContext.hideInactive && !active) || !graph.visibleForFrame(light, renderContext.frame)) {
+		if ((!active && (renderContext.isEditMode() || renderContext.hideInactive)) || !graph.visibleForFrame(light, renderContext.frame)) {
 			continue;
 		}
 		const math::Mat4f world = graph.worldMatrix(light, renderContext.frame);
@@ -670,9 +665,6 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 		if (_indices.particleEmitters >= 0) {
 			_shapeRenderer.render(_indices.particleEmitters, camera);
 		}
-		if (!renderContext.onlyModels) {
-			renderLightMarkers(renderContext, camera);
-		}
 		if (_addNodePreview.active && _addNodePreview.previewValid) {
 			video::ScopedState depthDepthTest(video::State::DepthTest, false);
 			_shapeRenderer.render(_indices.addNodeFace, camera);
@@ -689,17 +681,16 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 			// TODO: model matrix for the slice region
 			_shapeRenderer.render(_indices.sliceRegion, camera);
 		}
-	} else {
+	} else if (isSliceModeActive()) {
 		const scenegraph::SceneGraphNode *n = sceneGraphModelNode(sceneGraph, sceneGraph.activeNodeUUID());
-		if (n == nullptr) {
-			return;
+		if (n != nullptr && n->isModelNode()) {
+			const bool applyTransforms = n->region().isValid() && renderContext.applyTransforms();
+			_shapeRenderer.render(_indices.sliceRegion, camera,
+								  sceneGraph.worldMatrix(*n, renderContext.frame, applyTransforms));
 		}
-		const voxel::Region &region = n->region();
-		const bool applyTransforms = region.isValid() && renderContext.applyTransforms();
-		const math::Mat4f &model = sceneGraph.worldMatrix(*n, renderContext.frame, applyTransforms);
-		if (isSliceModeActive()) {
-			_shapeRenderer.render(_indices.sliceRegion, camera, model);
-		}
+	}
+	if (!renderContext.onlyModels) {
+		renderLightMarkers(renderContext, camera);
 	}
 }
 

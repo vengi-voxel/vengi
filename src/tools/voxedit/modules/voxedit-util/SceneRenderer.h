@@ -41,9 +41,6 @@ private:
 	core::VarPtr _shadingMode;
 	core::VarPtr _grayInactive;
 	core::VarPtr _hideInactive;
-	core::VarPtr _ambientColor;
-	core::VarPtr _sunAngle;
-	core::VarPtr _diffuseColor;
 
 	/** @brief Shape renderer mesh index */
 	struct ShapeIndices {

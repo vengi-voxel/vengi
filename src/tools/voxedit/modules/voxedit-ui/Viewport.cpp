@@ -942,7 +942,7 @@ bool Viewport::wantGizmo() const {
 }
 
 uint32_t Viewport::gizmoOperation(const scenegraph::SceneGraphNode &node) const {
-	if (isSceneMode() && !_pivotMode->boolVal()) {
+	if (node.isLightNode() || (isSceneMode() && !_pivotMode->boolVal())) {
 		// create reference mode - only allow translation
 		if (node.isModelNode() && _sceneMgr->isCreateReferencePressed()) {
 			return ImGuizmo::TRANSLATE;
@@ -1193,7 +1193,7 @@ bool Viewport::renderGizmo(video::Camera &camera, float headerSize, const ImVec2
 	ImGuizmo::SetOrthographic(orthographic);
 
 	const bool brushGizmo = !isSceneMode() && _brushGizmo->boolVal();
-	ImGuizmo::Enable(isSceneMode() || _modelGizmo->boolVal() || brushGizmo);
+	ImGuizmo::Enable(wantGizmo() || brushGizmo);
 	const bool editModeModified = runGizmo(camera);
 
 	renderCameraManipulator(camera, headerSize);

@@ -102,6 +102,7 @@
 #include "Config.h"
 #include "CommandCompleter.h"
 #include "math/Quatf.h"
+#include "math/QuatOps.h"
 #include "math/Mat4f.h"
 #include "math/Mat3f.h"
 #include "math/Vec4f.h"
@@ -4120,7 +4121,8 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	if (renderUI && !particlePreview) {
 		_sceneRenderer->setAddNodePreview(*_addNodePreview);
 		_sceneRenderer->renderUI(renderContext, camera);
-		if (renderContext.isEditMode()) {
+		const scenegraph::SceneGraphNode *active = _sceneGraph.findNodeByUUID(_sceneGraph.activeNodeUUID());
+		if (renderContext.isEditMode() && active != nullptr && active->isAnyModelNode()) {
 			core_trace_scoped(ModifierRender);
 			const math::Mat4f &mat = worldMatrix(renderContext.frame, renderContext.applyTransforms());
 			_modifier->render(modifierRenderContext, camera, activePalette(), mat);
@@ -5365,10 +5367,43 @@ void SceneManager::construct() {
 			SceneGraphNodeLight light;
 			light.setLightType(type);
 			light.setName(args.str("name").empty() ? _("Light") : args.str("name").c_str());
-			light.transform().setLocalTranslation(math::Vec3f(referencePosition()) + math::Vec3f(0.0f, 4.0f, 0.0f));
-			light.transform().setLocalOrientation(math::angleAxis(-math::halfPi, math::Vec3f(1.0f, 0.0f, 0.0f)));
-			moveNodeToSceneGraph(light, toNodeId(args, activeNode()));
-		}).setHelp(_("Add a light node. Point and spot lights start above the reference position"));
+			const int parent = toNodeId(args, activeNode());
+			const scenegraph::SceneGraphNode *parentNode = sceneGraphNode(parent);
+			if (parentNode == nullptr) {
+				return;
+			}
+			const math::Mat4f parentWorld = _sceneGraph.transformForFrame(*parentNode, _currentFrameIdx).worldMatrix();
+			const float determinant = math::determinant(math::Mat3f(parentWorld));
+			if (!math::isfinite(determinant) || math::abs(determinant) <= 1.0e-12f) {
+				Log::warn("Could not place a light under a node with a singular transform");
+				return;
+			}
+			const math::Mat4f toParent = math::inverse(parentWorld);
+			const math::Vec3i &reference = referencePosition();
+			math::Vec3f target = math::Vec3f(reference) + math::Vec3f(0.5f, 0.0f, 0.5f);
+			const scenegraph::SceneGraphNode *referenceNode = sceneGraphNode(activeNode());
+			while (referenceNode != nullptr && !referenceNode->isAnyModelNode()) {
+				referenceNode = _sceneGraph.parentNode(*referenceNode);
+			}
+			if (referenceNode != nullptr) {
+				const voxel::RawVolume *volume = _sceneGraph.resolveVolume(*referenceNode);
+				if (volume != nullptr) {
+					const voxel::Region &region = volume->region();
+					for (int64_t y = region.getUpperY(); y >= math::max(region.getLowerY(), reference.y); --y) {
+						if (!voxel::isAir(volume->voxel(reference.x, (int)y, reference.z).getMaterial())) {
+							target.y = y + 1.0f;
+							break;
+						}
+					}
+				}
+				target = math::Vec3f(_sceneGraph.worldMatrix(*referenceNode, _currentFrameIdx) * math::Vec4f(target, 1.0f));
+			}
+			const math::Vec3f position = target + math::Vec3f(0.0f, 4.0f, 0.0f);
+			const math::Vec3f up = math::normalize(math::Vec3f(toParent * math::Vec4f(0.0f, 1.0f, 0.0f, 0.0f)));
+			light.transform().setLocalTranslation(math::Vec3f(toParent * math::Vec4f(position, 1.0f)));
+			light.transform().setLocalOrientation(math::rotation(math::Vec3f(0.0f, 0.0f, 1.0f), up));
+			moveNodeToSceneGraph(light, parent);
+		}).setHelp(_("Add a light above the surface at the reference position"));
 
 	command::Command::registerCommand("modeladd_face")
 		.setHandler([&] (const command::CommandArgs& args) {
