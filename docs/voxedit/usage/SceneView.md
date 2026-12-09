@@ -14,7 +14,11 @@ Next to these options you can create new nodes - e.g. __model__, __camera__ or _
 
 New scenes start with a directional **Sun**. Select it in the Inspector to edit its color, intensity, elevation, or azimuth. The **Noon**, **Evening**, and **Morning** presets rotate the selected directional light. The direction is part of the node transform and can be animated.
 
-Scene Mode uses assigned voxel normals for lighting and uses face normals on cubic voxels with no assigned normal. The path tracer shades from voxel geometry at frame zero and computes light-node shadows and illumination from emissive voxels. Both renderers use up to 32 visible light nodes.
+Scene Mode and Edit Mode share the same ambient color, light nodes, and shadow settings. Both use assigned voxel normals for lighting and use face normals on cubic voxels with no assigned normal. The path tracer shades from voxel geometry at frame zero and computes light-node shadows and illumination from emissive voxels. Both renderers use up to 32 visible light nodes.
+
+For a night scene, lower **Ambient intensity** in **Scene settings** and dim the Sun in the Inspector. At zero ambient intensity, the forward viewport lights geometry only with scene light nodes. Ambient color and intensity are stored with the scene. Scenes without a saved ambient color start with a neutral gray. The path tracer uses its sky intensity for environmental light.
+
+Point and spot lights get weaker with distance. **Range** sets a cutoff, and zero removes the cutoff. The spot's inner cone is fully lit and the outer cone marks the edge of its falloff. Choose a filmic or Reinhard tone mapper to retain detail in bright areas. **None** clips values above the display range.
 
 ## Particle Editor
 
