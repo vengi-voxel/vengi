@@ -172,15 +172,20 @@ vec3 voxelFaceNormal(vec3 n) {
 
 vec3 cubicWorldNormal(vec3 pos) {
 	vec3 nModel = cross(dFdx(pos), dFdy(pos));
+	vec3 normal;
 	if (dot(nModel, nModel) < 1.0e-20) {
 		vec3 nWorld = cross(dFdx(v_lightspacepos), dFdy(v_lightspacepos));
 		if (dot(nWorld, nWorld) < 1.0e-20) {
 			return vec3(0.0, 1.0, 0.0);
 		}
-		return voxelFaceNormal(nWorld);
+		normal = voxelFaceNormal(nWorld);
+	} else {
+		vec3 nFace = voxelFaceNormal(nModel);
+		normal = normalize(v_nm0 * nFace.x + v_nm1 * nFace.y + v_nm2 * nFace.z);
 	}
-	vec3 nFace = voxelFaceNormal(nModel);
-	return normalize(v_nm0 * nFace.x + v_nm1 * nFace.y + v_nm2 * nFace.z);
+	// Screen derivatives follow the clip origin and can reverse the face normal.
+	vec3 toCamera = u_cameradir.w != 0.0 ? -u_cameradir.xyz : u_camerapos.xyz - v_lightspacepos;
+	return dot(normal, toCamera) < 0.0 ? -normal : normal;
 }
 
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
