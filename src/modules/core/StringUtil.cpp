@@ -133,11 +133,11 @@ float toFloat(const core::String &str) {
 }
 
 double toDouble(const core::String &str) {
-	return (double)SDL_atof(str.c_str());
+	return SDL_strtod(str.c_str(), nullptr);
 }
 
 double toDouble(const char *str) {
-	return (double)SDL_atof(str);
+	return SDL_strtod(str, nullptr);
 }
 
 bool startsWith(const char *string, const char *token) {
