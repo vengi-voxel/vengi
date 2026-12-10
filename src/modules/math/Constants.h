@@ -24,6 +24,7 @@ constexpr double epsilond = 2.2204460492503131e-16;
 
 constexpr int MaxInteger = 2147483647;
 constexpr float MaxFloat = 3.402823466e+38f;
+constexpr double MaxDouble = 1.7976931348623157e+308;
 constexpr float Infinity = std::numeric_limits<float>::infinity();
 constexpr double NotANumber = std::numeric_limits<double>::quiet_NaN();
 
