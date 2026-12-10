@@ -27,7 +27,7 @@ inline bool setVoxels(Volume &volume, int x, int z, const Voxel *voxels, int amo
 
 template<class Volume>
 inline bool setVoxels(Volume &volume, int x, int y, int z, int nx, int nz, const Voxel *voxels, int amount) {
-	app::for_parallel(0, nz, [nx, amount, &volume, &voxels, x, y, z](int start, int end) {
+	const auto write = [nx, amount, &volume, voxels, x, y, z](int start, int end) {
 		typename Volume::Sampler sampler(volume);
 		sampler.setPosition(x, y, z + start);
 		for (int k = start; k < end; ++k) {
@@ -42,7 +42,13 @@ inline bool setVoxels(Volume &volume, int x, int y, int z, int nx, int nz, const
 			}
 			sampler.movePositiveZ();
 		}
-	});
+	};
+	// Sparse samplers borrow brick data that another writer can reallocate.
+	if (volume.sparseGenerationPtr() != nullptr) {
+		write(0, nz);
+	} else {
+		app::for_parallel(0, nz, write);
+	}
 	return true;
 }
 

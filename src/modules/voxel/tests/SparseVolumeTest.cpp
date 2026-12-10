@@ -466,6 +466,25 @@ TEST_F(SparseVolumeTest, testSetVoxelsClipsToRegion) {
 	EXPECT_EQ(6, v.voxel(3, 3, 3).getColor());
 }
 
+TEST_F(SparseVolumeTest, testWrappedSparseBulkWrite) {
+	RawVolume volume(Region(0, 0, 0, 1024, 8, 24));
+	ASSERT_TRUE(volume.isSparse());
+	RawVolumeWrapper wrapper(&volume, Region(2, 1, 2, 18, 3, 18));
+	const Voxel column[] = {createVoxel(VoxelType::Generic, 1), createVoxel(VoxelType::Generic, 2),
+						   createVoxel(VoxelType::Generic, 3), createVoxel(VoxelType::Generic, 4)};
+	ASSERT_TRUE(setVoxels(wrapper, 0, 0, 0, 24, 24, column, 4));
+	EXPECT_EQ(Region(2, 1, 2, 18, 3, 18), wrapper.dirtyRegion());
+	for (int z = 2; z <= 18; ++z) {
+		for (int y = 1; y <= 3; ++y) {
+			for (int x = 2; x <= 18; ++x) {
+				EXPECT_EQ(column[y], volume.voxel(x, y, z));
+			}
+		}
+	}
+	EXPECT_TRUE(isAir(volume.voxel(1, 1, 2).getMaterial()));
+	EXPECT_TRUE(isAir(volume.voxel(18, 4, 18).getMaterial()));
+}
+
 TEST_F(SparseVolumeTest, testSamplerLeavesAndReentersRegion) {
 	SparseVolume v(voxel::Region(0, 3));
 	v.setVoxel(0, 0, 0, voxel::createVoxel(VoxelType::Generic, 1));
