@@ -18,34 +18,25 @@
 
 namespace ui {
 
-namespace _priv {
-
-static int ConsoleInputTextCallback(ImGuiInputTextCallbackData *data) {
+int IMGUIConsole::inputTextCallback(ImGuiInputTextCallbackData *data) {
 	IMGUIConsole *console = (IMGUIConsole *)data->UserData;
+	console->_commandLine = core::String(data->Buf, (size_t)data->BufTextLen);
 	if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
-		// make a copy here
 		console->autoComplete();
-		const core::String commandLine = console->commandLine();
-		data->DeleteChars(0, data->BufTextLen);
-		data->InsertChars(0, commandLine.c_str());
 	} else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
 		if (data->EventKey == ImGuiKey_UpArrow) {
 			console->cursorUp();
 		} else if (data->EventKey == ImGuiKey_DownArrow) {
 			console->cursorDown();
 		}
-		// take a copy - cursorUp/cursorDown modify _commandLine which may
-		// free the buffer that data->Buf still points to. DeleteChars and
-		// InsertChars will trigger the resize callback that keeps data->Buf
-		// and _commandLine in sync.
-		const core::String commandLine = console->commandLine();
+	}
+	const core::String &commandLine = console->commandLine();
+	if (!commandLine.equals(data->Buf)) {
 		data->DeleteChars(0, data->BufTextLen);
 		data->InsertChars(0, commandLine.c_str());
 	}
 	return 0;
 }
-
-} // namespace _priv
 
 void IMGUIConsole::addLogLine(int category, Log::Level priority, const char *message) {
 	Super::addLogLine(category, priority, message);
@@ -132,10 +123,13 @@ void IMGUIConsole::drawContent(command::CommandExecutionListener &listener) {
 	}
 
 	ImGui::EndChild();
-	if (ImGui::InputText(_("Command"), &_commandLine,
-	ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll |
-							 ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory,
-						 _priv::ConsoleInputTextCallback, this)) {
+	// Completion and history can reallocate _commandLine. Give ImGui storage that only it can resize.
+	core::String input = core::move(_commandLine);
+	const bool submitted = ImGui::InputText(_("Command"), &input,
+		ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll |
+		ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory, inputTextCallback, this);
+	_commandLine = core::move(input);
+	if (submitted) {
 		core::ScopedBindingContext context(core::BindingContext::All);
 		executeCommandLine(&listener);
 		ImGui::SetKeyboardFocusHere(-1);
