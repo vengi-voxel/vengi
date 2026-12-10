@@ -34,6 +34,7 @@
 #include "core/UUID.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
+#include "gis/OSMSelection.h"
 #include "io/Archive.h"
 #include "io/File.h"
 #include "io/Filesystem.h"
@@ -948,6 +949,41 @@ bool SceneManager::import(const core::String& file) {
 		return false;
 	}
 	return importSceneGraph(newSceneGraph, core::string::extractFilename(file));
+}
+
+bool SceneManager::startOSMImport(const core::String &json, const gis::OSMSelection &selection) {
+	if (isLocked() || isLoading() || json.empty() || !selection.valid()) {
+		return false;
+	}
+	const float metersPerVoxel = core::getVar(cfg::VoxformatOSMMetersPerVoxel)->floatVal();
+	const bool mergeTerrain = core::getVar(cfg::VoxformatOSMMergeTerrain)->boolVal();
+	const core::UUID targetScene = _sceneGraph.root().uuid();
+	core::SharedProgress *progress = &_sceneJobProgress;
+	core::Future<SceneJobResult> future = app::async([json, selection, metersPerVoxel, mergeTerrain, targetScene, progress]() {
+		SceneJobResult result;
+		result.type = SceneJobType::ImportOSM;
+		result.nodeUUID = targetScene;
+		io::FileDescription file;
+		file.set("selection.osm.json");
+		const io::MemoryArchivePtr archive = io::openMemoryArchive();
+		if (progress->cancelled()) {
+			return result;
+		}
+		if (archive->add(file.name, (const uint8_t *)json.c_str(), json.size())) {
+			voxelformat::LoadContext ctx;
+			ctx.progress = progress;
+			ctx.osmSelection = &selection;
+			ctx.osmMetersPerVoxel = metersPerVoxel;
+			ctx.osmMergeTerrain = &mergeTerrain;
+			result.importedScene = core::make_shared<scenegraph::SceneGraph>();
+			result.success = voxelformat::loadFormat(file, archive, *result.importedScene.get(), ctx);
+		}
+		if (!result.success && !progress->cancelled()) {
+			result.error = _("Could not import the OpenStreetMap selection.");
+		}
+		return result;
+	});
+	return startActiveSceneJob(SceneJobType::ImportOSM, voxedit::sceneJobText(SceneJobType::ImportOSM), core::move(future));
 }
 
 bool SceneManager::importSceneGraph(scenegraph::SceneGraph &newSceneGraph, const core::String &name) {
@@ -6221,6 +6257,10 @@ bool SceneManager::isSceneJobRunning() const {
 	return _sceneJobFuture.valid();
 }
 
+bool SceneManager::isOSMImportRunning() const {
+	return _sceneJobType == SceneJobType::ImportOSM;
+}
+
 const core::String &SceneManager::sceneJobText() const {
 	return _sceneJobText;
 }
@@ -6314,6 +6354,7 @@ bool SceneManager::startSceneJob(SceneJobRequest &&request) {
 		return startColorToModelSceneJob(request);
 	case SceneJobType::SplatMerge:
 		return startSplatMergeSceneJob(request.nodeUUID, request.text);
+	case SceneJobType::ImportOSM:
 	case SceneJobType::None:
 	case SceneJobType::Max:
 		break;
@@ -6459,6 +6500,12 @@ bool SceneManager::applySceneJobResult(SceneJobResult &&result) {
 		}
 		return !result.volumes.empty();
 	}
+	case SceneJobType::ImportOSM:
+		if (result.nodeUUID != _sceneGraph.root().uuid()) {
+			Log::warn("Could not apply OpenStreetMap import because the scene changed");
+			return false;
+		}
+		return importSceneGraph(*result.importedScene.get(), "OpenStreetMap");
 	case SceneJobType::None:
 	case SceneJobType::Max:
 		break;

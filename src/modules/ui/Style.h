@@ -31,6 +31,11 @@ enum StyleColor {
 	ColorBrushGizmoPolygon,
 	ColorAddNodeFaceHighlight,
 	ColorAddNodePreview,
+	ColorOSMGlobeOutline,
+	ColorOSMCenterPin,
+	ColorOSMMapBackground,
+	ColorOSMSelectionOutline,
+	ColorOSMSelectionHighlight,
 };
 
 const math::Vec4f &color(StyleColor color);

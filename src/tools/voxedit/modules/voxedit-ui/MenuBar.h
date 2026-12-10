@@ -16,6 +16,7 @@ class SceneManager;
 typedef core::SharedPtr<SceneManager> SceneManagerPtr;
 class OptionsPanel;
 class SceneDebugPanel;
+class OSMImportPanel;
 
 class MenuBar : public ui::Panel {
 private:
@@ -25,14 +26,15 @@ private:
 	[[maybe_unused]] SceneDebugPanel *_sceneDebugPanel;
 	voxelui::ScriptBrowserPanel *_scriptBrowserPanel;
 	VoxBoxBrowserPanel *_voxBoxBrowserPanel;
+	OSMImportPanel &_osmImportPanel;
 
 public:
 	MenuBar(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, OptionsPanel *optionsPanel,
 			SceneDebugPanel *sceneDebugPanel, voxelui::ScriptBrowserPanel *scriptBrowserPanel,
-			VoxBoxBrowserPanel *voxBoxBrowserPanel)
+			VoxBoxBrowserPanel *voxBoxBrowserPanel, OSMImportPanel &osmImportPanel)
 		: Super(app, "menubar"), _sceneMgr(sceneMgr), _optionsPanel(optionsPanel),
 		  _sceneDebugPanel(sceneDebugPanel), _scriptBrowserPanel(scriptBrowserPanel),
-		  _voxBoxBrowserPanel(voxBoxBrowserPanel) {
+		  _voxBoxBrowserPanel(voxBoxBrowserPanel), _osmImportPanel(osmImportPanel) {
 	}
 
 	static void viewportOptions(SceneManager &sceneMgr);

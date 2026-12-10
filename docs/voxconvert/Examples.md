@@ -4,6 +4,19 @@
 
 Make sure to check out the [configuration](Configuration.md) section to see cvars that can influence the result.
 
+## Export part of Hamburg from OpenStreetMap
+
+Download the area around the Elbphilharmonie in HafenCity and save it as a VoxEdit scene. This example uses the [Dresel Overpass service for Europe](https://ovp.dresel.systems/en/).
+
+```sh
+./vengi-voxconvert -set voxformat_osmurl https://ovp.dresel.systems/api/interpreter \
+  -set voxformat_osmmeterspervoxel 2 -set voxformat_voxelizemode 1 \
+  --osm-lat 53.54125 --osm-lon 9.98410 --osm-radius 0.5 \
+  --output hamburg-hafencity.vengi
+```
+
+`--osm-radius 0.5` selects a 500-meter radius. Roads, water, and land use are clipped to the circle. Buildings that intersect the selection keep their full footprints. Add `--input your-cache.osm.json` to apply the same selection to an existing Overpass extract without downloading it again.
+
 ## Animate a character
 
 `animate` is a [lua script](../LUAScript.md).

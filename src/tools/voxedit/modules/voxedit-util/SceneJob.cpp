@@ -31,7 +31,8 @@ static constexpr const char *SceneJobTypeText[(int)SceneJobType::Max] = {
 	NC_("SceneJob", "Filling hollow voxels"),
 	NC_("SceneJob", "Splitting objects"),
 	NC_("SceneJob", "Moving color to model"),
-	NC_("SceneJob", "Splat merging")
+	NC_("SceneJob", "Splat merging"),
+	NC_("SceneJob", "Importing OpenStreetMap")
 };
 static_assert(lengthof(SceneJobTypeText) == (int)SceneJobType::Max, "SceneJobTypeText size mismatch");
 
@@ -189,6 +190,7 @@ SceneJobResult &SceneJobResult::operator=(SceneJobResult &&other) noexcept {
 		modifiedRegion = other.modifiedRegion;
 		volumes = core::move(other.volumes);
 		newNodes = core::move(other.newNodes);
+		importedScene = core::move(other.importedScene);
 		removeSourceNode = other.removeSourceNode;
 		success = other.success;
 		error = core::move(other.error);

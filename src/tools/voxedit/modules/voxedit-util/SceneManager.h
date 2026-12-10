@@ -40,6 +40,10 @@ namespace command {
 class CommandArgs;
 }
 
+namespace gis {
+struct OSMSelection;
+}
+
 namespace voxel {
 enum class FaceNames : uint8_t;
 }
@@ -734,6 +738,7 @@ public:
 	 */
 	bool isCommandRunning() const;
 	bool isSceneJobRunning() const;
+	bool isOSMImportRunning() const;
 	const core::String &sceneJobText() const;
 	/**
 	 * @brief Normalized scene-job progress in [0, 1] while @c isSceneJobRunning() is true.
@@ -762,6 +767,7 @@ public:
 	 */
 	bool import(const core::String &file);
 	bool importSceneGraph(scenegraph::SceneGraph &graph, const core::String &name);
+	bool startOSMImport(const core::String &json, const gis::OSMSelection &selection);
 	bool importDirectory(const core::String &directory, const io::FormatDescription *format = nullptr, int depth = 3);
 
 	bool isScriptRunning() const;

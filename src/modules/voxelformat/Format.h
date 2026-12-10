@@ -30,10 +30,17 @@ class SceneGraph;
 class SceneGraphNode;
 } // namespace scenegraph
 
+namespace gis {
+struct OSMSelection;
+}
+
 namespace voxelformat {
 
 struct LoadContext {
 	core::IProgress *progress = nullptr;
+	const gis::OSMSelection *osmSelection = nullptr;
+	float osmMetersPerVoxel = 0.0f;
+	const bool *osmMergeTerrain = nullptr;
 
 	core::IProgress &progressRef() const {
 		return core::progressOrNull(progress);

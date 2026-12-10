@@ -354,13 +354,14 @@ bool FormatConfig::init() {
 		core::CV_NOPERSIST);
 	core::registerVar(voxformatGMLFilenameFilter);
 	const core::VarDef voxformatOSMURL(cfg::VoxformatOSMURL, "https://overpass-api.de/api/interpreter",
-									   N_("Overpass API URL"), N_("The URL of the Overpass API endpoint"),
-									   core::CV_NOPERSIST);
+									   N_("Overpass API URL"), N_("The URL of the Overpass API interpreter endpoint"));
 	core::registerVar(voxformatOSMURL);
 	const core::VarDef voxformatOSMMetersPerVoxel(
-		cfg::VoxformatOSMMetersPerVoxel, 1.0f, N_("Meters per voxel"),
+		cfg::VoxformatOSMMetersPerVoxel, 0.1f, N_("Meters per voxel"),
 		N_("The number of real-world meters each voxel represents in OSM imports"), core::CV_NOPERSIST);
 	core::registerVar(voxformatOSMMetersPerVoxel);
+	core::registerVar(core::VarDef(cfg::VoxformatOSMMergeTerrain, true, N_("Merge terrain"),
+								  N_("Combine OSM ground, surface areas, roads, bridges and rails into one model")));
 	const core::VarDef voxformatLDrawDir(cfg::VoxformatLDrawDir,
 #ifdef __linux__
 										 core::Path(core::String("/usr/share/ldraw/")),
@@ -481,6 +482,7 @@ static const FormatVarMeta g_formatCVars[] = {
 	{cfg::VoxformatRGBWeightedAverage, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {}, {}},
 	{cfg::VoxformatOSMURL, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {&OSMFormat::format()}, {}},
 	{cfg::VoxformatOSMMetersPerVoxel, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {&OSMFormat::format()}, {}},
+	{cfg::VoxformatOSMMergeTerrain, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {&OSMFormat::format()}, {}},
 	{cfg::VoxformatLDrawDir, FormatCVarFlag_Load | FormatCVarFlag_Mesh, {&LDrawFormat::format(), &StudioIOFormat::format(), &LXFFormat::format()}, {}},
 	{cfg::VoxformatImageImportType, FormatCVarFlag_Load | FormatCVarFlag_Image, {&PNGFormat::format()}, {N_("Plane"), N_("Heightmap"), N_("Volume")}},
 	{cfg::VoxformatImageVolumeMaxDepth, FormatCVarFlag_Load | FormatCVarFlag_Image, {&PNGFormat::format()}, {}},

@@ -165,7 +165,8 @@ Some of these settings are only for voxel format, others are only for the mesh f
 | `voxformat_mesh_simplify_ratio` | Target fraction of triangle indices to keep on mesh import/export simplify (0 or 1 = disable) | 0.0-1.0      |
 | `voxformat_fixtjunctions`          | Split T-junctions and repair non-manifold edges on triangulated mesh exports (default `false`; always enabled for 3MF) | true/false   |
 | `voxformat_mesh_optimize`          | Apply mesh optimizations when saving mesh based formats                                  | true/false   |
-| `voxformat_osmmeterspervoxel` | The number of real-world meters each voxel represents in OSM imports                     | 1            |
+| `voxformat_osmmeterspervoxel` | The number of real-world meters each voxel represents in OSM imports                     | 0.1          |
+| `voxformat_osmmergeterrain`   | Combine ground, surface areas, roads, bridges and rails into a single terrain model      | true         |
 | `voxformat_osmurl`            | The openstreetmap overpass url                                                           |              |
 | `voxformat_pointcloud`        | Export visible voxels as point samples when saving to mesh formats that support point clouds | true/false   |
 | `voxformat_pointcloudsize`    | Specify the side length for the voxels when loading a point cloud                        | 1            |

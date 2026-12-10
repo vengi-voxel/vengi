@@ -6,6 +6,7 @@
 #include "core/TraceScoped.h"
 #include "memento/MementoHandler.h"
 #include "OptionsPanel.h"
+#include "OSMImportPanel.h"
 #include "SceneDebugPanel.h"
 #include "ViewMode.h"
 #include "app/App.h"
@@ -108,6 +109,9 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			ImGui::CommandIconMenuItem(ICON_LC_SQUARE_PLUS, _("Add file to scene"), "import", true, &listener);
 			ImGui::CommandIconMenuItem(ICON_LC_SQUARE_PLUS, _("Add directory to scene"), "importdirectory", true,
 									   &listener);
+			if (ImGui::IconMenuItem(ICON_LC_MAP, _("Import OpenStreetMap..."))) {
+				_osmImportPanel.open();
+			}
 			ImGui::Separator();
 			if (ImGui::BeginIconMenu(ICON_LC_CIRCLE, _("Record"))) {
 				const bool isRecording = _sceneMgr->isRecording();

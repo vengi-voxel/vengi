@@ -11,6 +11,10 @@
 #include "scenegraph/SceneGraph.h"
 #include "math/Vec3i.h"
 
+namespace gis {
+struct OSMSelection;
+}
+
 /**
  * @brief This tool is able to convert voxel volumes between different formats
  *
@@ -57,7 +61,7 @@ protected:
 	core::String getFilenameForModelName(const core::String &inputfile, const core::String &modelName,
 										 const core::String &outExt, int id, bool uniqueNames);
 	bool handleInputFile(const core::String &infile, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
-						 bool multipleInputs);
+						 bool multipleInputs, const gis::OSMSelection *osmSelection);
 
 	void applyFilters(scenegraph::SceneGraph &sceneGraph, const core::DynamicArray<core::String> &infiles,
 					  const core::DynamicArray<core::String> &outfiles);

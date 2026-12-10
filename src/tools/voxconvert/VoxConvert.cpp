@@ -43,7 +43,8 @@
 #include "voxelformat/FormatConfig.h"
 #include "voxelformat/FormatThumbnail.h"
 #include "voxelformat/VolumeFormat.h"
-#include "voxelformat/private/mesh/gis/OSMDataLoader.h"
+#include "gis/OSMDataLoader.h"
+#include "voxelformat/private/mesh/gis/OSMFormat.h"
 #include "voxelgenerator/LUAApi.h"
 #include "voxelutil/Hollow.h"
 #include "scenegraph/SceneGraphImage.h"
@@ -148,9 +149,10 @@ app::AppState VoxConvert::onConstruct() {
 	registerArg("--print-formats").setDescription("Print supported formats as json for easier parsing in other tools").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--print-scripts").setDescription("Print found lua scripts as json for easier parsing in other tools").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--print-lua-api").setDescription("Print the lua api documentation as json for easier parsing in other tools").addFlag(ARGUMENT_FLAG_BOOL);
-	registerArg("--osm-lat").setDescription("Latitude for OSM data download (decimal degrees). Requires --osm-lon");
-	registerArg("--osm-lon").setDescription("Longitude for OSM data download (decimal degrees). Requires --osm-lat");
-	registerArg("--osm-radius").setDefaultValue("0.5").setDescription("Radius in km for OSM data download (default: 0.5km)");
+	registerArg("--osm-lat").setDescription("Latitude of the OSM selection (decimal degrees). Requires --osm-lon");
+	registerArg("--osm-lon").setDescription("Longitude of the OSM selection (decimal degrees). Requires --osm-lat");
+	registerArg("--osm-radius").setDefaultValue(core::string::toString(gis::OSMSelection::DefaultRadiusKm))
+		.setDescription("Radius of the OSM selection in km");
 	registerArg("--osm-buildings").setDefaultValue("true").setDescription("Include buildings in OSM download");
 	registerArg("--osm-roads").setDefaultValue("true").setDescription("Include roads in OSM download");
 	registerArg("--osm-natural").setDefaultValue("true").setDescription("Include natural features in OSM download");
@@ -281,7 +283,11 @@ app::AppState VoxConvert::onInit() {
 	}
 
 	const bool hasScript = hasArg("--script");
-	const bool hasOsmInput = hasArg("--osm-lat") && hasArg("--osm-lon");
+	const bool hasOsmInput = hasArg("--osm-lat");
+	if (hasOsmInput != hasArg("--osm-lon")) {
+		Log::error("Specify both --osm-lat and --osm-lon");
+		return app::AppState::InitFailure;
+	}
 
 	if (hasArg("--progress")) {
 		core::ProgressBar::setMode(core::ProgressBar::Mode::Always);
@@ -432,25 +438,35 @@ app::AppState VoxConvert::onInit() {
 	const io::ArchivePtr &fsArchive = io::openFilesystemArchive(filesystem());
 	scenegraph::SceneGraph sceneGraph;
 
+	gis::OSMDataLoader::Options osmOptions;
+	const gis::OSMSelection *osmSelection = hasOsmInput ? &osmOptions : nullptr;
 	if (hasOsmInput) {
-		voxelformat::OSMDataLoader::Options osmOptions;
 		osmOptions.lat = core::string::toDouble(getArgVal("--osm-lat"));
 		osmOptions.lon = core::string::toDouble(getArgVal("--osm-lon"));
-		osmOptions.radiusKm = core::string::toDouble(getArgVal("--osm-radius", "0.5"));
-		osmOptions.includeBuildings = getArgVal("--osm-buildings", "true") == "true";
-		osmOptions.includeRoads = getArgVal("--osm-roads", "true") == "true";
-		osmOptions.includeNatural = getArgVal("--osm-natural", "true") == "true";
-		osmOptions.includeWater = getArgVal("--osm-water", "true") == "true";
-		osmOptions.includeLanduse = getArgVal("--osm-landuse", "true") == "true";
-
-		core::String cacheFilename;
-		const core::String downloadedJson = voxelformat::OSMDataLoader::download(fsArchive, osmOptions, &cacheFilename);
-		if (downloadedJson.empty()) {
-			Log::error("Failed to download OSM data");
+		osmOptions.radiusKm = core::string::toDouble(getArgVal("--osm-radius"));
+		if (!osmOptions.valid()) {
+			Log::error("OSM: Invalid coordinates or radius");
 			return app::AppState::InitFailure;
 		}
-
-		infiles.push_back(cacheFilename);
+		bool hasOsmFile = false;
+		for (const core::String &file : infiles) {
+			if (io::isA(file, voxelformat::OSMFormat::format())) {
+				hasOsmFile = true;
+				break;
+			}
+		}
+		if (!hasOsmFile) {
+			osmOptions.includeBuildings = getArgVal("--osm-buildings") == "true";
+			osmOptions.includeRoads = getArgVal("--osm-roads") == "true";
+			osmOptions.includeNatural = getArgVal("--osm-natural") == "true";
+			osmOptions.includeWater = getArgVal("--osm-water") == "true";
+			osmOptions.includeLanduse = getArgVal("--osm-landuse") == "true";
+			core::String cacheFilename;
+			if (gis::OSMDataLoader::download(fsArchive, osmOptions, core::getVar(cfg::VoxformatOSMURL)->strVal(), &cacheFilename).empty()) {
+				return app::AppState::InitFailure;
+			}
+			infiles.push_back(cacheFilename);
+		}
 	}
 
 	for (size_t inputIdx = 0; inputIdx < infiles.size(); ++inputIdx) {
@@ -474,7 +490,7 @@ app::AppState VoxConvert::onInit() {
 					continue;
 				}
 				const core::String fullpath = core::string::path(infile, entry.name);
-				if (handleInputFile(fullpath, fsArchive, sceneGraph, entities.size() > 1)) {
+				if (handleInputFile(fullpath, fsArchive, sceneGraph, entities.size() > 1, osmSelection)) {
 					++success;
 				}
 			}
@@ -510,12 +526,12 @@ app::AppState VoxConvert::onInit() {
 					}
 				}
 				const core::String &fullPath = filesystem()->homeWritePath(entry.fullPath);
-				if (!handleInputFile(fullPath, archive, sceneGraph, archiveEntries.size() > 1)) {
+				if (!handleInputFile(fullPath, archive, sceneGraph, archiveEntries.size() > 1, osmSelection)) {
 					Log::error("Failed to handle input file %s", fullPath.c_str());
 				}
 			}
 		} else {
-			if (!handleInputFile(infile, fsArchive, sceneGraph, infiles.size() > 1)) {
+			if (!handleInputFile(infile, fsArchive, sceneGraph, infiles.size() > 1, osmSelection)) {
 				return app::AppState::InitFailure;
 			}
 		}
@@ -840,7 +856,7 @@ core::String VoxConvert::getFilenameForModelName(const core::String &inputfile, 
 }
 
 bool VoxConvert::handleInputFile(const core::String &infile, const io::ArchivePtr &archive,
-								 scenegraph::SceneGraph &sceneGraph, bool multipleInputs) {
+								 scenegraph::SceneGraph &sceneGraph, bool multipleInputs, const gis::OSMSelection *osmSelection) {
 	Log::info("-- current input file: %s", infile.c_str());
 	if (!archive->exists(infile)) {
 		Log::error("Given input file '%s' does not exist", infile.c_str());
@@ -850,6 +866,7 @@ bool VoxConvert::handleInputFile(const core::String &infile, const io::ArchivePt
 	scenegraph::SceneGraph newSceneGraph;
 	voxelformat::LoadContext loadCtx;
 	loadCtx.progress = progressSink();
+	loadCtx.osmSelection = osmSelection;
 	io::FileDescription fileDesc;
 	fileDesc.set(infile);
 	if (!voxelformat::loadFormat(fileDesc, archive, newSceneGraph, loadCtx)) {

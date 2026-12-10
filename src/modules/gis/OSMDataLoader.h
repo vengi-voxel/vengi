@@ -6,15 +6,13 @@
 
 #include "core/String.h"
 #include "io/Archive.h"
+#include "OSMSelection.h"
 
-namespace voxelformat {
+namespace gis {
 
 class OSMDataLoader {
 public:
-	struct Options {
-		double lat = 0.0;
-		double lon = 0.0;
-		double radiusKm = 0.5;
+	struct Options : OSMSelection {
 		bool includeBuildings = true;
 		bool includeRoads = true;
 		bool includeNatural = true;
@@ -28,19 +26,20 @@ public:
 	static core::String buildOverpassQuery(const Options &options);
 
 	/**
-	 * @brief Generate a cache filename based on the options.
+	 * @brief Generate a cache filename for the query and Overpass endpoint.
 	 */
-	static core::String buildCacheFilename(const Options &options);
+	static core::String buildCacheFilename(const Options &options, const core::String &endpoint = "");
 
 	/**
 	 * @brief Download OSM data from the Overpass API with caching.
 	 * @param archive The archive to use for caching (typically filesystem archive)
 	 * @param options The download options (coordinates, radius, feature flags)
+	 * @param url Overpass API endpoint
 	 * @param[out] cacheFilePath Output parameter for the cache file path (for use with infiles)
 	 * @return The downloaded JSON data, or empty string on failure
 	 */
-	static core::String download(const io::ArchivePtr &archive, const Options &options,
+	static core::String download(const io::ArchivePtr &archive, const Options &options, const core::String &url,
 								 core::String *cacheFilePath = nullptr);
 };
 
-} // namespace voxelformat
+} // namespace gis

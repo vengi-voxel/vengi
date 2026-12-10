@@ -20,6 +20,7 @@ set(SRCS
 	MainWindow.h MainWindow.cpp
 	MenuBar.h MenuBar.cpp
 	OptionsPanel.h OptionsPanel.cpp
+	OSMImportPanel.h OSMImportPanel.cpp
 	OpenFilamentDialog.h OpenFilamentDialog.cpp
 	MementoPanel.h MementoPanel.cpp
 	NetworkPanel.cpp NetworkPanel.h
@@ -123,6 +124,7 @@ set(VENGI_MODELS
 	river
 )
 engine_generated_library(vengi-models)
+engine_file_to_header(vengi-models osm_globe_png ${DATA_DIR}/voxedit/osm-globe.png ${GENERATE_DIR}/osm_globe_png.h)
 foreach (vengi_model ${VENGI_MODELS})
 	engine_file_to_header(vengi-models ${vengi_model} ${DATA_DIR}/voxedit/${vengi_model}.vengi ${GENERATE_DIR}/${vengi_model}.h)
 	engine_file_to_header(vengi-models ${vengi_model}_png ${DATA_DIR}/voxedit/${vengi_model}.png ${GENERATE_DIR}/${vengi_model}_png.h)

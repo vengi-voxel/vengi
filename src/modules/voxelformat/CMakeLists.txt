@@ -127,7 +127,6 @@ set(SRCS
 	private/mesh/TextureLookup.h             private/mesh/TextureLookup.cpp
 	private/mesh/gis/GMLFormat.h             private/mesh/gis/GMLFormat.cpp
 	private/mesh/gis/OSMFormat.h             private/mesh/gis/OSMFormat.cpp
-	private/mesh/gis/OSMDataLoader.h         private/mesh/gis/OSMDataLoader.cpp
 	private/mesh/quake/QuakeBSPFormat.h      private/mesh/quake/QuakeBSPFormat.cpp
 	private/mesh/quake/MapFormat.h           private/mesh/quake/MapFormat.cpp
 	private/mesh/quake/MD2Format.h           private/mesh/quake/MD2Format.cpp
@@ -188,7 +187,7 @@ set(SRCS
 	private/voxelmax/VMaxFormat.h            private/voxelmax/VMaxFormat.cpp
 	private/voxelmax/VMaxCompact.h           private/voxelmax/VMaxCompact.cpp
 )
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES scenegraph metric tinyxml2 json ${LIB}-external)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES scenegraph metric tinyxml2 json gis ${LIB}-external)
 engine_target_link_libraries(TARGET ${LIB} DEPENDENCIES commonlua)
 
 set(TEST_SRCS
@@ -214,6 +213,7 @@ set(TEST_SRCS
 	tests/FBXFormatTest.cpp
 	tests/GLTFFormatTest.cpp
 	tests/GMLFormatTest.cpp
+	tests/OSMFormatTest.cpp
 	tests/GodotSceneFormatTest.cpp
 	tests/GoxFormatTest.cpp
 	tests/GoxTxtFormatTest.cpp

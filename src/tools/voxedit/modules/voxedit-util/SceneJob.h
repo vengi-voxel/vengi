@@ -40,6 +40,7 @@ enum class SceneJobType : uint8_t {
 	SplitObjects,
 	ColorToModel,
 	SplatMerge,
+	ImportOSM,
 	Max
 };
 
@@ -142,6 +143,7 @@ struct SceneJobResult {
 	voxel::Region modifiedRegion = voxel::Region::InvalidRegion;
 	core::DynamicArray<SceneJobVolumeResult> volumes;
 	core::DynamicArray<SceneJobNewNode> newNodes;
+	core::SharedPtr<scenegraph::SceneGraph> importedScene;
 	bool removeSourceNode = false;
 	bool success = false;
 	core::String error;

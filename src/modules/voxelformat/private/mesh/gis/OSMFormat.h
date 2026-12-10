@@ -6,8 +6,11 @@
 
 #include "core/StringUtil.h"
 #include "core/collection/DynamicArray.h"
+#include "core/collection/DynamicMap.h"
 #include "core/collection/Map.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "gis/OSMParser.h"
+#include "gis/OSMSelection.h"
 #include "voxelformat/private/mesh/MeshFormat.h"
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
@@ -24,16 +27,16 @@ namespace voxelformat {
  *
  * Features:
  * - Buildings with height estimation from OSM tags (height, building:levels)
- * - Road networks with width estimation from highway type
+ * - Road networks with tagged widths and lane counts
  * - Natural features (water, forests, parks)
- * - Land use areas
+ * - Multipolygon buildings and land use areas with inner rings
  *
  * The expected input is the JSON response from the Overpass API with @c out @c geom
  * which inlines node coordinates directly into ways. This avoids the need for a
  * separate node lookup step.
  *
  * Coordinate transformation uses a simple equirectangular projection centered on
- * the data bounding box. The scale is configurable (default 1 meter per voxel).
+ * the data bounding box. The scale is configurable (default 0.1 meters per voxel).
  *
  * @sa GMLFormat for CityGML/GML support
  * @li https://wiki.openstreetmap.org/wiki/JSON
@@ -64,23 +67,21 @@ public:
 	};
 
 private:
-	/**
-	 * @brief Geometry point from the Overpass 'out geom' response
-	 */
-	struct GeomPoint {
-		double lat = 0.0;
-		double lon = 0.0;
-		double elevation = 0.0;
+	using GeomPoint = gis::GeomPoint;
+	using Ring = gis::Ring;
+
+	struct RoadGrade {
+		float deck = 0.0f;
+		float start = 0.0f;
+		float end = 0.0f;
 	};
 
 	/**
 	 * @brief An OSM element (node, way or relation) parsed from the JSON
 	 */
-	struct OSMElement {
-		int64_t id = 0;
+	struct OSMElement : gis::OSMElement {
 		FeatureType featureType = FeatureType::Unknown;
-		core::String name;
-		core::DynamicArray<GeomPoint> geometry;
+		RoadGrade roadGrade;
 		// Selected tags
 		float height = 0.0f;		  ///< Total height from ground to top of roof (height=*)
 		float minHeight = 0.0f;		  ///< Height below the building structure (min_height=*)
@@ -102,7 +103,8 @@ private:
 		core::String aerowayType;
 		core::String aerialwayType;
 		core::String boundaryType;
-		scenegraph::SceneGraphNodeProperties properties;
+
+		void applyProperties(scenegraph::SceneGraphNode &node) const;
 
 		bool isForest() const {
 			return (featureType == FeatureType::Natural) && (naturalType == "wood" || naturalType == "forest");
@@ -125,6 +127,7 @@ private:
 		double centerLat = 0.0;
 		double centerLon = 0.0;
 		double metersPerVoxel = 1.0;
+		float radius = 0.0f;
 	};
 
 	static color::RGBA featureTypeColor(FeatureType type);
@@ -215,6 +218,8 @@ private:
 	 * @brief Estimate half-width for any linear feature (roads, railways, etc.)
 	 */
 	static float estimateLinearHalfWidth(const OSMElement &elem);
+	static void planRoadGrades(core::DynamicArray<OSMElement> &elements, float metersPerVoxel);
+	static void gradeRoad(core::DynamicArray<math::Vec3f> &points, const RoadGrade &grade);
 
 	/**
 	 * @brief Parse the Overpass JSON response into elements
@@ -229,20 +234,32 @@ private:
 	/**
 	 * @brief Create a linear feature mesh from a polyline + width (roads, railways, etc.)
 	 */
-	bool roadToMesh(const OSMElement &elem, const CoordSystem &cs, Mesh &mesh) const;
+	bool roadToMesh(const OSMElement &elem, const CoordSystem &cs, Mesh &mesh, float &height) const;
 
 	/**
 	 * @brief Create a flat area mesh from a closed polygon (for parks, water, landuse, etc.)
 	 */
-	bool areaToMesh(const OSMElement &elem, const CoordSystem &cs, FeatureType type, Mesh &mesh) const;
+	bool areaToMesh(const OSMElement &elem, const CoordSystem &cs, Mesh &mesh, float &height) const;
+	bool featureToMesh(const OSMElement &elem, const CoordSystem &cs, Mesh &mesh, float &height) const;
+	bool buildingTouchesSelection(const OSMElement &elem, const CoordSystem &cs) const;
+
+	bool extrudeArea(const OSMElement &elem, const CoordSystem &cs, float baseY, float topY, color::RGBA wallColor,
+					 color::RGBA topColor, Mesh &mesh) const;
 
 	bool pointNode(scenegraph::SceneGraph &sceneGraph, const OSMElement &elem, const CoordSystem &cs) const;
+	bool trafficSign(scenegraph::SceneGraph &graph, const OSMElement &elem, const CoordSystem &cs,
+					 int parent) const;
+	void paintRoad(scenegraph::SceneGraph &graph, scenegraph::SceneGraphNode &node, const OSMElement &elem,
+				   const CoordSystem &cs, const core::DynamicMap<uint64_t, bool> &crossings, const math::Vec3f &scale,
+				   const core::IProgress &progress, math::Vec3i offset = math::Vec3i(0)) const;
+	bool mergeTerrain(scenegraph::SceneGraph &graph, const core::DynamicArray<int> *layers, size_t layerCount,
+					  core::IProgress &progress) const;
 
 	/**
 	 * @brief Create a small voxel tree (trunk + leaf canopy) for a point tree node
 	 */
 	bool treeToVoxels(scenegraph::SceneGraph &sceneGraph, const OSMElement &elem, const CoordSystem &cs,
-					  int parentGroupId) const;
+					  int parentGroupId, const core::IProgress &progress) const;
 
 protected:
 	bool voxelizeGroups(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
@@ -254,6 +271,16 @@ protected:
 	}
 
 public:
+	struct PreviewTriangle {
+		math::Vec2f a, b, c;
+		color::RGBA color;
+	};
+	struct Preview {
+		// Positions are offsets from the selection center in units of the radius. North is positive Y.
+		core::DynamicArray<PreviewTriangle> triangles;
+	};
+	bool preview(const core::String &json, const gis::OSMSelection &selection, Preview &result) const;
+
 	static const io::FormatDescription &format() {
 		static io::FormatDescription f{"OpenStreetMap JSON", "", {"osm.json"}, {}, VOX_FORMAT_FLAG_MESH};
 		return f;

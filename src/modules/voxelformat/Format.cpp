@@ -508,7 +508,7 @@ bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &
 
 bool Format::load(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
 				  const LoadContext &ctx) {
-	if (ctx.progressRef().cancelled() || !loadGroups(filename, archive, sceneGraph, ctx)) {
+	if (ctx.progressRef().cancelled() || !loadGroups(filename, archive, sceneGraph, ctx) || ctx.progressRef().cancelled()) {
 		return false;
 	}
 	if (!sceneGraph.validate()) {

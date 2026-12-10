@@ -122,7 +122,8 @@ MainWindow::MainWindow(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, const
 	  _nodeInspectorPanel(app, _sceneMgr), _nodePropertiesPanel(app, _sceneMgr),
 	  _palettePanel(app, _sceneMgr, paletteCache), _normalPalettePanel(app, _sceneMgr),
 	  _optionsPanel(app, *_sceneMgr.get()), _scriptBrowserPanel(app), _voxBoxBrowserPanel(app, _sceneMgr, texturePool),
-	  _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel, &_voxBoxBrowserPanel),
+	  _osmImportPanel(app, _sceneMgr),
+	  _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel, &_voxBoxBrowserPanel, _osmImportPanel),
 	  _networkPanel(app, _sceneMgr), _gameModePanel(app, this, _sceneMgr), _particlePanel(app, _sceneMgr),
 	  _statusBar(app, _sceneMgr),
 	  _scriptPanel(app, _sceneMgr, &_scriptBrowserPanel), _animationTimeline(app, _sceneMgr),
@@ -270,6 +271,7 @@ void MainWindow::stopViewportRecordings() {
 }
 
 void MainWindow::shutdown() {
+	_osmImportPanel.shutdown();
 	for (size_t i = 0; i < _viewports.size(); ++i) {
 		_viewports[i]->shutdown();
 	}
@@ -1285,6 +1287,7 @@ void MainWindow::update(double nowSeconds) {
 	ImGui::End();
 
 	_statusBar.update(TITLE_STATUSBAR, statusBarHeight, listener.command);
+	_osmImportPanel.update();
 
 	if (!existingLayout && viewport->WorkSize.x > 0.0f) {
 		ImGui::DockBuilderAddNode(dockIdMain, ImGuiDockNodeFlags_DockSpace);

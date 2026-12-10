@@ -34,6 +34,7 @@
 #include "voxedit-ui/VoxBoxBrowserPanel.h"
 #include "voxedit-ui/PalettePanel.h"
 #include "voxedit-ui/PixelArtPanel.h"
+#include "voxedit-ui/OSMImportPanel.h"
 #include "voxedit-ui/QuitDisallowReason.h"
 #include "voxedit-ui/SceneDebugPanel.h"
 #include "voxedit-ui/SceneGraphPanel.h"
@@ -110,6 +111,7 @@ private:
 	OptionsPanel _optionsPanel;
 	voxelui::ScriptBrowserPanel _scriptBrowserPanel;
 	VoxBoxBrowserPanel _voxBoxBrowserPanel;
+	OSMImportPanel _osmImportPanel;
 	MenuBar _menuBar;
 	NetworkPanel _networkPanel;
 	GameModePanel _gameModePanel;

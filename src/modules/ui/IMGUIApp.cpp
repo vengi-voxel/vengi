@@ -673,6 +673,24 @@ const math::Vec4f &IMGUIApp::color(style::StyleColor color) {
 		static const math::Vec4f c = color::alpha(color::Green(), 0.45f);
 		return c;
 	}
+	case style::ColorOSMGlobeOutline: {
+		static const math::Vec4f c(144.0f / 255.0f, 158.0f / 255.0f, 170.0f / 255.0f, 1.0f);
+		return c;
+	}
+	case style::ColorOSMCenterPin: {
+		static const math::Vec4f c(242.0f / 255.0f, 122.0f / 255.0f, 79.0f / 255.0f, 1.0f);
+		return c;
+	}
+	case style::ColorOSMMapBackground: {
+		static const math::Vec4f c(202.0f / 255.0f, 196.0f / 255.0f, 177.0f / 255.0f, 1.0f);
+		return c;
+	}
+	case style::ColorOSMSelectionOutline: {
+		static const math::Vec4f c(20.0f / 255.0f, 28.0f / 255.0f, 38.0f / 255.0f, 1.0f);
+		return c;
+	}
+	case style::ColorOSMSelectionHighlight:
+		return color::White();
 	case style::ColorAddNodePreview: {
 		static const math::Vec4f c = color::alpha(color::LightGreen(), 0.85f);
 		return c;
