@@ -22,6 +22,9 @@ public:
 	virtual void setProgress(float value) = 0;
 	virtual void setText(const char * /*text*/) {
 	}
+	virtual bool cancelled() const {
+		return false;
+	}
 };
 
 class NullProgress : public IProgress {
@@ -74,6 +77,10 @@ public:
 
 	void setText(const char *text) override {
 		_parent.setText(text);
+	}
+
+	bool cancelled() const override {
+		return _parent.cancelled();
 	}
 };
 

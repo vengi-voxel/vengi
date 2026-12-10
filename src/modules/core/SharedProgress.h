@@ -6,6 +6,7 @@
 
 #include "core/IProgress.h"
 #include "core/String.h"
+#include "core/concurrent/Atomic.h"
 #include "core/concurrent/Lock.h"
 
 namespace core {
@@ -21,12 +22,22 @@ private:
 	mutable core_trace_mutex(core::Lock, _lock, "SharedProgress");
 	float _value = 0.0f;
 	core::String _text;
+	AtomicBool _cancelled{false};
 
 public:
 	void reset() {
 		ScopedLock lock(_lock);
 		_value = 0.0f;
 		_text.clear();
+		_cancelled = false;
+	}
+
+	void cancel() {
+		_cancelled = true;
+	}
+
+	bool cancelled() const override {
+		return _cancelled;
 	}
 
 	void setProgress(float value) override {
