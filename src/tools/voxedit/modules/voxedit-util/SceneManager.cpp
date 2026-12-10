@@ -947,11 +947,17 @@ bool SceneManager::import(const core::String& file) {
 		Log::error("Failed to load %s", file.c_str());
 		return false;
 	}
+	return importSceneGraph(newSceneGraph, core::string::extractFilename(file));
+}
 
+bool SceneManager::importSceneGraph(scenegraph::SceneGraph &newSceneGraph, const core::String &name) {
+	if (isLocked() || newSceneGraph.root().children().empty()) {
+		return false;
+	}
 	beforeSceneMutation();
 	memento::ScopedMementoGroup mementoGroup(*_mementoHandler, "import");
 	scenegraph::SceneGraphNode groupNode(scenegraph::SceneGraphNodeType::Group);
-	groupNode.setName(core::string::extractFilename(file));
+	groupNode.setName(name);
 	const voxel::Region &region = newSceneGraph.sceneRegion();
 	const math::Vec3i centerOffset = region.isValid() ? region.getDimensionsInVoxels() / 2 : math::Vec3i(0);
 	groupNode.transform(0).setLocalTranslation(referencePosition() - centerOffset);
