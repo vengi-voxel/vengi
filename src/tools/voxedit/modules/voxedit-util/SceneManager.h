@@ -153,7 +153,6 @@ protected:
 	SceneJobType _sceneJobType = SceneJobType::None;
 	core::String _sceneJobText;
 	core::SharedProgress _sceneJobProgress;
-	bool _sceneJobCancelRequested = false;
 	core::TimeProviderPtr _timeProvider;
 	SceneRendererPtr _sceneRenderer;
 	Modifier *_modifier = nullptr;
@@ -541,6 +540,7 @@ public:
 
 	bool exceedsMaxSuggestedVolumeSize() const;
 	bool exceedsMaxSuggestedVolumeSize(const voxel::Region &region) const;
+	bool exceedsMaxSuggestedVolumeSize(double estimatedVoxels) const;
 
 	scenegraph::SceneGraphNodeCamera *activeCameraNode();
 

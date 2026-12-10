@@ -68,7 +68,7 @@ struct LoadContext {
 	 * @brief Child context that writes into @p childProgress (e.g. a @c ProgressRange).
 	 */
 	LoadContext nested(core::IProgress &childProgress) const {
-		LoadContext child;
+		LoadContext child = *this;
 		child.progress = &childProgress;
 		return child;
 	}

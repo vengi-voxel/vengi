@@ -8,6 +8,7 @@
 #include "core/Common.h"
 #include "math/Vec3f.h"
 #include "core/ProgressScope.h"
+#include "scenegraph/SceneGraph.h"
 #include "voxel/RawVolume.h"
 #include "voxel/RawVolumeWrapper.h"
 #include "voxelutil/FillHollow.h"

@@ -22,9 +22,14 @@ namespace voxelutil {
  *
  * @param[in,out] volume The voxel volume to fill.
  * @param[in] voxel The voxel to fill the hollow spaces with.
+ * @param[in] progress Optional progress and cancellation for a detached volume.
  */
 template<class VOLUME>
-void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
+void fillHollow(VOLUME &volume, const voxel::Voxel &voxel, core::IProgress *progress = nullptr) {
+	core::IProgress &progressRef = core::progressOrNull(progress);
+	if (progressRef.cancelled()) {
+		return;
+	}
 	const voxel::Region &region = volume.region();
 	const int width = region.getWidthInVoxels();
 	const int height = region.getHeightInVoxels();
@@ -38,12 +43,15 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 	core::Buffer<bool> visitedData(size);
 	core::Array3DView<bool> visited(visitedData.data(), width, height, depth);
 	bool *visitedRaw = visitedData.data();
-	core::StepProgress steps(core::currentProgress(), 4);
+	core::StepProgress steps(progress ? *progress : core::currentProgress(), 4);
 
-	auto fnWidth = [&volume, &visited, region, depth, height](int start, int end) {
+	auto fnWidth = [&volume, &visited, region, depth, height, &progressRef](int start, int end) {
 		typename VOLUME::Sampler sampler(&volume);
 		sampler.setPosition(region.getLowerX() + start, region.getLowerY(), region.getLowerZ());
 		for (int x = start; x < end; ++x) {
+			if (progressRef.cancelled()) {
+				return;
+			}
 			typename VOLUME::Sampler samplerMinY = sampler;
 			typename VOLUME::Sampler samplerMaxY = sampler;
 			samplerMaxY.movePositiveY(region.getHeightInCells());
@@ -78,10 +86,16 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 		}
 	};
 	app::for_parallel(0, width, fnWidth);
+	if (progressRef.cancelled()) {
+		return;
+	}
 	steps.report(0, 1.0f);
 
-	auto fnHeight = [&volume, &visited, width, depth, region](int start, int end) {
+	auto fnHeight = [&volume, &visited, width, depth, region, &progressRef](int start, int end) {
 		for (int y = start; y < end; ++y) {
+			if (progressRef.cancelled()) {
+				return;
+			}
 			typename VOLUME::Sampler samplerMinX(&volume);
 			typename VOLUME::Sampler samplerMaxX(&volume);
 			samplerMinX.setPosition(region.getLowerX(), region.getLowerY() + y, region.getLowerZ() + 1);
@@ -102,6 +116,9 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 	};
 	if (height > 2) {
 		app::for_parallel(1, height - 1, fnHeight);
+	}
+	if (progressRef.cancelled()) {
+		return;
 	}
 	steps.report(1, 1.0f);
 
@@ -144,6 +161,9 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 		typename VOLUME::Sampler sampler(&volume);
 		sampler.setPosition(region.getLowerCorner());
 		for (int z = 0; z < depth; ++z) {
+			if (progressRef.cancelled()) {
+				return;
+			}
 			typename VOLUME::Sampler sampler2 = sampler;
 			for (int y = 0; y < height; ++y) {
 				typename VOLUME::Sampler sampler3 = sampler2;
@@ -161,7 +181,11 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 		}
 	}
 
+	unsigned int visitedCount = 0;
 	while (!positions.empty()) {
+		if ((visitedCount++ & 0x3ffu) == 0u && progressRef.cancelled()) {
+			return;
+		}
 		const int i = positions.back();
 		positions.pop();
 		const int x = i % width;
@@ -199,6 +223,9 @@ void fillHollow(VOLUME &volume, const voxel::Voxel &voxel) {
 		typename VOLUME::Sampler sampler(&volume);
 		sampler.setPosition(region.getLowerX(), region.getLowerY(), region.getLowerZ());
 		for (int z = 0; z < depth; ++z) {
+			if (progressRef.cancelled()) {
+				return;
+			}
 			typename VOLUME::Sampler sampler2 = sampler;
 			for (int y = 0; y < height; ++y) {
 				typename VOLUME::Sampler sampler3 = sampler2;

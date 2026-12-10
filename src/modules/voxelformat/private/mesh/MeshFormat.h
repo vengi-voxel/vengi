@@ -94,7 +94,7 @@ private:
 						   palette::NormalPaletteLookup &normalLookup) const;
 	void subdivideTriToPosMap(PosMap &posMap, const voxel::Region &region, const MeshTri &meshTri,
 							  const MeshMaterialArray &meshMaterialArray,
-							  palette::NormalPaletteLookup &normalLookup, int depth) const;
+							  palette::NormalPaletteLookup &normalLookup, int depth, const core::IProgress &progress) const;
 protected:
 	/**
 	 * @brief Color flatten factor - see @c PosSampling::getColor()
@@ -248,7 +248,8 @@ protected:
 	 * @param[in] fillHollow Fill the inner parts of a voxel volume
 	 * @param[out] node The node to create the volume in
 	 */
-	void voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &posMap, const MeshMaterialArray &meshMaterialArray, bool fillHollow) const;
+	void voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &posMap, const MeshMaterialArray &meshMaterialArray,
+					  bool fillHollow, core::IProgress &progress) const;
 
 	int voxelizeNodeChunked(const core::String &name, scenegraph::SceneGraph &sceneGraph,
 							MeshTriCollection &&tris, const MeshMaterialArray &meshMaterialArray,

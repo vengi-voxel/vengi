@@ -6,6 +6,7 @@
 
 #include "core/collection/Buffer.h"
 #include "core/String.h"
+#include "core/SharedPtr.h"
 #include "core/UUID.h"
 #include "core/collection/DynamicArray.h"
 #include "palette/Palette.h"
@@ -17,6 +18,10 @@
 
 namespace voxel {
 class RawVolume;
+}
+
+namespace scenegraph {
+class SceneGraph;
 }
 
 namespace voxedit {

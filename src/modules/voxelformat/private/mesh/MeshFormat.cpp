@@ -226,7 +226,7 @@ void MeshFormat::sampleTriToPosMap(PosMap &posMap, const voxel::Region &region, 
 
 void MeshFormat::subdivideTriToPosMap(PosMap &posMap, const voxel::Region &region, const MeshTri &meshTri,
 									  const MeshMaterialArray &meshMaterialArray,
-									  palette::NormalPaletteLookup &normalLookup, int depth) const {
+									  palette::NormalPaletteLookup &normalLookup, int depth, const core::IProgress &progress) const {
 	// Keep in sync with subdivideTri() / MeshTri::subdivideTriCount() depth cap.
 	static const int MaxSubdivideDepth = 16;
 
@@ -235,7 +235,7 @@ void MeshFormat::subdivideTriToPosMap(PosMap &posMap, const voxel::Region &regio
 		Log::warn("Skipping triangle with non-finite vertices during subdivision");
 		return;
 	}
-	if (stopExecution()) {
+	if (stopExecution() || progress.cancelled()) {
 		return;
 	}
 	const math::Vec3f &mins = meshTri.mins();
@@ -257,7 +257,7 @@ void MeshFormat::subdivideTriToPosMap(PosMap &posMap, const voxel::Region &regio
 		voxelformat::MeshTri out[4];
 		subdivide(meshTri, out);
 		for (int i = 0; i < lengthof(out); ++i) {
-			subdivideTriToPosMap(posMap, region, out[i], meshMaterialArray, normalLookup, depth + 1);
+			subdivideTriToPosMap(posMap, region, out[i], meshMaterialArray, normalLookup, depth + 1, progress);
 		}
 		return;
 	}
@@ -303,7 +303,7 @@ void MeshFormat::transformTris(const voxel::Region &region, const MeshTriCollect
 		const int idx = mapIdx.increment();
 		PosMap &localMap = localMaps[idx];
 		for (int i = start; i < end; ++i) {
-			if (stopExecution()) {
+			if (stopExecution() || (progress && progress->cancelled())) {
 				return;
 			}
 			sampleTriToPosMap(localMap, region, tris[i], meshMaterialArray, normalLookup);
@@ -311,6 +311,9 @@ void MeshFormat::transformTris(const voxel::Region &region, const MeshTriCollect
 		}
 	};
 	app::for_parallel(0, tris.size(), fn);
+	if (progress && progress->cancelled()) {
+		return;
+	}
 	for (const PosMap &localMap : localMaps) {
 		mergePosMap(posMap, localMap);
 	}
@@ -339,7 +342,7 @@ void MeshFormat::transformTrisAxisAligned(const voxel::Region &region, const Mes
 		const int idx = mapIdx.increment();
 		PosMap &localMap = localMaps[idx];
 		for (int i = start; i < end; ++i) {
-			if (stopExecution()) {
+			if (stopExecution() || (progress && progress->cancelled())) {
 				break;
 			}
 			const voxelformat::MeshTri &meshTri = tris[i];
@@ -363,6 +366,9 @@ void MeshFormat::transformTrisAxisAligned(const voxel::Region &region, const Mes
 					continue;
 				}
 				for (int y = mins.y; y < maxs.y; y++) {
+					if (progress && progress->cancelled()) {
+						return;
+					}
 					if (!region.containsPointInY(y + sideDelta.y)) {
 						continue;
 					}
@@ -391,6 +397,9 @@ void MeshFormat::transformTrisAxisAligned(const voxel::Region &region, const Mes
 		}
 	};
 	app::for_parallel(0, tris.size(), fn);
+	if (progress && progress->cancelled()) {
+		return;
+	}
 	for (const PosMap &localMap : localMaps) {
 		mergePosMap(posMap, localMap);
 	}
@@ -411,7 +420,8 @@ bool MeshFormat::isVoxelMesh(const MeshTriCollection &tris) {
 }
 
 template<class FUNC>
-static void voxelizeTriangle(const math::Vec3f &trisMins, const voxelformat::MeshTri &meshTri, FUNC &&func) {
+static void voxelizeTriangle(const math::Vec3f &trisMins, const voxelformat::MeshTri &meshTri,
+						   const core::IProgress &progress, FUNC &&func) {
 	const math::Vec3f voxelHalf(0.5f);
 	const math::Vec3f shiftedTrisMins = trisMins + voxelHalf;
 	const math::Vec3i itrisMins(trisMins);
@@ -430,6 +440,9 @@ static void voxelizeTriangle(const math::Vec3f &trisMins, const voxelformat::Mes
 	for (int x = imins.x; x < imaxs.x; x++) {
 		center.x = trisMins.x + x;
 		for (int y = imins.y; y < imaxs.y; y++) {
+			if (progress.cancelled()) {
+				return;
+			}
 			center.y = trisMins.y + y;
 			for (int z = imins.z; z < imaxs.z; z++) {
 				center.z = trisMins.z + z;
@@ -488,6 +501,9 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 	ChunkTriIndex chunkTriIndex;
 
 	for (int triIdx = 0; triIdx < (int)tris.size(); ++triIdx) {
+		if (progressRef.cancelled()) {
+			return InvalidNodeId;
+		}
 		reportTriProgress(&indexRange, triIdx, (int)tris.size());
 		const voxelformat::MeshTri &tri = tris[triIdx];
 		const math::Vec3f triAabbMins = tri.mins();
@@ -497,6 +513,9 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 		const math::Vec3i chunkMin = (math::Vec3i(trisMins) + voxMins - regionMins) / chunkSize;
 		const math::Vec3i chunkMax = (math::Vec3i(trisMins) + voxMaxs - regionMins) / chunkSize;
 		for (int cx = chunkMin.x; cx <= chunkMax.x; ++cx) {
+			if (progressRef.cancelled()) {
+				return InvalidNodeId;
+			}
 			for (int cy = chunkMin.y; cy <= chunkMax.y; ++cy) {
 				for (int cz = chunkMin.z; cz <= chunkMax.z; ++cz) {
 					const math::Vec3i chunkCoord(cx, cy, cz);
@@ -523,9 +542,12 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 		palette::RGBAMaterialMap colorMaterials;
 		int triIdx = 0;
 		for (const voxelformat::MeshTri &meshTri : tris) {
+			if (progressRef.cancelled()) {
+				return InvalidNodeId;
+			}
 			reportTriProgress(&paletteRange, triIdx++, (int)tris.size());
 			voxelizeTriangle(
-				trisMins, meshTri,
+				trisMins, meshTri, progressRef,
 				[this, &colorMaterials, &meshMaterialArray](const voxelformat::MeshTri &tri, const math::Vec2f &uv, const math::Vec3f &weights, int x, int y, int z) {
 					const color::RGBA rgba = flattenRGB(colorAt(tri, meshMaterialArray, uv, false, &weights));
 					const palette::Material *newMat = tri.materialIdx >= 0 && tri.materialIdx < (int)meshMaterialArray.size() ? &meshMaterialArray[tri.materialIdx]->material : nullptr;
@@ -578,7 +600,7 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 	batchRange.setProgress(0.0f);
 
 	for (int batchStart = 0; batchStart < totalChunks; batchStart += batchSize) {
-		if (stopExecution()) {
+		if (stopExecution() || progressRef.cancelled()) {
 			break;
 		}
 		if (totalChunks > 0) {
@@ -592,7 +614,7 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 
 		app::for_parallel(0, batchCount, [&](int start, int end) {
 			for (int batchIdx = start; batchIdx < end; ++batchIdx) {
-				if (stopExecution()) {
+				if (stopExecution() || progressRef.cancelled()) {
 					break;
 				}
 				const int globalIdx = batchStart + batchIdx;
@@ -610,6 +632,9 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 				core::DynamicArray<VoxelEntry> &entries = batchEntries[batchIdx];
 
 				for (int triIdx : triIter->value) {
+					if (progressRef.cancelled()) {
+						return;
+					}
 					const voxelformat::MeshTri &meshTri = tris[triIdx];
 					auto fn = [&](const voxelformat::MeshTri &tri, const math::Vec2f &uv, const math::Vec3f &weights, int x, int y, int z) {
 						if (!chunkRegion.containsPoint(x, y, z)) {
@@ -624,10 +649,14 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 						const voxel::Voxel vxl = voxel::createVoxel(palette, palLookup.findClosestIndex(color));
 						entries.push_back({math::Vec3i(x, y, z), vxl});
 					};
-					voxelizeTriangle(trisMins, meshTri, fn);
+					voxelizeTriangle(trisMins, meshTri, progressRef, fn);
 				}
 			}
 		});
+
+		if (progressRef.cancelled()) {
+			return InvalidNodeId;
+		}
 
 		// Insert completed batch into scene graph and free entries immediately
 		for (int batchIdx = 0; batchIdx < batchCount; ++batchIdx) {
@@ -780,9 +809,12 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 		posMap.reserve(posMapCapacity);
 		transformTrisAxisAligned(region, tris, posMap, meshMaterialArray, normalPalette, &transformRange);
 		tris.release();
+		if (progressRef.cancelled()) {
+			return InvalidNodeId;
+		}
 		finalizeRange.setProgress(0.0f);
 		node.createVolume(region);
-		voxelizeTris(node, posMap, meshMaterialArray, fillHollow);
+		voxelizeTris(node, posMap, meshMaterialArray, fillHollow, finalizeRange);
 		finalizeRange.setProgress(1.0f);
 	} else if (voxelizeMode == VoxelizeMode::Fast) {
 		palette::Palette palette;
@@ -796,10 +828,13 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 			int triIdx = 0;
 			const int triCount = (int)tris.size();
 			for (const voxelformat::MeshTri &meshTri : tris) {
+				if (progressRef.cancelled()) {
+					return InvalidNodeId;
+				}
 				reportTriProgress(&paletteRange, triIdx++, triCount);
 #if 1
 				voxelizeTriangle(
-					trisMins, meshTri,
+					trisMins, meshTri, progressRef,
 					[this, &colorMaterials, &meshMaterialArray](const voxelformat::MeshTri &tri, const math::Vec2f &uv, const math::Vec3f &weights, int x, int y, int z) {
 						const color::RGBA rgba = flattenRGB(colorAt(tri, meshMaterialArray, uv, false, &weights));
 						const palette::Material *newMat = tri.materialIdx >= 0 && tri.materialIdx < (int)meshMaterialArray.size() ? &meshMaterialArray[tri.materialIdx]->material : nullptr;
@@ -831,6 +866,9 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 		int triIdx = 0;
 		const int triCount = (int)tris.size();
 		for (const voxelformat::MeshTri &meshTri : tris) {
+			if (progressRef.cancelled()) {
+				return InvalidNodeId;
+			}
 			reportTriProgress(&voxelRange, triIdx++, triCount);
 			auto fn = [&](const voxelformat::MeshTri &tri, const math::Vec2f &uv, const math::Vec3f &weights, int x, int y, int z) {
 				const color::RGBA color = flattenRGB(colorAt(tri, meshMaterialArray, uv, false, &weights));
@@ -844,7 +882,7 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 				const voxel::Voxel voxel = voxel::createVoxel(palette, palLookup.findClosestIndex(color), normalIdx);
 				wrapper.setVoxel(x, y, z, voxel);
 			};
-			voxelizeTriangle(trisMins, meshTri, fn);
+			voxelizeTriangle(trisMins, meshTri, progressRef, fn);
 		}
 		tris.release();
 		voxelRange.setProgress(1.0f);
@@ -858,10 +896,10 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 		}
 		node.setPalette(palette);
 		finalizeRange.setProgress(0.0f);
-		if (fillHollow && !stopExecution()) {
+		if (fillHollow && !stopExecution() && !progressRef.cancelled()) {
 			Log::debug("fill hollows");
 			const voxel::Voxel voxel = voxel::createVoxel(palette, FillColorIndex);
-			voxelutil::fillHollow(wrapper, voxel);
+			voxelutil::fillHollow(wrapper, voxel, &finalizeRange);
 		}
 		finalizeRange.setProgress(1.0f);
 	} else {
@@ -895,13 +933,16 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 				const int idx = mapIdx.increment();
 				PosMap &localMap = localMaps[idx];
 				for (int i = start; i < end; ++i) {
-					if (stopExecution()) {
+					if (stopExecution() || subdivideRange.cancelled()) {
 						return;
 					}
-					subdivideTriToPosMap(localMap, region, tris[i], meshMaterialArray, normalLookup, 0);
+					subdivideTriToPosMap(localMap, region, tris[i], meshMaterialArray, normalLookup, 0, subdivideRange);
 					reportTriProgress(&subdivideRange, done.increment(), triCount);
 				}
 			});
+			if (progressRef.cancelled()) {
+				return InvalidNodeId;
+			}
 			Log::debug("Subdivision done");
 			tris.release();
 			subdivideRange.setProgress(1.0f);
@@ -921,6 +962,9 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 			tris.release();
 		}
 
+		if (progressRef.cancelled()) {
+			return InvalidNodeId;
+		}
 		if (posMap.empty()) {
 			Log::warn("Empty volume - could not subdivide");
 			return InvalidNodeId;
@@ -928,10 +972,13 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 
 		finalizeRange.setProgress(0.0f);
 		node.createVolume(region);
-		voxelizeTris(node, posMap, meshMaterialArray, fillHollow);
+		voxelizeTris(node, posMap, meshMaterialArray, fillHollow, finalizeRange);
 		finalizeRange.setProgress(1.0f);
 	}
 
+	if (progressRef.cancelled()) {
+		return InvalidNodeId;
+	}
 	if (resetOrigin) {
 		node.volume()->translate(-region.getLowerCorner());
 	}
@@ -966,7 +1013,8 @@ bool MeshFormat::calculateAABB(const MeshTriCollection &tris, math::Vec3f &mins,
 	return true;
 }
 
-void MeshFormat::voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &posMap, const MeshMaterialArray &meshMaterialArray, bool fillHollow) const {
+void MeshFormat::voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &posMap, const MeshMaterialArray &meshMaterialArray,
+							  bool fillHollow, core::IProgress &progress) const {
 	if (posMap.empty()) {
 		Log::debug("Empty volume - no positions given");
 		return;
@@ -977,7 +1025,7 @@ void MeshFormat::voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &po
 		palette::RGBAMaterialMap colorMaterials;
 		Log::debug("create palette");
 		for (const auto &entry : posMap) {
-			if (stopExecution()) {
+			if (stopExecution() || progress.cancelled()) {
 				return;
 			}
 			const PosSampling &pos = entry->second;
@@ -1003,8 +1051,8 @@ void MeshFormat::voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &po
 	Log::debug("create voxels for %i positions", (int)posMap.size());
 	voxel::RawVolume *volume = node.volume();
 	palette::PaletteLookup palLookup(palette);
-	auto fn = [&palette, volume, &palLookup, this](int idx, const PosSampling &posSampling) {
-		if (stopExecution()) {
+	auto fn = [&palette, volume, &palLookup, &progress, this](int idx, const PosSampling &posSampling) {
+		if (stopExecution() || progress.cancelled()) {
 			return;
 		}
 		const color::RGBA rgba = posSampling.getColor(_flattenFactor, _weightedAverage);
@@ -1025,12 +1073,12 @@ void MeshFormat::voxelizeTris(scenegraph::SceneGraphNode &node, const PosMap &po
 	}
 	node.setPalette(palette);
 	if (fillHollow) {
-		if (stopExecution()) {
+		if (stopExecution() || progress.cancelled()) {
 			return;
 		}
 		Log::debug("fill hollows");
 		const voxel::Voxel voxel = voxel::createVoxel(palette, FillColorIndex);
-		voxelutil::fillHollow(*volume, voxel);
+		voxelutil::fillHollow(*volume, voxel, &progress);
 	}
 }
 
@@ -1292,6 +1340,9 @@ int MeshFormat::voxelizeMesh(const core::UUID &uuid, const core::String &name, s
 	const int triTotal = (int)(maxIndices / 3);
 	int triBuilt = 0;
 	for (size_t i = 0; i < maxIndices; i += 3) {
+		if (progressRef.cancelled()) {
+			return InvalidNodeId;
+		}
 		voxelformat::MeshTri meshTri;
 		const MeshVertex &vertex0 = mesh.vertices[mesh.indices[i + 0]];
 		const MeshVertex &vertex1 = mesh.vertices[mesh.indices[i + 1]];

@@ -462,7 +462,12 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	ctx.setProgress(0.0f);
 	const core::SharedPtr<Format> &f = getFormat(*desc, magic);
 	if (f) {
-		if (!f->load(filename, archive, newSceneGraph, ctx)) {
+		const bool loaded = f->load(filename, archive, newSceneGraph, ctx);
+		if (ctx.progressRef().cancelled()) {
+			newSceneGraph.clear();
+			return false;
+		}
+		if (!loaded) {
 			Log::error("Error while loading %s", filename.c_str());
 			newSceneGraph.clear();
 		}

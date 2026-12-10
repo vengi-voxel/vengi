@@ -854,6 +854,13 @@ TEST_F(SceneManagerTest, testExceedsMaxSuggestedVolumeSize) {
 	ASSERT_FALSE(_sceneMgr->exceedsMaxSuggestedVolumeSize());
 }
 
+TEST_F(SceneManagerTest, testEstimatedVolumeSizeLimit) {
+	const util::ScopedVarChange limit(cfg::VoxEditMaxSuggestedVolumeSize, 128);
+	EXPECT_FALSE(_sceneMgr->exceedsMaxSuggestedVolumeSize(101.0 * 2.0 * 101.0));
+	EXPECT_TRUE(_sceneMgr->exceedsMaxSuggestedVolumeSize(2001.0 * 2.0 * 2001.0));
+	EXPECT_FALSE(_sceneMgr->exceedsMaxSuggestedVolumeSize(128.0 * 128.0 * 128.0));
+}
+
 TEST_F(SceneManagerTest, testMergeVengiFile) {
 	loadVengiFile("test-merge.vengi");
 	if (HasFailure()) {

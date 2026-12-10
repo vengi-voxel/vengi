@@ -6230,6 +6230,9 @@ float SceneManager::sceneJobProgress() const {
 }
 
 core::String SceneManager::sceneJobProgressText() const {
+	if (_sceneJobProgress.cancelled()) {
+		return _sceneJobText;
+	}
 	const core::String text = _sceneJobProgress.text();
 	if (!text.empty()) {
 		return text;
@@ -6241,7 +6244,7 @@ bool SceneManager::cancelSceneJob() {
 	if (!isSceneJobRunning()) {
 		return false;
 	}
-	_sceneJobCancelRequested = true;
+	_sceneJobProgress.cancel();
 	_sceneJobText = _("Cancelling");
 	_sceneJobProgress.setText(_("Cancelling"));
 	return true;
@@ -6328,7 +6331,6 @@ bool SceneManager::startActiveSceneJob(SceneJobType type, const core::String &te
 	_sceneJobProgress.reset();
 	_sceneJobProgress.setText(text.c_str());
 	_sceneJobProgress.setProgress(0.0f);
-	_sceneJobCancelRequested = false;
 	_sceneJobFuture = core::move(future);
 	return true;
 }
@@ -6487,10 +6489,9 @@ void SceneManager::updateSceneJob() {
 
 	SceneJobResult result = _sceneJobFuture.get();
 	_sceneJobFuture = {};
-	const bool cancelled = _sceneJobCancelRequested;
+	const bool cancelled = _sceneJobProgress.cancelled();
 	_sceneJobType = SceneJobType::None;
 	_sceneJobProgress.reset();
-	_sceneJobCancelRequested = false;
 	_sceneJobText = "";
 
 	if (cancelled) {
@@ -6791,6 +6792,15 @@ void SceneManager::shutdown() {
 		_loadingFuture.wait();
 		_loadingFuture = {};
 		_loadingProgress.reset();
+	}
+	if (_sceneJobFuture.valid()) {
+		_sceneJobProgress.cancel();
+		_sceneJobFuture.wait();
+		_sceneJobFuture = {};
+		_sceneJobQueue.clear();
+		_sceneJobType = SceneJobType::None;
+		_sceneJobText.clear();
+		_sceneJobProgress.reset();
 	}
 
 	autosave();
@@ -8094,9 +8104,12 @@ bool SceneManager::exceedsMaxSuggestedVolumeSize() const {
 }
 
 bool SceneManager::exceedsMaxSuggestedVolumeSize(const voxel::Region &region) const {
-	const int maxDim = _maxSuggestedVolumeSize->intVal();
-	const int64_t maxVoxels = (int64_t)maxDim * (int64_t)maxDim * (int64_t)maxDim;
-	return region.voxels() > maxVoxels;
+	return exceedsMaxSuggestedVolumeSize((double)region.voxels());
+}
+
+bool SceneManager::exceedsMaxSuggestedVolumeSize(double estimatedVoxels) const {
+	const double maxDim = _maxSuggestedVolumeSize->intVal();
+	return estimatedVoxels > maxDim * maxDim * maxDim;
 }
 
 void SceneManager::markDirty() {
