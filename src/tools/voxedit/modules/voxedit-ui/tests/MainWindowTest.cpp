@@ -55,6 +55,20 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	// viewport tests are registered at init phase
 
 	// main window itself
+	IM_REGISTER_TEST(engine, testCategory(), "resize volume with pending extraction")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		const core::UUID uuid = _sceneMgr->sceneGraph().activeNodeUUID();
+		const voxel::Region original = _sceneMgr->volume(uuid)->region();
+		_sceneMgr->modified(uuid, original, SceneModifiedFlags::NoUndo);
+		IM_CHECK(_sceneMgr->runScript("function main(node) node:volume():resize(1, 0, 0) end", {}));
+		ctx->Yield(2);
+		IM_CHECK(!_sceneMgr->isScriptRunning());
+		IM_CHECK_EQ(_sceneMgr->volume(uuid)->region().getWidthInVoxels(), original.getWidthInVoxels() + 1);
+		IM_CHECK(_sceneMgr->undo());
+		ctx->Yield();
+		IM_CHECK(_sceneMgr->volume(uuid)->region() == original);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "compact docking layout")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		const math::Vec2i &size = _app->windowDimension();

@@ -153,6 +153,27 @@ TEST_F(SceneRendererTest, testClearAndRemovalReleaseBorrowedSceneData) {
 	_sceneRenderer.update();
 	EXPECT_EQ(0, _sceneRenderer.rendererStats().mappedNodes);
 	EXPECT_EQ(0, _sceneRenderer.rendererStats().pendingExtractions);
+
+	// Recreate the slice when a replacement volume keeps the same node UUID.
+	addModel();
+	_sceneRenderer.setSliceRegion(voxel::Region(0, 0, 0, 7, 0, 7));
+	context.beginFrame();
+	_sceneRenderer.renderScene(context, camera);
+	context.endFrame();
+	ASSERT_TRUE(scene.removeNode(uuid, false));
+	_sceneRenderer.removeNode(uuid);
+	addModel();
+	scenegraph::SceneGraphNode &replacement = scene.node(scene.activeNode());
+	const voxel::Voxel marker(voxel::VoxelType::Generic, 1);
+	ASSERT_TRUE(replacement.volume()->setVoxel(0, 0, 0, marker));
+	context.beginFrame();
+	_sceneRenderer.renderScene(context, camera);
+	context.endFrame();
+	const voxel::RawVolume *slice = _sceneRenderer.volumeForNode(replacement);
+	ASSERT_NE(slice, replacement.volume());
+	EXPECT_EQ(marker, slice->voxel(0, 0, 0));
+	_sceneRenderer.clear();
+	_sceneRenderer.update();
 	context.shutdown();
 }
 
