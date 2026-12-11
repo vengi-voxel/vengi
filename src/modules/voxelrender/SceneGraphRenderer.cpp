@@ -124,6 +124,9 @@ bool SceneGraphRenderer::isSliceModeActive() const {
 }
 
 void SceneGraphRenderer::nodeRemove(const voxel::MeshStatePtr &meshState, const core::UUID &uuid) {
+	if (_sliceVolumeNodeUUID == uuid) {
+		_sliceVolumeDirty = true;
+	}
 	const int idx = getVolumeIdx(uuid);
 	if (idx < 0) {
 		return;
