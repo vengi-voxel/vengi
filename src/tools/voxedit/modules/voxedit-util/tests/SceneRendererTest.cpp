@@ -95,15 +95,6 @@ TEST_F(SceneRendererTest, testUnchangedBrushPreviewDoesNotQueueExtractionAgain) 
 	renderer.shutdown();
 }
 
-TEST_F(SceneRendererTest, testRemoveNodeCancelsPendingRegionExtraction) {
-	const core::UUID nodeUUID = core::UUID::generate();
-	const voxel::Region region(0, 0, 0, 7, 7, 7);
-	// Queue an extraction, then remove the node before the command buffer is flushed.
-	_sceneRenderer.updateNodeRegion(nodeUUID, region);
-	_sceneRenderer.removeNode(nodeUUID);
-	_sceneRenderer.update();
-}
-
 TEST_F(SceneRendererTest, testClearCancelsPendingRegionExtractions) {
 	const voxel::Region region(0, 0, 0, 7, 7, 7);
 	_sceneRenderer.updateNodeRegion(core::UUID::generate(), region);
@@ -115,7 +106,7 @@ TEST_F(SceneRendererTest, testClearCancelsPendingRegionExtractions) {
 	EXPECT_EQ(0, _sceneRenderer.rendererStats().pendingExtractions);
 }
 
-TEST_F(SceneRendererTest, testClearBeforeRenderReleasesBorrowedSceneDataWithoutAnUpdate) {
+TEST_F(SceneRendererTest, testClearAndRemovalReleaseBorrowedSceneData) {
 	scenegraph::SceneGraph scene;
 	const core::UUID uuid = core::UUID::generate();
 	const voxel::Region region(0, 7);
@@ -154,8 +145,14 @@ TEST_F(SceneRendererTest, testClearBeforeRenderReleasesBorrowedSceneDataWithoutA
 	_sceneRenderer.renderScene(context, camera);
 	context.endFrame();
 	EXPECT_EQ(1, _sceneRenderer.rendererStats().mappedNodes);
-	_sceneRenderer.clear();
+
+	// Undo can queue a region update and then free the volume in the same frame.
+	_sceneRenderer.updateNodeRegion(uuid, region);
+	ASSERT_TRUE(scene.removeNode(uuid, false));
+	_sceneRenderer.removeNode(uuid);
 	_sceneRenderer.update();
+	EXPECT_EQ(0, _sceneRenderer.rendererStats().mappedNodes);
+	EXPECT_EQ(0, _sceneRenderer.rendererStats().pendingExtractions);
 	context.shutdown();
 }
 

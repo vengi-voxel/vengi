@@ -9,6 +9,7 @@
 #include "color/ColorUtil.h"
 #include "core/Log.h"
 #include "core/concurrent/Thread.h"
+#include "core/collection/DynamicSet.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeLight.h"
@@ -397,6 +398,19 @@ void SceneRenderer::handleCommandBuffer() {
 	{
 		core::ScopedLock lock(_commandBufferMutex);
 		cmds = core::move(_commandBuffer);
+	}
+
+	// The scene may already have freed a removed or replaced volume. Drop any
+	// extraction requests for that volume that were queued before its removal.
+	core::DynamicSet<core::UUID, 251, core::UUIDHash> removedNodes;
+	for (size_t i = cmds.size(); i > 0; --i) {
+		CommandEvent &cmd = cmds[i - 1];
+		if (cmd.type == CommandType::RemoveNode) {
+			removedNodes.insert(core::UUID(cmd.node.uuid[0], cmd.node.uuid[1]));
+		} else if (cmd.type == CommandType::NodeRegion &&
+				   removedNodes.has(core::UUID(cmd.nodeRegion.uuid[0], cmd.nodeRegion.uuid[1]))) {
+			cmd.type = CommandType::MarkDirty;
+		}
 	}
 
 	for (const CommandEvent &cmd : cmds) {
