@@ -2111,7 +2111,7 @@ bool OSMFormat::voxelizeGroups(const core::String &filename, const io::ArchivePt
 			mesh.calculateAABB(mins, maxs);
 			roadScale = getInputScale(mins, maxs);
 		}
-		const int nodeId = importMesh(elem.name, sceneGraph, core::move(mesh), parentGroupId, true, &elementRange);
+		const int nodeId = importMesh(elem.name, sceneGraph, core::move(mesh), parentGroupId, true, &elementRange, true);
 		if (progress.cancelled()) {
 			return false;
 		}

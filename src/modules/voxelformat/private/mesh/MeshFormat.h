@@ -88,7 +88,7 @@ private:
 	 */
 	int voxelizeNode(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph,
 					 MeshTriCollection &&tris, const MeshMaterialArray &meshMaterialArray, int parent = 0,
-					 bool resetOrigin = true, core::IProgress *progress = nullptr) const;
+					 bool resetOrigin = true, core::IProgress *progress = nullptr, bool forceFast = false) const;
 	void sampleTriToPosMap(PosMap &posMap, const voxel::Region &region, const MeshTri &meshTri,
 						   const MeshMaterialArray &meshMaterialArray,
 						   palette::NormalPaletteLookup &normalLookup) const;
@@ -120,7 +120,7 @@ private:
 	bool calculateInputBounds(const scenegraph::SceneGraph &sceneGraph, math::Vec3f &mins, math::Vec3f &maxs) const;
 	bool prepareInputScale(const core::String &filename, const io::ArchivePtr &archive, const LoadContext &ctx);
 	int voxelizeMesh(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh,
-					 int parent, bool resetOrigin, core::IProgress *progress) const;
+					 int parent, bool resetOrigin, core::IProgress *progress, bool forceFast) const;
 
 protected:
 	struct ChunkMeshExt {
@@ -195,11 +195,11 @@ protected:
 	 * Import a mesh, collecting bounds during measurement and voxelizing during the actual import.
 	 */
 	int importMesh(const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh, int parent = 0,
-					 bool resetOrigin = true, core::IProgress *progress = nullptr) const {
-		return importMesh(core::UUID(), name, sceneGraph, core::move(mesh), parent, resetOrigin, progress);
+					 bool resetOrigin = true, core::IProgress *progress = nullptr, bool forceFast = false) const {
+		return importMesh(core::UUID(), name, sceneGraph, core::move(mesh), parent, resetOrigin, progress, forceFast);
 	}
 	int importMesh(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh,
-					 int parent = 0, bool resetOrigin = true, core::IProgress *progress = nullptr) const;
+					 int parent = 0, bool resetOrigin = true, core::IProgress *progress = nullptr, bool forceFast = false) const;
 
 	/**
 	 * @return A particular uv value for the palette image for the given color index

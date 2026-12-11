@@ -707,7 +707,7 @@ int MeshFormat::voxelizeNodeChunked(const core::String &name, scenegraph::SceneG
 
 int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph,
 							 MeshTriCollection &&tris, const MeshMaterialArray &meshMaterialArray, int parent,
-							 bool resetOrigin, core::IProgress *progress) const {
+							 bool resetOrigin, core::IProgress *progress, bool forceFast) const {
 	if (tris.empty()) {
 		Log::warn("Empty volume - no triangles given");
 		return InvalidNodeId;
@@ -717,12 +717,12 @@ int MeshFormat::voxelizeNode(const core::UUID &uuid, const core::String &name, s
 	progressRef.setText(name.c_str());
 	progressRef.setProgress(0.0f);
 
-	const bool axisAligned = isVoxelMesh(tris);
-	const int voxelizeMode = core::getVar(cfg::VoxformatVoxelizeMode)->intVal();
+	const int voxelizeMode = forceFast ? VoxelizeMode::Fast :
+		core::getVar(cfg::VoxformatVoxelizeMode)->intVal();
 	// Fast mode must win over the axis-aligned shortcut: transformTrisAxisAligned rejects
 	// voxel centers via strict barycentric UV tests, which leaves holes/cracks in large
 	// scaled quads (e.g. Crocotile). voxelizeTriangle uses AABB intersection instead.
-	const bool useAxisAligned = axisAligned && voxelizeMode != VoxelizeMode::Fast;
+	const bool useAxisAligned = voxelizeMode != VoxelizeMode::Fast && isVoxelMesh(tris);
 
 	math::Vec3f trisMins{0};
 	math::Vec3f trisMaxs{0};
@@ -1315,14 +1315,14 @@ int MeshFormat::collectInputBounds(const core::UUID &uuid, const core::String &n
 }
 
 int MeshFormat::importMesh(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph,
-						  Mesh &&mesh, int parent, bool resetOrigin, core::IProgress *progress) const {
+						  Mesh &&mesh, int parent, bool resetOrigin, core::IProgress *progress, bool forceFast) const {
 	if (_collectInputBounds) {
 		return collectInputBounds(uuid, name, sceneGraph, mesh, parent, resetOrigin);
 	}
-	return voxelizeMesh(uuid, name, sceneGraph, core::move(mesh), parent, resetOrigin, progress);
+	return voxelizeMesh(uuid, name, sceneGraph, core::move(mesh), parent, resetOrigin, progress, forceFast);
 }
 
-int MeshFormat::voxelizeMesh(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh, int parent, bool resetOrigin, core::IProgress *progress) const {
+int MeshFormat::voxelizeMesh(const core::UUID &uuid, const core::String &name, scenegraph::SceneGraph &sceneGraph, Mesh &&mesh, int parent, bool resetOrigin, core::IProgress *progress, bool forceFast) const {
 	core::IProgress &progressRef = core::progressOrNull(progress);
 	progressRef.setText(name.c_str());
 	core::ProgressRange prepareRange(progressRef, 0.0f, 0.15f);
@@ -1364,7 +1364,7 @@ int MeshFormat::voxelizeMesh(const core::UUID &uuid, const core::String &name, s
 	}
 	mesh.clearAfterTriangulation();
 	prepareRange.setProgress(1.0f);
-	return voxelizeNode(uuid, name, sceneGraph, core::move(tris), mesh.materials, parent, resetOrigin, &voxelizeRange);
+	return voxelizeNode(uuid, name, sceneGraph, core::move(tris), mesh.materials, parent, resetOrigin, &voxelizeRange, forceFast);
 }
 
 int MeshFormat::voxelizePointCloud(const core::String &filename, scenegraph::SceneGraph &sceneGraph,
