@@ -52,6 +52,7 @@ public:
 	 * the File menu can rely on currentScript() before the combo is drawn.
 	 */
 	bool ensureCurrentScript(voxelgenerator::LUAApi &luaApi);
+	void selectScript(voxelgenerator::LUAApi &luaApi, const core::String &filename);
 	voxelgenerator::LUAScript *currentScriptPointer();
 	const voxelgenerator::LUAScript &currentScript() const;
 	const voxelgenerator::LUAScript &script(int idx) const;

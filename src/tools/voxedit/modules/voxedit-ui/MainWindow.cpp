@@ -1268,7 +1268,7 @@ void MainWindow::update(double nowSeconds) {
 	ImGuiID dockIdMain = ImGui::GetID("DockSpace");
 
 	command::CommandExecutionListener &listener = _app->commandListener();
-	const bool resetDockLayout = _menuBar.update(_app, listener) || _requestResetDockLayout;
+	const bool resetDockLayout = _menuBar.update(_app, listener, _scriptPanel) || _requestResetDockLayout;
 	_requestResetDockLayout = false;
 	if (resetDockLayout) {
 		applyViewModePanelCvars((ViewMode)_viewMode->intVal());

@@ -8,6 +8,7 @@
 #include "OptionsPanel.h"
 #include "OSMImportPanel.h"
 #include "SceneDebugPanel.h"
+#include "ScriptPanel.h"
 #include "ViewMode.h"
 #include "app/App.h"
 #include "command/CommandHandler.h"
@@ -86,7 +87,7 @@ void MenuBar::viewModeOption() {
 	ImGui::ComboVar(viewMode, viewModes);
 }
 
-bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &listener) {
+bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &listener, ScriptPanel &scriptPanel) {
 	core_trace_scoped(MenuBar);
 	bool resetDockLayout = false;
 	if (ImGui::BeginMenuBar()) {
@@ -231,7 +232,7 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginIconMenu(ICON_LC_WAND_SPARKLES, _("Generate"))) {
-			ImGui::CheckboxVar(cfg::VoxEditShowScript);
+			scriptPanel.updateMenu();
 			ImGui::CheckboxVar(cfg::VoxEditShowLSystem);
 			ImGui::EndMenu();
 		}

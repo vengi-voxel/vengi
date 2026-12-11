@@ -3,10 +3,11 @@
  */
 
 #include "ScriptPanel.h"
-#include "core/TraceScoped.h"
 #include "command/CommandHandler.h"
+#include "core/Algorithm.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
+#include "core/TraceScoped.h"
 #include "core/collection/DynamicArray.h"
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
@@ -26,29 +27,101 @@ ScriptPanel::ScriptPanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, vox
 	: Super(app, "script"), _sceneMgr(sceneMgr), _scriptBrowserPanel(scriptBrowserPanel) {
 }
 
-namespace priv {
-struct ScriptPanelExecutorContext : public voxelui::LUAApiExecutorContext {
-	SceneManagerPtr _sceneMgr;
+struct ScriptPanel::ExecutorContext : public voxelui::LUAApiExecutorContext {
+	ScriptPanel &_panel;
 
-	ScriptPanelExecutorContext(const SceneManagerPtr &sceneMgr, command::CommandExecutionListener &listenerRef)
-		: _sceneMgr(sceneMgr) {
+	ExecutorContext(ScriptPanel &panel, command::CommandExecutionListener &listenerRef) : _panel(panel) {
 		listener = &listenerRef;
-		isRunning = _sceneMgr->isScriptRunning();
+		isRunning = _panel._sceneMgr->isScriptRunning();
 	}
-	virtual void runScript(const core::String &script, const core::DynamicArray<core::String> &args) {
-		_sceneMgr->runScript(script, args);
+	void runScript(const core::String &script, const core::DynamicArray<core::String> &args) override {
+		if (_panel._sceneMgr->runScript(script, args)) {
+			_panel._recentScripts.push(_panel._luaApiWidget.currentScript().filename);
+		}
 	}
 };
-} // namespace priv
+
+void ScriptPanel::scriptMenuItem(const core::String &filename) {
+	if (ImGui::MenuItem(filename.c_str())) {
+		_requestedScript = filename;
+		core::getVar(cfg::VoxEditShowScript)->setVal(true);
+	}
+}
+
+void ScriptPanel::updateMenu() {
+	if (!ImGui::BeginIconMenu(ICON_LC_CODE, _("Script"))) {
+		return;
+	}
+	if (ImGui::IsWindowAppearing()) {
+		_scriptMenuEntries.clear();
+		for (const voxelgenerator::LUAScript &script : _sceneMgr->luaApi().listScripts()) {
+			const size_t separator = script.filename.find("_");
+			const core::String category =
+				separator != core::String::npos && separator > 0 ? script.filename.substr(0, separator) : _("Other");
+			_scriptMenuEntries.push_back({category, script.filename});
+		}
+		_scriptMenuEntries.sort([](const MenuEntry &a, const MenuEntry &b) {
+			return a.category == b.category ? a.filename < b.filename : a.category < b.category;
+		});
+	}
+
+	const core::String recentLabel = core::String(_("Last used")) + "###recent-scripts";
+	if (ImGui::BeginMenu(recentLabel.c_str())) {
+		bool hasRecent = false;
+		for (const core::String &filename : _recentScripts) {
+			const auto entry = core::find_if(_scriptMenuEntries.begin(), _scriptMenuEntries.end(),
+											 [&](const MenuEntry &item) { return item.filename == filename; });
+			if (entry != _scriptMenuEntries.end()) {
+				scriptMenuItem(filename);
+				hasRecent = true;
+			}
+		}
+		if (!hasRecent) {
+			ImGui::MenuItem(_("No recent scripts"), nullptr, false, false);
+		}
+		ImGui::EndMenu();
+	}
+	for (size_t first = 0, end = 0; first < _scriptMenuEntries.size(); first = end) {
+		const core::String &category = _scriptMenuEntries[first].category;
+		do {
+			++end;
+		} while (end < _scriptMenuEntries.size() && _scriptMenuEntries[end].category == category);
+		if (ImGui::BeginMenu(category.c_str())) {
+			for (size_t i = first; i < end; ++i) {
+				const core::String &filename = _scriptMenuEntries[i].filename;
+				if (i == first || filename != _scriptMenuEntries[i - 1].filename) {
+					scriptMenuItem(filename);
+				}
+			}
+			ImGui::EndMenu();
+		}
+	}
+	ImGui::Separator();
+	const core::VarPtr showScript = core::getVar(cfg::VoxEditShowScript);
+	if (ImGui::MenuItem(_("Show Script Panel"), nullptr, showScript->boolVal())) {
+		showScript->setVal(!showScript->boolVal());
+	}
+	ImGui::EndMenu();
+}
 
 void ScriptPanel::update(const char *id, command::CommandExecutionListener &listener) {
 	core_trace_scoped(ScriptPanel);
+	if (_scriptBrowserPanel && _scriptBrowserPanel->needsReload()) {
+		_luaApiWidget.clear();
+	}
 	static ui::ScopedPanel panel(cfg::VoxEditShowScript);
 	if (panel.isOpen()) {
 		const core::String &title = makeTitle(ICON_LC_CODE, _("Scripts"), id);
+		voxelgenerator::LUAApi &luaApi = _sceneMgr->luaApi();
+		if (!_requestedScript.empty() && !_sceneMgr->isScriptRunning()) {
+			_luaApiWidget.selectScript(luaApi, _requestedScript);
+			_recentScripts.push(_requestedScript);
+			_requestedScript.clear();
+			ImGui::SetNextWindowCollapsed(false);
+			ImGui::SetNextWindowFocus();
+		}
 		if (ui::ScopedPanel::Scope scope =
 				panel.begin(title.c_str(), ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_MenuBar)) {
-			voxelgenerator::LUAApi &luaApi = _sceneMgr->luaApi();
 			_luaApiWidget.ensureCurrentScript(luaApi);
 			if (ImGui::BeginMenuBar()) {
 				if (ImGui::BeginIconMenu(ICON_LC_FILE, _("File"))) {
@@ -97,14 +170,10 @@ void ScriptPanel::update(const char *id, command::CommandExecutionListener &list
 				ImGui::EndMenuBar();
 			}
 
-			priv::ScriptPanelExecutorContext ctx(_sceneMgr, listener);
+			ExecutorContext ctx(*this, listener);
 			_luaApiWidget.updateScriptExecutionPanel(luaApi, _sceneMgr->activePalette(), ctx,
 																		voxelui::LUAAPI_WIDGET_FLAG_RUN_BUTTON);
 		}
-	}
-
-	if (_scriptBrowserPanel && _scriptBrowserPanel->needsReload()) {
-		_luaApiWidget.clear();
 	}
 }
 

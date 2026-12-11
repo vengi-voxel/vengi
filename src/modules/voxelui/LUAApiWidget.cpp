@@ -33,6 +33,26 @@ bool LUAApiWidget::ensureCurrentScript(voxelgenerator::LUAApi &luaApi) {
 	return currentScript().valid;
 }
 
+void LUAApiWidget::selectScript(voxelgenerator::LUAApi &luaApi, const core::String &filename) {
+	if (_scripts.empty()) {
+		_scripts = luaApi.listScripts();
+	}
+	if (currentScript().filename == filename) {
+		return;
+	}
+	for (int i = 0; i < (int)_scripts.size(); ++i) {
+		if (_scripts[i].filename == filename) {
+			_currentScript = i;
+			loadCurrentScript(luaApi);
+			return;
+		}
+	}
+	_currentScript = (int)_scripts.size();
+	_scripts.emplace_back();
+	_scripts.back().filename = filename;
+	loadCurrentScript(luaApi);
+}
+
 bool LUAApiWidget::updateScriptParameters(voxelgenerator::LUAScript &script, const palette::Palette &palette) {
 	renderScriptParameters(script.parameterDescription, script.parameters, &palette);
 	return true;

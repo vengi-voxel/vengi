@@ -17,6 +17,7 @@ typedef core::SharedPtr<SceneManager> SceneManagerPtr;
 class OptionsPanel;
 class SceneDebugPanel;
 class OSMImportPanel;
+class ScriptPanel;
 
 class MenuBar : public ui::Panel {
 private:
@@ -41,7 +42,7 @@ public:
 	static void viewModeOption();
 
 	void init();
-	bool update(ui::IMGUIApp *app, command::CommandExecutionListener &listener);
+	bool update(ui::IMGUIApp *app, command::CommandExecutionListener &listener, ScriptPanel &scriptPanel);
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 	void registerUITests(ImGuiTestEngine *engine, const char *id) override {
 		// this is done in the main window tests
