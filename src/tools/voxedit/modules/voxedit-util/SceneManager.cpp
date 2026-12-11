@@ -6153,39 +6153,33 @@ bool SceneManager::runScriptSync(const core::String &luaCode, const core::Dynami
 		return false;
 	}
 
-	// run the coroutine to completion
-	for (;;) {
-		const voxelgenerator::ScriptState state = _luaApi->update(0.0);
-		if (state == voxelgenerator::ScriptState::Error) {
-			_sceneGraph.unregisterListener(&_luaApiListener);
-			_mementoHandler->endGroup();
-			return false;
-		}
-		if (state == voxelgenerator::ScriptState::Finished) {
-			if (_sceneGraph.dirty()) {
-				markDirty();
-				_sceneRenderer->clear();
-				_sceneGraph.markClean();
-			}
-			const voxelgenerator::LuaDirtyRegions &dirtyRegions = _luaApi->dirtyRegions();
-			for (const auto &entry : dirtyRegions) {
-				const int dirtyNodeId = entry->key;
-				const voxel::Region &dirtyRegion = entry->value;
-				if (dirtyRegion.isValid()) {
-					modified(dirtyNodeId, dirtyRegion);
-				}
-			}
-			_sceneGraph.unregisterListener(&_luaApiListener);
-			_mementoHandler->endGroup();
-			return true;
-		}
-		if (state == voxelgenerator::ScriptState::Inactive) {
-			_sceneGraph.unregisterListener(&_luaApiListener);
-			_mementoHandler->endGroup();
-			return false;
-		}
-		// ScriptState::Running - continue the loop
+	voxelgenerator::ScriptState state;
+	do {
+		state = _luaApi->update(0.0);
+	} while (state == voxelgenerator::ScriptState::Running);
+	if (state == voxelgenerator::ScriptState::Finished) {
+		finishScript();
+		return true;
 	}
+	_sceneGraph.unregisterListener(&_luaApiListener);
+	_mementoHandler->endGroup();
+	return false;
+}
+
+void SceneManager::finishScript() {
+	if (_sceneGraph.dirty()) {
+		markDirty();
+		_sceneGraph.markClean();
+	}
+	_sceneGraph.invalidateScriptApproval();
+	_mementoHandler->captureAddedNodeState(_sceneGraph);
+	for (const auto &entry : _luaApi->dirtyRegions()) {
+		if (entry->value.isValid() && _sceneGraph.hasNode(entry->key)) {
+			modified(entry->key, entry->value);
+		}
+	}
+	_sceneGraph.unregisterListener(&_luaApiListener);
+	_mementoHandler->endGroup();
 }
 
 bool SceneManager::frameAnimationActive() const {
@@ -6714,33 +6708,13 @@ bool SceneManager::update(double nowSeconds) {
 
 	updateSceneJob();
 
-	voxelgenerator::ScriptState state = _luaApi->update(nowSeconds);
-	if (state == voxelgenerator::ScriptState::Error || state == voxelgenerator::ScriptState::Finished) {
-		_sceneGraph.invalidateScriptApproval();
-	}
+	const voxelgenerator::ScriptState state = _luaApi->update(nowSeconds);
 	if (state == voxelgenerator::ScriptState::Error) {
+		_sceneGraph.invalidateScriptApproval();
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	} else if (state == voxelgenerator::ScriptState::Finished) {
-		if (_sceneGraph.dirty()) {
-			markDirty();
-			// Scripts may replace volumes (e.g., via resize), making MeshState's
-			// volume pointers stale. Clear them before modified() to prevent
-			// use-after-free in scheduleRegionExtraction(). The render loop's
-			// prepareModelNodes() will re-sync volumes on the next frame.
-			_sceneRenderer->clear();
-			_sceneGraph.markClean();
-		}
-		const voxelgenerator::LuaDirtyRegions &dirtyRegions = _luaApi->dirtyRegions();
-		for (const auto &entry : dirtyRegions) {
-			const int nodeId = entry->key;
-			const voxel::Region &region = entry->value;
-			if (region.isValid()) {
-				modified(nodeId, region);
-			}
-		}
-		_sceneGraph.unregisterListener(&_luaApiListener);
-		_mementoHandler->endGroup();
+		finishScript();
 	}
 	if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {

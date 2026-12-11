@@ -13,6 +13,7 @@
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
 #include "core/collection/DynamicArray.h"
+#include "core/collection/DynamicSet.h"
 #include "core/concurrent/Lock.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/LZ4ReadStream.h"
@@ -480,6 +481,24 @@ void MementoHandler::endGroup() {
 	}
 }
 
+void MementoHandler::captureAddedNodeState(const scenegraph::SceneGraph &sceneGraph) {
+	core::ScopedLock lock(_mutex);
+	if (_groupState <= 0) {
+		return;
+	}
+	for (MementoState &state : _groups.back().states) {
+		if (state.type == MementoType::SceneNodeAdded) {
+			if (const scenegraph::SceneGraphNode *node = sceneGraph.findNodeByUUID(state.nodeUUID)) {
+				MementoState snapshot =
+					createNodeState(*node, node->volume(), MementoType::SceneNodeAdded, voxel::Region::InvalidRegion);
+				// Additions are replayed in their original order, before any moves.
+				snapshot.parentUUID = state.parentUUID;
+				state = core::move(snapshot);
+			}
+		}
+	}
+}
+
 void MementoHandler::extractVolumeRegion(voxel::RawVolume *targetVolume, const MementoState &state) const {
 	if (!state.hasVolumeData() || targetVolume == nullptr) {
 		return;
@@ -762,11 +781,23 @@ MementoStateGroup MementoHandler::undo() {
 		return InvalidMementoGroup;
 	}
 	Log::debug("Available states: %i, current index: %i", (int)_groups.size(), _groupStatePosition);
-	MementoStateGroup group = stateGroup();
-	core_assert(!group.states.empty());
+	const MementoStateGroup &recorded = stateGroup();
+	core_assert(!recorded.states.empty());
 	--_groupStatePosition;
-	Log::debug("Undo group states: %i", (int)group.states.size());
-	for (MementoState &s : group.states) {
+	Log::debug("Undo group states: %i", (int)recorded.states.size());
+	MementoStateGroup group{recorded.name, {}};
+	group.states.reserve(recorded.states.size());
+	core::DynamicSet<core::UUID, 251, core::UUIDHash> addedNodes;
+	for (const MementoState &state : recorded.states) {
+		if (state.type == MementoType::SceneNodeAdded) {
+			addedNodes.insert(state.nodeUUID);
+		}
+		// Undo removes these nodes. Their edits only need to be replayed on redo.
+		if (state.type == MementoType::Modification && addedNodes.has(state.nodeUUID)) {
+			continue;
+		}
+		group.states.emplace_back(state);
+		MementoState &s = group.states.back();
 		Log::debug("Undo memento type %s", typeToString(s.type));
 		if (s.type == MementoType::Modification) {
 			undoModification(s);

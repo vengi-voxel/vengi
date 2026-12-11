@@ -366,6 +366,7 @@ protected:
 	void updateSceneJob();
 	void onNodeRemove(int nodeId) override;
 	void onNodeVolumeChanged(int nodeId) override;
+	void finishScript();
 	bool applySceneJobResult(SceneJobResult &&result);
 	bool queueSceneJobForGroup(SceneJobType type);
 

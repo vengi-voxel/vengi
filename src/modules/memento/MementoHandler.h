@@ -542,6 +542,7 @@ public:
 
 	void beginGroup(const core::String &name);
 	void endGroup();
+	void captureAddedNodeState(const scenegraph::SceneGraph &sceneGraph);
 
 	void print() const;
 	void printState(const MementoState &state) const;

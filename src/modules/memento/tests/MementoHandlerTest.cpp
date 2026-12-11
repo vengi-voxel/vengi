@@ -1248,6 +1248,35 @@ TEST_F(MementoHandlerTest, testMarkModificationWithRotatedVolume) {
 	}
 }
 
+TEST_F(MementoHandlerTest, testUndoAddedNodeWithModificationsInSameGroup) {
+	ASSERT_TRUE(_mementoHandler.markInitialSceneState(_sceneGraph));
+	scenegraph::SceneGraphNode newNode(scenegraph::SceneGraphNodeType::Model);
+	newNode.createVolume(voxel::Region(0, 3));
+	scenegraph::SceneGraphNode &node = _sceneGraph.node(_sceneGraph.emplace(core::move(newNode)));
+	const voxel::Voxel generated(voxel::VoxelType::Generic, 2);
+
+	_mementoHandler.beginGroup("generation");
+	ASSERT_TRUE(_mementoHandler.markNodeAdded(_sceneGraph, node));
+	ASSERT_TRUE(node.volume()->setVoxel(0, 0, 0, generated));
+	_mementoHandler.captureAddedNodeState(_sceneGraph);
+	ASSERT_TRUE(_mementoHandler.markModification(_sceneGraph, node, voxel::Region(0, 0)));
+	_mementoHandler.endGroup();
+
+	const MementoStateGroup undo = _mementoHandler.undo();
+	ASSERT_EQ(1u, undo.states.size());
+	EXPECT_EQ(MementoType::SceneNodeAdded, undo.states[0].type);
+	const MementoStateGroup &redo = _mementoHandler.redo();
+	ASSERT_EQ(2u, redo.states.size());
+	EXPECT_EQ(MementoType::Modification, redo.states[1].type);
+
+	ASSERT_TRUE(node.volume()->setVoxel(0, 0, 0, voxel::Voxel()));
+	ASSERT_TRUE(_mementoHandler.markModification(_sceneGraph, node, voxel::Region(0, 0)));
+	const MementoStateGroup undoEdit = _mementoHandler.undo();
+	ASSERT_EQ(1u, undoEdit.states.size());
+	_mementoHandler.extractVolumeRegion(node.volume(), undoEdit.states[0]);
+	EXPECT_EQ(generated, node.volume()->voxel(0, 0, 0));
+}
+
 TEST_F(MementoHandlerTest, testCanUndoRedoWhileInGroup) {
 	EXPECT_FALSE(_mementoHandler.canUndo());
 	EXPECT_FALSE(_mementoHandler.canRedo());
