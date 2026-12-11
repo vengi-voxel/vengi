@@ -320,6 +320,7 @@ public:
 	bool isReferenced(const core::UUID &nodeUUID) const;
 	bool isEffector(int nodeId) const;
 	bool isEffector(const core::UUID &nodeUUID) const;
+	void setNodeVolume(SceneGraphNode &node, voxel::RawVolume *volume);
 	bool removeNode(int nodeId, bool recursive);
 	bool removeNode(const core::UUID &nodeUUID, bool recursive);
 	bool changeParent(int nodeId, int newParentId, NodeMoveFlag flag = NodeMoveFlag::UpdateTransform);

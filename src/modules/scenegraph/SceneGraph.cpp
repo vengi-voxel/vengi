@@ -1290,6 +1290,18 @@ bool SceneGraph::isEffector(const core::UUID &nodeUUID) const {
 	return false;
 }
 
+void SceneGraph::setNodeVolume(SceneGraphNode &node, voxel::RawVolume *volume) {
+	core_assert(findNodeByUUID(node.uuid()) == &node);
+	if (node.volume() == volume) {
+		return;
+	}
+	node.setVolume(volume);
+	_regionDirty = true;
+	for (SceneGraphListener *listener : _listeners) {
+		listener->onNodeVolumeChanged(node.id());
+	}
+}
+
 bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	auto iter = _nodes.find(nodeId);
 	if (iter == _nodes.end()) {

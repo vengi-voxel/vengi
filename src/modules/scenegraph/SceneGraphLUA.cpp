@@ -73,7 +73,11 @@ void LuaRawVolumeWrapper::setVolume(voxel::RawVolume *replacement) {
 	if (_node->volume() != replacement) {
 		// Publish ownership immediately. Other Lua views refresh on their next
 		// access; their finalizers must never publish an obsolete pointer.
-		_node->setVolume(replacement);
+		if (_sceneGraph) {
+			_sceneGraph->setNodeVolume(*_node, replacement);
+		} else {
+			_node->setVolume(replacement);
+		}
 	}
 	Super::setVolume(replacement);
 	_region = replacement->region();

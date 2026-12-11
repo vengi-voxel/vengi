@@ -2930,7 +2930,7 @@ bool SceneManager::mergeActiveToBackground() {
 					Log::warn("mergeactivetobackground: failed to expand node %i", cell.existingNodeId);
 					continue;
 				}
-				targetNode.setVolume(newVolume);
+				_sceneGraph.setNodeVolume(targetNode, newVolume);
 				targetVolume = newVolume;
 			}
 
@@ -3850,9 +3850,7 @@ bool SceneManager::setSceneGraphNodeVolume(scenegraph::SceneGraphNode &node, vox
 	_modifier->cancelDraft();
 	_modifier->finishEdit(BrushEditFinishReason::ExternalInvalidate);
 	++_volumeEditSerial;
-	node.setVolume(volume);
-	// the old volume pointer might no longer be used
-	_sceneRenderer->removeNode(node.uuid());
+	_sceneGraph.setNodeVolume(node, volume);
 
 	const voxel::Region& region = volume->region();
 
@@ -8171,6 +8169,10 @@ void SceneManager::markDirty() {
 }
 
 void SceneManager::onNodeRemove(int nodeId) {
+	_sceneRenderer->removeNode(_sceneGraph.uuid(nodeId));
+}
+
+void SceneManager::onNodeVolumeChanged(int nodeId) {
 	_sceneRenderer->removeNode(_sceneGraph.uuid(nodeId));
 }
 

@@ -16,6 +16,8 @@ public:
 	}
 	virtual void onNodeRemove(int nodeId) {
 	}
+	virtual void onNodeVolumeChanged(int nodeId) {
+	}
 	virtual void onAnimationAdded(const core::String &name) {
 	}
 	virtual void onAnimationRemoved(const core::String &name) {
