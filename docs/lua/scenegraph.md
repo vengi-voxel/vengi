@@ -19,7 +19,7 @@ Global: `g_scenegraph`
 | `hasAnimation(name)` | Check if an animation exists. |
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
-| `new(name, region, visible, type)` | Create a new node in the scene graph for model nodes the parameters differ. |
+| `new(name, region, visible, parentId)` | Create a model from a region or another node type by name. |
 | `nodeIds()` | Get all node IDs in the scene graph. |
 | `setAnimation(name)` | Set the active animation. |
 | `updateTransforms()` | Update all transforms in the scene graph. |
@@ -216,7 +216,7 @@ Message shown when a node name is not a recognized body part.
 
 ### new
 
-Create a new node in the scene graph for model nodes the parameters differ.
+Create a model from a region or another node type by name.
 
 **Parameters:**
 
@@ -225,7 +225,9 @@ Create a new node in the scene graph for model nodes the parameters differ.
 | `name` | `string` | The node name. |
 | `region` | [`region`](region.md) | The region for model nodes. |
 | `visible` | `boolean` | Whether the node is visible (optional, default true). |
-| `type` | `string` | Node type: 'Model', 'Group', 'Camera', 'Point', 'ParticleEmitter'. Not given for model nodes which have the 2nd parameter as region. |
+| `parentId` | `integer` | Optional parent node ID (defaults to the active node). |
+
+For a non-model node, call `new(name, visible, type, parentId)`.
 
 **Returns:**
 

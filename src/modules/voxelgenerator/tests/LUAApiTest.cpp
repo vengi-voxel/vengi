@@ -1809,4 +1809,23 @@ TEST_F(LUAApiTest, testParticleEmitterNode) {
 	EXPECT_EQ(1u, graph.size(scenegraph::SceneGraphNodeType::ParticleEmitter));
 }
 
+TEST_F(LUAApiTest, testCreateNodeWithExplicitParent) {
+	scenegraph::SceneGraph sceneGraph;
+	run(sceneGraph, R"(
+		function main(node)
+			local root = g_scenegraph.new("Lua group", true, "Group", 0)
+			local child = g_scenegraph.new("Lua child", g_region.new(0, 0, 0, 1, 1, 1), true, root:id())
+			assert(child:parent() == root:uuid())
+			local ok = pcall(g_scenegraph.new, "Invalid child", true, "Group", -999)
+			assert(not ok)
+		end
+	)");
+	const scenegraph::SceneGraphNode *group = sceneGraph.findNodeByName("Lua group");
+	const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByName("Lua child");
+	ASSERT_NE(nullptr, group);
+	ASSERT_NE(nullptr, child);
+	EXPECT_EQ(group->uuid(), child->parentUUID());
+	EXPECT_EQ(nullptr, sceneGraph.findNodeByName("Invalid child"));
+}
+
 } // namespace voxelgenerator

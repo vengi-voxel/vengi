@@ -2042,6 +2042,14 @@ static scenegraph::SceneGraphNodeType toNodeType(const char *type) {
 
 static int luaVoxel_scenegraph_new_node(lua_State *s) {
 	const char *name = lua_tostring(s, 1);
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
+	lua_getglobal(s, luaVoxel_globalnodeid());
+	const int currentNodeId = (int)lua_tointeger(s, -1);
+	lua_pop(s, 1);
+	const int parentId = (int)luaL_optinteger(s, 4, currentNodeId);
+	if (!sceneGraph->hasNode(parentId)) {
+		return clua_error(s, "Invalid parent node %d", parentId);
+	}
 	voxel::RawVolume *v = nullptr;
 	bool visible = true;
 	scenegraph::SceneGraphNodeType type;
@@ -2075,11 +2083,7 @@ static int luaVoxel_scenegraph_new_node(lua_State *s) {
 	}
 	node.setName(name);
 	node.setVisible(visible);
-	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
-	lua_getglobal(s, luaVoxel_globalnodeid());
-	int currentNodeId = lua_tointeger(s, -1);
-	lua_pop(s, 1);
-	const int nodeId = sceneGraph->emplace(core::move(node), currentNodeId);
+	const int nodeId = sceneGraph->emplace(core::move(node), parentId);
 	if (nodeId == InvalidNodeId) {
 		return clua_error(s, "Failed to add new %s node", scenegraph::SceneGraphNodeTypeStr[(int)type]);
 	}
@@ -4437,12 +4441,13 @@ static int luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp(lua_State *s
 static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
-		"summary": "Create a new node in the scene graph for model nodes the parameters differ.",
+		"summary": "Create a model from a region or another node type by name.",
 		"parameters": [
 			{"name": "name", "type": "string", "description": "The node name."},
 			{"name": "region", "type": "region", "description": "The region for model nodes."},
 			{"name": "visible", "type": "boolean", "description": "Whether the node is visible (optional, default true)."},
-			{"name": "type", "type": "string", "description": "Node type: 'Model', 'Group', 'Camera', 'Point', 'ParticleEmitter'. Not given for model nodes which have the 2nd parameter as region."}
+			{"name": "type", "type": "string", "description": "Node type for non-model nodes. The second argument is visibility in that case."},
+			{"name": "parentId", "type": "integer", "description": "Optional parent node ID (defaults to the active node)."}
 		],
 		"returns": [
 			{"type": "node", "description": "The newly created node."}
