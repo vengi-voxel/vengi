@@ -14,6 +14,7 @@
 #include "ui/PopupAbout.h"
 #include "util/KeybindingHandler.h"
 #include "util/VarUtil.h"
+#include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxel/RawVolume.h"
 #include "math/Vec3i.h"

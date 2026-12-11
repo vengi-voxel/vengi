@@ -15,8 +15,6 @@ enum class ViewMode : uint8_t { Default, Simple, All, TiberianSun, RedAlert2, Mi
 #define VIEWMODE_FLAG_NORMALPALETTE       (1 << 2)
 #define VIEWMODE_FLAG_MEMENTOPANEL        (1 << 3)
 #define VIEWMODE_FLAG_CAMERAPANEL         (1 << 4)
-#define VIEWMODE_FLAG_LSYSTEMPANEL        (1 << 6)
-#define VIEWMODE_FLAG_SCRIPTPANEL         (1 << 7)
 #define VIEWMODE_FLAG_ASSETPANEL          (1 << 8)
 #define VIEWMODE_FLAG_RENDERPANEL         (1 << 9)
 #define VIEWMODE_FLAG_ANIMATIONS          (1 << 10)

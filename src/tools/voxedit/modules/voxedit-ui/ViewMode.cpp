@@ -18,8 +18,7 @@ static const uint64_t DEFAULT_FLAGS =
 				  VIEWMODE_FLAG_SLICES | VIEWMODE_FLAG_PIXELARTPANEL);
 static const uint64_t SIMLPE_FLAGS =
 	DEFAULT_FLAGS &
-	~(VIEWMODE_FLAG_ALL_VIEWPORTS | VIEWMODE_FLAG_MEMENTOPANEL | VIEWMODE_FLAG_CAMERAPANEL |
-	  VIEWMODE_FLAG_LSYSTEMPANEL | VIEWMODE_FLAG_SCRIPTPANEL | VIEWMODE_FLAG_NETWORKPANEL);
+	~(VIEWMODE_FLAG_ALL_VIEWPORTS | VIEWMODE_FLAG_MEMENTOPANEL | VIEWMODE_FLAG_CAMERAPANEL | VIEWMODE_FLAG_NETWORKPANEL);
 static const uint64_t COMMANDANDCONQUER_FLAGS =
 	SIMLPE_FLAGS | VIEWMODE_FLAG_NORMALPALETTE | VIEWMODE_FLAG_PALFORMAT6BIT | VIEWMODE_FLAG_SLICES;
 static const uint64_t MINECRAFTSKIN_FLAGS =
@@ -63,8 +62,6 @@ void applyViewModePanelCvars(ViewMode viewMode) {
 	core::getVar(cfg::VoxEditShowMemento)->setVal((flags & VIEWMODE_FLAG_MEMENTOPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowSlices)->setVal((flags & VIEWMODE_FLAG_SLICES) != 0u);
 	core::getVar(cfg::VoxEditShowCamera)->setVal((flags & VIEWMODE_FLAG_CAMERAPANEL) != 0u);
-	core::getVar(cfg::VoxEditShowLSystem)->setVal((flags & VIEWMODE_FLAG_LSYSTEMPANEL) != 0u);
-	core::getVar(cfg::VoxEditShowScript)->setVal((flags & VIEWMODE_FLAG_SCRIPTPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowNetwork)->setVal((flags & VIEWMODE_FLAG_NETWORKPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowGameMode)->setVal((flags & VIEWMODE_FLAG_GAMEMODEPANEL) != 0u);
 	core::getVar(cfg::VoxEditShowAssets)->setVal((flags & VIEWMODE_FLAG_ASSETPANEL) != 0u);

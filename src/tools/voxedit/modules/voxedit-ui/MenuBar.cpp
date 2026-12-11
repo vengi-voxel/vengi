@@ -212,11 +212,9 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			ImGui::CheckboxVar(cfg::VoxEditShowSceneSettings);
 			ImGui::CheckboxVar(cfg::VoxEditShowAnimationSettings);
 			ImGui::CheckboxVar(cfg::VoxEditShowAnimationTimeline);
-			ImGui::CheckboxVar(cfg::VoxEditShowScript);
 			ImGui::CheckboxVar(cfg::VoxEditShowMemento);
 			ImGui::CheckboxVar(cfg::VoxEditShowCamera);
 			ImGui::CheckboxVar(cfg::VoxEditShowSlices);
-			ImGui::CheckboxVar(cfg::VoxEditShowLSystem);
 			ImGui::CheckboxVar(cfg::VoxEditShowNetwork);
 			ImGui::CheckboxVar(cfg::VoxEditShowGameMode);
 			ImGui::CheckboxVar(cfg::VoxEditShowAssets);
@@ -230,6 +228,11 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			if (ImGui::IconMenuItem(ICON_LC_LAYOUT_DASHBOARD, _("Reset layout"))) {
 				resetDockLayout = true;
 			}
+			ImGui::EndMenu();
+		}
+		if (ImGui::BeginIconMenu(ICON_LC_WAND_SPARKLES, _("Generate"))) {
+			ImGui::CheckboxVar(cfg::VoxEditShowScript);
+			ImGui::CheckboxVar(cfg::VoxEditShowLSystem);
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginIconMenu(ICON_LC_PUZZLE, _("Extensions"))) {

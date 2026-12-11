@@ -19,7 +19,7 @@ namespace voxedit {
 void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "default rule")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 		const voxel::RawVolume *volume = _sceneMgr->volume(_sceneMgr->activeNodeUUID());
 		IM_CHECK(volume != nullptr);
@@ -33,7 +33,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "template selection")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		// verify the Templates combo exists and has entries
@@ -49,7 +49,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "default leaf color")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 		const int expected = voxelgenerator::lsystem::defaultLeafColor(_sceneMgr->activePalette());
 		IM_CHECK(expected >= 0);
@@ -58,7 +58,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "branch color readonly")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		_sceneMgr->modifier().setCursorVoxel(voxel::createVoxel(voxel::VoxelType::Generic, 5));
@@ -73,7 +73,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "parameter changes")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		ctx->ItemInputValue("Angle", 45.0f);
@@ -99,7 +99,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "leaf color palette drop")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(ensurePanelVisible(ctx, "View/Palette", cfg::VoxEditShowPalette));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		ctx->ItemInputValue("Leaf color", -1);
@@ -120,7 +120,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "add delete rule")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		const int rulesBefore = (int)_conf.rules.size();
@@ -131,7 +131,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "adopt dimensions")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		ctx->ItemClick("Adopt Dimensions");
@@ -146,7 +146,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "cancel generation")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		ctx->ItemInputValue("Iterations", 5);
@@ -162,7 +162,7 @@ void LSystemPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "copy paste rules")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/L-System", cfg::VoxEditShowLSystem));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/L-System", cfg::VoxEditShowLSystem));
 		IM_CHECK(focusWindow(ctx, id));
 
 		// copy current rules to clipboard

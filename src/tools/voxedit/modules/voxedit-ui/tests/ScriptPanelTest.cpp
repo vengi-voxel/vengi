@@ -35,7 +35,7 @@ void ScriptPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "create and save")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/Script", cfg::VoxEditShowScript));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/Script", cfg::VoxEditShowScript));
 		IM_CHECK(createAndSelectScript(ctx, "test.lua"));
 		ctx->MenuClick("File/Edit script");
 
@@ -56,7 +56,7 @@ void ScriptPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "execute script")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/Script", cfg::VoxEditShowScript));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/Script", cfg::VoxEditShowScript));
 		IM_CHECK(createAndSelectScript(ctx, "test_run.lua"));
 		ctx->SetRef(id);
 		ctx->ItemClick("Run");
@@ -64,7 +64,7 @@ void ScriptPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "reload scripts")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/Script", cfg::VoxEditShowScript));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/Script", cfg::VoxEditShowScript));
 		IM_CHECK(createAndSelectScript(ctx, "test_reload.lua"));
 
 		ctx->MenuClick("File/Reload script");
@@ -76,7 +76,7 @@ void ScriptPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "script editor edit menu")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(ensurePanelVisible(ctx, "View/Script", cfg::VoxEditShowScript));
+		IM_CHECK(ensurePanelVisible(ctx, "Generate/Script", cfg::VoxEditShowScript));
 		IM_CHECK(createAndSelectScript(ctx, "test_editor.lua"));
 		ctx->MenuClick("File/Edit script");
 		ctx->Yield();
