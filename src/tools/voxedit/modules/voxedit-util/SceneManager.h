@@ -131,7 +131,7 @@ public:
  */
 enum class ShadingMode : uint8_t;
 
-class SceneManager : public core::DeltaFrameSeconds {
+class SceneManager : public core::DeltaFrameSeconds, private scenegraph::SceneGraphListener {
 	friend class LUAApiListener;
 	friend class CreateReferenceButton;
 
@@ -364,6 +364,7 @@ protected:
 	bool startSplatMergeSceneJob(const core::UUID &nodeUUID, const core::String &text);
 	void startNextQueuedSceneJob();
 	void updateSceneJob();
+	void onNodeRemove(int nodeId) override;
 	bool applySceneJobResult(SceneJobResult &&result);
 	bool queueSceneJobForGroup(SceneJobType type);
 

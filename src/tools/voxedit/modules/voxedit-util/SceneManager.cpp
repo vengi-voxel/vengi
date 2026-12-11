@@ -147,10 +147,12 @@ SceneManager::SceneManager(const core::TimeProviderPtr &timeProvider, const io::
 	  _lsystem(new LSystemRuntime()), _createReference(this), _result(new voxelutil::PickResult()),
 	  _addNodePreview(new AddNodePreview()) {
 	server().setState(&_sceneGraph);
+	_sceneGraph.registerListener(this);
 }
 
 SceneManager::~SceneManager() {
 	core_assert_msg(_initialized == 0, "SceneManager was not properly shut down");
+	_sceneGraph.unregisterListener(this);
 	delete _modifier;
 	_modifier = nullptr;
 	delete _luaApi;
@@ -3441,10 +3443,7 @@ int SceneManager::mergeNodes(const core::Buffer<int>& nodeIds) {
 		}
 	}
 	for (int nodeId : removeOrder) {
-		const core::UUID uuid = _sceneGraph.node(nodeId).uuid();
-		if (_sceneGraph.removeNode(nodeId, false)) {
-			_sceneRenderer->removeNode(uuid);
-		} else {
+		if (!_sceneGraph.removeNode(nodeId, false)) {
 			Log::error("Failed to remove node %i during merge", nodeId);
 		}
 	}
@@ -8171,6 +8170,10 @@ void SceneManager::markDirty() {
 	_sceneRenderer->markDirty();
 }
 
+void SceneManager::onNodeRemove(int nodeId) {
+	_sceneRenderer->removeNode(_sceneGraph.uuid(nodeId));
+}
+
 bool SceneManager::nodeRemove(scenegraph::SceneGraphNode &node, bool recursive) {
 	beforeSceneMutation();
 	_modifier->cancelDraft();
@@ -8208,7 +8211,6 @@ bool SceneManager::nodeRemove(scenegraph::SceneGraphNode &node, bool recursive) 
 		Log::error("Failed to remove node with id %i", nodeId);
 		return false;
 	}
-	_sceneRenderer->removeNode(nodeUUID);
 	if (_sceneGraph.empty()) {
 		const voxel::Region &region = voxel::Region::fromSize(32);
 		scenegraph::SceneGraphNode newNode(scenegraph::SceneGraphNodeType::Model);
