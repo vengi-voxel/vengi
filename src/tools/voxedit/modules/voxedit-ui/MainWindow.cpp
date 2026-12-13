@@ -700,7 +700,10 @@ void MainWindow::popupModelUnreference() {
 
 void MainWindow::popupNewScene() {
 	const core::String &title = makeTitle(_("New Scene"), POPUP_TITLE_NEW_SCENE);
-	if (ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+	const ImGuiWindowFlags flags =
+		ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove;
+	if (ImGui::BeginPopupModal(title.c_str(), nullptr, flags)) {
 		if (ImGui::CollapsingHeader(_("Templates"), ImGuiTreeNodeFlags_DefaultOpen)) {
 			newSceneTemplates();
 		}
