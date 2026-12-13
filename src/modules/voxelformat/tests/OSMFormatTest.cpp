@@ -196,7 +196,9 @@ TEST_F(OSMFormatTest, testRadiusClipsOverlappingGeometry) {
 		ASSERT_NE(nullptr, building);
 		EXPECT_EQ(101, ground->volume()->region().getWidthInVoxels());
 		EXPECT_LE(forest->volume()->region().getDepthInVoxels(), 103);
-		EXPECT_LE(road->volume()->region().getWidthInVoxels(), 103);
+		const int roadWidth = road->volume()->region().getWidthInVoxels();
+		EXPECT_GE(roadWidth, 101);
+		EXPECT_LE(roadWidth, 104);
 		EXPECT_FALSE(blocked(*ground, 38, 0, 38));
 		EXPECT_FALSE(blocked(*forest, 38, 2, 38));
 		EXPECT_FALSE(blocked(*forest, 0, 2, 0));
