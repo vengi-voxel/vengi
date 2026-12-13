@@ -3,7 +3,7 @@
 
 // Help:
 // - Call and read ImGui::ShowDemoWindow() in imgui_demo.cpp. All applications in examples/ are doing that.
-// - Read top of imgui.cpp for more details, links and comments.
+// - Read the top of imgui.cpp for more details, links and comments.
 // - Add '#define IMGUI_DEFINE_MATH_OPERATORS' before including imgui.h (or in imconfig.h) to access courtesy maths operators for ImVec2 and ImVec4.
 
 // Resources:
@@ -23,12 +23,12 @@
 // - Web version of the Demo .... https://pthom.github.io/imgui_explorer (w/ source code browser)
 
 // For FIRST-TIME users having issues compiling/linking/running:
-// please post in https://github.com/ocornut/imgui/discussions if you cannot find a solution in resources above.
+// please post in https://github.com/ocornut/imgui/discussions if you cannot find a solution in the resources above.
 // Everything else should be asked in 'Issues'! We are building a database of cross-linked knowledge there.
 // Since 1.92, we encourage font loading questions to also be posted in 'Issues'.
 
 // Copyright (c) 2014-2026 Omar Cornut
-// Developed by Omar Cornut and every direct or indirect contributors to the GitHub.
+// Developed by Omar Cornut and every direct or indirect contributor to the GitHub repository.
 // See LICENSE.txt for copyright and licensing details (standard MIT License).
 // This library is free but needs your support to sustain development and maintenance.
 // Businesses: you can support continued development via B2B invoiced technical support, maintenance and sponsoring contracts.
@@ -53,7 +53,7 @@ DOCUMENTATION
   - READ FIRST
   - HOW TO UPDATE TO A NEWER VERSION OF DEAR IMGUI
   - GETTING STARTED WITH INTEGRATING DEAR IMGUI IN YOUR CODE/ENGINE
-  - HOW A SIMPLE APPLICATION MAY LOOK LIKE
+  - WHAT A SIMPLE APPLICATION MAY LOOK LIKE
   - USING CUSTOM BACKEND / CUSTOM ENGINE
 - API BREAKING CHANGES (read me when you update!)
 - FREQUENTLY ASKED QUESTIONS (FAQ)
@@ -116,16 +116,16 @@ CODE
  - Easy to use to create ad hoc short-lived tools and long-lived, more elaborate tools.
  - Easy to hack and improve.
  - Minimize setup and maintenance.
- - Minimize state storage on user side.
+ - Minimize state storage on the user side.
  - Minimize state synchronization.
- - Portable, minimize dependencies, run on target (consoles, phones, etc.).
+ - Portable, minimizes dependencies, runs on target (consoles, phones, etc.).
  - Efficient runtime and memory consumption.
 
  Designed primarily for developers and content-creators, not the typical end-user!
- Some of the current weaknesses (which we aim to address in the future) includes:
+ Some of the current weaknesses (which we aim to address in the future) include:
 
  - Doesn't look fancy by default.
- - Limited layout features, intricate layouts are typically crafted in code.
+ - Limited layout features. Intricate layouts are typically crafted in code.
 
 
  CONTROLS GUIDE
@@ -158,7 +158,7 @@ CODE
      - Ctrl+Tab, Ctrl+Shift+Tab     Cycle through windows.
      - Ctrl+Click                   Input text into a Slider or Drag widget.
    - Extended features with `io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard`:
-     - Tab, Shift+Tab:              Cycle through every items.
+     - Tab, Shift+Tab:              Cycle through every item.
      - Arrow keys                   Move through items using directional navigation. Tweak value.
      - Arrow keys + Alt, Shift      Tweak slower, tweak faster (when using arrow keys).
      - Enter                        Activate item (prefer text input when possible).
@@ -172,7 +172,7 @@ CODE
    - Output when ImGuiConfigFlags_NavEnableKeyboard set,
      - io.WantCaptureKeyboard flag is set when keyboard is claimed.
      - io.NavActive: true when a window is focused and it doesn't have the ImGuiWindowFlags_NoNavInputs flag set.
-     - io.NavVisible: true when the navigation cursor is visible (usually goes to back false when mouse is used).
+     - io.NavVisible: true when the navigation cursor is visible (usually goes back to false when mouse is used).
 
  - GAMEPAD CONTROLS
    - Enable with 'io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad'.
@@ -180,10 +180,10 @@ CODE
    - Download controller mapping PNG/PSD at http://dearimgui.com/controls_sheets
    - Backend support: backend needs to:
       - Set 'io.BackendFlags |= ImGuiBackendFlags_HasGamepad' + call io.AddKeyEvent/AddKeyAnalogEvent() with ImGuiKey_Gamepad_XXX keys.
-      - For analog values (0.0f to 1.0f), backend is responsible to handling a dead-zone and rescaling inputs accordingly.
+      - For analog values (0.0f to 1.0f), backend is responsible for handling a dead-zone and rescaling inputs accordingly.
         Backend code will probably need to transform your raw inputs (such as e.g. remapping your 0.2..0.9 raw input range to 0.0..1.0 imgui range, etc.).
    - If you need to share inputs between your game and the Dear ImGui interface, the easiest approach is to go all-or-nothing,
-     with a buttons combo to toggle the target. Please reach out if you think the game vs navigation input sharing could be improved.
+     with a button combo to toggle the target. Please reach out if you think the game vs navigation input sharing could be improved.
 
  - REMOTE INPUTS SHARING & MOUSE EMULATION
    - PS4/PS5 users: Consider emulating a mouse cursor with DualShock touch pad or a spare analog stick as a mouse-emulation fallback.
@@ -205,7 +205,7 @@ CODE
  READ FIRST
  ----------
  - Remember to check the wonderful Wiki: https://github.com/ocornut/imgui/wiki
- - Your code creates the UI every frame of your application loop, if your code doesn't run the UI is gone!
+ - Your code creates the UI every frame of your application loop. If your code doesn't run, the UI is gone!
    The UI can be highly dynamic, there are no construction or destruction steps, less superfluous
    data retention on your side, less state duplication, less state synchronization, fewer bugs.
  - Call and read ImGui::ShowDemoWindow() for demo code demonstrating most features.
@@ -213,7 +213,7 @@ CODE
  - The library is designed to be built from sources. Avoid pre-compiled binaries and packaged versions. See imconfig.h to configure your build.
  - Dear ImGui is an implementation of the IMGUI paradigm (immediate-mode graphical user interface, a term coined by Casey Muratori).
    You can learn about IMGUI principles at http://www.johno.se/book/imgui.html, http://mollyrocket.com/861 & more links in Wiki.
- - Dear ImGui is a "single pass" rasterizing implementation of the IMGUI paradigm, aimed at ease of use and high-performances.
+ - Dear ImGui is a "single pass" rasterizing implementation of the IMGUI paradigm, aimed at ease of use and high performance.
    For every application frame, your UI code will be called only once. This is in contrast to e.g. Unity's implementation of an IMGUI,
    where the UI code is called multiple times ("multiple passes") from a single entry point. There are pros and cons to both approaches.
  - Our origin is on the top-left. In axis aligned bounding boxes, Min = top-left, Max = bottom-right.
@@ -222,10 +222,10 @@ CODE
  - This codebase aims to be highly optimized:
    - A typical idle frame should never call malloc/free.
    - We rely on a maximum of constant-time or O(N) algorithms. Limiting searches/scans as much as possible.
-   - We put particular energy in making sure performances are decent with typical "Debug" build settings as well.
-     Which mean we tend to avoid over-relying on "zero-cost abstraction" as they aren't zero-cost at all.
+   - We put particular energy in making sure performance is decent with typical "Debug" build settings as well.
+     Which means we tend to avoid over-relying on "zero-cost abstractions" as they aren't zero-cost at all.
  - This codebase aims to be both highly opinionated and highly flexible:
-   - This code works because of the things it choose to solve or not solve.
+   - This code works because of the things it chooses to solve or not solve.
    - C++: this is a pragmatic C-ish codebase: we don't use fancy C++ features, we don't include C++ headers,
      and ImGui:: is a namespace. We rarely use member functions (and when we did, I am mostly regretting it now).
      This is to increase compatibility, increase maintainability and facilitate use from other languages.
@@ -233,10 +233,10 @@ CODE
      See FAQ "How can I use my own math types instead of ImVec2/ImVec4?" for details about setting up imconfig.h for that.
      We can optionally export math operators for ImVec2/ImVec4 using IMGUI_DEFINE_MATH_OPERATORS, which we use internally.
    - C++: pay attention that ImVector<> manipulates plain-old-data and does not honor construction/destruction
-     (so don't use ImVector in your code or at our own risk!).
-   - Building: We don't use nor mandate a build system for the main library.
+     (so don't use ImVector in your code or do so at your own risk!).
+   - Building: We don't use or mandate a build system for the main library.
      This is in an effort to ensure that it works in the real world aka with any esoteric build setup.
-     This is also because providing a build system for the main library would be of little-value.
+     This is also because providing a build system for the main library would be of little value.
      The build problems are almost never coming from the main library but from specific backends.
 
 
@@ -249,12 +249,12 @@ CODE
    - or you may '#define IMGUI_USER_CONFIG "my_config_file.h"' globally from your build system to
      specify a custom path for your imconfig.h file and instead not have to modify the default one.
 
- - Overwrite all the sources files except for imconfig.h (if you have modified your copy of imconfig.h)
+ - Overwrite all the source files except for imconfig.h (if you have modified your copy of imconfig.h)
  - Or maintain your own branch where you have imconfig.h modified as a top-most commit which you can regularly rebase over "master".
- - You can also use '#define IMGUI_USER_CONFIG "my_config_file.h" to redirect configuration to your own file.
+ - You can also use '#define IMGUI_USER_CONFIG "my_config_file.h"' to redirect configuration to your own file.
  - Read the "API BREAKING CHANGES" section (below). This is where we list occasional API breaking changes.
    If a function/type has been renamed / or marked obsolete, try to fix the name in your code before it is permanently removed
-   from the public API. If you have a problem with a missing function/symbols, search for its name in the code, there will
+   from the public API. If you have a problem with a missing function/symbol, search for its name in the code; there will
    likely be a comment about it. Please report any issue to the GitHub page!
  - To find out usage of old API, you can add '#define IMGUI_DISABLE_OBSOLETE_FUNCTIONS' in your configuration file.
  - Try to keep your copy of Dear ImGui reasonably up to date!
@@ -264,25 +264,25 @@ CODE
  ---------------------------------------------------------------
  - See https://github.com/ocornut/imgui/wiki/Getting-Started.
  - Run and study the examples and demo in imgui_demo.cpp to get acquainted with the library.
- - In the majority of cases you should be able to use unmodified backends files available in the backends/ folder.
- - Add the Dear ImGui source files + selected backend source files to your projects or using your preferred build system.
+ - In the majority of cases you should be able to use unmodified backend files available in the backends/ folder.
+ - Add the Dear ImGui source files + selected backend source files to your projects or use your preferred build system.
    It is recommended you build and statically link the .cpp files as part of your project and NOT as a shared library (DLL).
  - You can later customize the imconfig.h file to tweak some compile-time behavior, such as integrating Dear ImGui types with your own maths types.
  - When using Dear ImGui, your programming IDE is your friend: follow the declaration of variables, functions and types to find comments about them.
  - Dear ImGui never touches or knows about your GPU state. The only function that knows about GPU is the draw function that you provide.
    Effectively it means you can create widgets at any time in your code, regardless of considerations of being in "update" vs "render"
    phases of your own application. All rendering information is stored into command-lists that you will retrieve after calling ImGui::Render().
- - Refer to the backends and demo applications in the examples/ folder for instruction on how to setup your code.
+ - Refer to the backends and demo applications in the examples/ folder for instructions on how to set up your code.
  - If you are running over a standard OS with a common graphics API, you should be able to use unmodified imgui_impl_*** files from the examples/ folder.
 
 
- HOW A SIMPLE APPLICATION MAY LOOK LIKE
+ WHAT A SIMPLE APPLICATION MAY LOOK LIKE
  --------------------------------------
 
  USING THE EXAMPLE BACKENDS (= imgui_impl_XXX.cpp files from the backends/ folder).
- The sub-folders in examples/ contain examples applications following this structure.
+ The sub-folders in examples/ contain example applications following this structure.
 
-     // Application init: create a dear imgui context, setup some options, load fonts
+     // Application init: create a dear imgui context, set up some options, load fonts
      ImGui::CreateContext();
      ImGuiIO& io = ImGui::GetIO();
      // TODO: Set optional io.ConfigFlags values, e.g. 'io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard' to enable keyboard controls.
@@ -315,7 +315,7 @@ CODE
      ImGui_ImplWin32_Shutdown();
      ImGui::DestroyContext();
 
- To decide whether to dispatch mouse/keyboard inputs to Dear ImGui to the rest of your application,
+ To decide whether to dispatch mouse/keyboard inputs to Dear ImGui or to the rest of your application,
  you should read the 'io.WantCaptureMouse', 'io.WantCaptureKeyboard' and 'io.WantTextInput' flags!
  Please read the FAQ entry "How can I tell whether to dispatch mouse/keyboard to Dear ImGui or my application?" about this.
 
@@ -325,19 +325,19 @@ USING CUSTOM BACKEND / CUSTOM ENGINE
 
 IMPLEMENTING YOUR PLATFORM BACKEND:
  -> see https://github.com/ocornut/imgui/blob/master/docs/BACKENDS.md for basic instructions.
- -> the Platform backends in impl_impl_XXX.cpp files contain many implementations.
+ -> the Platform backends in imgui_impl_XXX.cpp files contain many implementations.
 
 IMPLEMENTING YOUR RenderDrawData() function:
  -> see https://github.com/ocornut/imgui/blob/master/docs/BACKENDS.md
- -> the Renderer Backends in impl_impl_XXX.cpp files contain many implementations of a ImGui_ImplXXXX_RenderDrawData() function.
+ -> the Renderer Backends in imgui_impl_XXX.cpp files contain many implementations of a ImGui_ImplXXXX_RenderDrawData() function.
 
 IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
  -> see https://github.com/ocornut/imgui/blob/master/docs/BACKENDS.md
- -> the Renderer Backends in impl_impl_XXX.cpp files contain many implementations of a ImGui_ImplXXXX_UpdateTexture() function.
+ -> the Renderer Backends in imgui_impl_XXX.cpp files contain many implementations of a ImGui_ImplXXXX_UpdateTexture() function.
 
  Basic application/backend skeleton:
 
-     // Application init: create a Dear ImGui context, setup some options, load fonts
+     // Application init: create a Dear ImGui context, set up some options, load fonts
      ImGui::CreateContext();
      ImGuiIO& io = ImGui::GetIO();
      // TODO: set io.ConfigXXX values, e.g.
@@ -349,7 +349,7 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
      // Application main loop
      while (true)
      {
-        // Setup low-level inputs, e.g. on Win32: calling GetKeyboardState(), or write to those fields from your Windows message handlers, etc.
+        // Set up low-level inputs, e.g. on Win32: calling GetKeyboardState(), or write to those fields from your Windows message handlers, etc.
         // (In the examples/ app this is usually done within the ImGui_ImplXXX_NewFrame() function from one of the demo Platform Backends)
         io.DeltaTime = 1.0f/60.0f;              // set the time elapsed since the previous frame (in seconds)
         io.DisplaySize.x = 1920.0f;             // set the current display width
@@ -398,7 +398,7 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
 
 (Docking/Viewport Branch)
  - 2026/XX/XX (1.XXXX) - when multi-viewports are enabled, all positions will be in your natural OS coordinates space. It means that:
-                          - reference to hard-coded positions such as in SetNextWindowPos(ImVec2(0,0)) are probably not what you want anymore.
+                          - references to hard-coded positions such as in SetNextWindowPos(ImVec2(0,0)) are probably not what you want anymore.
                             you may use GetMainViewport()->Pos to offset hard-coded positions, e.g. SetNextWindowPos(GetMainViewport()->Pos)
                           - likewise io.MousePos and GetMousePos() will use OS coordinates.
                             If you query mouse positions to interact with non-imgui coordinates you will need to offset them, e.g. subtract GetWindowViewport()->Pos.
@@ -5651,7 +5651,7 @@ void ImGui::UpdateMouseMovingWindowNewFrame()
         IM_ASSERT(g.MovingWindow && g.MovingWindow->RootWindowDockTree);
         ImGuiWindow* moving_window = g.MovingWindow->RootWindowDockTree;
 
-        // When a window stop being submitted while being dragged, it may will its viewport until next Begin()
+        // When a window stops being submitted while being dragged, it may will its viewport until next Begin()
         const bool window_disappeared = (!moving_window->WasActive && !moving_window->Active);
         if (g.IO.MouseDown[0] && IsMousePosValid(&g.IO.MousePos) && !window_disappeared)
         {
@@ -5659,7 +5659,7 @@ void ImGui::UpdateMouseMovingWindowNewFrame()
             if (moving_window->Pos.x != pos.x || moving_window->Pos.y != pos.y)
             {
                 SetWindowPos(moving_window, pos, ImGuiCond_Always);
-                if (moving_window->Viewport && moving_window->ViewportOwned) // Synchronize viewport immediately because some overlays may relies on clipping rectangle before we Begin() into the window.
+                if (moving_window->Viewport && moving_window->ViewportOwned) // Synchronize viewport immediately because some overlays may rely on clipping rectangle before we Begin() into the window.
                 {
                     moving_window->Viewport->Pos = pos;
                     moving_window->Viewport->UpdateWorkRect();
@@ -5701,7 +5701,7 @@ void ImGui::UpdateMouseMovingWindowEndFrame()
     ImGuiWindow* hovered_window = g.HoveredWindow;
 
     // Click on empty space to focus window and start moving
-    // (after we're done with all our widgets, so e.g. clicking on docking tab-bar which have set HoveredId already and not get us here!)
+    // (after we're done with all our widgets, so e.g. clicking on a docking tab-bar will have set HoveredId already and will not get us here!)
     if (IsMouseClicked(0, ImGuiInputFlags_None, ImGuiKeyOwner_NoOwner))
     {
         // Handle the edge case of a popup being closed while clicking in its empty space.
@@ -6287,7 +6287,7 @@ static void InitViewportDrawData(ImGuiViewportP* viewport)
     // When minimized, we report draw_data->DisplaySize as zero to be consistent with non-viewport mode,
     // and to allow applications/backends to easily skip rendering.
     // FIXME: Note that we however do NOT attempt to report "zero drawlist / vertices" into the ImDrawData structure.
-    // This is because the work has been done already, and its wasted! We should fix that and add optimizations for
+    // This is because the work has been done already, and it's wasted! We should fix that and add optimizations for
     // it earlier in the pipeline, rather than pretend to hide the data at the end of the pipeline.
     const bool is_minimized = (viewport->Flags & ImGuiViewportFlags_IsMinimized) != 0;
 
@@ -6305,12 +6305,12 @@ static void InitViewportDrawData(ImGuiViewportP* viewport)
 }
 
 // Push a clipping rectangle for both ImGui logic (hit-testing etc.) and low-level ImDrawList rendering.
-// - When using this function it is sane to ensure that float are perfectly rounded to integer values,
-//   so that e.g. (int)(max.x-min.x) in user's render produce correct result.
+// - When using this function it is sane to ensure that floats are perfectly rounded to integer values,
+//   so that e.g. (int)(max.x-min.x) in the user's renderer produces the correct result.
 // - If the code here changes, may need to update code of functions like NextColumn() and PushColumnClipRect():
-//   some frequently called functions which to modify both channels and clipping simultaneously tend to use the
+//   some frequently called functions which modify both channels and clipping simultaneously tend to use the
 //   more specialized SetWindowClipRectBeforeSetChannel() to avoid extraneous updates of underlying ImDrawCmds.
-// - This is analogous to PushFont()/PopFont() in the sense that are a mixing a global stack and a window stack,
+// - This is analogous to PushFont()/PopFont() in the sense that we are mixing a global stack and a window stack,
 //   which in the case of ClipRect is not so problematic but tends to be more restrictive for fonts.
 void ImGui::PushClipRect(const ImVec2& clip_rect_min, const ImVec2& clip_rect_max, bool intersect_with_current_clip_rect)
 {
@@ -6336,7 +6336,7 @@ static void ImGui::RenderDimmedBackgroundBehindWindow(ImGuiWindow* window, ImU32
 
     // Draw behind window by moving the draw command at the FRONT of the draw list
     {
-        // Draw list have been trimmed already, hence the explicit recreation of a draw command if missing.
+        // Draw lists have been trimmed already, hence the explicit recreation of a draw command if missing.
         // FIXME: This is a little bit complicated, solely to avoid creating/injecting an extra drawlist in drawdata.
         ImDrawList* draw_list = window->RootWindowDockTree->DrawList;
         draw_list->ChannelsMerge();
@@ -6354,7 +6354,7 @@ static void ImGui::RenderDimmedBackgroundBehindWindow(ImGuiWindow* window, ImU32
         draw_list->PopClipRect();
     }
 
-    // Draw over sibling docking nodes in a same docking tree
+    // Draw over sibling docking nodes in the same docking tree
     if (window->RootWindow->DockIsActive)
     {
         ImDrawList* draw_list = FindFrontMostVisibleChildWindow(window->RootWindowDockTree)->DrawList;
@@ -6384,8 +6384,8 @@ ImGuiWindow* ImGui::FindBottomMostVisibleWindowWithinBeginStack(ImGuiWindow* par
     return bottom_most_visible_window;
 }
 
-// Important: AddWindowToDrawData() has not been called yet, meaning DockNodeHost windows needs a DrawList->ChannelsMerge() before usage.
-// We call ChannelsMerge() lazily here at it is faster that doing a full iteration of g.Windows[] prior to calling RenderDimmedBackgrounds().
+// Important: AddWindowToDrawData() has not been called yet, meaning DockNodeHost windows need a DrawList->ChannelsMerge() before usage.
+// We call ChannelsMerge() lazily here as it is faster than doing a full iteration of g.Windows[] prior to calling RenderDimmedBackgrounds().
 static void ImGui::RenderDimmedBackgrounds()
 {
     ImGuiContext& g = *GImGui;
@@ -6774,7 +6774,7 @@ bool ImGui::IsItemFocused()
     if (g.NavId != g.LastItemData.ID || g.NavId == 0)
         return false;
 
-    // Special handling for the dummy item after Begin() which represent the title bar or tab.
+    // Special handling for the dummy item after Begin() which represents the title bar or tab.
     // When the window is collapsed (SkipItems==true) that last item will never be overwritten so we need to detect the case.
     ImGuiWindow* window = g.CurrentWindow;
     if (g.LastItemData.ID == window->ID && window->WriteAccessed)
@@ -6975,7 +6975,8 @@ bool ImGui::BeginChildEx(const char* name, ImGuiID id, const ImVec2& size_arg, I
     // Forward size
     // Important: Begin() has special processing to switch condition to ImGuiCond_FirstUseEver for a given axis when ImGuiChildFlags_ResizeXXX is set.
     // (the alternative would to store conditional flags per axis, which is possible but more code)
-    const ImVec2 size_avail = GetContentRegionAvail();
+    // Clamp available size so a non-positive default doesn't enable auto-fit on an axis without AutoResizeX/Y.
+    const ImVec2 size_avail = ImMax(GetContentRegionAvail(), ImVec2(4.0f, 4.0f));
     const ImVec2 size_default((child_flags & ImGuiChildFlags_AutoResizeX) ? 0.0f : size_avail.x, (child_flags & ImGuiChildFlags_AutoResizeY) ? 0.0f : size_avail.y);
     ImVec2 size = CalcItemSize(size_arg, size_default.x, size_default.y);
 
@@ -7298,8 +7299,8 @@ static ImVec2 CalcWindowAutoFitSize(ImGuiWindow* window, const ImVec2& size_cont
     const float decoration_h_without_scrollbars = window->DecoOuterSizeY1 + window->DecoOuterSizeY2 - window->ScrollbarSizes.y;
     ImVec2 size_pad = window->WindowPadding * 2.0f;
     ImVec2 size_desired;
-    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->Size.x;
-    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->Size.y;
+    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->SizeFull.x;
+    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->SizeFull.y;
 
     // Determine maximum window size
     // Child windows are laid within their parent (unless they are also popups/menus) and thus have no restriction
@@ -7483,7 +7484,7 @@ static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const Im
     ImGuiWindowFlags flags = window->Flags;
     if (window->Collapsed || window->WasActive == false)
         return 0x00;
-    if ((flags & ImGuiWindowFlags_NoResize) || window->AutoFitFramesX > 0 || window->AutoFitFramesY > 0)
+    if ((flags & ImGuiWindowFlags_NoResize) || (window->AutoFitFramesX > 0 && window->AutoFitFramesY > 0)) // If only one of AutoFitFrames is set, it'll be filtered in UpdateWindowManualResize().
         return 0x00;
     if ((flags & ImGuiWindowFlags_AlwaysAutoResize) && (window->ChildFlags & (ImGuiChildFlags_ResizeX | ImGuiChildFlags_ResizeY)) == 0)
         return 0x00;
@@ -7512,6 +7513,11 @@ static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const Im
         if (pos_pivot.y == 0.0f) { allow_resize_flags &= ~0x34; } // Top + TL + TR
         if (pos_pivot.y == 1.0f) { allow_resize_flags &= ~0xC8; } // Bottom + BL + BR
     }
+
+    // Disable borders during single-axis auto-fit; UpdateWindowManualResize() filters the corner grip axes.
+    if (window->AutoFitFramesX > 0) { allow_resize_flags &= ~0x03; } // Left/Right
+    if (window->AutoFitFramesY > 0) { allow_resize_flags &= ~0x0C; } // Top/Bottom
+
     return allow_resize_flags;
 }
 
@@ -7525,6 +7531,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
     const float grip_hover_inner_size = (allow_resize_flags & 0xF0) ? IM_TRUNC(grip_draw_size * 0.75f) : 0.0f;
     const float grip_hover_outer_size = g.WindowsBorderHoverPadding;
 
+    // Keep handles available, but only let manual input drive axes which are not auto-fitting (allow_resize_axis_mask adds an additional constraint)
+    const int allow_resize_axis_mask = ((window->AutoFitFramesX > 0) ? 0x00 : 0x01) | ((window->AutoFitFramesY > 0) ? 0x00 : 0x02);
     int ret_auto_fit_mask = 0x00;
 
     ImRect clamp_rect = visibility_rect;
@@ -7541,8 +7549,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
     // Clip mouse interaction rectangles within the viewport rectangle (in practice the narrowing is going to happen most of the time).
     // - Not narrowing would mostly benefit the situation where OS windows _without_ decoration have a threshold for hovering when outside their limits.
     //   This is however not the case with current backends under Win32, but a custom borderless window implementation would benefit from it.
-    // - When decoration are enabled we typically benefit from that distance, but then our resize elements would be conflicting with OS resize elements, so we also narrow.
-    // - Note that we are unable to tell if the platform setup allows hovering with a distance threshold (on Win32, decorated window have such threshold).
+    // - When decorations are enabled we typically benefit from that distance, but then our resize elements would be conflicting with OS resize elements, so we also narrow.
+    // - Note that we are unable to tell if the platform setup allows hovering with a distance threshold (on Win32, decorated windows have such a threshold).
     // We only clip interaction so we overwrite window->ClipRect, cannot call PushClipRect() yet as DrawList is not yet setup.
     const bool clip_with_viewport_rect = !(g.IO.BackendFlags & ImGuiBackendFlags_HasMouseHoveredViewport) || (g.IO.MouseHoveredViewport != window->ViewportId) || !(window->Viewport->Flags & ImGuiViewportFlags_NoDecoration);
     if (clip_with_viewport_rect)
@@ -7575,31 +7583,35 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         if (!held)
             continue;
 
+        // Enable feedback regardless of being limited
+        window->ResizingThisFrame = true;
+        window->ResizeHandleHeld = (signed char)handle_n;
+        int resize_axis_mask = (def.AxisMask & allow_resize_axis_mask);
+        if (resize_axis_mask == 0x00)
+            continue;
+
         // Account for pixel-rounded positioning in the grab offset, keeping the correction fixed for this drag.
         if (g.ActiveIdIsJustActivated && has_pos_anchor)
         {
             const ImVec2 offset = window->Pos - (pos_anchor - window->Size * pos_pivot);
-            if (def.AxisMask & 1) g.ActiveIdClickOffset.x += offset.x;
-            if (def.AxisMask & 2) g.ActiveIdClickOffset.y += offset.y;
+            if (def.AxisMask & 1) { g.ActiveIdClickOffset.x += offset.x; }
+            if (def.AxisMask & 2) { g.ActiveIdClickOffset.y += offset.y; }
         }
 
-        window->ResizingThisFrame = true;
-        window->ResizeHandleHeld = (signed char)handle_n;
         if (g.IO.MouseDoubleClicked[0])
         {
             // Auto-fit when double-clicking
             // - Double-clicking a border auto-fits this axis, preserving the requested anchor or the opposite edge.
-            // - Corner grips auto-fit both axes, preserving the requested anchor or the top-left corner.
-            const int axis = (def.AxisMask == 0x01) ? 0 : 1;
+            // - Corner grips auto-fit available axes, preserving the requested anchor or the top-left corner.
             const ImVec2 pivot = has_pos_anchor ? pos_pivot : (is_border ? def.PivotN : ImVec2(0, 0));
             const ImVec2 anchor = has_pos_anchor ? pos_anchor : window->Pos + window->Size * pivot;
-            ImVec2 size_desired = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, def.AxisMask);
-            if (is_border)
-                size_desired[axis ^ 1] = window->SizeFull[axis ^ 1];
-            CalcResizePosSizeAfterConstraint(window, size_desired, def.AxisMask, anchor, pivot, &pos_target, &size_target);
-            ret_auto_fit_mask |= def.AxisMask; // Both axes for grips
-            if (is_border && size_target[axis ^ 1] != window->SizeFull[axis ^ 1])
-                ret_auto_fit_mask |= (1 << (axis ^ 1));
+            ImVec2 size_desired = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, resize_axis_mask);
+            if ((resize_axis_mask & 0x01) == 0) { size_desired.x = window->SizeFull.x; }
+            if ((resize_axis_mask & 0x02) == 0) { size_desired.y = window->SizeFull.y; }
+            CalcResizePosSizeAfterConstraint(window, size_desired, resize_axis_mask, anchor, pivot, &pos_target, &size_target);
+            ret_auto_fit_mask |= resize_axis_mask; // Both axes for unrestricted grips
+            if (size_target.x != window->SizeFull.x) { ret_auto_fit_mask |= 0x01; }
+            if (size_target.y != window->SizeFull.y) { ret_auto_fit_mask |= 0x02; }
             window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1; // So handle doesn't show highlighted at new position
             ClearActiveID();
         }
@@ -7623,7 +7635,6 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             const ImVec2 target_offset = ImLerp(window->Pos, window->Pos + window->Size, def.PosN) - handle_rect.Min; // Match ButtonBehavior() padding above.
             const ImVec2 target_abs = g.IO.MousePos - g.ActiveIdClickOffset + target_offset;
             ImVec2 target = target_abs;
-            int resize_axis_mask = def.AxisMask;
 
             // Keep the opposite corner/edge even if relative resizing suppresses movement on one axis.
             const ImVec2 pivot = has_pos_anchor ? pos_pivot : def.PivotN;
@@ -7668,9 +7679,9 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         const int nav_resize_border_x = (allow_resize_flags & (1 << ImGuiDir_Right)) ? ImGuiDir_Right : ImGuiDir_Left;
         const int nav_resize_border_y = (allow_resize_flags & (1 << ImGuiDir_Down)) ? ImGuiDir_Down : ImGuiDir_Up;
         const ImVec2 nav_resize_corner = (nav_resize_grip != -1) ? GResizeHandleDefs[nav_resize_grip + 4].PosN : ImVec2(nav_resize_border_x == ImGuiDir_Right ? 1.0f : 0.0f, nav_resize_border_y == ImGuiDir_Down ? 1.0f : 0.0f);
-        if ((allow_resize_flags & 0xF3) == 0 || (has_pos_anchor && nav_resize_corner.x == pos_pivot.x))
+        if ((allow_resize_axis_mask & 0x01) == 0 || (allow_resize_flags & 0xF3) == 0 || (has_pos_anchor && nav_resize_corner.x == pos_pivot.x))
             nav_resize_dir.x = g.NavWindowingAccumDeltaSize.x = 0.0f;
-        if ((allow_resize_flags & 0xFC) == 0 || (has_pos_anchor && nav_resize_corner.y == pos_pivot.y))
+        if ((allow_resize_axis_mask & 0x02) == 0 || (allow_resize_flags & 0xFC) == 0 || (has_pos_anchor && nav_resize_corner.y == pos_pivot.y))
             nav_resize_dir.y = g.NavWindowingAccumDeltaSize.y = 0.0f;
         if (nav_resize_dir.x != 0.0f || nav_resize_dir.y != 0.0f)
         {
@@ -8180,7 +8191,7 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
             if (window->DockIsActive)
             {
                 IM_ASSERT(window->DockNode != NULL);
-                g.NextWindowData.HasFlags &= ~ImGuiNextWindowDataFlags_HasSizeConstraint; // Docking currently override constraints
+                g.NextWindowData.HasFlags &= ~ImGuiNextWindowDataFlags_HasSizeConstraint; // Docking currently overrides constraints
             }
 
             // Amend the Appearing flag
@@ -8422,7 +8433,8 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
         window->FontRefSize = g.FontSize; // Lock this to discourage calling window->CalcFontSize() outside of current window.
 
         // Depending on condition we use previous or current window size to compare against contents size to decide if a scrollbar should be visible.
-        // Those flags will be altered further down in the function depending on more conditions.
+        // - Those flags will be altered further down in the function depending on more conditions.
+        // - Can't just copy window_size_*_set_by_api -> use_current_size_for_scrollbar_*: because we can't tell if window was resized with same contents or if contents will adapt to new size. (#7252)
         bool use_current_size_for_scrollbar_x = window_just_created;
         bool use_current_size_for_scrollbar_y = window_just_created;
         if (window_size_x_set_by_api && window->ContentSizeExplicit.x != 0.0f)
@@ -8588,7 +8600,7 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
                 else
                 {
                     // When not moving ensure visible in its monitor
-                    // Lost windows (e.g. a monitor disconnected) will naturally moved to the fallback/dummy monitor aka the main viewport.
+                    // Lost windows (e.g. a monitor disconnected) will naturally move to the fallback/dummy monitor aka the main viewport.
                     const ImGuiPlatformMonitor* monitor = GetViewportPlatformMonitor(window->Viewport);
                     visibility_rect = ImRect(monitor->WorkPos, monitor->WorkPos + monitor->WorkSize);
                 }
@@ -8678,6 +8690,13 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
             ImVec2 avail_size_from_current_frame = ImVec2(window->SizeFull.x, window->SizeFull.y - (window->DecoOuterSizeY1 + window->DecoOuterSizeY2));
             ImVec2 avail_size_from_last_frame = window->InnerRect.GetSize() + scrollbar_sizes_from_last_frame;
             ImVec2 needed_size_from_last_frame = window_just_created ? ImVec2(0, 0) : window->ContentSize + window->WindowPadding * 2.0f;
+
+            // Remove scrollbars immediately when enlarging. Preserve previous-size behavior when shrinking measured content.
+            if (window_size_x_set_by_api && avail_size_from_current_frame.x > avail_size_from_last_frame.x)
+                use_current_size_for_scrollbar_x = true;
+            if (window_size_y_set_by_api && avail_size_from_current_frame.y > avail_size_from_last_frame.y)
+                use_current_size_for_scrollbar_y = true;
+
             float size_for_scrollbars_x = use_current_size_for_scrollbar_x ? avail_size_from_current_frame.x : avail_size_from_last_frame.x;
             float size_for_scrollbars_y = use_current_size_for_scrollbar_y ? avail_size_from_current_frame.y : avail_size_from_last_frame.y;
             bool scrollbar_x_prev = window->ScrollbarX;
@@ -8934,7 +8953,7 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
 
         if (g.IO.ConfigFlags & ImGuiConfigFlags_DockingEnable)
         {
-            // Docking: Dragging a dockable window (or any of its child) turns it into a drag and drop source.
+            // Docking: Dragging a dockable window (or any of its children) turns it into a drag and drop source.
             // We need to do this _before_ we overwrite window->DC.LastItemId below because BeginDockableDragDropSource() also overwrites it.
             if (g.MovingWindow == window && (window->RootWindowDockTree->Flags & ImGuiWindowFlags_NoDocking) == 0)
                 BeginDockableDragDropSource(window);
@@ -10971,8 +10990,8 @@ static ImGuiID LastItemOverlayButtonForNullId(ImGuiMouseButton mouse_button)
 // [BETA] Building block for disambiguation between single-click and double-click.
 // - Returns 1 on single-click but delayed by io.MouseSingleClickDelay (which is always > io.MouseDoubleClickTime) after mouse release.
 // - Returns 2+ on double-click and subsequent repeated clicks.
-// In order use that to replicate Windows Explorer's "click on label to rename after a delay",
-// When the function returns 1 for a delayed single click, you can add with further tests:
+// In order to use that to replicate Windows Explorer's "click on label to rename after a delay",
+// When the function returns 1 for a delayed single click, you can add further tests:
 // - If you want to test that the mouse position AT THE TIME of the click (before the delay): you can use the 'io.MouseClickedPos[mouse_button]' position.
 // - If you want to test that the mouse position is still over the item at the end of delay: you can use '&& IsItemHovered()'.
 // - If you want to test that the item was selected or the sole selection AT THE TIME of the click (before the delay): you can test for 'g.LastActiveIdWasSelected' or 'g.LastActiveIdWasSoleSelected'.
@@ -11862,7 +11881,7 @@ bool ImGui::Shortcut(ImGuiKeyChord key_chord, ImGuiInputFlags flags, ImGuiID own
 // - ErrorLog()
 //-----------------------------------------------------------------------------
 
-// Verify ABI compatibility between caller code and compiled version of Dear ImGui. This helps detects some build issues.
+// Verify ABI compatibility between caller code and compiled version of Dear ImGui. This helps detect some build issues.
 // Called by IMGUI_CHECKVERSION().
 // Verify that the type sizes are matching between the calling file's compilation unit and imgui.cpp's compilation unit
 // If this triggers you have mismatched headers and compiled code versions.
@@ -11870,7 +11889,7 @@ bool ImGui::Shortcut(ImGuiKeyChord key_chord, ImGuiInputFlags flags, ImGuiID own
 // - It could be because of mismatched configuration #define, compilation settings, packing pragma etc.
 //   THE CONFIGURATION SETTINGS MENTIONED IN imconfig.h MUST BE SET FOR ALL COMPILATION UNITS INVOLVED WITH DEAR IMGUI.
 //   Which is why it is required you put them in your imconfig file (and NOT only before including imgui.h).
-//   Otherwise it is possible that different compilation units would see different structure layout.
+//   Otherwise it is possible that different compilation units would see different structure layouts.
 //   If you don't want to modify imconfig.h you can use the IMGUI_USER_CONFIG define to change filename.
 bool ImGui::DebugCheckVersionAndDataLayout(const char* version, size_t sz_io, size_t sz_style, size_t sz_vec2, size_t sz_vec4, size_t sz_vert, size_t sz_idx)
 {
@@ -11890,7 +11909,7 @@ bool ImGui::DebugCheckVersionAndDataLayout(const char* version, size_t sz_io, si
 // windows, table column contents size used for auto-resizing columns, group size).
 // This was causing issues and ambiguities and we needed to retire that.
 // 2022/08/05 (1.89): extending contents size boundaries REQUIRES AN ITEM TO BE SUBMITTED. However we gated the new logic behind a '#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS' block.
-// 2025/06/25 (1.92): removed the legacy path and turned into an assert. It was a mistake that there was a #ifndef before: our obsolescence schedule gets pushed back a bit more :(
+// 2025/06/25 (1.92): removed the legacy path and turned it into an assert. It was a mistake that there was a #ifndef before: our obsolescence schedule gets pushed back a bit more :(
 //
 //  Previously this would make the window content size ~200x200:
 //    Begin(...) + SetCursorScreenPos(GetCursorScreenPos() + ImVec2(200,200)) + End();                      // NOT OK ANYMORE
@@ -11904,11 +11923,11 @@ bool ImGui::DebugCheckVersionAndDataLayout(const char* version, size_t sz_io, si
 //
 // Advanced:
 // - For reference, old logic was causing issues because it meant that SetCursorScreenPos(GetCursorScreenPos())
-//   had a side-effect on layout! In particular this caused problem to compute group boundaries.
+//   had a side-effect on layout! In particular this caused problems when computing group boundaries.
 //   e.g. BeginGroup() + SomeItem() + SetCursorScreenPos(GetCursorScreenPos()) + EndGroup() would cause the
 //   group to be taller because auto-sizing generally adds padding on bottom and right side.
 // - While this code is a little twisted, no-one would expect SetXXX(GetXXX()) to have a side-effect.
-//   Using vertical alignment patterns would frequently trigger this sorts of issue.
+//   Using vertical alignment patterns would frequently trigger this sort of issue.
 // - See https://github.com/ocornut/imgui/issues/5548 for more details.
 void ImGui::ErrorCheckUsingSetCursorPosToExtendParentBoundaries()
 {
@@ -12399,9 +12418,9 @@ bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGu
         // Runs prior to clipping early-out
         //  (a) So that NavInitRequest can be honored, for newly opened windows to select a default widget
         //  (b) So that we can scroll up/down past clipped items. This adds a small O(N) cost to regular navigation requests
-        //      unfortunately, but it is still limited to one window. It may not scale very well for windows with ten of
-        //      thousands of item, but at least NavMoveRequest is only set on user interaction, aka maximum once a frame.
-        //      We could early out with "if (is_clipped && !g.NavInitRequest) return false;" but when we wouldn't be able
+        //      unfortunately, but it is still limited to one window. It may not scale very well for windows with tens of
+        //      thousands of items, but at least NavMoveRequest is only set on user interaction, aka maximum once a frame.
+        //      We could early out with "if (is_clipped && !g.NavInitRequest) return false;" but then we wouldn't be able
         //      to reach unclipped widgets. This would work if user had explicit scrolling control (e.g. mapped on a stick).
         // We intentionally don't check if g.NavWindow != NULL because g.NavAnyRequest should only be set when it is non null.
         // If we crash on a NULL g.NavWindow we need to fix the bug elsewhere.
@@ -12553,10 +12572,16 @@ void ImGui::ItemSize(const ImVec2& size, float text_baseline_y)
 IM_MSVC_RUNTIME_CHECKS_RESTORE
 
 // Gets back to previous line and continue with horizontal layout
-//      offset_from_start_x == 0 : follow right after previous item
-//      offset_from_start_x != 0 : align to specified x position (relative to window/group left)
-//      spacing_w < 0            : use default spacing if offset_from_start_x == 0, no spacing if offset_from_start_x != 0
-//      spacing_w >= 0           : enforce spacing amount
+// - offset_from_start_x == 0 : follow right after previous item (COMMON)
+// - offset_from_start_x != 0 : align to specified x position (relative to window/group left) // (UNCOMMON) READ WARNING BELOW
+// - spacing_w < 0            : use default spacing if offset_from_start_x == 0 (COMMON), no spacing if offset_from_start_x != 0
+// - spacing_w >= 0           : enforce spacing amount (COMMON)
+// WARNING CONFUSING LEGACY API DESIGN.
+// - When using offset_from_start_x != 0.0f the position is affected by group/columns.
+// - It's a unique legacy API thing, initially designed to allow passing hard-coded values e.g. SameLine(100).
+// - But it means the value are not compatible with neither window-local GetCursorPos() neither absolute GetCursorScreenPos().
+// - The way forward is likely that we will redesign low-level layout helper.
+// - Consider manipulating cursor position instead of using this if it gets confusing. See #9057 for details.
 void ImGui::SameLine(float offset_from_start_x, float spacing_w)
 {
     ImGuiContext& g = *GImGui;
@@ -13459,7 +13484,7 @@ void ImGui::ClosePopupsOverWindow(ImGuiWindow* ref_window, bool restore_focus_to
             //     Window -> Popup1 -> Window2(Ref)
             // - Clicking/focusing Popup1 will close Popup2 and Popup3:
             //     Window -> Popup1(Ref) -> Popup2 -> Popup3
-            // - Each popups may contain child windows, which is why we compare ->RootWindowDockTree!
+            // - Each popup may contain child windows, which is why we compare ->RootWindowDockTree!
             //     Window -> Popup1 -> Popup1_Child -> Popup2 -> Popup2_Child
             // We step through every popup from bottom to top to validate their position relative to reference window.
             bool ref_window_is_descendant_of_popup = false;
@@ -13702,7 +13727,7 @@ bool ImGui::IsPopupOpenRequestForWindow(ImGuiPopupFlags popup_flags)
         if (!(popup_flags & ImGuiPopupFlags_NoOpenOverItems) || !IsAnyItemHovered())
             return true;
     if (g.NavOpenContextMenuWindowId && g.CurrentWindow->ID)
-        if (IsWindowChildOf(g.NavWindow, g.CurrentWindow, false, false)) // This enable ordering to be used to disambiguate item vs window (#8803)
+        if (IsWindowChildOf(g.NavWindow, g.CurrentWindow, false, false)) // This enables ordering to be used to disambiguate item vs window (#8803)
             return true;
     return false;
 }
@@ -13863,7 +13888,7 @@ ImRect ImGui::GetPopupAllowedExtentRect(ImGuiWindow* window)
     ImRect r_screen;
     if (window->ViewportAllowPlatformMonitorExtend >= 0)
     {
-        // Extent with be in the frame of reference of the given viewport (so Min is likely to be negative here)
+        // Extent will be in the frame of reference of the given viewport (so Min is likely to be negative here)
         const ImGuiPlatformMonitor& monitor = g.PlatformIO.Monitors[window->ViewportAllowPlatformMonitorExtend];
         r_screen.Min = monitor.WorkPos;
         r_screen.Max = monitor.WorkPos + monitor.WorkSize;
@@ -14207,7 +14232,7 @@ void ImGui::FocusTopMostWindowUnderOne(ImGuiWindow* under_this_window, ImGuiWind
         {
             // FIXME-DOCK: When ImGuiFocusRequestFlags_RestoreFocusedChild is set...
             // This is failing (lagging by one frame) for docked windows.
-            // If A and B are docked into window and B disappear, at the NewFrame() call site window->NavLastChildNavWindow will still point to B.
+            // If A and B are docked into window and B disappears, at the NewFrame() call site window->NavLastChildNavWindow will still point to B.
             // We might leverage the tab order implicitly stored in window->DockNodeAsHost->TabBar (essentially the 'most_recently_selected_tab' code in tab bar will do that but on next update)
             // to tell which is the "previous" window. Or we may leverage 'LastFrameFocused/LastFrameJustFocused' and have this function handle child window itself?
             FocusWindow(window, flags);
@@ -17192,10 +17217,10 @@ static bool ImGui::GetWindowAlwaysWantOwnViewport(ImGuiWindow* window)
 
 
 // Heuristic, see #8948: depends on how backends handle OS-level parenting.
-// Due to how parent viewport stack is layed out, note that IsViewportAbove(a,b) isn't always the same as !IsViewportAbove(b,a).
+// Due to how parent viewport stack is laid out, note that IsViewportAbove(a,b) isn't always the same as !IsViewportAbove(b,a).
 static bool IsViewportAbove(ImGuiViewportP* potential_above, ImGuiViewportP* potential_below)
 {
-    // If ImGuiBackendFlags_HasParentViewport if set, ->ParentViewport chain should be accurate.
+    // If ImGuiBackendFlags_HasParentViewport is set, ->ParentViewport chain should be accurate.
     ImGuiContext& g = *GImGui;
     if (g.IO.BackendFlags & ImGuiBackendFlags_HasParentViewport)
     {
@@ -17271,7 +17296,7 @@ void ImGui::TranslateWindowsInViewport(ImGuiViewportP* viewport, const ImVec2& o
     // 1) We test if ImGuiConfigFlags_ViewportsEnable was just toggled, which allows us to conveniently
     // translate imgui windows from OS-window-local to absolute coordinates or vice-versa.
     // 2) If it's not going to fit into the new size, keep it at same absolute position.
-    // One problem with this is that most Win32 applications doesn't update their render while dragging,
+    // One problem with this is that most Win32 applications don't update their render while dragging,
     // and so the window will appear to teleport when releasing the mouse.
     const bool translate_all_windows = (g.ConfigFlagsCurrFrame & ImGuiConfigFlags_ViewportsEnable) != (g.ConfigFlagsLastFrame & ImGuiConfigFlags_ViewportsEnable);
     ImRect test_still_fit_rect(old_pos, old_pos + old_size);
@@ -17461,7 +17486,7 @@ static void ImGui::UpdateViewportsNewFrame()
                 viewport->BgFgDrawLists[dl_n] = NULL;
             }
 
-        // Reset alpha every frame. Users of transparency (docking) needs to request a lower alpha back.
+        // Reset alpha every frame. Users of transparency (docking) need to request a lower alpha back.
         viewport->Alpha = 1.0f;
 
         // Translate Dear ImGui windows when a Host Viewport has been moved
@@ -17538,7 +17563,7 @@ static void ImGui::UpdateViewportsNewFrame()
     {
         // If the backend doesn't know how to honor ImGuiViewportFlags_NoInputs, we do a search ourselves. Note that this search:
         // A) won't take account of the possibility that non-imgui windows may be in-between our dragged window and our target window.
-        // B) won't take account of how the backend apply parent<>child relationship to secondary viewports, which affects their Z order.
+        // B) won't take account of how the backend applies parent<>child relationship to secondary viewports, which affects their Z order.
         // C) uses LastFocusedStampCount as a flawed replacement for the last time a window was focused (we could/should fix that by introducing Focus functions in PlatformIO)
         viewport_hovered = FindHoveredViewportFromPlatformWindowStack(g.IO.MousePos);
     }
@@ -17549,7 +17574,7 @@ static void ImGui::UpdateViewportsNewFrame()
 
     // Update mouse reference viewport
     // (when moving a window we aim at its viewport, but this will be overwritten below if we go in drag and drop mode)
-    // (MovingViewport->Viewport will be NULL in the rare situation where the window disappared while moving, set UpdateMouseMovingWindowNewFrame() for details)
+    // (MovingViewport->Viewport will be NULL in the rare situation where the window disappeared while moving, set UpdateMouseMovingWindowNewFrame() for details)
     if (g.MovingWindow && g.MovingWindow->Viewport)
         g.MouseViewport = g.MovingWindow->Viewport;
     else
@@ -17558,7 +17583,7 @@ static void ImGui::UpdateViewportsNewFrame()
     // When dragging something, always refer to the last hovered viewport.
     // - when releasing a moving window we will revert to aiming behind (at viewport_hovered)
     // - when we are between viewports, our dragged preview will tend to show in the last viewport _even_ if we don't have tooltips in their viewports (when lacking monitor info)
-    // - consider the case of holding on a menu item to browse child menus: even thou a mouse button is held, there's no active id because menu items only react on mouse release.
+    // - consider the case of holding on a menu item to browse child menus: even though a mouse button is held, there's no active id because menu items only react on mouse release.
     // FIXME-VIEWPORT: This is essentially broken, when ImGuiBackendFlags_HasMouseHoveredViewport is set we want to trust when viewport_hovered==NULL and use that.
     const bool is_mouse_dragging_with_an_expected_destination = g.DragDropActive;
     if (is_mouse_dragging_with_an_expected_destination && viewport_hovered == NULL)
@@ -17645,7 +17670,7 @@ ImGuiViewportP* ImGui::AddUpdateViewport(ImGuiWindow* window, ImGuiID id, const 
         viewport->LastFocusedStampCount = ++g.ViewportFocusedStampCount;
 
         // We normally setup for all viewports in NewFrame() but here need to handle the mid-frame creation of a new viewport.
-        // We need to extend the fullscreen clip rect so the OverlayDrawList clip is correct for that the first frame
+        // We need to extend the fullscreen clip rect so the OverlayDrawList clip is correct for the first frame
         g.DrawListSharedData.ClipRectFullscreen.x = ImMin(g.DrawListSharedData.ClipRectFullscreen.x, viewport->Pos.x);
         g.DrawListSharedData.ClipRectFullscreen.y = ImMin(g.DrawListSharedData.ClipRectFullscreen.y, viewport->Pos.y);
         g.DrawListSharedData.ClipRectFullscreen.z = ImMax(g.DrawListSharedData.ClipRectFullscreen.z, viewport->Pos.x + viewport->Size.x);
@@ -17737,7 +17762,7 @@ static void ImGui::WindowSelectViewport(ImGuiWindow* window)
     bool lock_viewport = false;
     if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasViewport)
     {
-        // Code explicitly request a viewport
+        // Code explicitly requests a viewport
         window->Viewport = (ImGuiViewportP*)FindViewportByID(g.NextWindowData.ViewportId);
         window->ViewportId = g.NextWindowData.ViewportId; // Store ID even if Viewport isn't resolved yet.
         if (window->Viewport && (window->Flags & ImGuiWindowFlags_DockNodeHost) != 0 && window->Viewport->Window != NULL)
@@ -17756,7 +17781,7 @@ static void ImGui::WindowSelectViewport(ImGuiWindow* window)
     }
     else if (window->DockNode && window->DockNode->HostWindow && window->DockNode->HostWindow->Viewport)
     {
-        // This covers the "always inherit viewport from parent window" case for when a window reattach to a node that was just created mid-frame
+        // This covers the "always inherit viewport from parent window" case for when a window reattaches to a node that was just created mid-frame
         window->Viewport = window->DockNode->HostWindow->Viewport;
     }
     else if (flags & ImGuiWindowFlags_Tooltip)
@@ -17775,7 +17800,7 @@ static void ImGui::WindowSelectViewport(ImGuiWindow* window)
     else
     {
         // Merge into host viewport?
-        // We cannot test window->ViewportOwned as it set lower in the function.
+        // We cannot test window->ViewportOwned as it is set lower in the function.
         // Testing (g.ActiveId == 0 || g.ActiveIdAllowOverlap) to avoid merging during a short-term widget interaction. Main intent was to avoid during resize (see #4212)
         bool try_to_merge_into_host_viewport = (window->Viewport && window == window->Viewport->Window && (g.ActiveId == 0 || g.ActiveIdAllowOverlap));
         if (try_to_merge_into_host_viewport)
@@ -17888,12 +17913,12 @@ void ImGui::WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_win
 
     // Not correct to set modal as topmost because:
     // - Because other popups can be stacked above a modal (e.g. combo box in a modal)
-    // - ImGuiViewportFlags_TopMost is currently handled different in backends: in Win32 it is "appear top most" whereas in GLFW and SDL it is "stay topmost"
+    // - ImGuiViewportFlags_TopMost is currently handled differently in backends: in Win32 it is "appear top most" whereas in GLFW and SDL it is "stay topmost"
     //if (flags & ImGuiWindowFlags_Modal)
     //    viewport_flags |= ImGuiViewportFlags_TopMost;
 
     // For popups and menus that may be protruding out of their parent viewport, we enable _NoFocusOnClick so that clicking on them
-    // won't steal the OS focus away from their parent window (which may be reflected in OS the title bar decoration).
+    // won't steal the OS focus away from their parent window (which may be reflected in the OS title bar decoration).
     // Setting _NoFocusOnClick would technically prevent us from bringing back to front in case they are being covered by an OS window from a different app,
     // but it shouldn't be much of a problem considering those are already popups that are closed when clicking elsewhere.
     if (is_short_lived_floating_window && !is_modal)
@@ -17916,7 +17941,7 @@ void ImGui::WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_win
     window->Viewport->PlatformIconData = window->WindowClass.PlatformIconData;
 
     // Update parent viewport ID
-    // (the !IsFallbackWindow test mimic the one done in WindowSelectViewport())
+    // (the !IsFallbackWindow test mimics the one done in WindowSelectViewport())
     if (window->WindowClass.ParentViewportId != (ImGuiID)-1)
     {
         ImGuiID old_parent_viewport_id = window->Viewport->ParentViewportId;
@@ -17937,7 +17962,7 @@ void ImGui::WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_win
 }
 
 // Called by user at the end of the main loop, after EndFrame()
-// This will handle the creation/update of all OS windows via function defined in the ImGuiPlatformIO api.
+// This will handle the creation/update of all OS windows via functions defined in the ImGuiPlatformIO api.
 void ImGui::UpdatePlatformWindows()
 {
     ImGuiContext& g = *GImGui;
@@ -17964,7 +17989,7 @@ void ImGui::UpdatePlatformWindows()
             continue;
         }
 
-        // New windows that appears directly in a new viewport won't always have a size on their first frame
+        // New windows that appear directly in a new viewport won't always have a size on their first frame
         if (viewport->LastFrameActive < g.FrameCount || viewport->Size.x <= 0 || viewport->Size.y <= 0)
             continue;
 
@@ -18020,7 +18045,7 @@ void ImGui::UpdatePlatformWindows()
 
         if (is_new_platform_window)
         {
-            // On startup ensure new platform window don't steal focus (give it a few frames, as nested contents may lead to viewport being created a few frames late)
+            // On startup ensure new platform windows don't steal focus (give it a few frames, as nested contents may lead to viewport being created a few frames late)
             if (g.FrameCount < 3)
                 viewport->Flags |= ImGuiViewportFlags_NoFocusOnAppearing;
 
@@ -18119,7 +18144,7 @@ static void ImGui::UpdateViewportPlatformMonitor(ImGuiViewportP* viewport)
     viewport->PlatformMonitor = (short)FindPlatformMonitorForRect(viewport->GetMainRect());
 }
 
-// Return value is always != NULL, but don't hold on it across frames.
+// Return value is always != NULL, but don't hold on to it across frames.
 const ImGuiPlatformMonitor* ImGui::GetViewportPlatformMonitor(ImGuiViewport* viewport_p)
 {
     ImGuiContext& g = *GImGui;
@@ -18143,7 +18168,7 @@ void ImGui::DestroyPlatformWindow(ImGuiViewportP* viewport)
         IM_ASSERT(viewport->RendererUserData == NULL && viewport->PlatformUserData == NULL);
 
         // Don't clear PlatformWindowCreated for the main viewport, as we initially set that up to true in Initialize()
-        // The righter way may be to leave it to the backend to set this flag all-together, and made the flag public.
+        // The better way may be to leave it to the backend to set this flag all-together, and make the flag public.
         if (viewport->ID != IMGUI_VIEWPORT_DEFAULT_ID)
             viewport->PlatformWindowCreated = false;
     }
@@ -18160,7 +18185,7 @@ void ImGui::DestroyPlatformWindows()
     // We call the destroy window on every viewport (including the main viewport, index 0) to give a chance to the backend
     // to clear any data they may have stored in e.g. PlatformUserData, RendererUserData.
     // It is convenient for the platform backend code to store something in the main viewport, in order for e.g. the mouse handling
-    // code to operator a consistent manner.
+    // code to operate in a consistent manner.
     // It is expected that the backend can handle calls to Renderer_DestroyWindow/Platform_DestroyWindow without
     // crashing if it doesn't have data stored.
     ImGuiContext& g = *GImGui;
@@ -18191,7 +18216,7 @@ void ImGui::DestroyPlatformWindows()
 //    | DockContextNewFrameUpdateUndocking()  - process queued undocking requests
 //    | - DockContextProcessUndockWindow()    - process one window undocking request
 //    | - DockContextProcessUndockNode()      - process one whole node undocking request
-//    | DockContextNewFrameUpdateUndocking()  - process queue docking requests, create floating dock nodes
+//    | DockContextNewFrameUpdateUndocking()  - process queued docking requests, create floating dock nodes
 //    | - update g.HoveredDockNode            - [debug] update node hovered by mouse
 //    | - DockContextProcessDock()            - process one docking request
 //    | - DockNodeUpdate()
@@ -18215,7 +18240,7 @@ void ImGui::DestroyPlatformWindows()
 //    |   - BeginDockableDragDropTarget()
 //    |      - DockNodeUpdate()               - recurse into child nodes...
 //-----------------------------------------------------------------------------
-// - DockSpace()                              user submit a dockspace into a window
+// - DockSpace()                              user submits a dockspace into a window
 //    | Begin(Child)                          - create a child window
 //    | DockNodeUpdate()                      - call main dock node update function
 //    | End(Child)
@@ -18429,7 +18454,7 @@ void ImGui::DockContextClearNodes(ImGuiContext* ctx, ImGuiID root_id, bool clear
     DockBuilderRemoveNodeChildNodes(root_id);
 }
 
-// [DEBUG] This function also acts as a defacto test to make sure we can rebuild from scratch without a glitch
+// [DEBUG] This function also acts as a de facto test to make sure we can rebuild from scratch without a glitch
 // (Different from DockSettingsHandler_ClearAll() + DockSettingsHandler_ApplyAll() because this reuses current settings!)
 void ImGui::DockContextRebuildNodes(ImGuiContext* ctx)
 {
@@ -18496,7 +18521,7 @@ void ImGui::DockContextNewFrameUpdateDocking(ImGuiContext* ctx)
 
     // [DEBUG] Store hovered dock node.
     // We could in theory use DockNodeTreeFindVisibleNodeByPos() on the root host dock node, but using ->DockNode is a good shortcut.
-    // Note this is mostly a debug thing and isn't actually used for docking target, because docking involve more detailed filtering.
+    // Note this is mostly a debug thing and isn't actually used for docking target, because docking involves more detailed filtering.
     g.DebugHoveredDockNode = NULL;
     if (ImGuiWindow* hovered_window = g.HoveredWindowUnderMovingWindow)
     {
@@ -18512,8 +18537,8 @@ void ImGui::DockContextNewFrameUpdateDocking(ImGuiContext* ctx)
             DockContextProcessDock(ctx, &req);
     dc->Requests.resize(0);
 
-    // Create windows for each automatic docking nodes
-    // We can have NULL pointers when we delete nodes, but because ID are recycled this should amortize nicely (and our node count will never be very high)
+    // Create windows for each automatic docking node
+    // We can have NULL pointers when we delete nodes, but because IDs are recycled this should amortize nicely (and our node count will never be very high)
     for (int n = 0; n < dc->Nodes.Data.Size; n++)
         if (ImGuiDockNode* node = (ImGuiDockNode*)dc->Nodes.Data[n].val_p)
             if (node->IsFloatingNode())
@@ -18522,7 +18547,7 @@ void ImGui::DockContextNewFrameUpdateDocking(ImGuiContext* ctx)
 
 void ImGui::DockContextEndFrame(ImGuiContext* ctx)
 {
-    // Draw backgrounds of node missing their window
+    // Draw backgrounds of nodes missing their window
     ImGuiContext& g = *ctx;
     ImGuiDockContext* dc = &g.DockContext;
     for (int n = 0; n < dc->Nodes.Data.Size; n++)
@@ -18544,7 +18569,7 @@ ImGuiDockNode* ImGui::DockContextFindNodeByID(ImGuiContext* ctx, ImGuiID id)
 ImGuiID ImGui::DockContextGenNodeID(ImGuiContext* ctx)
 {
     // Generate an ID for new node (the exact ID value doesn't matter as long as it is not already used)
-    // FIXME-OPT FIXME-DOCK: This is suboptimal, even if the node count is small enough not to be a worry.0
+    // FIXME-OPT FIXME-DOCK: This is suboptimal, even if the node count is small enough not to be a worry.
     // We should poke in ctx->Nodes to find a suitable ID faster. Even more so trivial that ctx->Nodes lookup is already sorted.
     ImGuiID id = 0x0001;
     while (DockContextFindNodeByID(ctx, id) != NULL)
@@ -18648,7 +18673,7 @@ static void ImGui::DockContextPruneUnusedSettingsNodes(ImGuiContext* ctx)
             pool.GetOrAddByKey(settings->ParentNodeId)->CountChildNodes++;
     }
 
-    // Count reference to dock ids from dockspaces
+    // Count references to dock ids from dockspaces
     // We track the 'auto-DockNode <- manual-Window <- manual-DockSpace' in order to avoid 'auto-DockNode' being ditched by DockContextPruneUnusedSettingsNodes()
     for (int settings_n = 0; settings_n < dc->NodesSettings.Size; settings_n++)
     {
@@ -18660,7 +18685,7 @@ static void ImGui::DockContextPruneUnusedSettingsNodes(ImGuiContext* ctx)
                         data->CountChildNodes++;
     }
 
-    // Count reference to dock ids from window settings
+    // Count references to dock ids from window settings
     // We guard against the possibility of an invalid .ini file (RootID may point to a missing node)
     for (ImGuiWindowSettings* settings = g.SettingsWindows.begin(); settings != NULL; settings = g.SettingsWindows.next_chunk(settings))
         if (ImGuiID dock_id = settings->DockId)
@@ -18728,8 +18753,8 @@ static void ImGui::DockContextBuildNodesFromSettings(ImGuiContext* ctx, ImGuiDoc
         node->SplitAxis = (ImGuiAxis)settings->SplitAxis;
         node->SetLocalFlags(settings->Flags & ImGuiDockNodeFlags_SavedFlagsMask_);
 
-        // Bind host window immediately if it already exist (in case of a rebuild)
-        // This is useful as the RootWindowForTitleBarHighlight links necessary to highlight the currently focused node requires node->HostWindow to be set.
+        // Bind host window immediately if it already exists (in case of a rebuild)
+        // This is useful as the RootWindowForTitleBarHighlight links necessary to highlight the currently focused node require node->HostWindow to be set.
         char host_window_title[20];
         ImGuiDockNode* root_node = DockNodeGetRootNode(node);
         node->HostWindow = FindWindowByName(DockNodeGetHostWindowTitle(root_node, host_window_title, IM_COUNTOF(host_window_title)));
@@ -18946,7 +18971,7 @@ void ImGui::DockContextProcessDock(ImGuiContext* ctx, ImGuiDockRequest* req)
 // Problem:
 //   Undocking a large (~full screen) window would leave it so large that the bottom right sizing corner would more
 //   than likely be off the screen and the window would be hard to resize to fit on screen. This can be particularly problematic
-//   with 'ConfigWindowsMoveFromTitleBarOnly=true' and/or with 'ConfigWindowsResizeFromEdges=false' as well (the later can be
+//   with 'ConfigWindowsMoveFromTitleBarOnly=true' and/or with 'ConfigWindowsResizeFromEdges=false' as well (the latter can be
 //   due to missing ImGuiBackendFlags_HasMouseCursors backend flag).
 // Solution:
 //   When undocking a window we currently force its maximum size to 90% of the host viewport or monitor.
@@ -19134,7 +19159,7 @@ static void ImGui::DockNodeAddWindow(ImGuiDockNode* node, ImGuiWindow* window, b
     IMGUI_DEBUG_LOG_DOCKING("[docking] DockNodeAddWindow node 0x%08X window '%s'\n", node->ID, window->Name);
 
     // If more than 2 windows appeared on the same frame leading to the creation of a new hosting window,
-    // we'll hide windows until the host window is ready. Hide the 1st window after its been output (so it is not visible for one frame).
+    // we'll hide windows until the host window is ready. Hide the 1st window after it's been output (so it is not visible for one frame).
     // We will call DockNodeHideWindowDuringHostWindowCreation() on ourselves in Begin()
     if (node->HostWindow == NULL && node->Windows.Size == 1 && node->Windows[0]->WasActive == false)
         DockNodeHideWindowDuringHostWindowCreation(node->Windows[0]);
@@ -19146,7 +19171,7 @@ static void ImGui::DockNodeAddWindow(ImGuiDockNode* node, ImGuiWindow* window, b
     window->DockIsActive = (node->Windows.Size > 1);
     window->DockTabWantClose = false;
 
-    // When reactivating a node with one or two loose window, the window pos/size/viewport are authoritative over the node storage.
+    // When reactivating a node with one or two loose windows, the window pos/size/viewport are authoritative over the node storage.
     // In particular it is important we init the viewport from the first window so we don't create two viewports and drop one.
     if (node->HostWindow == NULL && node->IsFloatingNode())
     {
@@ -19233,7 +19258,7 @@ static void ImGui::DockNodeRemoveWindow(ImGuiDockNode* node, ImGuiWindow* window
 
     if (node->Windows.Size == 0 && !node->IsCentralNode() && !node->IsDockSpace() && window->DockId != node->ID)
     {
-        // Automatic dock node delete themselves if they are not holding at least one tab
+        // Automatic dock nodes delete themselves if they are not holding at least one tab
         DockContextRemoveNode(&g, node, true);
         return;
     }
@@ -19245,7 +19270,7 @@ static void ImGui::DockNodeRemoveWindow(ImGuiDockNode* node, ImGuiWindow* window
         remaining_window->Collapsed = node->HostWindow->Collapsed;
     }
 
-    // Update visibility immediately is required so the DockNodeUpdateRemoveInactiveChilds() processing can reflect changes up the tree
+    // Updating visibility immediately is required so the DockNodeUpdateRemoveInactiveChilds() processing can reflect changes up the tree
     DockNodeUpdateVisibleFlag(node);
 }
 
@@ -19265,7 +19290,7 @@ static void ImGui::DockNodeMoveChildNodes(ImGuiDockNode* dst_node, ImGuiDockNode
 
 static void ImGui::DockNodeMoveWindows(ImGuiDockNode* dst_node, ImGuiDockNode* src_node)
 {
-    // Insert tabs in the same orders as currently ordered (node->Windows isn't ordered)
+    // Insert tabs in the same order as currently ordered (node->Windows isn't ordered)
     IM_ASSERT(src_node && dst_node && dst_node != src_node);
     ImGuiTabBar* src_tab_bar = src_node->TabBar;
     if (src_tab_bar != NULL)
@@ -19378,9 +19403,9 @@ static void ImGui::DockNodeUpdateFlagsAndCollapse(ImGuiDockNode* node)
         node->SharedFlags = node->ParentNode->SharedFlags & ImGuiDockNodeFlags_SharedFlagsInheritMask_;
 
     // Recurse into children
-    // There is the possibility that one of our child becoming empty will delete itself and moving its sibling contents into 'node'.
-    // If 'node->ChildNode[0]' delete itself, then 'node->ChildNode[1]->Windows' will be moved into 'node'
-    // If 'node->ChildNode[1]' delete itself, then 'node->ChildNode[0]->Windows' will be moved into 'node' and the "remove inactive windows" loop will have run twice on those windows (harmless)
+    // There is the possibility that one of our children becoming empty will delete itself and move its sibling contents into 'node'.
+    // If 'node->ChildNode[0]' deletes itself, then 'node->ChildNode[1]->Windows' will be moved into 'node'
+    // If 'node->ChildNode[1]' deletes itself, then 'node->ChildNode[0]->Windows' will be moved into 'node' and the "remove inactive windows" loop will have run twice on those windows (harmless)
     node->HasCentralNodeChild = false;
     if (node->ChildNodes[0])
         DockNodeUpdateFlagsAndCollapse(node->ChildNodes[0]);
@@ -19398,7 +19423,7 @@ static void ImGui::DockNodeUpdateFlagsAndCollapse(ImGuiDockNode* node)
         bool node_was_active = (node->LastFrameActive + 1 == g.FrameCount);
         bool remove = false;
         remove |= node_was_active && (window->WasActive == false); // Can't use 'window->LastFrameActive + 1 < g.FrameCount'. (see #9151)
-        remove |= node_was_active && (node->WantCloseAll || node->WantCloseTabId == window->TabId) && window->HasCloseButton && !(window->Flags & ImGuiWindowFlags_UnsavedDocument);  // Submit all _expected_ closure from last frame
+        remove |= node_was_active && (node->WantCloseAll || node->WantCloseTabId == window->TabId) && window->HasCloseButton && !(window->Flags & ImGuiWindowFlags_UnsavedDocument);  // Submit all _expected_ closures from last frame
         remove |= (window->DockTabWantClose);
         if (remove)
         {
@@ -19499,7 +19524,7 @@ static void ImGui::DockNodeUpdateForRootNode(ImGuiDockNode* node)
     if (node->LastFocusedNodeId == 0 && info.FirstNodeWithWindows != NULL)
         node->LastFocusedNodeId = info.FirstNodeWithWindows->ID;
 
-    // Copy the window class from of our first window so it can be used for proper dock filtering.
+    // Copy the window class from our first window so it can be used for proper dock filtering.
     // When node has mixed windows, prioritize the class with the most constraint (DockingAllowUnclassed = false) as the reference to copy.
     // FIXME-DOCK: We don't recurse properly, this code could be reworked to work from DockNodeUpdateScanRec.
     if (ImGuiDockNode* first_node_with_windows = info.FirstNodeWithWindows)
@@ -19600,12 +19625,12 @@ static void ImGui::DockNodeUpdate(ImGuiDockNode* node)
         return;
     }
 
-    // In some circumstance we will defer creating the host window (so everything will be kept hidden),
+    // In some circumstances we will defer creating the host window (so everything will be kept hidden),
     // while the expected visible window is resizing itself.
     // This is important for first-time (no ini settings restored) single window when io.ConfigDockingAlwaysTabBar is enabled,
     // otherwise the node ends up using the minimum window size. Effectively those windows will take an extra frame to show up:
     //   N+0: Begin(): window created (with no known size), node is created
-    //   N+1: DockNodeUpdate(): node skip creating host window / Begin(): window size applied, not visible
+    //   N+1: DockNodeUpdate(): node skips creating host window / Begin(): window size applied, not visible
     //   N+2: DockNodeUpdate(): node can create host window / Begin(): window becomes visible
     // We could remove this frame if we could reliably calculate the expected window size during node update, before the Begin() code.
     // It would require a generalization of CalcWindowExpectedSize(), probably extracting code away from Begin().
@@ -19700,8 +19725,8 @@ static void ImGui::DockNodeUpdate(ImGuiDockNode* node)
             node->Size = host_window->Size;
 
             // We set ImGuiWindowFlags_NoFocusOnAppearing because we don't want the host window to take full focus (e.g. steal NavWindow)
-            // But we still it bring it to the front of display. There's no way to choose this precise behavior via window flags.
-            // One simple case to ponder if: window A has a toggle to create windows B/C/D. Dock B/C/D together, clear the toggle and enable it again.
+            // But we still bring it to the front of display. There's no way to choose this precise behavior via window flags.
+            // One simple case to ponder is: window A has a toggle to create windows B/C/D. Dock B/C/D together, clear the toggle and enable it again.
             // When reappearing B/C/D will request focus and be moved to the top of the display pile, but they are not linked to the dock host window
             // during the frame they appear. The dock host window would keep its old display order, and the sorting in EndFrame would move B/C/D back
             // after the dock host window, losing their top-most status.
@@ -19720,7 +19745,7 @@ static void ImGui::DockNodeUpdate(ImGuiDockNode* node)
     }
     node->RefViewportId = 0; // Clear when we have a host window
 
-    // Update focused node (the one whose title bar is highlight) within a node tree
+    // Update focused node (the one whose title bar is highlighted) within a node tree
     if (node->IsSplitNode())
         IM_ASSERT(node->TabBar == NULL);
     if (node->IsRootNode())
@@ -19787,7 +19812,7 @@ static void ImGui::DockNodeUpdate(ImGuiDockNode* node)
         node->IsBgDrawnThisFrame = true;
     }
 
-    // Draw whole dockspace background if ImGuiDockNodeFlags_PassthruCentralNode if set.
+    // Draw whole dockspace background if ImGuiDockNodeFlags_PassthruCentralNode is set.
     // We need to draw a background at the root level if requested by ImGuiDockNodeFlags_PassthruCentralNode, but we will only know the correct pos/size
     // _after_ processing the resizing splitters. So we are using the DrawList channel splitting facility to submit drawing primitives out of order!
     const bool render_dockspace_bg = node->IsRootNode() && host_window && (node_flags & ImGuiDockNodeFlags_PassthruCentralNode) != 0;
@@ -19856,16 +19881,16 @@ static int IMGUI_CDECL TabItemComparerByDockOrder(const void* lhs, const void* r
 }
 
 // Default handler for g.DockNodeWindowMenuHandler(): display the list of windows for a given dock-node.
-// This is exceptionally stored in a function pointer to also user applications to tweak this menu (undocumented)
+// This is exceptionally stored in a function pointer to allow user applications to tweak this menu (undocumented)
 // Custom overrides may want to decorate, group, sort entries.
 // Please note those are internal structures: if you copy this expect occasional breakage.
-// (if you don't need to modify the "Tabs.Size == 1" behavior/path it is recommend you call this function in your handler)
+// (if you don't need to modify the "Tabs.Size == 1" behavior/path it is recommended you call this function in your handler)
 void ImGui::DockNodeWindowMenuHandler_Default(ImGuiContext* ctx, ImGuiDockNode* node, ImGuiTabBar* tab_bar)
 {
     IM_UNUSED(ctx);
     if (tab_bar->Tabs.Size == 1)
     {
-        // "Hide tab bar" option. Being one of our rare user-facing string we pull it from a table.
+        // "Hide tab bar" option. Being one of our rare user-facing strings we pull it from a table.
         if (MenuItem(LocalizeGetMsg(ImGuiLocKey_DockingHideTabBar), NULL, node->IsHiddenTabBar()))
             node->WantHiddenTabBarToggle = true;
     }
@@ -19887,7 +19912,7 @@ void ImGui::DockNodeWindowMenuHandler_Default(ImGuiContext* ctx, ImGuiDockNode* 
 
 static void ImGui::DockNodeWindowMenuUpdate(ImGuiDockNode* node, ImGuiTabBar* tab_bar)
 {
-    // Try to position the menu so it is more likely to stays within the same viewport
+    // Try to position the menu so it is more likely to stay within the same viewport
     ImGuiContext& g = *GImGui;
     if (g.Style.WindowMenuButtonPosition == ImGuiDir_Left)
         SetNextWindowPos(ImVec2(node->Pos.x, node->Pos.y + GetFrameHeight()), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
@@ -19994,7 +20019,7 @@ static void ImGui::DockNodeUpdateTabBar(ImGuiDockNode* node, ImGuiWindow* host_w
     // as docked windows themselves will override the stack with their own root ID.
     PushOverrideID(node->ID);
     ImGuiTabBar* tab_bar = node->TabBar;
-    bool tab_bar_is_recreated = (tab_bar == NULL); // Tab bar are automatically destroyed when a node gets hidden
+    bool tab_bar_is_recreated = (tab_bar == NULL); // Tab bars are automatically destroyed when a node gets hidden
     if (tab_bar == NULL)
     {
         DockNodeAddTabBar(node);
@@ -20077,7 +20102,7 @@ static void ImGui::DockNodeUpdateTabBar(ImGuiDockNode* node, ImGuiWindow* host_w
     if (g.NavWindow && g.NavWindow->RootWindow->DockNode == node)
         tab_bar->SelectedTabId = g.NavWindow->RootWindow->TabId;
 
-    // Selected newly added tabs, or persistent tab ID if the tab bar was just recreated
+    // Select newly added tabs, or persistent tab ID if the tab bar was just recreated
     if (tab_bar_is_recreated && TabBarFindTabByID(tab_bar, node->SelectedTabId) != NULL)
         tab_bar->SelectedTabId = tab_bar->NextSelectedTabId = node->SelectedTabId;
     else if (tab_bar->Tabs.Size > tabs_count_old)
@@ -20088,7 +20113,7 @@ static void ImGui::DockNodeUpdateTabBar(ImGuiDockNode* node, ImGuiWindow* host_w
     if (!host_window->Collapsed && is_focused)
         tab_bar_flags |= ImGuiTabBarFlags_IsFocused;
     tab_bar->ID = node->ID;// GetID("#TabBar");
-    tab_bar->SeparatorMinX = node->Pos.x + host_window->WindowBorderSize; // Separator cover the whole node width
+    tab_bar->SeparatorMinX = node->Pos.x + host_window->WindowBorderSize; // Separator covers the whole node width
     tab_bar->SeparatorMaxX = node->Pos.x + node->Size.x - host_window->WindowBorderSize;
     BeginTabBarEx(tab_bar, tab_bar_rect, tab_bar_flags);
     //host_window->DrawList->AddRect(tab_bar_rect.Min, tab_bar_rect.Max, IM_COL32(255,0,255,255));
@@ -20144,10 +20169,10 @@ static void ImGui::DockNodeUpdateTabBar(ImGuiDockNode* node, ImGuiWindow* host_w
             root_node->VisibleWindow = node->VisibleWindow;
 
     // Close button (after VisibleWindow was updated)
-    // Note that VisibleWindow may have been overrided by CTRL+Tabbing, so VisibleWindow->TabId may be != from tab_bar->SelectedTabId
+    // Note that VisibleWindow may have been overridden by CTRL+Tabbing, so VisibleWindow->TabId may be != from tab_bar->SelectedTabId
     const bool close_button_is_enabled = node->HasCloseButton && node->VisibleWindow && node->VisibleWindow->HasCloseButton;
     const bool close_button_is_visible = node->HasCloseButton;
-    //const bool close_button_is_visible = close_button_is_enabled; // Most people would expect this behavior of not even showing the button (leaving a hole since we can't claim that space as other windows in the tba bar have one)
+    //const bool close_button_is_visible = close_button_is_enabled; // Most people would expect this behavior of not even showing the button (leaving a hole since we can't claim that space as other windows in the tab bar have one)
     if (close_button_is_visible)
     {
         if (!close_button_is_enabled)
@@ -20260,8 +20285,8 @@ static bool DockNodeIsDropAllowedOne(ImGuiWindow* payload, ImGuiWindow* host_win
     // Prevent docking any window created above a popup
     // Technically we should support it (e.g. in the case of a long-lived modal window that had fancy docking features),
     // by e.g. adding a 'if (!ImGui::IsWindowWithinBeginStackOf(host_window, popup_window))' test.
-    // But it would requires more work on our end because the dock host windows is technically created in NewFrame()
-    // and our ->ParentXXX and ->RootXXX pointers inside windows are currently mislading or lacking.
+    // But it would require more work on our end because the dock host window is technically created in NewFrame()
+    // and our ->ParentXXX and ->RootXXX pointers inside windows are currently misleading or lacking.
     ImGuiContext& g = *GImGui;
     for (int i = g.OpenPopupStack.Size - 1; i >= 0; i--)
         if (ImGuiWindow* popup_window = g.OpenPopupStack[i].Window)
@@ -20675,7 +20700,7 @@ void ImGui::DockNodeTreeSplit(ImGuiContext* ctx, ImGuiDockNode* parent_node, ImG
 
 void ImGui::DockNodeTreeMerge(ImGuiContext* ctx, ImGuiDockNode* parent_node, ImGuiDockNode* merge_lead_child)
 {
-    // When called from DockContextProcessUndockNode() it is possible that one of the child is NULL.
+    // When called from DockContextProcessUndockNode() it is possible that one of the children is NULL.
     ImGuiContext& g = *GImGui;
     ImGuiDockNode* child_0 = parent_node->ChildNodes[0];
     ImGuiDockNode* child_1 = parent_node->ChildNodes[1];
@@ -20692,7 +20717,7 @@ void ImGui::DockNodeTreeMerge(ImGuiContext* ctx, ImGuiDockNode* parent_node, ImG
     DockNodeMoveChildNodes(parent_node, merge_lead_child);
     if (child_0)
     {
-        DockNodeMoveWindows(parent_node, child_0); // Generally only 1 of the 2 child node will have windows
+        DockNodeMoveWindows(parent_node, child_0); // Generally only 1 of the 2 child nodes will have windows
         DockSettingsRenameNodeReferences(child_0->ID, parent_node->ID);
     }
     if (child_1)
@@ -20756,7 +20781,7 @@ void ImGui::DockNodeTreeUpdatePosSize(ImGuiDockNode* node, ImVec2 pos, ImVec2 si
         const float size_min_each = ImTrunc(ImMin(size_avail, g.Style.WindowMinSize[axis] * 2.0f) * 0.5f);
 
         // FIXME: Blocks 2) and 3) are essentially doing nearly the same thing.
-        // Difference are: write-back to SizeRef; application of a minimum size; rounding before ImTrunc()
+        // Differences are: write-back to SizeRef; application of a minimum size; rounding before ImTrunc()
         // Clarify and rework differences between Size & SizeRef and purpose of WantLockSizeOnce
 
         // 2) Process locked absolute size (during a splitter resize we preserve the child of nodes not touching the splitter edge)
@@ -20842,7 +20867,7 @@ void ImGui::DockNodeTreeUpdateSplitter(ImGuiDockNode* node)
     ImGuiDockNode* child_1 = node->ChildNodes[1];
     if (child_0->IsVisible && child_1->IsVisible)
     {
-        // Bounding box of the splitter cover the space between both nodes (w = Spacing, h = Size[xy^1] for when splitting horizontally)
+        // Bounding box of the splitter covers the space between both nodes (w = Spacing, h = Size[xy^1] for when splitting horizontally)
         const ImGuiAxis axis = (ImGuiAxis)node->SplitAxis;
         IM_ASSERT(axis != ImGuiAxis_None);
         ImRect bb;
@@ -20852,7 +20877,7 @@ void ImGui::DockNodeTreeUpdateSplitter(ImGuiDockNode* node)
         bb.Max[axis ^ 1] += child_1->Size[axis ^ 1];
         //if (g.IO.KeyCtrl) GetForegroundDrawList(g.CurrentWindow->Viewport)->AddRect(bb.Min, bb.Max, IM_COL32(255,0,255,255));
 
-        const ImGuiDockNodeFlags merged_flags = child_0->MergedFlags | child_1->MergedFlags; // Merged flags for BOTH childs
+        const ImGuiDockNodeFlags merged_flags = child_0->MergedFlags | child_1->MergedFlags; // Merged flags for BOTH children
         const ImGuiDockNodeFlags no_resize_axis_flag = (axis == ImGuiAxis_X) ? ImGuiDockNodeFlags_NoResizeX : ImGuiDockNodeFlags_NoResizeY;
         if ((merged_flags & ImGuiDockNodeFlags_NoResize) || (merged_flags & no_resize_axis_flag))
         {
@@ -21001,7 +21026,7 @@ void ImGui::SetWindowDock(ImGuiWindow* window, ImGuiID dock_id, ImGuiCond cond)
     if (window->DockId == dock_id)
         return;
 
-    // If the user attempt to set a dock id that is a split node, we'll dig within to find a suitable docking spot
+    // If the user attempts to set a dock id that is a split node, we'll dig within to find a suitable docking spot
     ImGuiContext& g = *GImGui;
     if (ImGuiDockNode* new_node = DockContextFindNodeByID(&g, dock_id))
         if (new_node->IsSplitNode())
@@ -21027,9 +21052,9 @@ void ImGui::SetWindowDock(ImGuiWindow* window, ImGuiID dock_id, ImGuiCond cond)
     window->DockId = dock_id;
 }
 
-// Create an explicit dockspace node within an existing window. Also expose dock node flags and creates a CentralNode by default.
-// The Central Node is always displayed even when empty and shrink/extend according to the requested size of its neighbors.
-// DockSpace() needs to be submitted _before_ any window they can host. If you use a dockspace, submit it early in your app.
+// Create an explicit dockspace node within an existing window. Also expose dock node flags and create a CentralNode by default.
+// The Central Node is always displayed even when empty and shrinks/extends according to the requested size of its neighbors.
+// DockSpace() needs to be submitted _before_ any window it can host. If you use a dockspace, submit it early in your app.
 // When ImGuiDockNodeFlags_KeepAliveOnly is set, nothing is submitted in the current window (function may be called from any location).
 ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDockNodeFlags flags, const ImGuiWindowClass* window_class)
 {
@@ -21040,7 +21065,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
 
     // Early out if parent window is hidden/collapsed
     // This is faster but also DockNodeUpdateTabBar() relies on TabBarLayout() running (which won't if SkipItems=true) to set NextSelectedTabId = 0). See #2960.
-    // If for whichever reason this is causing problem we would need to ensure that DockNodeUpdateTabBar() ends up clearing NextSelectedTabId even if SkipItems=true.
+    // If for whichever reason this is causing problems we would need to ensure that DockNodeUpdateTabBar() ends up clearing NextSelectedTabId even if SkipItems=true.
     if (window->SkipItems)
         flags |= ImGuiDockNodeFlags_KeepAliveOnly;
     if ((flags & ImGuiDockNodeFlags_KeepAliveOnly) == 0)
@@ -21062,7 +21087,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
     node->SharedFlags = flags;
     node->WindowClass = window_class ? *window_class : ImGuiWindowClass();
 
-    // When a DockSpace transitioned form implicit to explicit this may be called a second time
+    // When a DockSpace transitioned from implicit to explicit this may be called a second time
     // It is possible that the node has already been claimed by a docked window which appeared before the DockSpace() node, so we overwrite IsDockSpace again.
     if (node->LastFrameActive == g.FrameCount && !(flags & ImGuiDockNodeFlags_KeepAliveOnly))
     {
@@ -21072,7 +21097,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
     }
     node->SetLocalFlags(node->LocalFlags | ImGuiDockNodeFlags_DockSpace);
 
-    // Keep alive mode, this is allow windows docked into this node so stay docked even if they are not visible
+    // Keep alive mode, this allows windows docked into this node to stay docked even if they are not visible
     if (flags & ImGuiDockNodeFlags_KeepAliveOnly)
     {
         node->LastFrameAlive = g.FrameCount;
@@ -21082,7 +21107,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
     const ImVec2 content_avail = GetContentRegionAvail();
     ImVec2 size = ImTrunc(size_arg);
     if (size.x <= 0.0f)
-        size.x = ImMax(content_avail.x + size.x, 4.0f); // Arbitrary minimum child size (0.0f causing too much issues)
+        size.x = ImMax(content_avail.x + size.x, 4.0f); // Arbitrary minimum child size (0.0f causing too many issues)
     if (size.y <= 0.0f)
         size.y = ImMax(content_avail.y + size.y, 4.0f);
     IM_ASSERT(size.x > 0.0f && size.y > 0.0f);
@@ -21114,7 +21139,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
 
     IM_ASSERT(node->IsRootNode());
 
-    // We need to handle the rare case were a central node is missing.
+    // We need to handle the rare case where a central node is missing.
     // This can happen if the node was first created manually with DockBuilderAddNode() but _without_ the ImGuiDockNodeFlags_Dockspace.
     // Doing it correctly would set the _CentralNode flags, which would then propagate according to subsequent split.
     // It would also be ambiguous to attempt to assign a central node while there are split nodes, so we wait until there's a single node remaining.
@@ -21131,7 +21156,7 @@ ImGuiID ImGui::DockSpace(ImGuiID dockspace_id, const ImVec2& size_arg, ImGuiDock
     ImRect bb(node->Pos, node->Pos + size);
     ItemSize(size);
     ItemAdd(bb, dockspace_id, NULL, ImGuiItemFlags_NoNav); // Not a nav point (could be, would need to draw the nav rect and replicate/refactor activation from BeginChild(), but seems like CTRL+Tab works better here?)
-    if ((g.LastItemData.StatusFlags & ImGuiItemStatusFlags_HoveredRect) && IsWindowChildOf(g.HoveredWindow, host_window, false, true)) // To fullfill IsItemHovered(), similar to EndChild()
+    if ((g.LastItemData.StatusFlags & ImGuiItemStatusFlags_HoveredRect) && IsWindowChildOf(g.HoveredWindow, host_window, false, true)) // To fulfill IsItemHovered(), similar to EndChild()
         g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_HoveredWindow;
 
     return dockspace_id;
@@ -21261,9 +21286,9 @@ void ImGui::DockBuilderSetNodeSize(ImGuiID node_id, ImVec2 size)
 // - Floating node: you can then call DockBuilderSetNodePos()/DockBuilderSetNodeSize() to position and size the floating node.
 // - Dockspace node: calling DockBuilderSetNodePos() is unnecessary.
 // - If you intend to split a node immediately after creation using DockBuilderSplitNode(), make sure to call DockBuilderSetNodeSize() beforehand!
-//   For various reason, the splitting code currently needs a base size otherwise space may not be allocated as precisely as you would expect.
+//   For various reasons, the splitting code currently needs a base size otherwise space may not be allocated as precisely as you would expect.
 // - Use (id == 0) to let the system allocate a node identifier.
-// - Existing node with a same id will be removed.
+// - Existing node with the same id will be removed.
 ImGuiID ImGui::DockBuilderAddNode(ImGuiID node_id, ImGuiDockNodeFlags flags)
 {
     ImGuiContext& g = *GImGui; IM_UNUSED(g);
@@ -21297,7 +21322,7 @@ void ImGui::DockBuilderRemoveNode(ImGuiID node_id)
         return;
     DockBuilderRemoveNodeDockedWindows(node_id, true);
     DockBuilderRemoveNodeChildNodes(node_id);
-    // Node may have moved or deleted if e.g. any merge happened
+    // Node may have moved or been deleted if e.g. any merge happened
     node = DockContextFindNodeByID(&g, node_id);
     if (node == NULL)
         return;
@@ -21566,13 +21591,13 @@ void ImGui::DockBuilderCopyDockSpace(ImGuiID src_dockspace_id, ImGuiID dst_docks
 
         if (dst_dock_id != 0)
         {
-            // Docked windows gets redocked into the new node hierarchy.
+            // Docked windows get redocked into the new node hierarchy.
             IMGUI_DEBUG_LOG_DOCKING("[docking] Remap live window '%s' 0x%08X -> '%s' 0x%08X\n", src_window_name, src_dock_id, dst_window_name, dst_dock_id);
             DockBuilderDockWindow(dst_window_name, dst_dock_id);
         }
         else
         {
-            // Floating windows gets their settings transferred (regardless of whether the new window already exist or not)
+            // Floating windows get their settings transferred (regardless of whether the new window already exists or not)
             // When this is leading to a Copy and not a Move, we would get two overlapping floating windows. Could we possibly dock them together?
             IMGUI_DEBUG_LOG_DOCKING("[docking] Remap window settings '%s' -> '%s'\n", src_window_name, dst_window_name);
             DockBuilderCopyWindowSettings(src_window_name, dst_window_name);
@@ -21580,8 +21605,8 @@ void ImGui::DockBuilderCopyDockSpace(ImGuiID src_dockspace_id, ImGuiID dst_docks
     }
 
     // Anything else in the source nodes of 'node_remap_pairs' are windows that are not included in the remapping list.
-    // Find those windows and move to them to the cloned dock node. This may be optional?
-    // Dock those are a second step as undocking would invalidate source dock nodes.
+    // Find those windows and move them to the cloned dock node. This may be optional?
+    // Dock those as a second step as undocking would invalidate source dock nodes.
     struct DockRemainingWindowTask { ImGuiWindow* Window; ImGuiID DockId; DockRemainingWindowTask(ImGuiWindow* window, ImGuiID dock_id) { Window = window; DockId = dock_id; } };
     ImVector<DockRemainingWindowTask> dock_remaining_windows;
     for (int dock_remap_n = 0; dock_remap_n < node_remap_pairs.Size; dock_remap_n += 2)
@@ -21595,7 +21620,7 @@ void ImGui::DockBuilderCopyDockSpace(ImGuiID src_dockspace_id, ImGuiID dst_docks
                 if (src_windows.contains(window->ID))
                     continue;
 
-                // Docked windows gets redocked into the new node hierarchy.
+                // Docked windows get redocked into the new node hierarchy.
                 IMGUI_DEBUG_LOG_DOCKING("[docking] Remap window '%s' %08X -> %08X\n", window->Name, src_dock_id, dst_dock_id);
                 dock_remaining_windows.push_back(DockRemainingWindowTask(window, dst_dock_id));
             }
@@ -21604,7 +21629,7 @@ void ImGui::DockBuilderCopyDockSpace(ImGuiID src_dockspace_id, ImGuiID dst_docks
         DockBuilderDockWindow(task.Window->Name, task.DockId);
 }
 
-// FIXME-DOCK: This is awkward because in series of split user is likely to loose access to its root node.
+// FIXME-DOCK: This is awkward because in series of split user is likely to lose access to its root node.
 void ImGui::DockBuilderFinish(ImGuiID root_id)
 {
     ImGuiContext& g = *GImGui;
@@ -21704,7 +21729,7 @@ void ImGui::BeginDocked(ImGuiWindow* window, bool* p_open)
     }
     else
     {
-        // Calling SetNextWindowPos() undock windows by default (by setting PosUndock)
+        // Calling SetNextWindowPos() undocks windows by default (by setting PosUndock)
         bool want_undock = false;
         want_undock |= (window->Flags & ImGuiWindowFlags_NoDocking) != 0;
         want_undock |= (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasPos) && (window->SetWindowPosAllowFlags & g.NextWindowData.PosCond) && g.NextWindowData.PosUndock;
@@ -21752,7 +21777,7 @@ void ImGui::BeginDocked(ImGuiWindow* window, bool* p_open)
     StoreDockStyleForWindow(window);
 
     // Fast path return. It is common for windows to hold on a persistent DockId but be the only visible window,
-    // and never create neither a host window neither a tab bar.
+    // and never create either a host window or a tab bar.
     // FIXME-DOCK: replace ->HostWindow NULL compare with something more explicit (~was initially intended as a first frame test)
     if (node->HostWindow == NULL)
     {
@@ -21869,7 +21894,7 @@ void ImGui::BeginDockableDragDropTarget(ImGuiWindow* window)
     if (AcceptDragDropPayload(IMGUI_PAYLOAD_TYPE_WINDOW, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
     {
         // Select target node
-        // (Important: we cannot use g.HoveredDockNode here! Because each of our target node have filters based on payload, each candidate drop target will do its own evaluation)
+        // (Important: we cannot use g.HoveredDockNode here! Because each of our target nodes has filters based on payload, each candidate drop target will do its own evaluation)
         bool dock_into_floating_window = false;
         ImGuiDockNode* node = NULL;
         if (window->DockNodeAsHost)
@@ -21878,7 +21903,7 @@ void ImGui::BeginDockableDragDropTarget(ImGuiWindow* window)
             node = DockNodeTreeFindVisibleNodeByPos(window->DockNodeAsHost, g.IO.MousePos);
 
             // There is an edge case when docking into a dockspace which only has _inactive_ nodes (because none of the windows are active)
-            // In this case we need to fallback into any leaf mode, possibly the central node.
+            // In this case we need to fall back to any leaf node, possibly the central node.
             // FIXME-20181220: We should not have to test for IsLeafNode() here but we have another bug to fix first.
             if (node && node->IsDockSpace() && node->IsRootNode())
                 node = (node->CentralNode && node->IsLeafNode()) ? node->CentralNode : DockNodeTreeFindFallbackLeafNode(node);
@@ -22019,7 +22044,7 @@ static void ImGui::DockSettingsHandler_ReadLine(ImGuiContext* ctx, ImGuiSettings
     // Parsing, e.g.
     // " DockNode   ID=0x00000001 Pos=383,193 Size=201,322 Split=Y,0.506 "
     // "   DockNode ID=0x00000002 Parent=0x00000001 "
-    // Important: this code expect currently fields in a fixed order.
+    // Important: this code currently expects fields in a fixed order.
     ImGuiDockNodeSettings node;
     line = ImStrSkipBlank(line);
     if      (strncmp(line, "DockNode", 8) == 0)  { line = ImStrSkipBlank(line + strlen("DockNode")); }
@@ -23709,7 +23734,7 @@ void ImGui::DebugNodeDockNode(ImGuiDockNode* node, const char* label)
 }
 
 // [DEBUG] Display contents of ImDrawList
-// Note that both 'window' and 'viewport' may be NULL here. Viewport is generally null of destroyed popups which previously owned a viewport.
+// Note that both 'window' and 'viewport' may be NULL here. Viewport is generally null for destroyed popups which previously owned a viewport.
 void ImGui::DebugNodeDrawList(ImGuiWindow* window, ImGuiViewportP* viewport, const ImDrawList* draw_list, const char* label)
 {
     ImGuiContext& g = *GImGui;
