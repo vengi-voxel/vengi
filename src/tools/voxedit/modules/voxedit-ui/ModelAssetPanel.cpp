@@ -36,6 +36,8 @@
 #include "chr_knight2.h"
 #include "chr_knight2_png.h"
 #include "chr_knight_png.h"
+#include "bigbang.h"
+#include "bigbang_png.h"
 #include "chr_man.h"
 #include "chr_man_png.h"
 #include "chr_oldman.h"
@@ -56,6 +58,7 @@
 #include "twinsen_png.h"
 #include "undead.h"
 #include "undead_png.h"
+
 namespace voxedit {
 
 // clang-format off
@@ -72,6 +75,7 @@ static const struct TemplateModel {
 	TM_ENTRY("Dwarf", chr_dwarf),
 	TM_ENTRY("Blacksmith", chr_blacksmith),
 	TM_ENTRY("Female", chr_female),
+	TM_ENTRY("Nerds", bigbang),
 	TM_ENTRY("Man", chr_man),
 	TM_ENTRY("Old man", chr_oldman),
 	TM_ENTRY("Knight 2", chr_knight2),

@@ -106,7 +106,7 @@ target_include_directories(${LIB} PRIVATE ${GENERATE_DIR})
 # vengi model files in data/voxedit
 set(VENGI_MODELS
 	aquarium
-	robo
+	bigbang
 	chr_blacksmith
 	chr_dwarf
 	chr_female
@@ -118,10 +118,11 @@ set(VENGI_MODELS
 	head
 	hawk
 	locomotive
+	river
+	robo
+	skeleton
 	twinsen
 	undead
-	skeleton
-	river
 )
 engine_generated_library(vengi-models)
 engine_file_to_header(vengi-models osm_globe_png ${DATA_DIR}/voxedit/osm-globe.png ${GENERATE_DIR}/osm_globe_png.h)
