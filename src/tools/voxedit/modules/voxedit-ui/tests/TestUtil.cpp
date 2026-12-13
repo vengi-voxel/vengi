@@ -87,7 +87,9 @@ bool newTemplateScene(ImGuiTestContext *ctx, const core::String &templateName) {
 	ctx->MenuClick("File/New");
 	ctx->Yield();
 	ctx->SetRef(POPUP_TITLE_NEW_SCENE);
-	ctx->ItemClick(templateName.c_str());
+	ctx->ItemInputValue("##search", templateName.c_str());
+	ctx->ItemClick(("**/##" + templateName).c_str());
+	ctx->ItemClick("###Ok");
 	return true;
 }
 

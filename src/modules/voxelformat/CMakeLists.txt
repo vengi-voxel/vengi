@@ -74,7 +74,7 @@ set(SRCS
 	Format.h Format.cpp
 	FormatConfig.h FormatConfig.cpp
 	FormatThumbnail.h
-	VolumeFormat.h VolumeFormat.cpp
+	Preview.h VolumeFormat.h VolumeFormat.cpp
 
 	private/aceofspades/AoSFormat.h          private/aceofspades/AoSFormat.cpp
 	private/aceofspades/AoSVXLFormat.h       private/aceofspades/AoSVXLFormat.cpp

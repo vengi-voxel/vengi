@@ -2,23 +2,23 @@
  * @file
  */
 
-#include "voxelformat/FormatThumbnail.h"
 #include "CollectionManager.h"
 #include "app/Async.h"
 #include "app/I18N.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/SharedPtr.h"
+#include "core/StringUtil.h"
 #include "core/Var.h"
 #include "http/HttpCacheStream.h"
 #include "image/Image.h"
 #include "io/Archive.h"
 #include "io/FilesystemArchive.h"
-#include "scenegraph/SceneGraph.h"
 #include "io/Stream.h"
+#include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphImage.h"
 #include "voxelcollection/Downloader.h"
-#include "voxelformat/VolumeFormat.h"
-#include "voxelrender/ImageGenerator.h"
+#include "voxelformat/Preview.h"
 
 namespace voxelcollection {
 
@@ -28,8 +28,6 @@ CollectionManager::CollectionManager(const io::FilesystemPtr &filesystem, const 
 	// make them shared pointers so that the async tasks can still access them
 	// no matter if the CollectionManager is destroyed or not
 	_newVoxelFiles = core::make_shared<QueuePtr::value_type>();
-	_imageQueue = core::make_shared<ImageQueuePtr::value_type>();
-	_voxelSourceQueue = core::make_shared<VoxelSourceQueuePtr::value_type>();
 	_resolvedSourceQueue = core::make_shared<ResolvedSourceQueuePtr::value_type>();
 }
 
@@ -55,8 +53,10 @@ bool CollectionManager::init() {
 	const core::VarPtr &var = core::Var::registerVar(assetPanelLocalDirectory);
 	_localDir = var->strVal();
 	if (_localDir.empty()) {
+		_localDir = documents;
 		var->setVal(documents);
 	}
+	scanDownloads();
 	return true;
 }
 
@@ -75,7 +75,11 @@ bool CollectionManager::setLocalDir(const core::String &dir) {
 	if (_localDir.empty() || dir != _localDir) {
 		Log::debug("change local dir to %s", dir.c_str());
 		_localDir = dir;
-		_voxelFilesMap.remove(LOCAL_SOURCE);
+		auto iter = _voxelFilesMap.find(LOCAL_SOURCE);
+		if (iter != _voxelFilesMap.end()) {
+			_count -= (int)iter->value.files.size();
+			_voxelFilesMap.remove(LOCAL_SOURCE);
+		}
 		core::getVar(cfg::AssetPanelLocalDirectory)->setVal(_localDir);
 		return true;
 	}
@@ -91,112 +95,229 @@ bool CollectionManager::local() {
 		Log::debug("No local dir set");
 		return false;
 	}
-	_voxelFilesMap.remove(LOCAL_SOURCE);
+	auto iter = _voxelFilesMap.find(LOCAL_SOURCE);
+	if (iter != _voxelFilesMap.end()) {
+		_count -= (int)iter->value.files.size();
+	}
+	const VoxelCollection &collection = localFolder("");
+	_count += (int)collection.files.size();
+	_voxelFilesMap.put(LOCAL_SOURCE, collection);
+	return true;
+}
 
+static VoxelCollection scanFolder(const io::ArchivePtr &archive, const core::String &dir, bool images) {
+	VoxelCollection collection;
 	core::DynamicArray<io::FilesystemEntry> entities;
-	Log::info("Local document scanning (%s)...", localDir.c_str());
-	_archive->list(localDir, entities, "");
-	Log::debug("Found %i entries in %s", (int)entities.size(), localDir.c_str());
-	app::for_parallel(0, entities.size(), [entities, localDir, voxelFiles = _newVoxelFiles](int start, int end) {
-		for (int i = start; i < end; ++i) {
-			const io::FilesystemEntry &entry  = entities[i];
-			if (!io::isA(entry.name, voxelformat::voxelLoad())) {
+	archive->list(dir, entities, "");
+	for (const io::FilesystemEntry &entry : entities) {
+		if (entry.isDirectory()) {
+			if (!entry.isLink() && entry.name != "." && entry.name != "..") {
+				collection.folders.push_back(entry.name);
+			}
+			continue;
+		}
+		if (!entry.isFile() || !(images ? io::isImage(entry.name) : io::isA(entry.name, voxelformat::voxelLoad()))) {
+			continue;
+		}
+		VoxelFile file;
+		file.name = entry.name;
+		file.fullPath = entry.fullPath;
+		file.url = "file://" + entry.fullPath;
+		file.source = LOCAL_SOURCE;
+		file.image = images;
+		file.localMtime = entry.mtime;
+		file.localSize = entry.size;
+		file.downloaded = true;
+		collection.files.push_back(file);
+	}
+	collection.folders.sort(core::Less<core::String>());
+	collection.files.sort(core::Less<VoxelFile>());
+	return collection;
+}
+
+VoxelCollection CollectionManager::localFolder(const core::String &relativeDir) const {
+	return scanFolder(_archive, core::string::path(_localDir, relativeDir), false);
+}
+
+VoxelCollection CollectionManager::imageFolder(const core::String &dir) const {
+	return scanFolder(_archive, dir, true);
+}
+
+void CollectionManager::scanDownloads() {
+	// Read only the local catalog. Downloader::sources(archive) may contact the server.
+	const core::String path = _filesystem->homeWritePath("browser-data.json");
+	if (!_archive->exists(path)) {
+		return;
+	}
+	Downloader downloader;
+	for (const VoxelSource &source : downloader.sources(_filesystem->load(path))) {
+		const core::String dir = core::string::cleanPath(source.name);
+		if (dir.empty() || dir == "." || dir.contains("..") || source.isLocal()) {
+			continue;
+		}
+		const core::String root = core::string::sanitizeDirPath(_filesystem->homeWritePath(dir));
+		if (root.empty() || !_archive->exists(root)) {
+			continue;
+		}
+		core::DynamicArray<io::FilesystemEntry> entries;
+		_filesystem->list(root, entries, "", 32);
+		for (const auto &entry : entries) {
+			if (!entry.isFile() || !core::string::startsWith(entry.fullPath, root) ||
+				!io::isA(entry.name, voxelformat::voxelLoad())) {
 				continue;
 			}
-			VoxelFile voxelFile;
-			voxelFile.name = entry.fullPath.substr(localDir.size());
-			voxelFile.fullPath = entry.fullPath;
-			voxelFile.url = "file://" + entry.fullPath;
-			voxelFile.source = LOCAL_SOURCE;
-			voxelFile.license = "unknown";
-			// voxelFile.licenseUrl = "";
-			// voxelFile.thumbnailUrl = "";
-			voxelFile.downloaded = true;
-			voxelFiles->push(voxelFile);
+			VoxelFile file;
+			file.source = source.name;
+			file.license = source.license;
+			file.fullPath = entry.fullPath.substr(root.size());
+			file.name = entry.name;
+			file.downloaded = true;
+			addDownload(file);
 		}
-	});
-	VoxelCollection collection{{}, 0.0, true};
-	_voxelFilesMap.put(LOCAL_SOURCE, collection);
+	}
+}
 
-	return true;
+void CollectionManager::addDownload(const VoxelFile &file) {
+	if (_downloadIds.insert(file.id())) {
+		_downloads.push_back(file);
+	}
+}
+
+void CollectionManager::startDownload(const VoxelFile &file) {
+	if (_download.valid() || file.downloaded) {
+		return;
+	}
+	_downloading = file.id();
+	_failedDownload.clear();
+	_download = app::async([archive = _archive, file]() {
+		VoxelFiles files;
+		if (io::isZipArchive(file.name)) {
+			Downloader downloader;
+			downloader.handleArchive(archive, file, files);
+		} else {
+			VoxelFile model = file;
+			if (download(archive, model)) {
+				files.push_back(model);
+			}
+		}
+		return files;
+	});
 }
 
 bool CollectionManager::online(bool force) {
-	app::schedule([queue = _voxelSourceQueue, archive = _archive, force]() {
+	if (_catalog.valid()) {
+		return false;
+	}
+	_catalog = app::async([archive = _archive, force]() {
 		Downloader downloader;
-		queue->pushAll(downloader.sources(archive, force));
+		return downloader.sources(archive, force);
 	});
 	return true;
 }
 
-void CollectionManager::loadThumbnail(const VoxelFile &voxelFile) {
-	if (_texturePool->has(voxelFile.name)) {
-		return;
+static image::ImagePtr readThumbnail(const io::ArchivePtr &archive, const core::String &path) {
+	if (!archive->exists(path)) {
+		return {};
 	}
-	const core::String &targetImageFile = voxelFile.targetFile() + ".png";
-	if (_archive->exists(targetImageFile)) {
-		app::schedule([voxelFile, targetImageFile, archive = _archive, imageQueue = _imageQueue]() {
-			core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(targetImageFile));
-			image::ImagePtr image = image::loadImage(targetImageFile, *stream);
-			if (image) {
-				image->setName(voxelFile.name);
-				imageQueue->push(image);
-			}
-		});
-		return;
+	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(path));
+	if (!stream || stream->size() > (int64_t)voxelformat::MaxPreviewBytes) {
+		return {};
 	}
-	if (!voxelFile.thumbnailUrl.empty()) {
-		app::schedule([imageQueue = _imageQueue, archive = _archive, targetImageFile, voxelFile]() {
-			http::HttpCacheStream stream(archive, targetImageFile, voxelFile.thumbnailUrl);
-			imageQueue->push(image::loadImage(voxelFile.name, stream));
-		});
-	} else {
-		app::schedule([archive = _archive, voxelFile, targetImageFile, imageQueue = _imageQueue]() {
-			http::HttpCacheStream stream(archive, voxelFile.targetFile(), voxelFile.url);
-			stream.close();
-			voxelformat::LoadContext loadCtx;
-			image::ImagePtr thumbnailImage = voxelformat::loadScreenshot(voxelFile.targetFile(), archive, loadCtx);
-			if (!thumbnailImage || !thumbnailImage->isLoaded()) {
-				Log::debug("Failed to load given input file: %s", voxelFile.fullPath.c_str());
-				return;
-			}
-			thumbnailImage->setName(voxelFile.name);
-			core::ScopedPtr<io::SeekableWriteStream> imageStream(archive->writeStream(targetImageFile));
-			if (!image::writePNG(thumbnailImage, *imageStream)) {
-				Log::warn("Failed to save thumbnail for %s to %s", voxelFile.name.c_str(), targetImageFile.c_str());
-			} else {
-				Log::debug("Created thumbnail for %s at %s", voxelFile.name.c_str(), targetImageFile.c_str());
-			}
-			imageQueue->push(thumbnailImage);
-		});
-	}
+	return image::loadImageThumbnail(path, *stream, 128);
 }
 
-bool CollectionManager::createThumbnail(const VoxelFile &voxelFile) {
-	scenegraph::SceneGraph sceneGraph;
-	io::FileDescription fileDesc;
-	const core::String &fileName = absolutePath(voxelFile);
-	fileDesc.set(fileName);
-	voxelformat::LoadContext loadctx;
-	if (!voxelformat::loadFormat(fileDesc, _archive, sceneGraph, loadctx)) {
-		Log::error("Failed to load given input file: %s", fileName.c_str());
-		return false;
+static image::ImagePtr assetThumbnail(const io::ArchivePtr &archive, const VoxelFile &file) {
+	const core::String path = file.targetFile();
+	if (file.image) {
+		return readThumbnail(archive, path);
 	}
-	voxelformat::ThumbnailContext ctx;
-	image::ImagePtr image = voxelrender::volumeThumbnail(sceneGraph, ctx);
+	const core::String cache = file.thumbnailFile();
+	// Preserve sidecars supplied with a model, but never write into the source folder.
+	image::ImagePtr image = readThumbnail(archive, path + ".png");
+	if (image && image->isLoaded()) {
+		return image;
+	}
+	image = readThumbnail(archive, cache);
+	if (image && image->isLoaded()) {
+		return image;
+	}
+	if (!file.downloaded) {
+		if (file.thumbnailUrl.empty()) {
+			return {};
+		}
+		http::HttpCacheStream stream(archive, cache, file.thumbnailUrl);
+		if (stream.size() > (int64_t)voxelformat::MaxPreviewBytes) {
+			return {};
+		}
+		return image::loadImageThumbnail(cache, stream, 128);
+	}
+
+	uint64_t bytes = file.localSize;
+	if (!file.isLocal()) {
+		core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(path));
+		if (!stream) {
+			return {};
+		}
+		bytes = stream->size();
+	}
+	if (!voxelformat::canPreviewModel(path, bytes)) {
+		return {};
+	}
+	voxelformat::LoadContext ctx;
+	image = voxelformat::loadScreenshot(path, archive, ctx);
+	if (image && image->isLoaded()) {
+		return image;
+	}
+	io::FileDescription desc;
+	desc.set(path);
+	scenegraph::SceneGraph scene;
+	if (!voxelformat::loadFormat(desc, archive, scene, ctx)) {
+		return {};
+	}
+	// The CPU renderer can run on a worker without touching the editor's graphics context.
+	voxelutil::IsoRenderConfig config;
+	const voxel::Region &region = scene.sceneRegion();
+	if (!region.isValid()) {
+		return {};
+	}
+	if (region.getWidthInVoxels() + region.getDepthInVoxels() >= 2 * region.getHeightInVoxels()) {
+		config.imgW = 128;
+	} else {
+		config.imgH = 128;
+	}
+	image = scenegraph::renderIsometricImage(scene, config);
 	if (!image || !image->isLoaded()) {
-		Log::error("Failed to create thumbnail for %s", fileName.c_str());
-		return false;
+		return {};
 	}
-	image->setName(voxelFile.id());
-	_imageQueue->push(image);
-	const core::String &targetImageFile = voxelFile.targetFile() + ".png";
-	core::ScopedPtr<io::SeekableWriteStream> writeStream(_archive->writeStream(targetImageFile));
-	if (!writeStream || !image::writePNG(image, *writeStream)) {
-		Log::warn("Failed to write thumbnail to %s - no caching", targetImageFile.c_str());
+	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(cache));
+	if (!stream || !image::writePNG(image, *stream)) {
+		Log::warn("Could not cache thumbnail for %s", path.c_str());
 	}
-	Log::info("Created thumbnail for %s at %s", fileName.c_str(), targetImageFile.c_str());
-	return true;
+	return image;
+}
+
+void CollectionManager::loadThumbnail(const VoxelFile &file, bool retry) {
+	const core::String &id = file.id();
+	if (_texturePool->has(id) || (!file.downloaded && file.thumbnailUrl.empty())) {
+		return;
+	}
+	if (retry) {
+		_failedThumbnails.remove(id);
+	} else if (_failedThumbnails.has(id)) {
+		return;
+	}
+	ThumbnailJob *available = nullptr;
+	for (ThumbnailJob &job : _thumbnailJobs) {
+		if (!job.result.valid()) {
+			available = &job;
+		} else if (job.id == id) {
+			return;
+		}
+	}
+	if (available) {
+		available->id = id;
+		available->result = app::async([archive = _archive, file]() { return assetThumbnail(archive, file); });
+	}
 }
 
 void CollectionManager::resolve(const VoxelSource &source, bool async, bool force) {
@@ -261,7 +382,6 @@ void CollectionManager::reloadOnline() {
 	if (_count < 0) {
 		_count = 0;
 	}
-	_voxelSourceQueue->clear();
 	_sources = core::move(localSources);
 	online(true);
 }
@@ -275,23 +395,49 @@ void CollectionManager::reload(const VoxelSource &source) {
 }
 
 void CollectionManager::update(double nowSeconds, int n) {
-	VoxelSources newSources;
-	if (_voxelSourceQueue->popAll(newSources)) {
-		for (const VoxelSource &source : newSources) {
-			bool exists = false;
-			for (const VoxelSource &existing : _sources) {
-				if (existing.name == source.name) {
-					exists = true;
+	if (_download.ready()) {
+		const VoxelFiles &files = _download.get();
+		_download = {};
+		if (files.empty()) {
+			_failedDownload = _downloading;
+		}
+		for (const VoxelFile &file : files) {
+			addDownload(file);
+			_failedThumbnails.remove(file.id());
+		}
+		if (!files.empty()) {
+			auto iter = _voxelFilesMap.find(files.front().source);
+			if (iter != _voxelFilesMap.end()) {
+				VoxelFiles &listing = iter->value.files;
+				for (size_t i = 0; i < listing.size(); ++i) {
+					if (listing[i].id() != _downloading) {
+						continue;
+					}
+					if (io::isZipArchive(listing[i].name)) {
+						listing.erase(i);
+						listing.append(files);
+						_count += (int)files.size() - 1;
+						iter->value.sorted = false;
+						iter->value.timestamp = nowSeconds;
+					} else {
+						listing[i].downloaded = true;
+					}
 					break;
 				}
 			}
-			if (!exists) {
+		}
+		_downloading.clear();
+	}
+	if (_catalog.ready()) {
+		const VoxelSources &sources = _catalog.get();
+		_catalog = {};
+		core::StringSet known;
+		for (const VoxelSource &source : _sources) {
+			known.insert(source.name);
+		}
+		for (const VoxelSource &source : sources) {
+			if (!source.name.empty() && known.insert(source.name)) {
 				_sources.push_back(source);
-				// previously downloaded listings should show up without another manual load
-				if (cached(source)) {
-					Log::debug("Auto-resolve cached collection source %s", source.name.c_str());
-					resolve(source);
-				}
 			}
 		}
 	}
@@ -303,10 +449,17 @@ void CollectionManager::update(double nowSeconds, int n) {
 		}
 	}
 
-	image::ImagePtr image;
-	if (_imageQueue->pop(image)) {
+	for (ThumbnailJob &job : _thumbnailJobs) {
+		if (!job.result.ready()) {
+			continue;
+		}
+		image::ImagePtr image = job.result.get();
+		job.result = {};
 		if (image && image->isLoaded()) {
+			image->setName(job.id);
 			_texturePool->addImage(image);
+		} else {
+			_failedThumbnails.insert(job.id);
 		}
 	}
 
@@ -314,7 +467,9 @@ void CollectionManager::update(double nowSeconds, int n) {
 	_newVoxelFiles->pop(voxelFiles, n);
 
 	for (const VoxelFile &voxelFile : voxelFiles) {
-		loadThumbnail(voxelFile);
+		if (voxelFile.downloaded && !voxelFile.isLocal()) {
+			addDownload(voxelFile);
+		}
 		auto iter = _voxelFilesMap.find(voxelFile.source);
 		if (iter != _voxelFilesMap.end()) {
 			VoxelCollection &collection = iter->value;

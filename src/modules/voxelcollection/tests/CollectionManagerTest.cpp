@@ -6,9 +6,11 @@
 #include "app/tests/AbstractTest.h"
 #include "core/SharedPtr.h"
 #include "io/Filesystem.h"
+#include "io/ScopedTempFile.h"
 #include "video/TexturePool.h"
 #include "voxelcollection/Downloader.h"
 #include "voxelformat/FormatConfig.h"
+#include "voxelformat/Preview.h"
 
 namespace voxelcollection {
 
@@ -54,10 +56,52 @@ protected:
 	}
 };
 
-TEST_F(CollectionManagerTest, DISABLED_testLocal) {
+TEST_F(CollectionManagerTest, testPreviewLimits) {
+	EXPECT_TRUE(voxelformat::canPreviewModel("TOMB6.KVX", voxelformat::MaxPreviewBytes));
+	EXPECT_FALSE(voxelformat::canPreviewModel("big.vox", voxelformat::MaxPreviewBytes + 1));
+	EXPECT_FALSE(voxelformat::canPreviewModel("mesh.OBJ", 123));
+	EXPECT_FALSE(voxelformat::canPreviewModel("unknown.xyzxyz", 123));
+}
+
+TEST_F(CollectionManagerTest, testLocalFolderRescan) {
+	const auto &fs = _testApp->filesystem();
+	io::ScopedTempFile model(fs->homeWritePath("local-browser/test.vox"));
+	ASSERT_TRUE(model.valid());
+	ASSERT_TRUE(fs->homeWrite("local-browser/test.vox", "fixture"));
+	ASSERT_TRUE(_mgr->setLocalDir(fs->homeWritePath("local-browser")));
 	ASSERT_TRUE(_mgr->local());
-	_mgr->update(0.0, 1);
-	ASSERT_GT(_mgr->allEntries(), 0);
+	ASSERT_EQ(1, _mgr->allEntries());
+	ASSERT_TRUE(_mgr->local());
+	EXPECT_EQ(1, _mgr->allEntries());
+	const auto iter = _mgr->voxelFilesMap().find(LOCAL_SOURCE);
+	ASSERT_NE(iter, _mgr->voxelFilesMap().end());
+	ASSERT_EQ(1u, iter->value.files.size());
+	EXPECT_EQ("test.vox", iter->value.files.front().name);
+	EXPECT_EQ(model.path(), iter->value.files.front().targetFile());
+	EXPECT_TRUE(iter->value.files.front().downloaded);
+}
+
+TEST_F(CollectionManagerTest, testLocalSubfolders) {
+	const auto &fs = _testApp->filesystem();
+	const char *name = "browser-base/Animals/Birds/hawk.TXT";
+	io::ScopedTempFile model(fs->homeWritePath(name));
+	ASSERT_TRUE(model.valid());
+	ASSERT_TRUE(fs->homeWrite(name, "# Goxel\n"));
+	const core::String root = fs->homeWritePath("browser-base");
+	ASSERT_TRUE(_mgr->setLocalDir(root));
+	ASSERT_TRUE(_mgr->local());
+	const auto iter = _mgr->voxelFilesMap().find(LOCAL_SOURCE);
+	ASSERT_NE(iter, _mgr->voxelFilesMap().end());
+	EXPECT_TRUE(iter->value.files.empty());
+	ASSERT_EQ(1u, iter->value.folders.size());
+	EXPECT_EQ("Animals", iter->value.folders.front());
+	const VoxelCollection &animals = _mgr->localFolder("Animals");
+	ASSERT_EQ(1u, animals.folders.size());
+	EXPECT_EQ("Birds", animals.folders.front());
+	const VoxelCollection &birds = _mgr->localFolder("Animals/Birds");
+	ASSERT_EQ(1u, birds.files.size());
+	EXPECT_EQ(model.path(), birds.files.front().targetFile());
+	EXPECT_EQ(root, _mgr->localDir());
 }
 
 TEST_F(CollectionManagerTest, testEmptySourceCompletes) {
@@ -91,24 +135,74 @@ TEST_F(CollectionManagerTest, testReloadSource) {
 	EXPECT_TRUE(io::Filesystem::sysRemoveFile(_testApp->filesystem()->homeWritePath(cacheFile)));
 }
 
-TEST_F(CollectionManagerTest, testCachedAutoResolve) {
-	const char *cacheFile = "github-test-empty-collection-master.json";
-	ASSERT_TRUE(_testApp->filesystem()->homeWrite(cacheFile, "{\"tree\": []}"));
+TEST_F(CollectionManagerTest, testExplicitDownloadUpdatesBothViews) {
+	const auto &fs = _testApp->filesystem();
 	VoxelSource source;
-	source.name = "Empty collection";
-	source.provider = "github";
-	source.github.repo = "test/empty-collection";
-	source.github.commit = "master";
-	ASSERT_TRUE(_mgr->cached(source));
-
-	// inject via the online source queue path used by update()
-	_mgr->online(false);
-	// directly resolve path covered above; here verify cached() + resolve from cache
+	source.name = "Browser fixture";
+	source.provider = "single";
+	source.single.url = "https://example.invalid/fixture.vox";
+	const char *cached = "browser_fixture/fixture.vox";
+	io::ScopedTempFile cleanup(fs->homeWritePath(cached));
+	ASSERT_TRUE(cleanup.valid());
 	_mgr->resolve(source, false);
-	ASSERT_TRUE(_mgr->resolved(source));
 	_mgr->update(0.0);
-	ASSERT_NE(_mgr->voxelFilesMap().find(source.name), _mgr->voxelFilesMap().end());
-	EXPECT_TRUE(io::Filesystem::sysRemoveFile(_testApp->filesystem()->homeWritePath(cacheFile)));
+	const auto iter = _mgr->voxelFilesMap().find(source.name);
+	ASSERT_NE(iter, _mgr->voxelFilesMap().end());
+	ASSERT_EQ(1u, iter->value.files.size());
+	const VoxelFile &file = iter->value.files.front();
+	ASSERT_FALSE(file.downloaded);
+	ASSERT_TRUE(_mgr->downloads().empty());
+	// Populate the HTTP cache locally so the action never requires a live server.
+	ASSERT_TRUE(fs->homeWrite(cached, "fixture"));
+	_mgr->startDownload(file);
+	EXPECT_FALSE(_mgr->downloading().empty());
+	for (int i = 0; i < 200 && !_mgr->downloading().empty(); ++i) {
+		wait(5);
+		_mgr->update(0.0);
+	}
+	EXPECT_TRUE(_mgr->failedDownload().empty());
+	ASSERT_EQ(1u, _mgr->downloads().size());
+	EXPECT_EQ(file.targetFile(), _mgr->downloads().front().targetFile());
+	EXPECT_TRUE(file.downloaded);
+}
+
+TEST_F(CollectionManagerTest, testLocalDownloadsAndExplicitCatalog) {
+	const auto &fs = _testApp->filesystem();
+	const char *catalog = "browser-data.json";
+	const char *tree = "github-test-empty-collection-master.json";
+	const char *model = "cached_test/models/test.vox";
+	io::ScopedTempFile catalogCleanup(fs->homeWritePath(catalog));
+	io::ScopedTempFile treeCleanup(fs->homeWritePath(tree));
+	io::ScopedTempFile modelCleanup(fs->homeWritePath(model));
+	ASSERT_TRUE(catalogCleanup.valid());
+	ASSERT_TRUE(treeCleanup.valid());
+	ASSERT_TRUE(modelCleanup.valid());
+	ASSERT_TRUE(fs->homeWrite(
+		catalog,
+		R"({"sources":[{"name":"Cached test","github":{"repo":"test/empty-collection","commit":"master"}}]})"));
+	ASSERT_TRUE(fs->homeWrite(tree, R"({"tree":[]})"));
+	ASSERT_TRUE(fs->homeWrite(model, "fixture"));
+
+	CollectionManager mgr(fs, _texturePool);
+	ASSERT_TRUE(mgr.init());
+	EXPECT_EQ(1u, mgr.sources().size());
+	EXPECT_FALSE(mgr.loadingCatalog());
+	ASSERT_EQ(1u, mgr.downloads().size());
+	EXPECT_EQ(model, mgr.downloads().front().targetFile());
+	EXPECT_TRUE(mgr.downloads().front().downloaded);
+	ASSERT_TRUE(mgr.online());
+	for (int i = 0; i < 200 && mgr.loadingCatalog(); ++i) {
+		wait(5);
+		mgr.update(0.0);
+	}
+	ASSERT_EQ(2u, mgr.sources().size());
+	const VoxelSource &source = mgr.sources()[1];
+	EXPECT_TRUE(mgr.cached(source));
+	EXPECT_FALSE(mgr.resolved(source));
+	mgr.resolve(source, false);
+	mgr.update(0.0);
+	EXPECT_TRUE(mgr.resolved(source));
+	mgr.shutdown();
 }
 
 TEST_F(CollectionManagerTest, DISABLED_testOnline) {

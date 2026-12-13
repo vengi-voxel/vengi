@@ -10,52 +10,80 @@
 #include "video/TexturePool.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxelcollection/CollectionManager.h"
-#include "voxelcollection/Downloader.h"
 
 namespace voxedit {
+
+// Each host owns its navigation state. The catalog and textures are shared.
+struct ModelBrowserState {
+	enum class Tab { Local, Online, Images };
+	Tab tab = Tab::Local;
+	bool online() const {
+		return tab == Tab::Online;
+	}
+	bool images() const {
+		return tab == Tab::Images;
+	}
+	bool list = false;
+	int localSource = 0;
+	core::String baseDir;
+	core::String subdir;
+	voxelcollection::VoxelCollection contents;
+	core::String collection;
+	core::String query;
+	core::String license;
+	int format = 0;
+	int matches = 0;
+	voxelcollection::VoxelFile selected;
+	core::String error;
+
+	bool hasSelection() const {
+		return !selected.name.empty();
+	}
+	void clearSelection() {
+		selected = {};
+		error.clear();
+	}
+};
 
 class ModelAssetPanel : public ui::Panel {
 private:
 	using Super = ui::Panel;
-
-	core::DynamicArray<io::FormatDescription> _filterEntries;
+	using File = voxelcollection::VoxelFile;
 	SceneManagerPtr _sceneMgr;
 	voxelcollection::CollectionManagerPtr _collectionMgr;
-	float _filterFormatTextWidth = -1.0f;
-	int _currentFilterFormatEntry = -1;
-	bool _thumbnails = true;
-	core::String _currentFilterName;
-	core::String _currentFilterLicense;
-	core::String _dragAndDropModel;
-	voxelcollection::VoxelFile _selected;
 	video::TexturePoolPtr _texturePool;
+	voxelcollection::VoxelFiles _templates;
+	core::DynamicArray<io::FormatDescription> _formats;
+	core::String _dragAndDropModel;
+	core::String _imageDir;
+	image::ImagePtr _dragImage;
+	ModelBrowserState _state;
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+	void registerImageUITests(ImGuiTestEngine *engine, const char *id);
+#endif
 
-	bool import(voxelcollection::VoxelFile *voxelFile);
-	void contextMenu(voxelcollection::VoxelFile *voxelFile);
-	void handleDoubleClick(voxelcollection::VoxelFile *voxelFile);
-	void thumbnailTooltip(voxelcollection::VoxelFile *voxelFile);
-	void handleDragAndDrop(int row, voxelcollection::VoxelFile *voxelFile);
-	int buildVoxelTree(const voxelcollection::VoxelFiles &voxelFiles);
-
-	bool filtered(const voxelcollection::VoxelFile &voxelFile) const;
-	void updateFilters();
-	bool isFilterActive() const;
-	video::TexturePtr thumbnailLookup(const voxelcollection::VoxelFile &voxelFile);
-	voxelcollection::VoxelFile &selected();
+	void openFolder(ModelBrowserState &state, const core::String &relativeDir);
+	void filters(ModelBrowserState &state);
+	void contextMenu(const File &file);
+	void dragAndDrop(const File &file);
+	void card(ModelBrowserState &state, const File &file, float width, float height, bool dock);
+	void results(ModelBrowserState &state, bool dock);
+	bool activate(const File &file, bool dock);
+	video::TexturePtr thumbnail(const File &file);
 
 public:
 	ModelAssetPanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr,
-					const voxelcollection::CollectionManagerPtr &collectionMgr, const video::TexturePoolPtr &texturePool);
+					const voxelcollection::CollectionManagerPtr &collectionMgr,
+					const video::TexturePoolPtr &texturePool, const io::FilesystemPtr &filesystem);
 	bool init();
 	void update(const char *id, command::CommandExecutionListener &listener);
 	void shutdown();
+
+	void browser(ModelBrowserState &state, float reservedHeight, bool dock);
+	bool action(ModelBrowserState &state, bool dock);
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 	void registerUITests(ImGuiTestEngine *engine, const char *id) override;
 #endif
 };
-
-inline voxelcollection::VoxelFile &ModelAssetPanel::selected() {
-	return _selected;
-}
 
 } // namespace voxedit

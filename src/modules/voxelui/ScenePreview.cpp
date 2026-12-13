@@ -12,15 +12,15 @@
 #include "io/FilesystemArchive.h"
 #include "io/FilesystemEntry.h"
 #include "io/FormatDescription.h"
+#include "math/Scalar.h"
+#include "math/Vec2f.h"
+#include "math/Vec2i.h"
+#include "math/Vec3f.h"
+#include "math/Vec4f.h"
 #include "ui/IMGUIApp.h"
 #include "video/Renderer.h"
-#include "voxelformat/VolumeFormat.h"
+#include "voxelformat/Preview.h"
 #include "voxelrender/RenderUtil.h"
-#include "math/Vec4f.h"
-#include "math/Vec3f.h"
-#include "math/Vec2i.h"
-#include "math/Vec2f.h"
-#include "math/Scalar.h"
 
 namespace voxelui {
 
@@ -118,12 +118,7 @@ bool ScenePreview::load(const core::String &path) {
 	if (path == _loadedPath && !empty()) {
 		return true;
 	}
-	if (!voxelformat::isModelFormat(path)) {
-		clear();
-		return false;
-	}
-	if (voxelformat::isMeshFormat(path, false)) {
-		// Mesh voxelization is too heavy for interactive previews
+	if (!voxelformat::canPreviewModel(path, io::createFilesystemEntry(path).size)) {
 		clear();
 		_loadedPath = path;
 		return false;
@@ -306,13 +301,11 @@ void ScenePreview::renderForFileDialog(const io::FilesystemEntry &entry, video::
 	if (path.empty()) {
 		path = entry.name;
 	}
-	if (voxelformat::isMeshFormat(path, false)) {
-		ImGui::TextWrapped("%s", _("Mesh preview not available"));
-		ImGui::EndChild();
-		return;
-	}
-	if (!voxelformat::isModelFormat(path)) {
-		ImGui::TextWrapped("%s", _("No preview"));
+	if (!voxelformat::canPreviewModel(path, entry.size)) {
+		const char *reason = entry.size > voxelformat::MaxPreviewBytes ? _("File too large for preview")
+							 : voxelformat::isMeshFormat(path, false)  ? _("Mesh preview not available")
+																	   : _("No preview");
+		ImGui::TextWrapped("%s", reason);
 		ImGui::EndChild();
 		return;
 	}

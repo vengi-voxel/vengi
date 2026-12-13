@@ -14,7 +14,6 @@
 #include "video/TexturePool.h"
 #include "voxedit-ui/AnimationPanel.h"
 #include "voxedit-ui/AnimationTimeline.h"
-#include "voxedit-ui/ImageAssetPanel.h"
 #include "voxedit-ui/ModelAssetPanel.h"
 #include "voxedit-ui/BrushPanel.h"
 #include "voxedit-ui/CameraPanel.h"
@@ -54,7 +53,6 @@
 namespace voxedit {
 
 class Viewport;
-struct TemplateModel;
 
 class MainWindow : public ui::Panel {
 private:
@@ -102,7 +100,8 @@ private:
 	SceneGraphPanel _sceneGraphPanel;
 	ToolsPanel _toolsPanel;
 	ModelAssetPanel _modelAssetPanel;
-	ImageAssetPanel _imageAssetPanel;
+	ModelBrowserState _newSceneBrowser;
+	bool _showPosition = false;
 	MementoPanel _mementoPanel;
 	NodeInspectorPanel _nodeInspectorPanel;
 	NodePropertiesPanel _nodePropertiesPanel;
@@ -152,7 +151,6 @@ private:
 	 */
 	void afterLoad();
 	void checkPossibleVolumeSplit();
-	void newSceneTemplates();
 	void popupNewScene();
 	void popupModelUnreference();
 	void popupWelcome();
@@ -168,7 +166,6 @@ private:
 	void popupModelNodeSettings();
 	void popupVolumeSplit();
 	void registerPopups();
-	void addTemplate(const TemplateModel &model);
 	void updateViewMode();
 
 public:

@@ -39,7 +39,7 @@ void OptionsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "cycle meshers")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(newTemplateScene(ctx, "##templates/##Knight"));
+		IM_CHECK(newTemplateScene(ctx, "Knight"));
 
 		setVisible(true);
 		_filter = "";
@@ -138,7 +138,7 @@ void OptionsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 	IM_REGISTER_TEST(engine, testCategory(), "rendering toggles")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(newTemplateScene(ctx, "##templates/##Knight"));
+		IM_CHECK(newTemplateScene(ctx, "Knight"));
 
 		setVisible(true);
 		_filter = "";

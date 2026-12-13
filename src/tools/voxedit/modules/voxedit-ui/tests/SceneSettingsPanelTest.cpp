@@ -12,7 +12,7 @@ namespace voxedit {
 void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "shading")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(newTemplateScene(ctx, "##templates/##River"));
+		IM_CHECK(newTemplateScene(ctx, "River"));
 		IM_CHECK(focusWindow(ctx, id));
 
 		ctx->ComboClick("Shading Mode/Unlit (Pure Colors)");

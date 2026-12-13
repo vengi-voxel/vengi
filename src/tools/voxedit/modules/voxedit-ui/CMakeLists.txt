@@ -4,7 +4,6 @@ set(SRCS
 	BrushHandleUI.h BrushHandleUI.cpp
 	AnimationTimeline.h AnimationTimeline.cpp
 	AnimationPanel.h AnimationPanel.cpp
-	ImageAssetPanel.h ImageAssetPanel.cpp
 	ModelAssetPanel.h ModelAssetPanel.cpp
 	CameraPanel.h CameraPanel.cpp
 	SlicePanel.h SlicePanel.cpp

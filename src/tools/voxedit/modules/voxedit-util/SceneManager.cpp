@@ -1075,16 +1075,27 @@ bool SceneManager::load(const io::FileDescription& file) {
 	return true;
 }
 
-bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size) {
+bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size, bool addToScene) {
 	if (isLocked() || isLoading()) {
 		return false;
 	}
 	scenegraph::SceneGraph newSceneGraph;
-	io::MemoryArchivePtr archive = io::openMemoryArchive();
-	archive->add(file.name, data, size);
+	io::ArchivePtr archive;
+	if (data) {
+		io::MemoryArchivePtr memory = io::openMemoryArchive();
+		if (!memory->add(file.name, data, size)) {
+			return false;
+		}
+		archive = memory;
+	} else {
+		archive = io::openFilesystemArchive(_filesystem);
+	}
 	voxelformat::LoadContext loadCtx;
 	if (!voxelformat::loadFormat(file, archive, newSceneGraph, loadCtx)) {
 		return false;
+	}
+	if (addToScene) {
+		return importSceneGraph(newSceneGraph, core::string::extractFilename(file.name));
 	}
 	convertLegacySun(newSceneGraph, true);
 	return loadSceneGraph(core::move(newSceneGraph));
@@ -4310,7 +4321,8 @@ void SceneManager::construct() {
 	core::Var::registerVar(voxEditShowNetwork);
 	const core::VarDef voxEditShowGameMode(cfg::VoxEditShowGameMode, true, N_("Game mode"), N_("Show the game mode panel"));
 	core::Var::registerVar(voxEditShowGameMode);
-	const core::VarDef voxEditShowAssets(cfg::VoxEditShowAssets, true, N_("Assets"), N_("Show the asset panels"));
+	const core::VarDef voxEditShowAssets(cfg::VoxEditShowAssets, true, N_("Asset browser"),
+										 N_("Show the asset browser"));
 	core::Var::registerVar(voxEditShowAssets);
 	const core::VarDef voxEditShowParticleEditor(cfg::VoxEditShowParticleEditor, false, N_("Particle Editor"), N_("Show the particle editor panel"));
 	core::Var::registerVar(voxEditShowParticleEditor);

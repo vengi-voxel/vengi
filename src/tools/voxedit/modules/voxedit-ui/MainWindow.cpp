@@ -38,98 +38,30 @@
 #include "voxelformat/private/minecraft/MinecraftPaletteMap.h"
 #include "voxelformat/private/vengi/VENGIFormat.h"
 
-// generated models
-#include "aquarium.h"
-#include "aquarium_png.h"
-#include "chess.h"
-#include "chess_png.h"
-#include "chr_blacksmith.h"
-#include "chr_blacksmith_png.h"
-#include "chr_dwarf.h"
-#include "chr_dwarf_png.h"
-#include "chr_female.h"
-#include "chr_female_png.h"
-#include "chr_knight.h"
-#include "chr_knight2.h"
-#include "chr_knight2_png.h"
-#include "chr_knight_png.h"
-#include "chr_man.h"
-#include "chr_man_png.h"
-#include "chr_oldman.h"
-#include "chr_oldman_png.h"
-#include "hawk.h"
-#include "hawk_png.h"
-#include "head.h"
-#include "head_png.h"
-#include "locomotive.h"
-#include "locomotive_png.h"
-#include "river.h"
-#include "river_png.h"
-#include "robo.h"
-#include "robo_png.h"
-#include "skeleton.h"
-#include "skeleton_png.h"
-#include "twinsen.h"
-#include "twinsen_png.h"
-#include "undead.h"
-#include "undead_png.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
 namespace voxedit {
-
-// clang-format off
-#define TM_ENTRY(name, id) {name, id##_data, id##_png_data, id##_size, id##_png_size}
-static const struct TemplateModel {
-	const char *name;
-	const unsigned char *data;
-	const unsigned char *imageData;
-	const unsigned int size;
-	const unsigned int imageSize;
-} TEMPLATEMODELS[] = {
-	TM_ENTRY("Aquarium", aquarium),
-	TM_ENTRY("Chess", chess),
-	TM_ENTRY("Dwarf", chr_dwarf),
-	TM_ENTRY("Blacksmith", chr_blacksmith),
-	TM_ENTRY("Female", chr_female),
-	TM_ENTRY("Man", chr_man),
-	TM_ENTRY("Old man", chr_oldman),
-	TM_ENTRY("Knight 2", chr_knight2),
-	TM_ENTRY("Knight", chr_knight),
-	TM_ENTRY("Hawk", hawk),
-	TM_ENTRY("Head", head),
-	TM_ENTRY("Locomotive", locomotive),
-	TM_ENTRY("Robo", robo),
-	TM_ENTRY("River", river),
-	TM_ENTRY("undead", undead),
-	TM_ENTRY("skeleton", skeleton),
-	TM_ENTRY("Twinsen", twinsen)
-};
-#undef TM_ENTRY
-// clang-format on
 
 bool MainWindow::_popupModelUnreference = false;
 
 MainWindow::MainWindow(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr, const video::TexturePoolPtr &texturePool,
 					   const voxelcollection::CollectionManagerPtr &collectionMgr, const io::FilesystemPtr &filesystem,
 					   palette::PaletteCache &paletteCache, const SceneRendererPtr &sceneRenderer)
-	: Super(app, "main"), _texturePool(texturePool), _sceneMgr(sceneMgr),
-	  _renderPanel(app, _sceneMgr), _buildPanel(app, _sceneMgr),
-	  _lsystemPanel(app, _sceneMgr), _brushPanel(app, _sceneMgr, texturePool),
+	: Super(app, "main"), _texturePool(texturePool), _sceneMgr(sceneMgr), _renderPanel(app, _sceneMgr),
+	  _buildPanel(app, _sceneMgr), _lsystemPanel(app, _sceneMgr), _brushPanel(app, _sceneMgr, texturePool),
 	  _sceneGraphPanel(app, _sceneMgr), _toolsPanel(app, _sceneMgr),
-	  _modelAssetPanel(app, _sceneMgr, collectionMgr, texturePool),
-	  _imageAssetPanel(app, _sceneMgr, texturePool, filesystem), _mementoPanel(app, _sceneMgr),
+	  _modelAssetPanel(app, _sceneMgr, collectionMgr, texturePool, filesystem), _mementoPanel(app, _sceneMgr),
 	  _nodeInspectorPanel(app, _sceneMgr), _nodePropertiesPanel(app, _sceneMgr),
 	  _palettePanel(app, _sceneMgr, paletteCache), _normalPalettePanel(app, _sceneMgr),
 	  _optionsPanel(app, *_sceneMgr.get()), _scriptBrowserPanel(app), _voxBoxBrowserPanel(app, _sceneMgr, texturePool),
-	  _osmImportPanel(app, _sceneMgr),
-	  _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel, &_voxBoxBrowserPanel, _osmImportPanel),
+	  _osmImportPanel(app, _sceneMgr), _menuBar(app, _sceneMgr, &_optionsPanel, &_sceneDebugPanel, &_scriptBrowserPanel,
+												&_voxBoxBrowserPanel, _osmImportPanel),
 	  _networkPanel(app, _sceneMgr), _gameModePanel(app, this, _sceneMgr), _particlePanel(app, _sceneMgr),
-	  _statusBar(app, _sceneMgr),
-	  _scriptPanel(app, _sceneMgr, &_scriptBrowserPanel), _animationTimeline(app, _sceneMgr),
-	  _animationPanel(app, _sceneMgr), _cameraPanel(app, _sceneMgr), _slicePanel(app, _sceneMgr),
-	  _sceneDebugPanel(app, _sceneMgr, sceneRenderer, this), _sceneSettingsPanel(app, _sceneMgr), _helpPanel(this, app),
-	  _pixelArtPanel(app, _sceneMgr) {
+	  _statusBar(app, _sceneMgr), _scriptPanel(app, _sceneMgr, &_scriptBrowserPanel),
+	  _animationTimeline(app, _sceneMgr), _animationPanel(app, _sceneMgr), _cameraPanel(app, _sceneMgr),
+	  _slicePanel(app, _sceneMgr), _sceneDebugPanel(app, _sceneMgr, sceneRenderer, this),
+	  _sceneSettingsPanel(app, _sceneMgr), _helpPanel(this, app), _pixelArtPanel(app, _sceneMgr) {
 
 	_currentTip = (uint32_t)((uint64_t)app->nowSeconds()) % ((uint64_t)lengthof(tips));
 }
@@ -233,7 +165,6 @@ bool MainWindow::init() {
 	_nodePropertiesPanel.init();
 	_toolsPanel.init();
 	_modelAssetPanel.init();
-	_imageAssetPanel.init();
 	_animationTimeline.init();
 	_animationPanel.init();
 	_menuBar.init();
@@ -243,11 +174,6 @@ bool MainWindow::init() {
 	_normalPalettePanel.init();
 	_brushPanel.init();
 	_helpPanel.init();
-
-	for (int i = 0; i < lengthof(TEMPLATEMODELS); ++i) {
-		_texturePool->load(TEMPLATEMODELS[i].name, (const uint8_t *)TEMPLATEMODELS[i].imageData,
-						   (size_t)TEMPLATEMODELS[i].imageSize);
-	}
 
 	voxel::Region region = _modelNodeSettings.region();
 	if (!region.isValid()) {
@@ -284,7 +210,6 @@ void MainWindow::shutdown() {
 	_nodePropertiesPanel.shutdown();
 	_toolsPanel.shutdown();
 	_modelAssetPanel.shutdown();
-	_imageAssetPanel.shutdown();
 }
 
 bool MainWindow::save(const core::String &file, const io::FormatDescription *desc, SceneSaveMode mode) {
@@ -422,7 +347,6 @@ void MainWindow::configureMainBottomWidgetDock(ImGuiID dockId) {
 	ImGui::DockBuilderDockWindow(TITLE_HELP, dockId);
 	ImGui::DockBuilderDockWindow(TITLE_ASSET_MODELS, dockId);
 	ImGui::DockBuilderDockWindow(TITLE_ANIMATION_TIMELINE, dockId);
-	ImGui::DockBuilderDockWindow(TITLE_ASSET_IMAGES, dockId);
 	ImGui::DockBuilderDockWindow(UI_CONSOLE_WINDOW_TITLE, dockId);
 }
 
@@ -470,7 +394,6 @@ void MainWindow::mainWidget(double nowSeconds, ImGuiID dockSpace) {
 	_sceneSettingsPanel.updateEditor(TITLE_SCENE_SCRIPT_EDITOR);
 	_helpPanel.update(TITLE_HELP);
 	_modelAssetPanel.update(TITLE_ASSET_MODELS, listener);
-	_imageAssetPanel.update(TITLE_ASSET_IMAGES);
 	if (isSceneMode() || _sceneMgr->hasParticlePreview()) {
 		_animationTimeline.update(TITLE_ANIMATION_TIMELINE, _app->deltaFrameSeconds());
 	}
@@ -553,37 +476,6 @@ void MainWindow::rightWidget() {
 }
 
 // end of right side
-
-void MainWindow::addTemplate(const TemplateModel &model) {
-	io::FileDescription fileDesc;
-	const core::String name = model.name;
-	fileDesc.name = name + voxelformat::VENGIFormat::format().mainExtension(true);
-	fileDesc.desc = voxelformat::VENGIFormat::format();
-	ImGui::TableNextColumn();
-	const video::TexturePtr &texture = _texturePool->get(name);
-	const ImVec2 size(ImGui::Size(18.0f), ImGui::Size(18.0f));
-	const core::String id = "##" + name;
-	if (ImGui::ImageButton(id.c_str(), texture->handle(), size)) {
-		ImGui::CloseCurrentPopup();
-		_sceneMgr->loadTemplate(fileDesc, (const uint8_t *)model.data, (size_t)model.size);
-	}
-	ImGui::TooltipTextUnformatted(name.c_str());
-}
-
-void MainWindow::newSceneTemplates() {
-	if (_texturePool->cache().empty()) {
-		return;
-	}
-	const float height = _texturePool->cache().find(TEMPLATEMODELS[0].name)->second->height();
-
-	if (ImGui::BeginTable("##templates", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY,
-						  ImVec2(0.0f, height * 3))) {
-		for (int i = 0; i < lengthof(TEMPLATEMODELS); ++i) {
-			addTemplate(TEMPLATEMODELS[i]);
-		}
-		ImGui::EndTable();
-	}
-}
 
 void MainWindow::popupTipOfTheDay() {
 	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 30, 0));
@@ -698,55 +590,81 @@ void MainWindow::popupModelUnreference() {
 	}
 }
 
+static bool sceneDimensions(math::Vec3i &values, bool size) {
+	const char *labels[] = {_("Width"), _("Height"), _("Depth")};
+	const char *axes[] = {"X", "Y", "Z"};
+	bool changed = false;
+	const float width = (ImGui::GetContentRegionAvail().x - 2 * ImGui::GetStyle().ItemSpacing.x) / 3;
+	for (int i = 0; i < 3; ++i) {
+		const char *label = size ? labels[i] : axes[i];
+		if (i) {
+			ImGui::SameLine();
+		}
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(label);
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(width - ImGui::CalcTextSize(label).x - ImGui::GetStyle().ItemSpacing.x);
+		if (ImGui::InputInt((core::String("##") + label).c_str(), &values[i], 0)) {
+			if (size) {
+				values[i] = core_max(1, values[i]);
+			}
+			changed = true;
+		}
+	}
+	return changed;
+}
+
 void MainWindow::popupNewScene() {
 	const core::String &title = makeTitle(_("New Scene"), POPUP_TITLE_NEW_SCENE);
-	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-	const ImGuiWindowFlags flags =
-		ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove;
-	if (ImGui::BeginPopupModal(title.c_str(), nullptr, flags)) {
-		if (ImGui::CollapsingHeader(_("Templates"), ImGuiTreeNodeFlags_DefaultOpen)) {
-			newSceneTemplates();
-		}
-
-		if (ImGui::CollapsingHeader(_("Empty scene"), ImGuiTreeNodeFlags_DefaultOpen)) {
-			ImGui::TextUnformatted(_("Name"));
-			ImGui::Separator();
-			ImGui::InputText("##newscenename", &_modelNodeSettings.name);
-			ImGui::NewLine();
-
-			ImGui::TextUnformatted(_("Position"));
-			ImGui::Separator();
-			ImGui::InputAxisInt(math::Axis::X, "##posx", &_modelNodeSettings.position.x);
-			ImGui::InputAxisInt(math::Axis::Y, "##posy", &_modelNodeSettings.position.y);
-			ImGui::InputAxisInt(math::Axis::Z, "##posz", &_modelNodeSettings.position.z);
-			ImGui::NewLine();
-
-			ImGui::TextUnformatted(_("Size"));
-			ImGui::Separator();
-			bool sizeDirty = false;
-			sizeDirty |= ImGui::InputAxisInt(math::Axis::X, _("Width"), &_modelNodeSettings.size.x);
-			sizeDirty |= ImGui::InputAxisInt(math::Axis::Y, _("Height"), &_modelNodeSettings.size.y);
-			sizeDirty |= ImGui::InputAxisInt(math::Axis::Z, _("Depth"), &_modelNodeSettings.size.z);
-			if (sizeDirty) {
-				_modelNodeSettings.checkMaxVoxels();
-			}
-			ImGui::NewLine();
-		}
-
-		if (ImGui::OkButton()) {
-			ImGui::CloseCurrentPopup();
-			const voxel::Region &region = _modelNodeSettings.region();
-			if (_sceneMgr->newScene(true, _modelNodeSettings.name, region)) {
-				afterLoad();
-			}
-		}
-		ImGui::SetItemDefaultFocus();
-		ImGui::SameLine();
-		if (ImGui::IconButton(ICON_LC_X, _("Close"))) {
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::EndPopup();
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const float em = ImGui::GetFontSize();
+	ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSize(
+		ImVec2(core_min(60 * em, viewport->WorkSize.x * 0.95f), core_min(52 * em, viewport->WorkSize.y * 0.92f)));
+	ui::ScopedStyle fields;
+	fields.setColor(ImGuiCol_TextDisabled, ImGui::ColorConvertU32ToFloat4(ImGui::GetColorU32(ImGuiCol_Text, 0.72f)));
+	if (!ImGui::BeginPopupModal(title.c_str(), nullptr,
+								ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+									ImGuiWindowFlags_NoMove)) {
+		return;
 	}
+	const float row = ImGui::GetFrameHeightWithSpacing();
+	const float reserved = _newSceneBrowser.hasSelection() ? 2.5f : (_showPosition ? 5.25f : 4.25f);
+	_modelAssetPanel.browser(_newSceneBrowser, row * reserved, false);
+	if (!_newSceneBrowser.hasSelection()) {
+		const float offset =
+			ImGui::GetCursorPosX() + core_max(ImGui::CalcTextSize(_("Name")).x, ImGui::CalcTextSize(_("Size")).x) + em;
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(_("Name"));
+		ImGui::SameLine(offset);
+		ImGui::SetNextItemWidth(-1);
+		ImGui::InputTextWithHint("##newscenename", _("Untitled"), &_modelNodeSettings.name);
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(_("Size"));
+		ImGui::SameLine(offset);
+		if (sceneDimensions(_modelNodeSettings.size, true)) {
+			_modelNodeSettings.checkMaxVoxels();
+		}
+		if (ImGui::IconButton(_showPosition ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_RIGHT, _("Position"))) {
+			_showPosition = !_showPosition;
+		}
+		if (_showPosition) {
+			sceneDimensions(_modelNodeSettings.position, false);
+		}
+	}
+	ImGui::Separator();
+	if (ImGui::CancelButton()) {
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::SameLine();
+	if (_modelAssetPanel.action(_newSceneBrowser, false)) {
+		if (_newSceneBrowser.hasSelection() ||
+			_sceneMgr->newScene(true, _modelNodeSettings.name, _modelNodeSettings.region())) {
+			afterLoad();
+			ImGui::CloseCurrentPopup();
+		}
+	}
+	ImGui::EndPopup();
 }
 
 void MainWindow::popupFailedSave() {
@@ -871,6 +789,8 @@ void MainWindow::registerPopups() {
 		_popupUnsaved = false;
 	}
 	if (_popupNewScene) {
+		_newSceneBrowser = {};
+		_showPosition = false;
 		ImGui::OpenPopup(POPUP_TITLE_NEW_SCENE);
 		_popupNewScene = false;
 	}

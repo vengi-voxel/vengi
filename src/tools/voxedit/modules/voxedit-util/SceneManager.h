@@ -719,7 +719,8 @@ public:
 	 * @param[in] file The file to load. The volume format is determined by the file extension.
 	 */
 	bool load(const io::FileDescription &file);
-	bool loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size);
+	bool loadTemplate(const io::FileDescription &file, const uint8_t *data = nullptr, size_t size = 0,
+					  bool addToScene = false);
 	bool isLoading() const;
 	/**
 	 * @brief Normalized load progress in [0, 1] while @c isLoading() is true.

@@ -25,7 +25,6 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	_animationPanel.registerUITests(engine, TITLE_ANIMATION_SETTINGS);
 	_animationTimeline.registerUITests(engine, TITLE_ANIMATION_TIMELINE);
 	_modelAssetPanel.registerUITests(engine, TITLE_ASSET_MODELS);
-	_imageAssetPanel.registerUITests(engine, TITLE_ASSET_IMAGES);
 	// collection panel tests belong to the asset panel
 	_brushPanel.registerUITests(engine, TITLE_BRUSH_TOOLBAR);
 	_cameraPanel.registerUITests(engine, TITLE_CAMERA);
@@ -176,6 +175,14 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->MenuClick("File/New");
 		ctx->Yield();
 		ctx->SetRef(POPUP_TITLE_NEW_SCENE);
+		IM_CHECK(ctx->ItemExists("##Width"));
+		IM_CHECK(!ctx->ItemExists("##X"));
+		ctx->ItemClick("###Position");
+		ctx->Yield(2);
+		IM_CHECK(ctx->ItemExists("##X"));
+		ctx->ItemClick("###Position");
+		ctx->Yield(2);
+		IM_CHECK(!ctx->ItemExists("##X"));
 		ctx->ItemInputValue("##newscenename", "Automated ui test");
 		ctx->ItemClick("###Ok");
 	};
@@ -186,7 +193,13 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->MenuClick("File/New");
 		ctx->Yield();
 		ctx->SetRef(POPUP_TITLE_NEW_SCENE);
-		ctx->ItemClick("##templates/##Knight");
+		ctx->ItemInputValue("##search", "Knight");
+		ctx->ItemClick("**/##Knight");
+		IM_CHECK(!ctx->ItemExists("##newscenename"));
+		ctx->ItemClick("Empty scene");
+		IM_CHECK(ctx->ItemExists("##newscenename"));
+		ctx->ItemClick("**/##Knight");
+		ctx->ItemClick("###Ok");
 		IM_CHECK(_sceneMgr->sceneGraph().findNodeByName("K_Waist") != nullptr);
 	};
 

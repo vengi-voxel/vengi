@@ -124,6 +124,42 @@ TEST_F(DownloaderTest, DISABLED_testResolve) {
 	ASSERT_EQ(voxelFile.licenseUrl, source.github.license);
 }
 
+TEST_F(DownloaderTest, testListingDefersArchiveAndDetectsLocalFiles) {
+	Downloader downloader;
+	const io::MemoryArchivePtr &archive = io::openMemoryArchive();
+	ASSERT_TRUE(archive->add("cached/test.vox", (const uint8_t *)"test", 4));
+	VoxelSource source;
+	source.name = "Cached";
+	core::DynamicArray<gitlab::TreeEntry> entries;
+	entries.push_back({"test.vox", "file://test.vox"});
+	entries.push_back({"pack.zip", "file://pack.zip"});
+	const VoxelFiles &files = downloader.processEntries(entries, source, archive);
+	ASSERT_EQ(2u, files.size());
+	EXPECT_TRUE(files[0].downloaded);
+	EXPECT_FALSE(files[1].downloaded);
+	EXPECT_EQ("pack.zip", files[1].name);
+	VoxelFile other = files[0];
+	other.source = "Other";
+	EXPECT_NE(other.id(), files[0].id());
+}
+
+TEST_F(DownloaderTest, testLocalThumbnailKeys) {
+	VoxelFile file;
+	file.source = LOCAL_SOURCE;
+	file.fullPath = "/folder with spaces/test.KVX";
+	const core::String cache = file.thumbnailFile();
+	EXPECT_EQ(0u, cache.find("thumbnails/"));
+	EXPECT_FALSE(cache.contains(file.fullPath));
+	file.fullPath = "/other/test.KVX";
+	EXPECT_NE(cache, file.thumbnailFile());
+	const core::String original = file.thumbnailFile();
+	file.localMtime = 1234;
+	EXPECT_NE(original, file.thumbnailFile());
+	file.localMtime = 0;
+	file.localSize = 100;
+	EXPECT_NE(original, file.thumbnailFile());
+}
+
 TEST_F(DownloaderTest, testTargetFile) {
 	VoxelFile file;
 	file.source = "Vengi";

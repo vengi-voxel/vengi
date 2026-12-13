@@ -65,6 +65,9 @@ public:
 	core::String thumbnailUrl;
 	core::String url;
 	bool downloaded = false;
+	bool image = false;
+	uint64_t localMtime = 0;
+	uint64_t localSize = 0;
 
 	// return the target file path relative to the voxel source with the source and directory name
 	core::String targetFile() const;
@@ -73,6 +76,7 @@ public:
 	core::String targetDir() const;
 
 	core::String id() const;
+	core::String thumbnailFile() const;
 
 	inline bool isLocal() const {
 		return source == "local";
@@ -92,15 +96,17 @@ struct VoxelCollection {
 	VoxelFiles files;
 	double timestamp = 0.0;
 	bool sorted = false;
+	core::DynamicArray<core::String> folders{};
 };
 using VoxelFileMap = core::DynamicStringMap<VoxelCollection>;
 
 using VoxelSources = core::DynamicArray<VoxelSource>;
 
 class Downloader {
-protected:
+public:
 	bool handleArchive(const io::ArchivePtr &archive, const VoxelFile &file, VoxelFiles &files) const;
 
+protected:
 	bool handleFile(const io::ArchivePtr &archive, VoxelFiles &files, VoxelFile &file, bool enableMeshes) const;
 
 public:

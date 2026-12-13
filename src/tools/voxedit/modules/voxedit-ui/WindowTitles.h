@@ -17,7 +17,6 @@
 #define TITLE_CAMERA "###camerapanel"
 #define TITLE_SCENEDEBUGPANEL "###scenedebugpanel"
 #define TITLE_ASSET_MODELS "###assetmodels"
-#define TITLE_ASSET_IMAGES "###assetimages"
 #define TITLE_SCRIPT "###scriptpanel"
 #define TITLE_NETWORK "###networkpanel"
 #define TITLE_PARTICLES "###particleeditor"

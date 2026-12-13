@@ -7,7 +7,9 @@
 #include "core/IComponent.h"
 #include "core/SharedPtr.h"
 #include "core/collection/ConcurrentQueue.h"
+#include "core/collection/DynamicSet.h"
 #include "core/collection/StringSet.h"
+#include "core/concurrent/Future.h"
 #include "io/Archive.h"
 #include "io/Filesystem.h"
 #include "video/Texture.h"
@@ -24,10 +26,21 @@ private:
 	QueuePtr _newVoxelFiles;
 	VoxelFileMap _voxelFilesMap;
 
-	using ImageQueuePtr = core::SharedPtr<core::ConcurrentQueue<image::ImagePtr>>;
-	ImageQueuePtr _imageQueue;
-	using VoxelSourceQueuePtr = core::SharedPtr<core::ConcurrentQueue<VoxelSource>>;
-	VoxelSourceQueuePtr _voxelSourceQueue;
+	struct ThumbnailJob {
+		core::String id;
+		core::Future<image::ImagePtr> result;
+	};
+	// Only start work for visible cards. Do not accumulate a backlog while scrolling.
+	ThumbnailJob _thumbnailJobs[2];
+	core::Future<VoxelSources> _catalog;
+	core::Future<VoxelFiles> _download;
+	core::String _downloading;
+	core::String _failedDownload;
+	VoxelFiles _downloads;
+	core::DynamicSet<core::String, 257, core::StringHash> _failedThumbnails;
+	core::DynamicSet<core::String, 257, core::StringHash> _downloadIds;
+	void addDownload(const VoxelFile &file);
+	void scanDownloads();
 	using ResolvedSourceQueuePtr = core::SharedPtr<core::ConcurrentQueue<core::String>>;
 	ResolvedSourceQueuePtr _resolvedSourceQueue;
 	video::TexturePoolPtr _texturePool;
@@ -56,11 +69,26 @@ public:
 	bool setLocalDir(const core::String &dir);
 
 	bool local();
+	VoxelCollection localFolder(const core::String &relativeDir) const;
+	VoxelCollection imageFolder(const core::String &dir) const;
 	/**
 	 * @brief Load the online voxel collection sources
 	 * @param[in] force If @c true, ignore the cached browser-data json and re-download
 	 */
 	bool online(bool force = false);
+	bool loadingCatalog() const {
+		return _catalog.valid();
+	}
+	const VoxelFiles &downloads() const {
+		return _downloads;
+	}
+	void startDownload(const VoxelFile &file);
+	const core::String &downloading() const {
+		return _downloading;
+	}
+	const core::String &failedDownload() const {
+		return _failedDownload;
+	}
 	/**
 	 * @brief Resolve a voxel source into voxel files
 	 * @param[in] force If @c true, ignore cached provider json and re-download
@@ -80,12 +108,8 @@ public:
 	 */
 	void reload(const VoxelSource &source);
 
-	/**
-	 * @brief Load existing thumbnails - either from png files or from the voxel format file itself (if supported)
-	 * @note This does NOT create thumbnails from vengi render shots
-	 */
-	void loadThumbnail(const VoxelFile &voxelFile);
-	bool createThumbnail(const VoxelFile &voxelFile);
+	/** Request a preview each frame the asset is visible. Texture upload happens in update(). */
+	void loadThumbnail(const VoxelFile &file, bool retry = false);
 
 	bool download(VoxelFile &voxelFile);
 

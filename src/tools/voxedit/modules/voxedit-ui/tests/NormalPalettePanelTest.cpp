@@ -231,7 +231,7 @@ void NormalPalettePanel::registerUITests(ImGuiTestEngine *engine, const char *id
 	IM_REGISTER_TEST(engine, testCategory(), "auto normals")->TestFunc = [=](ImGuiTestContext *ctx) {
 		// load a template model so there are voxels to calculate normals for
 		IM_CHECK(prepareUITest(ctx));
-		IM_CHECK(newTemplateScene(ctx, "##templates/##River"));
+		IM_CHECK(newTemplateScene(ctx, "River"));
 		IM_CHECK(ensurePanelVisible(ctx, "View/Normal palette", cfg::VoxEditShowNormalPalette));
 		IM_CHECK(focusWindow(ctx, id));
 

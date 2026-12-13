@@ -8,6 +8,7 @@
 #include "app/App.h"
 #include "app/I18N.h"
 #include "core/ConfigVar.h"
+#include "core/Hash.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/String.h"
@@ -34,9 +35,15 @@ core::String VoxelFile::targetFile() const {
 }
 
 core::String VoxelFile::id() const {
-	core::String copy = fullPath;
-	core::string::replaceAllChars(copy, '/', '-');
-	return copy;
+	if (isLocal()) {
+		return (image ? "image:" : "model:") + fullPath + ":" + core::string::toString(localMtime) + ":" +
+			   core::string::toString(localSize);
+	}
+	return "model:" + targetFile();
+}
+
+core::String VoxelFile::thumbnailFile() const {
+	return "thumbnails/" + core::string::toString(core::hash(id().c_str())) + ".png";
 }
 
 core::String VoxelFile::targetDir() const {
@@ -201,7 +208,7 @@ bool Downloader::handleArchive(const io::ArchivePtr &archive, const VoxelFile &a
 
 		if (supportedFileExtension(subFile.name)) {
 			Log::debug("Found %s in archive %s", subFile.name.c_str(), archiveFile.targetFile().c_str());
-			if (archive->exists(subFile.fullPath)) {
+			if (archive->exists(subFile.targetFile())) {
 				files.push_back(subFile);
 				continue;
 			}
@@ -251,9 +258,15 @@ bool Downloader::handleFile(const io::ArchivePtr &archive, VoxelFiles &files,
 		if (!enableMeshes && voxelformat::isMeshFormat(file.name, false)) {
 			return false;
 		}
+		file.downloaded = archive->exists(file.targetFile());
 		files.push_back(file);
 		return true;
 	} else if (io::isZipArchive(file.name)) {
+		// Keep archives as explicit download actions until they have been cached.
+		if (!archive->exists(file.targetFile())) {
+			files.push_back(file);
+			return true;
+		}
 		return handleArchive(archive, file, files);
 	}
 	return false;
