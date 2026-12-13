@@ -22,10 +22,18 @@
 namespace io {
 
 namespace priv {
-// windows can only open a file once - we are tracking opened files here to get
-// error logs on other systems to be able to debug and fix the issues that otherwise
-// would only be visible to windows users
-core::StringMap<FileMode> _openedFiles;
+// Independent read handles can coexist, e.g. a model import and its thumbnail worker.
+// Keep tracking the path until the last reader closes so conflicting writes are detected.
+struct OpenFile {
+	FileMode mode;
+	int handles;
+};
+
+static bool readOnly(FileMode mode) {
+	return mode == FileMode::Read || mode == FileMode::SysRead || mode == FileMode::ReadNoHome;
+}
+
+core::StringMap<OpenFile> _openedFiles;
 core_trace_mutex(core::Lock, _openedFileLock, "openedFileLock");
 
 void trackOpenedFile(const core::String &path, FileMode mode) {
@@ -36,25 +44,21 @@ void trackOpenedFile(const core::String &path, FileMode mode) {
 		Log::debug("Failed to track opened file %s", path.c_str());
 		return;
 	}
-	const bool alreadyOpened = _openedFiles.hasKey(absPath);
-	if (alreadyOpened) {
-		FileMode openedMode = FileMode::Max;
-		core_assert_always(_openedFiles.get(absPath, openedMode));
-		core_assert_msg(
-			!alreadyOpened,
-			"File %s is already opened (opened mode %s, new mode %s) - this will produce problems on windows",
-			path.c_str(), FileModeStr[(int)openedMode], FileModeStr[(int)mode]);
-
-		if (openedMode == FileMode::Max) {
-			Log::error("File %s is already opened (new mode %s)", path.c_str(), FileModeStr[(int)mode]);
+	auto iter = _openedFiles.find(absPath);
+	if (iter != _openedFiles.end()) {
+		OpenFile &opened = iter->value;
+		++opened.handles;
+		if (readOnly(opened.mode) && readOnly(mode)) {
 			return;
 		}
+		core_assert_msg(false, "File %s is already opened (opened mode %s, new mode %s)", path.c_str(),
+						FileModeStr[(int)opened.mode], FileModeStr[(int)mode]);
 		Log::error("File %s is already opened (opened mode %s, new mode %s)", path.c_str(),
-				   FileModeStr[(int)openedMode], FileModeStr[(int)mode]);
+				   FileModeStr[(int)opened.mode], FileModeStr[(int)mode]);
 		return;
 	}
 	Log::debug("open file: %s (mode %s)", absPath.c_str(), FileModeStr[(int)mode]);
-	_openedFiles.put(absPath, mode);
+	_openedFiles.put(absPath, OpenFile{mode, 1});
 }
 
 void untrackOpenedFile(const core::String &path, FileMode mode) {
@@ -65,12 +69,15 @@ void untrackOpenedFile(const core::String &path, FileMode mode) {
 		Log::debug("Failed to track opened file %s", path.c_str());
 		return;
 	}
-	if (!_openedFiles.hasKey(absPath)) {
+	auto iter = _openedFiles.find(absPath);
+	if (iter == _openedFiles.end()) {
 		Log::debug("File %s is not tracked as being opened", path.c_str());
 		return;
 	}
 	Log::debug("close file: %s (mode %s)", absPath.c_str(), FileModeStr[(int)mode]);
-	_openedFiles.remove(absPath);
+	if (--iter->value.handles == 0) {
+		_openedFiles.remove(absPath);
+	}
 }
 
 }

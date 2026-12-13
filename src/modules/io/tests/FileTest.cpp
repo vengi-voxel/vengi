@@ -18,6 +18,20 @@ TEST_F(FileTest, testGetPath) {
 	EXPECT_FALSE(file->exists());
 }
 
+TEST_F(FileTest, testOverlappingReads) {
+	const auto &fs = _testApp->filesystem();
+	const FilePtr first = fs->open("iotest.txt");
+	ASSERT_TRUE(first->validHandle());
+	const FilePtr second = fs->open(first->name(), FileMode::SysRead);
+	ASSERT_TRUE(second->validHandle());
+	const core::String data = first->load();
+	ASSERT_FALSE(data.empty());
+	first->close();
+	const FilePtr third = fs->open("iotest.txt");
+	EXPECT_EQ(data, second->load());
+	EXPECT_EQ(data, third->load());
+}
+
 TEST_F(FileTest, testLoad) {
 	io::Filesystem fs;
 	fs.init("test", "test");
