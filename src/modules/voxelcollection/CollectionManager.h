@@ -37,6 +37,11 @@ private:
 	core::String _downloading;
 	core::String _failedDownload;
 	VoxelFiles _downloads;
+	VoxelFiles _batch;
+	int _batchDone = 0;
+	int _batchFailed = 0;
+	void beginDownload(const VoxelFile &file, bool cachePreviews);
+	void nextDownload();
 	core::DynamicSet<core::String, 257, core::StringHash> _failedThumbnails;
 	core::DynamicSet<core::String, 257, core::StringHash> _downloadIds;
 	void addDownload(const VoxelFile &file);
@@ -83,6 +88,21 @@ public:
 		return _downloads;
 	}
 	void startDownload(const VoxelFile &file);
+	int collectionSize(const core::String &source) const;
+	bool downloadAll(const core::String &source);
+	void stopDownloads();
+	int batchTotal() const {
+		return (int)_batch.size();
+	}
+	int batchDone() const {
+		return _batchDone;
+	}
+	int batchFailed() const {
+		return _batchFailed;
+	}
+	const core::String &batchSource() const {
+		return _batch.empty() ? core::String::Empty : _batch.front().source;
+	}
 	const core::String &downloading() const {
 		return _downloading;
 	}

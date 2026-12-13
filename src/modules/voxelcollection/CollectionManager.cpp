@@ -105,6 +105,14 @@ bool CollectionManager::local() {
 	return true;
 }
 
+static bool isModelSidecar(const io::ArchivePtr &archive, const core::String &path) {
+	if (!core::string::endsWith(path, ".png", true)) {
+		return false;
+	}
+	const core::String model = core::string::stripExtension(path);
+	return voxelformat::isModelFormat(model) && archive->exists(model);
+}
+
 static VoxelCollection scanFolder(const io::ArchivePtr &archive, const core::String &dir, bool images) {
 	VoxelCollection collection;
 	core::DynamicArray<io::FilesystemEntry> entities;
@@ -117,6 +125,9 @@ static VoxelCollection scanFolder(const io::ArchivePtr &archive, const core::Str
 			continue;
 		}
 		if (!entry.isFile() || !(images ? io::isImage(entry.name) : io::isA(entry.name, voxelformat::voxelLoad()))) {
+			continue;
+		}
+		if (!images && isModelSidecar(archive, entry.fullPath)) {
 			continue;
 		}
 		VoxelFile file;
@@ -163,7 +174,7 @@ void CollectionManager::scanDownloads() {
 		_filesystem->list(root, entries, "", 32);
 		for (const auto &entry : entries) {
 			if (!entry.isFile() || !core::string::startsWith(entry.fullPath, root) ||
-				!io::isA(entry.name, voxelformat::voxelLoad())) {
+				!io::isA(entry.name, voxelformat::voxelLoad()) || isModelSidecar(_archive, entry.fullPath)) {
 				continue;
 			}
 			VoxelFile file;
@@ -181,27 +192,6 @@ void CollectionManager::addDownload(const VoxelFile &file) {
 	if (_downloadIds.insert(file.id())) {
 		_downloads.push_back(file);
 	}
-}
-
-void CollectionManager::startDownload(const VoxelFile &file) {
-	if (_download.valid() || file.downloaded) {
-		return;
-	}
-	_downloading = file.id();
-	_failedDownload.clear();
-	_download = app::async([archive = _archive, file]() {
-		VoxelFiles files;
-		if (io::isZipArchive(file.name)) {
-			Downloader downloader;
-			downloader.handleArchive(archive, file, files);
-		} else {
-			VoxelFile model = file;
-			if (download(archive, model)) {
-				files.push_back(model);
-			}
-		}
-		return files;
-	});
 }
 
 bool CollectionManager::online(bool force) {
@@ -265,29 +255,28 @@ static image::ImagePtr assetThumbnail(const io::ArchivePtr &archive, const Voxel
 	}
 	voxelformat::LoadContext ctx;
 	image = voxelformat::loadScreenshot(path, archive, ctx);
-	if (image && image->isLoaded()) {
-		return image;
-	}
-	io::FileDescription desc;
-	desc.set(path);
-	scenegraph::SceneGraph scene;
-	if (!voxelformat::loadFormat(desc, archive, scene, ctx)) {
-		return {};
-	}
-	// The CPU renderer can run on a worker without touching the editor's graphics context.
-	voxelutil::IsoRenderConfig config;
-	const voxel::Region &region = scene.sceneRegion();
-	if (!region.isValid()) {
-		return {};
-	}
-	if (region.getWidthInVoxels() + region.getDepthInVoxels() >= 2 * region.getHeightInVoxels()) {
-		config.imgW = 128;
-	} else {
-		config.imgH = 128;
-	}
-	image = scenegraph::renderIsometricImage(scene, config);
 	if (!image || !image->isLoaded()) {
-		return {};
+		io::FileDescription desc;
+		desc.set(path);
+		scenegraph::SceneGraph scene;
+		if (!voxelformat::loadFormat(desc, archive, scene, ctx)) {
+			return {};
+		}
+		// The CPU renderer can run on a worker without touching the editor's graphics context.
+		voxelutil::IsoRenderConfig config;
+		const voxel::Region &region = scene.sceneRegion();
+		if (!region.isValid()) {
+			return {};
+		}
+		if (region.getWidthInVoxels() + region.getDepthInVoxels() >= 2 * region.getHeightInVoxels()) {
+			config.imgW = 128;
+		} else {
+			config.imgH = 128;
+		}
+		image = scenegraph::renderIsometricImage(scene, config);
+		if (!image || !image->isLoaded()) {
+			return {};
+		}
 	}
 	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(cache));
 	if (!stream || !image::writePNG(image, *stream)) {
@@ -296,9 +285,84 @@ static image::ImagePtr assetThumbnail(const io::ArchivePtr &archive, const Voxel
 	return image;
 }
 
+void CollectionManager::startDownload(const VoxelFile &file) {
+	if (_download.valid() || !_batch.empty() || file.downloaded) {
+		return;
+	}
+	_batchFailed = 0;
+	_failedDownload.clear();
+	beginDownload(file, false);
+}
+
+int CollectionManager::collectionSize(const core::String &source) const {
+	// A resolved listing can take several update() calls to drain into the map.
+	if (source == LOCAL_SOURCE || !_newVoxelFiles->empty()) {
+		return 0;
+	}
+	const auto iter = _voxelFilesMap.find(source);
+	return iter == _voxelFilesMap.end() ? 0 : (int)iter->value.files.size();
+}
+
+bool CollectionManager::downloadAll(const core::String &source) {
+	if (_download.valid() || !_batch.empty() || collectionSize(source) == 0) {
+		return false;
+	}
+	// ZIP expansion, sorting and reloads can change the listing while downloading.
+	_batch = _voxelFilesMap.find(source)->value.files;
+	_batchDone = 0;
+	_batchFailed = 0;
+	_failedDownload.clear();
+	nextDownload();
+	return true;
+}
+
+void CollectionManager::stopDownloads() {
+	_batch.release();
+	_batchDone = 0;
+}
+
+void CollectionManager::nextDownload() {
+	if (_batch.empty() || _download.valid()) {
+		return;
+	}
+	const VoxelFile &file = _batch[_batchDone];
+	const core::String id = file.id();
+	for (const ThumbnailJob &job : _thumbnailJobs) {
+		if (job.result.valid() && job.id == id) {
+			return;
+		}
+	}
+	beginDownload(file, true);
+}
+
+void CollectionManager::beginDownload(const VoxelFile &file, bool cachePreviews) {
+	_downloading = file.id();
+	_download = app::async([archive = _archive, file, cachePreviews]() {
+		VoxelFiles files;
+		if (io::isZipArchive(file.name)) {
+			Downloader downloader;
+			downloader.handleArchive(archive, file, files);
+		} else {
+			VoxelFile model = file;
+			if (model.downloaded || download(archive, model)) {
+				files.push_back(model);
+			}
+		}
+		if (cachePreviews) {
+			// Cache offscreen previews on disk without retaining the whole collection on the GPU.
+			for (const VoxelFile &model : files) {
+				if (!archive->exists(model.thumbnailFile()) && !archive->exists(model.targetFile() + ".png")) {
+					assetThumbnail(archive, model);
+				}
+			}
+		}
+		return files;
+	});
+}
+
 void CollectionManager::loadThumbnail(const VoxelFile &file, bool retry) {
 	const core::String &id = file.id();
-	if (_texturePool->has(id) || (!file.downloaded && file.thumbnailUrl.empty())) {
+	if (id == _downloading || _texturePool->has(id) || (!file.downloaded && file.thumbnailUrl.empty())) {
 		return;
 	}
 	if (retry) {
@@ -400,6 +464,9 @@ void CollectionManager::update(double nowSeconds, int n) {
 		_download = {};
 		if (files.empty()) {
 			_failedDownload = _downloading;
+			if (!_batch.empty()) {
+				++_batchFailed;
+			}
 		}
 		for (const VoxelFile &file : files) {
 			addDownload(file);
@@ -410,6 +477,9 @@ void CollectionManager::update(double nowSeconds, int n) {
 			if (iter != _voxelFilesMap.end()) {
 				VoxelFiles &listing = iter->value.files;
 				for (size_t i = 0; i < listing.size(); ++i) {
+					if (listing[i].fullPath != files.front().fullPath && !io::isZipArchive(listing[i].name)) {
+						continue;
+					}
 					if (listing[i].id() != _downloading) {
 						continue;
 					}
@@ -427,6 +497,9 @@ void CollectionManager::update(double nowSeconds, int n) {
 			}
 		}
 		_downloading.clear();
+		if (!_batch.empty() && ++_batchDone == batchTotal()) {
+			_batch.release();
+		}
 	}
 	if (_catalog.ready()) {
 		const VoxelSources &sources = _catalog.get();
@@ -462,6 +535,8 @@ void CollectionManager::update(double nowSeconds, int n) {
 			_failedThumbnails.insert(job.id);
 		}
 	}
+
+	nextDownload();
 
 	VoxelFiles voxelFiles;
 	_newVoxelFiles->pop(voxelFiles, n);

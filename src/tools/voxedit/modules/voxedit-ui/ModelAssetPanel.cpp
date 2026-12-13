@@ -473,9 +473,8 @@ void ModelAssetPanel::results(ModelBrowserState &state, bool dock) {
 				continue;
 			}
 			if (!_collectionMgr->resolved(source)) {
-				ImGui::TextWrapped(
-					"%s",
-					_("Load the listing and available previews. Model files download only when you choose Download."));
+				ImGui::TextWrapped("%s", _("Load the listing and available previews. Choose Download for one model or "
+										   "Download all for the entire collection."));
 				if (ImGui::Button(_("Load collection"))) {
 					_collectionMgr->resolve(source);
 				}
@@ -694,7 +693,27 @@ void ModelAssetPanel::browser(ModelBrowserState &state, float reservedHeight, bo
 bool ModelAssetPanel::action(ModelBrowserState &state, bool dock) {
 	const File &file = state.selected;
 	const bool download = state.hasSelection() && !file.downloaded;
-	const bool busy = !_collectionMgr->downloading().empty();
+	const int total = _collectionMgr->batchTotal();
+	const bool busy = total > 0 || !_collectionMgr->downloading().empty();
+	if (state.online()) {
+		const int count = _collectionMgr->collectionSize(state.collection);
+		if (total > 0) {
+			const core::String stop = core::String::format(_("Stop (%i/%i)"), _collectionMgr->batchDone(), total);
+			if (ImGui::Button((stop + "###stopDownloads").c_str())) {
+				_collectionMgr->stopDownloads();
+			}
+			ImGui::TooltipText(_("Stop downloading %s after the current item"), _collectionMgr->batchSource().c_str());
+			ImGui::SameLine();
+		} else if (count > 0) {
+			const core::String all = core::String::format(_("Download all (%i)"), count);
+			if (ImGui::DisabledButton((all + "###downloadAll").c_str(), busy)) {
+				_collectionMgr->downloadAll(state.collection);
+			}
+			ImGui::TooltipTextUnformatted(
+				_("Download the entire collection, including filtered items, and cache previews."));
+			ImGui::SameLine();
+		}
+	}
 	const char *label = download			   ? (busy ? _("Downloading...") : _("Download"))
 						: dock				   ? (state.images() ? _("Import as plane") : _("Import model"))
 						: state.hasSelection() ? (state.images() ? _("Create from image") : _("Create from model"))
@@ -705,7 +724,7 @@ bool ModelAssetPanel::action(ModelBrowserState &state, bool dock) {
 	if (right > 0) {
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + right);
 	}
-	const bool enabled = (!dock || state.hasSelection()) && !(download && busy);
+	const bool enabled = (!dock || state.hasSelection()) && !(download && (busy || _collectionMgr->batchTotal() > 0));
 	const bool pressed = ImGui::DisabledButton(button.c_str(), !enabled);
 	if (!dock) {
 		ImGui::SetItemDefaultFocus();
@@ -719,7 +738,9 @@ bool ModelAssetPanel::action(ModelBrowserState &state, bool dock) {
 			state.error = file.image ? _("Failed to load image") : _("Failed to load model");
 		}
 	}
-	if (download && _collectionMgr->failedDownload() == file.id()) {
+	if (state.online() && _collectionMgr->batchFailed() > 0) {
+		ImGui::Text(_("%i downloads failed"), _collectionMgr->batchFailed());
+	} else if (download && _collectionMgr->failedDownload() == file.id()) {
 		ImGui::TextUnformatted(_("Download failed. Try again."));
 	} else if (!state.error.empty()) {
 		ImGui::TextUnformatted(state.error.c_str());
