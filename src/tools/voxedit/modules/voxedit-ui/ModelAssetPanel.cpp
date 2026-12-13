@@ -382,12 +382,14 @@ void ModelAssetPanel::card(ModelBrowserState &state, const File &file, float wid
 	const float y = pos.y + pad;
 	const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
 	const ImU32 muted = ImGui::GetColorU32(ImGuiCol_Text, 0.72f);
-	if (const video::TexturePtr &texture = thumbnail(file)) {
+	const video::TexturePtr texture = thumbnail(file);
+	const ImTextureID textureId = texture ? ImGui::toImTextureID(texture->handle()) : ImTextureID_Invalid;
+	if (textureId != ImTextureID_Invalid) {
 		const float scale = side / core_max(texture->width(), texture->height());
 		const float w = texture->width() * scale;
 		const float h = texture->height() * scale;
 		const ImVec2 start(x + (side - w) * 0.5f, y + (side - h) * 0.5f);
-		draw->AddImage(texture->handle(), start, ImVec2(start.x + w, start.y + h));
+		draw->AddImage(textureId, start, ImVec2(start.x + w, start.y + h));
 	} else {
 		draw->AddText(ImVec2(x + (side - line) * 0.5f, y + (side - line) * 0.5f), muted,
 					  file.image ? ICON_LC_IMAGE : ICON_LC_BOX);
