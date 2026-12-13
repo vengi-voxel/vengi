@@ -20,6 +20,7 @@ void BuildPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK_RETV(setVoxel(_sceneMgr, model, math::Vec3i(1), voxel::createVoxel(voxel::VoxelType::Generic, 1)), false);
 		IM_CHECK_RETV(ensurePanelVisible(ctx, "View/Build", cfg::VoxEditShowBuild), false);
 		IM_CHECK_RETV(focusWindow(ctx, TITLE_BUILD), false);
+		IM_CHECK_RETV(waitForSceneJob(ctx, _sceneMgr), false);
 		ctx->Yield();
 		IM_CHECK_RETV(_renderer.voxelCount() == 1, false);
 		return true;
@@ -52,6 +53,29 @@ void BuildPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->MenuClick("Camera/Fit to model");
 		IM_CHECK(_cameraInitialized);
 		IM_CHECK_LT(_distance, 80.0f);
+	};
+
+	IM_REGISTER_TEST(engine, testCategory(), "cancel and retry build preview")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareBuildPanel(ctx));
+
+		auto *model = _sceneMgr->sceneGraphModelNodeByUUID(_sceneMgr->activeNodeUUID());
+		IM_CHECK(model != nullptr);
+		IM_CHECK(setVoxel(_sceneMgr, model, math::Vec3i(2), voxel::createVoxel(voxel::VoxelType::Generic, 1)));
+		updatePreview();
+		IM_CHECK(_sceneMgr->isBuildViewJobRunning());
+		IM_CHECK(_sceneMgr->cancelSceneJob());
+		IM_CHECK(waitForSceneJob(ctx, _sceneMgr));
+		ctx->Yield();
+		IM_CHECK(!_extracting);
+		IM_CHECK_EQ(_renderer.voxelCount(), 1);
+		IM_CHECK(ctx->ItemExists("Retry build preview"));
+
+		ctx->ItemClick("Retry build preview");
+		ctx->Yield();
+		IM_CHECK(waitForSceneJob(ctx, _sceneMgr));
+		ctx->Yield();
+		IM_CHECK_EQ(_renderer.voxelCount(), 2);
+		IM_CHECK(!ctx->ItemExists("Retry build preview"));
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "export video dialog")->TestFunc = [=](ImGuiTestContext *ctx) {

@@ -7,6 +7,9 @@
 #include "app/I18NMarkers.h"
 #include "core/ArrayLength.h"
 #include "core/String.h"
+#include "core/collection/DynamicArray.h"
+#include "math/AABB.h"
+#include "math/Vec4f.h"
 #include <stdint.h>
 
 namespace voxelrender {
@@ -14,6 +17,17 @@ namespace buildview {
 
 /** Soft cap on instanced bricks (power of two). */
 static constexpr int MaxVoxels = 262144;
+
+struct Instance {
+	math::Vec4f center;
+	math::Vec4f color;
+};
+
+struct Preview {
+	core::DynamicArray<Instance> instances;
+	math::AABB<float> bounds;
+	bool truncated = false;
+};
 
 /** Normalized timeline pause before the first brick starts falling. */
 static constexpr float LeadIn = 0.05f;

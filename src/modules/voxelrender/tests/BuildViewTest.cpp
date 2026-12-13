@@ -3,12 +3,47 @@
  */
 
 #include "app/tests/AbstractTest.h"
-#include "voxelrender/BuildView.h"
+#include "core/SharedProgress.h"
 #include "math/Scalar.h"
+#include "voxelrender/BuildView.h"
+#include "voxelrender/BuildViewRenderer.h"
 
 namespace voxelrender {
 
 class BuildViewTest : public app::AbstractTest {};
+
+TEST_F(BuildViewTest, testPrepareLargePreview) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	auto *volume = new voxel::RawVolume(voxel::Region(0, 0, 0, 63, 63, 64));
+	volume->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	model.setVolume(volume);
+	ASSERT_NE(scene.emplace(core::move(model)), InvalidNodeId);
+
+	const auto sources = BuildViewRenderer::snapshot(scene, 0);
+	ASSERT_TRUE(sources);
+	volume->clear();
+	core::SharedProgress progress;
+	const auto preview = BuildViewRenderer::prepare(*sources.get(), progress);
+	ASSERT_TRUE(preview);
+	ASSERT_EQ(preview->instances.size(), (size_t)buildview::MaxVoxels);
+	EXPECT_TRUE(preview->truncated);
+	EXPECT_EQ(preview->instances.front().center, math::Vec4f(0.5f, 0.5f, 0.5f, 1.0f));
+	EXPECT_EQ(preview->instances[1].center, math::Vec4f(0.5f, 0.5f, 1.5f, 1.0f));
+	EXPECT_EQ(preview->instances[64].center, math::Vec4f(1.5f, 0.5f, 0.5f, 1.0f));
+	EXPECT_EQ(preview->instances.back().center, math::Vec4f(63.5f, 63.5f, 63.5f, 1.0f));
+	EXPECT_FLOAT_EQ(progress.progress(), 1.0f);
+
+	struct CancelDuringExtraction : core::SharedProgress {
+		void setProgress(float value) override {
+			core::SharedProgress::setProgress(value);
+			cancel();
+		}
+	} cancelled;
+	EXPECT_FALSE(BuildViewRenderer::prepare(*sources.get(), cancelled));
+	EXPECT_GT(cancelled.progress(), 0.0f);
+	EXPECT_LT(cancelled.progress(), 0.85f);
+}
 
 TEST_F(BuildViewTest, testHashDeterministic) {
 	EXPECT_GE(buildview::hash01(0), 0.0f);

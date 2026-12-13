@@ -13,6 +13,7 @@
 #include "scenegraph/SceneGraphAnimation.h"
 #include "voxel/Region.h"
 #include "voxel/Voxel.h"
+#include "voxelrender/BuildView.h"
 #include <stdint.h>
 #include "math/Vec3i.h"
 
@@ -41,6 +42,7 @@ enum class SceneJobType : uint8_t {
 	ColorToModel,
 	SplatMerge,
 	ImportOSM,
+	BuildView,
 	Max
 };
 
@@ -144,6 +146,7 @@ struct SceneJobResult {
 	core::DynamicArray<SceneJobVolumeResult> volumes;
 	core::DynamicArray<SceneJobNewNode> newNodes;
 	core::SharedPtr<scenegraph::SceneGraph> importedScene;
+	core::SharedPtr<voxelrender::buildview::Preview> buildPreview;
 	bool removeSourceNode = false;
 	bool success = false;
 	core::String error;

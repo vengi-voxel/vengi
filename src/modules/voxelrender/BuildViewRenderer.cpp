@@ -4,8 +4,11 @@
 
 #include "BuildViewRenderer.h"
 #include "color/ColorUtil.h"
+#include "core/Algorithm.h"
 #include "core/Log.h"
 #include "core/TraceScoped.h"
+#include "core/collection/Buffer.h"
+#include "core/collection/DynamicMap.h"
 #include "math/Mat4f.h"
 #include "math/Scalar.h"
 #include "palette/Palette.h"
@@ -18,6 +21,8 @@
 #include "voxelutil/VolumeVisitor.h"
 
 namespace voxelrender {
+
+using buildview::Instance;
 
 BuildViewRenderer::BuildViewRenderer() : _shader(shader::BuildviewShader::getInstance()) {
 }
@@ -114,108 +119,186 @@ bool BuildViewRenderer::init() {
 }
 
 void BuildViewRenderer::shutdown() {
-	_instances.clear();
-	_hasBounds = false;
+	_preview = {};
 	_buffer.shutdown();
 	_uniforms.shutdown();
 	if (_initialized) {
 		_shader.shutdown();
 	}
 	_initialized = false;
-	_truncated = false;
 	_meshVertices = -1;
 	_meshIndices = -1;
 	_instancesBuffer = -1;
 	_indexCount = 0;
 }
 
-bool BuildViewRenderer::uploadInstances() {
-	if (_instances.empty()) {
-		return true;
-	}
-	return _buffer.update(_instancesBuffer, _instances.data(), _instances.size() * sizeof(Instance), true);
-}
-
-bool BuildViewRenderer::extract(const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frame) {
-	core_trace_scoped(BuildViewExtract);
-	_instances.clear();
-	_truncated = false;
-	_hasBounds = false;
-
-	_instances.reserve(4096);
-	for (const auto &e : sceneGraph.nodes()) {
-		const scenegraph::SceneGraphNode &node = e->value;
+static BuildViewRenderer::Sources collectSources(const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frame) {
+	BuildViewRenderer::Sources sources;
+	for (const auto &entry : sceneGraph.nodes()) {
+		const scenegraph::SceneGraphNode &node = entry->value;
 		if (!node.isAnyModelNode() || !sceneGraph.visibleForFrame(node, frame)) {
 			continue;
 		}
-		const voxel::RawVolume *volume = sceneGraph.resolveVolume(node);
-		if (volume == nullptr) {
-			continue;
+		if (const voxel::RawVolume *volume = sceneGraph.resolveVolume(node)) {
+			sources.push_back({volume, sceneGraph.worldMatrix(node, frame), sceneGraph.resolvePalette(node), {}});
 		}
-		const palette::Palette &palette = sceneGraph.resolvePalette(node);
-		const math::Mat4f world = sceneGraph.worldMatrix(node, frame);
-		voxelutil::visitVolume(
-			*volume,
-			[&](int x, int y, int z, const voxel::Voxel &voxel) -> bool {
-				if ((int)_instances.size() >= buildview::MaxVoxels) {
-					_truncated = true;
-					return true;
-				}
-				const math::Vec4f worldPos =
-					world * math::Vec4f((float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f, 1.0f);
-				Instance instance;
-				instance.center = math::Vec4f(worldPos.x, worldPos.y, worldPos.z, 1.0f);
-				instance.color = color::fromRGBA(palette.color(voxel.getColor()));
-				_instances.push_back(instance);
-				const math::Vec3f p(worldPos.x, worldPos.y, worldPos.z);
-				if (!_hasBounds) {
-					_bounds = math::AABB<float>(p, p);
-					_hasBounds = true;
-				} else {
-					_bounds.accumulate(p);
-				}
-				return false;
-			},
-			voxelutil::VisitSolid());
-		if (_truncated) {
+	}
+	return sources;
+}
+
+core::SharedPtr<BuildViewRenderer::Sources> BuildViewRenderer::snapshot(const scenegraph::SceneGraph &sceneGraph,
+																	  scenegraph::FrameIndex frame) {
+	auto sources = core::make_shared<Sources>(collectSources(sceneGraph, frame));
+	core::DynamicMap<const voxel::RawVolume *, core::SharedPtr<voxel::RawVolume>> copies;
+	for (Source &source : *sources.get()) {
+		auto copy = copies.find(source.volume);
+		if (copy == copies.end()) {
+			auto snapshot = core::make_shared<voxel::RawVolume>(*source.volume);
+			if (!snapshot->isContiguous() && !snapshot->isSparse()) {
+				return {};
+			}
+			copies.put(source.volume, snapshot);
+			source.ownedVolume = core::move(snapshot);
+		} else {
+			source.ownedVolume = copy->value;
+		}
+		source.volume = source.ownedVolume.get();
+	}
+	return sources;
+}
+
+core::SharedPtr<buildview::Preview> BuildViewRenderer::prepare(const Sources &sources, core::IProgress &progress) {
+	core_trace_scoped(BuildViewExtract);
+	auto preview = core::make_shared<buildview::Preview>();
+	preview->instances.reserve(4096);
+	core::ProgressRange extraction(progress, 0.0f, 0.85f);
+	core::StepProgress steps(extraction, (int)sources.size());
+	int sourceIndex = 0;
+	for (const Source &source : sources) {
+		const voxel::Region &region = source.volume->region();
+		const math::Vec3i mins = region.getLowerCorner();
+		const math::Vec3i maxs = region.getUpperCorner();
+		const auto append = [&](int x, int y, int z, const voxel::Voxel &voxel) {
+			if ((int)preview->instances.size() >= buildview::MaxVoxels) {
+				preview->truncated = true;
+				return true;
+			}
+			const math::Vec4f worldPos =
+				source.world * math::Vec4f((float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f, 1.0f);
+			const math::Vec3f center(worldPos);
+			if (preview->instances.empty()) {
+				preview->bounds = math::AABB<float>(center, center);
+			} else {
+				preview->bounds.accumulate(center);
+			}
+			if (preview->instances.size() == preview->instances.capacity()) {
+				preview->instances.reserve(core_min(preview->instances.capacity() * 2, (size_t)buildview::MaxVoxels));
+			}
+			preview->instances.push_back({math::Vec4f(center, 1.0f), color::fromRGBA(source.palette.color(voxel.getColor()))});
+			return false;
+		};
+
+		// Check cancellation even while scanning empty slices.
+		for (int64_t z = mins.z; z <= maxs.z && !preview->truncated; z += 16) {
+			if (progress.cancelled()) {
+				return {};
+			}
+			const int last = (int)core_min(z + 15, (int64_t)maxs.z);
+			const voxel::Region slices(math::Vec3i(mins.x, mins.y, (int)z), math::Vec3i(maxs.x, maxs.y, last));
+			voxelutil::visitVolume(*source.volume, slices, append, voxelutil::VisitSolid());
+			steps.report(sourceIndex, (float)((int64_t)last - mins.z + 1) / (float)region.getDepthInVoxels());
+		}
+		if (preview->truncated) {
 			break;
 		}
+		++sourceIndex;
 	}
 
-	if (_instances.size() > 1) {
-		// DynamicArray::sort comparator is true when lhs > rhs (ascending).
-		_instances.sort([](const Instance &a, const Instance &b) {
-			if (a.center.y != b.center.y) {
-				return a.center.y > b.center.y;
-			}
-			if (a.center.x != b.center.x) {
-				return a.center.x > b.center.x;
-			}
-			return a.center.z > b.center.z;
-		});
+	if (progress.cancelled()) {
+		return {};
 	}
+	progress.setProgress(0.85f);
+	if (preview->instances.size() > 1) {
+		const auto &instances = preview->instances;
+		core::Buffer<size_t> order(instances.size());
+		for (size_t i = 0; i < order.size(); ++i) {
+			order[i] = i;
+		}
+		const auto less = [&instances](size_t lhs, size_t rhs) {
+			const math::Vec4f &a = instances[lhs].center;
+			const math::Vec4f &b = instances[rhs].center;
+			if (a.y != b.y) {
+				return a.y < b.y;
+			}
+			if (a.x != b.x) {
+				return a.x < b.x;
+			}
+			if (a.z != b.z) {
+				return a.z < b.z;
+			}
+			// Overlapping voxels retain their extraction order.
+			return lhs < rhs;
+		};
 
-	if (!uploadInstances()) {
+		constexpr size_t chunkSize = 4096;
+		for (size_t start = 0; start < order.size(); start += chunkSize) {
+			if (progress.cancelled()) {
+				return {};
+			}
+			core::sort(order.begin() + start, order.begin() + core_min(start + chunkSize, order.size()), less);
+		}
+		for (size_t width = chunkSize; width < order.size(); width *= 2) {
+			for (size_t start = 0; start + width < order.size(); start += width * 2) {
+				if (progress.cancelled()) {
+					return {};
+				}
+				core::inplace_merge(order.begin() + start, order.begin() + start + width,
+									order.begin() + core_min(start + width * 2, order.size()), less);
+			}
+		}
+
+		core::DynamicArray<Instance> sorted;
+		sorted.reserve(order.size());
+		for (const size_t index : order) {
+			sorted.push_back(instances[index]);
+		}
+		preview->instances = core::move(sorted);
+	}
+	if (progress.cancelled()) {
+		return {};
+	}
+	progress.setProgress(1.0f);
+	return preview;
+}
+
+bool BuildViewRenderer::upload(buildview::Preview &&preview) {
+	if (!preview.instances.empty() &&
+		!_buffer.update(_instancesBuffer, preview.instances.data(), preview.instances.size() * sizeof(Instance), true)) {
 		Log::error("Failed to upload build view instances");
-		_instances.clear();
 		return false;
 	}
-	return !_instances.empty();
+	_preview = core::move(preview);
+	return true;
+}
+
+bool BuildViewRenderer::extract(const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frame) {
+	auto preview = prepare(collectSources(sceneGraph, frame), core::NullProgress::get());
+	return preview && upload(core::move(*preview.get())) && voxelCount() > 0;
 }
 
 void BuildViewRenderer::render(const video::Camera &camera, float progress, float bounce,
 							   buildview::BuildMode mode) {
 	core_trace_scoped(BuildViewRender);
-	if (!_initialized || _instances.empty()) {
+	if (!_initialized || _preview.instances.empty()) {
 		return;
 	}
-	const int voxels = (int)_instances.size();
+	const int voxels = (int)_preview.instances.size();
 	const int visible = buildview::visibleCount(progress, voxels);
 	if (visible <= 0) {
 		return;
 	}
 
-	const math::Vec3f extents = _hasBounds ? _bounds.getWidth() : math::Vec3f(1.0f);
+	const math::Vec3f extents = _preview.bounds.getWidth();
 	const float dropScale = math::max(4.0f, math::max(extents.x, math::max(extents.y, extents.z)) * 0.35f);
 	const float modeValue = (float)math::clamp((int)mode, 0, (int)buildview::BuildMode::Max - 1);
 

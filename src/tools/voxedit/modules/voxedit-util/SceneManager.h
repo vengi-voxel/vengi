@@ -157,6 +157,7 @@ protected:
 	SceneJobType _sceneJobType = SceneJobType::None;
 	core::String _sceneJobText;
 	core::SharedProgress _sceneJobProgress;
+	core::SharedPtr<voxelrender::buildview::Preview> _buildPreview;
 	core::TimeProviderPtr _timeProvider;
 	SceneRendererPtr _sceneRenderer;
 	Modifier *_modifier = nullptr;
@@ -745,6 +746,9 @@ public:
 	bool isCommandRunning() const;
 	bool isSceneJobRunning() const;
 	bool isOSMImportRunning() const;
+	bool isBuildViewJobRunning() const;
+	bool startBuildViewJob();
+	core::SharedPtr<voxelrender::buildview::Preview> takeBuildViewPreview();
 	const core::String &sceneJobText() const;
 	/**
 	 * @brief Normalized scene-job progress in [0, 1] while @c isSceneJobRunning() is true.

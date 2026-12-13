@@ -42,6 +42,9 @@ private:
 	float _progress = 0.0f;
 	double _lastFrame = 0.0;
 	uint64_t _sceneStamp = 0;
+	scenegraph::FrameIndex _requestedFrame = -1;
+	bool _extracting = false;
+	bool _retryBuild = false;
 	bool _playing = true;
 	bool _loop = true;
 	bool _hovered = false;
@@ -50,7 +53,7 @@ private:
 	bool _initialized = false;
 
 	uint64_t sceneContentStamp() const;
-	void ensureExtracted(const scenegraph::SceneGraph &sceneGraph);
+	void updatePreview();
 	void resetCameraToBounds();
 	void updatePlayback(double nowSeconds);
 	void exportVideo();
@@ -62,7 +65,7 @@ public:
 	BuildPanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr);
 	bool init();
 	void shutdown();
-	void update(const char *id, const scenegraph::SceneGraph &sceneGraph);
+	void update(const char *id);
 	bool isHovered() const {
 		return _hovered;
 	}

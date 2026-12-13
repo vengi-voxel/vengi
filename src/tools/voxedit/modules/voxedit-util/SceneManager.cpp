@@ -10,6 +10,7 @@
 #include "voxedit-util/AddNodePreview.h"
 #include "voxedit-util/ShadingMode.h"
 #include "sound/SoundManager.h"
+#include "voxelrender/BuildViewRenderer.h"
 #include "voxelrender/CameraMovement.h"
 
 #include "app/Async.h"
@@ -6265,6 +6266,36 @@ bool SceneManager::isOSMImportRunning() const {
 	return _sceneJobType == SceneJobType::ImportOSM;
 }
 
+bool SceneManager::isBuildViewJobRunning() const {
+	return _sceneJobType == SceneJobType::BuildView;
+}
+
+bool SceneManager::startBuildViewJob() {
+	if (isSceneJobRunning() || isLoading()) {
+		return false;
+	}
+	_buildPreview = nullptr;
+	auto sources = voxelrender::BuildViewRenderer::snapshot(_modifier->renderSceneGraph(), currentFrame());
+	if (!sources) {
+		return false;
+	}
+	const core::UUID root = _sceneGraph.root().uuid();
+	core::SharedProgress *progress = &_sceneJobProgress;
+	auto future = app::async([sources, root, progress]() {
+		SceneJobResult result;
+		result.type = SceneJobType::BuildView;
+		result.nodeUUID = root;
+		result.buildPreview = voxelrender::BuildViewRenderer::prepare(*sources.get(), *progress);
+		result.success = result.buildPreview != nullptr;
+		return result;
+	});
+	return startActiveSceneJob(SceneJobType::BuildView, voxedit::sceneJobText(SceneJobType::BuildView), core::move(future));
+}
+
+core::SharedPtr<voxelrender::buildview::Preview> SceneManager::takeBuildViewPreview() {
+	return core::move(_buildPreview);
+}
+
 const core::String &SceneManager::sceneJobText() const {
 	return _sceneJobText;
 }
@@ -6359,6 +6390,7 @@ bool SceneManager::startSceneJob(SceneJobRequest &&request) {
 	case SceneJobType::SplatMerge:
 		return startSplatMergeSceneJob(request.nodeUUID, request.text);
 	case SceneJobType::ImportOSM:
+	case SceneJobType::BuildView:
 	case SceneJobType::None:
 	case SceneJobType::Max:
 		break;
@@ -6510,6 +6542,12 @@ bool SceneManager::applySceneJobResult(SceneJobResult &&result) {
 			return false;
 		}
 		return importSceneGraph(*result.importedScene.get(), "OpenStreetMap");
+	case SceneJobType::BuildView:
+		if (result.nodeUUID != _sceneGraph.root().uuid()) {
+			return false;
+		}
+		_buildPreview = core::move(result.buildPreview);
+		return true;
 	case SceneJobType::None:
 	case SceneJobType::Max:
 		break;

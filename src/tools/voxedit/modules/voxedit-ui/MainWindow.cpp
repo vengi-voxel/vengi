@@ -375,7 +375,7 @@ void MainWindow::mainWidget(double nowSeconds, ImGuiID dockSpace) {
 		active->renderHud();
 	}
 	_renderPanel.update(TITLE_RENDER, _sceneMgr->sceneGraph());
-	_buildPanel.update(TITLE_BUILD, _sceneMgr->sceneGraph());
+	_buildPanel.update(TITLE_BUILD);
 	if (const ImGuiDockNode *dock = ImGui::DockBuilderGetCentralNode(dockSpace)) {
 		ImGui::SetNextWindowDockID(dock->ID, ImGuiCond_FirstUseEver);
 	}

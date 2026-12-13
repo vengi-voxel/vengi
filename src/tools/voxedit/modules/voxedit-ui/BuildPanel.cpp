@@ -5,6 +5,7 @@
 #include "BuildPanel.h"
 #include "app/App.h"
 #include "color/Color.h"
+#include "core/Hash.h"
 #include "core/Log.h"
 #include "core/TraceScoped.h"
 #include "core/Var.h"
@@ -73,7 +74,7 @@ uint64_t BuildPanel::sceneContentStamp() const {
 	if (revision != 0u) {
 		stamp ^= revision + 0x9e3779b97f4a7c15ull + (stamp << 6u) + (stamp >> 2u);
 	}
-	stamp ^= (uint64_t)_sceneMgr->currentFrame() + 0x9e3779b97f4a7c15ull;
+	stamp ^= core::hash(_sceneMgr->sceneGraph().activeAnimation().c_str()) + 0x9e3779b97f4a7c15ull;
 	return stamp;
 }
 
@@ -89,19 +90,30 @@ void BuildPanel::resetCameraToBounds() {
 	_cameraInitialized = true;
 }
 
-void BuildPanel::ensureExtracted(const scenegraph::SceneGraph &sceneGraph) {
+void BuildPanel::updatePreview() {
 	if (_sceneMgr->isLoading()) {
 		return;
 	}
 	const uint64_t stamp = sceneContentStamp();
-	if (stamp == _sceneStamp && _renderer.voxelCount() > 0) {
+	const scenegraph::FrameIndex frame = _sceneMgr->currentFrame();
+	if (_extracting && !_sceneMgr->isBuildViewJobRunning()) {
+		_extracting = false;
+		auto preview = _sceneMgr->takeBuildViewPreview();
+		if (stamp == _sceneStamp) {
+			_retryBuild = !preview || !_renderer.upload(core::move(*preview.get()));
+			if (!_retryBuild && !_cameraInitialized) {
+				resetCameraToBounds();
+			}
+		}
+	}
+	if (_sceneMgr->isSceneJobRunning()) {
 		return;
 	}
-	_sceneStamp = stamp;
-	const scenegraph::SceneGraph &source = _sceneMgr->modifier().renderSceneGraph();
-	_renderer.extract(source, _sceneMgr->currentFrame());
-	if (!_cameraInitialized) {
-		resetCameraToBounds();
+	if (stamp != _sceneStamp || (!_retryBuild && frame != _requestedFrame)) {
+		_sceneStamp = stamp;
+		_requestedFrame = frame;
+		_extracting = _sceneMgr->startBuildViewJob();
+		_retryBuild = !_extracting;
 	}
 }
 
@@ -188,10 +200,21 @@ void BuildPanel::renderMenuBar() {
 		}
 		ImGui::EndMenu();
 	}
-	if (ImGui::IconMenuItem(ICON_LC_CLAPPERBOARD, _("Export video..."))) {
+	if (ImGui::IconMenuItem(ICON_LC_CLAPPERBOARD, _("Export video..."), nullptr, false, !_extracting && !_retryBuild)) {
 		exportVideo();
 	}
 	ImGui::EndMenuBar();
+
+	if (_extracting) {
+		ImGui::ProgressBar(_sceneMgr->sceneJobProgress(), ImVec2(-1.0f, 0.0f),
+						   _sceneMgr->sceneJobProgressText().c_str());
+		if (ImGui::Button(_("Cancel"))) {
+			_sceneMgr->cancelSceneJob();
+		}
+	} else if (_retryBuild && ImGui::Button(_("Retry build preview"))) {
+		_retryBuild = false;
+		_requestedFrame = -1;
+	}
 
 	ImGui::Text("%s: %i", _("Voxels"), _renderer.voxelCount());
 	ImGui::SameLine();
@@ -273,7 +296,7 @@ void BuildPanel::updateCameraInput() {
 	}
 }
 
-void BuildPanel::update(const char *id, const scenegraph::SceneGraph &sceneGraph) {
+void BuildPanel::update(const char *id) {
 	core_trace_scoped(BuildPanel);
 	static ui::ScopedPanel panel(cfg::VoxEditShowBuild);
 	const core::String &title = makeTitle(ICON_LC_BRICK_WALL, _("Build"), id);
@@ -289,7 +312,7 @@ void BuildPanel::update(const char *id, const scenegraph::SceneGraph &sceneGraph
 		return;
 	}
 
-	ensureExtracted(sceneGraph);
+	updatePreview();
 	updatePlayback(_app->nowSeconds());
 	renderMenuBar();
 	renderCanvas();
