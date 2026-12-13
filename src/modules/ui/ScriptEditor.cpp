@@ -10,7 +10,7 @@
 #include <SDL3/SDL_keyboard.h>
 
 // Use the backend's key mapping for the current keyboard layout.
-ImGuiKey ImGui_ImplSDL3_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode);
+ImGuiKey ImGui_ImplSDL3_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode, SDL_Keymod mods);
 
 namespace ui {
 
@@ -18,7 +18,9 @@ static bool zoomKeyPressed(SDL_Keycode symbol, ImGuiKey fallback, ImGuiKey keypa
 	if (ImGui::IsKeyPressed(fallback) || ImGui::IsKeyPressed(keypad)) {
 		return true;
 	}
-	const ImGuiKey key = ImGui_ImplSDL3_KeyEventToImGuiKey(symbol, SDL_GetScancodeFromKey(symbol, nullptr));
+	SDL_Keymod mods = SDL_KMOD_NONE;
+	const SDL_Scancode scancode = SDL_GetScancodeFromKey(symbol, &mods);
+	const ImGuiKey key = ImGui_ImplSDL3_KeyEventToImGuiKey(symbol, scancode, mods);
 	return key != ImGuiKey_None && ImGui::IsKeyPressed(key);
 }
 
