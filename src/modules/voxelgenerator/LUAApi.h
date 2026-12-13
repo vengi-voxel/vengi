@@ -190,16 +190,7 @@ const char *luaVoxel_globalnoise();
 using scenegraph::luaVoxel_globaldirtyregions;
 using scenegraph::luaVoxel_globalscenegraph;
 
-/**
- * @brief Push a scene graph node as userdata onto the Lua stack
- * @return number of values pushed (1 on success, 0 on failure)
- */
 using scenegraph::luaVoxel_pushscenegraphnode;
-
-/**
- * @brief Push a region as userdata onto the Lua stack (with __gc)
- * @return number of values pushed (1 on success, 0 on failure)
- */
 using scenegraph::luaVoxel_pushregion;
 
 inline auto scriptCompleter(const io::FilesystemPtr &filesystem) {

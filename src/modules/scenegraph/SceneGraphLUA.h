@@ -120,9 +120,19 @@ SceneGraph *luaVoxel_scenegraph(lua_State *s);
 
 bool luaVoxel_isregion(lua_State *s, int n);
 voxel::Region *luaVoxel_toregion(lua_State *s, int n);
+
+/**
+ * @brief Push a region as userdata onto the Lua stack (with __gc)
+ * @return number of values pushed (1 on success, 0 on failure)
+ */
 int luaVoxel_pushregion(lua_State *s, const voxel::Region &region);
 
 LuaSceneGraphNode *luaVoxel_toscenegraphnode(lua_State *s, int n);
+
+/**
+ * @brief Push a scene graph node as userdata onto the Lua stack
+ * @return number of values pushed (1 on success, 0 on failure)
+ */
 int luaVoxel_pushscenegraphnode(lua_State *s, SceneGraphNode &node);
 
 bool luaVoxel_ispalette(lua_State *s, int n);
