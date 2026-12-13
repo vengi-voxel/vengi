@@ -175,6 +175,8 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->MenuClick("File/New");
 		ctx->Yield();
 		ctx->SetRef(POPUP_TITLE_NEW_SCENE);
+		IM_CHECK_EQ(_newSceneBrowser.localSource, (int)ModelBrowserState::Templates);
+		IM_CHECK(!_newSceneBrowser.hasSelection());
 		IM_CHECK(ctx->ItemExists("##Width"));
 		IM_CHECK(!ctx->ItemExists("##X"));
 		ctx->ItemClick("###Position");

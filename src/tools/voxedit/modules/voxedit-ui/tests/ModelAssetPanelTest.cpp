@@ -41,7 +41,8 @@ void ModelAssetPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const core::String original = _collectionMgr->localDir();
 		const core::String root = _app->filesystem()->homeWritePath("browser-folders");
 		const core::String birds = root + "/Animals/Birds";
-		IM_CHECK(io::Filesystem::sysIsReadableDir(birds) || io::Filesystem::sysCreateDir(birds));
+		const core::String owls = birds + "/Owls";
+		IM_CHECK(io::Filesystem::sysIsReadableDir(owls) || io::Filesystem::sysCreateDir(owls));
 		const core::String sibling = root + "/Plants";
 		IM_CHECK(io::Filesystem::sysIsReadableDir(sibling) || io::Filesystem::sysCreateDir(sibling));
 		_collectionMgr->setLocalDir(root);
@@ -57,7 +58,10 @@ void ModelAssetPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->ItemClick("**/###Birds");
 		IM_CHECK(_state.subdir == "Animals/Birds");
 		IM_CHECK(_collectionMgr->localDir() == root);
-		ctx->ItemClick("###Up");
+		ctx->ItemClick("**/###Owls");
+		IM_CHECK(_state.subdir == "Animals/Birds/Owls");
+		IM_CHECK(!ctx->ItemExists("**/browser-folders"));
+		ctx->ItemClick("**/Animals");
 		IM_CHECK(_state.subdir == "Animals");
 		ctx->ItemClick("###Up");
 		IM_CHECK(_state.subdir.empty());
@@ -66,6 +70,11 @@ void ModelAssetPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(_state.baseDir == root);
 		ctx->ItemClick("**/###Plants");
 		IM_CHECK(_state.subdir == "Plants");
+		ctx->ItemClick("###assetRoot");
+		ctx->Yield(2);
+		IM_CHECK(_state.subdir.empty());
+		IM_CHECK(!ctx->ItemExists("###assetRoot"));
+		ctx->ItemClick("**/###Plants");
 		_collectionMgr->setLocalDir(birds);
 		ctx->Yield(2);
 		IM_CHECK(_state.subdir.empty());

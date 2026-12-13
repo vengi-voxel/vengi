@@ -645,9 +645,8 @@ void MainWindow::popupNewScene() {
 		if (sceneDimensions(_modelNodeSettings.size, true)) {
 			_modelNodeSettings.checkMaxVoxels();
 		}
-		if (ImGui::IconButton(_showPosition ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_RIGHT, _("Position"))) {
-			_showPosition = !_showPosition;
-		}
+		ImGui::SetNextItemOpen(_showPosition, ImGuiCond_Always);
+		_showPosition = ImGui::IconCollapsingHeader(ICON_LC_MOVE, _("Position"));
 		if (_showPosition) {
 			sceneDimensions(_modelNodeSettings.position, false);
 		}
@@ -790,6 +789,7 @@ void MainWindow::registerPopups() {
 	}
 	if (_popupNewScene) {
 		_newSceneBrowser = {};
+		_newSceneBrowser.localSource = ModelBrowserState::Templates;
 		_showPosition = false;
 		ImGui::OpenPopup(POPUP_TITLE_NEW_SCENE);
 		_popupNewScene = false;

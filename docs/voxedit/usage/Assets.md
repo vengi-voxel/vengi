@@ -4,13 +4,13 @@
 
 ## On this device
 
-Use **Choose folder** to set the base folder for both views. The path below the toolbar shows which folder you are browsing. Subfolders appear first, followed by local models, downloads and bundled templates. Click a folder to browse its contents. **Up** takes you back one level, up to the base folder. Each view remembers its own location. Refresh rescans the current folder.
+Use **Choose folder** to set the base folder for both views. Hover over **Choose folder** to see the base path. Click any folder in the breadcrumbs to jump to it, or use the home icon to return to the base folder. Subfolders appear first, followed by local models, downloads and bundled templates. Click a folder to browse its contents. **Up** takes you back one level, up to the base folder. Each view remembers its own location. Refresh rescans the current folder.
 
 Visible models get previews automatically. VoxEdit uses existing images or embedded previews first. For local and downloaded models without a preview, it generates one in the background and caches it in the application data directory. Your model folder stays unchanged. As in the file dialog, VoxEdit skips generating previews for meshes and files larger than 16 MiB. You can still import them.
 
 Search by name, choose a source or use the filter button to narrow results by license and [format](../../Formats.md). Switch between thumbnails and a compact list with the view button.
 
-- In **New Scene**, select a model and choose **Create from model** to start with a copy. Choose **Empty scene** to return to the name and size fields. Expand **Position** to change the origin.
+- **New Scene** opens with **Templates** selected. Select a model and choose **Create from model** to start with a copy. Choose **Empty scene** to return to the name and size fields. Expand **Position** to change the origin.
 - In **Asset browser**, select a model and choose **Import model**, or double-click it. You can also drag a local file into a viewport or right-click it to use it as a [stamp](Brushes.md).
 
 ## Online collections

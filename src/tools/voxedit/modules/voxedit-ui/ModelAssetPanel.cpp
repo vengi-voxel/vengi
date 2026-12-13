@@ -5,6 +5,7 @@
 #include "ModelAssetPanel.h"
 #include "command/CommandHandler.h"
 #include "core/ArrayLength.h"
+#include "core/Path.h"
 #include "core/StringUtil.h"
 #include "core/TraceScoped.h"
 #include "image/Image.h"
@@ -268,12 +269,14 @@ void ModelAssetPanel::filters(ModelBrowserState &state) {
 		if (ImGui::IconButton(ICON_LC_FOLDER, compact ? "##folder" : _("Choose folder"),
 							  ImVec2(button + folderWidth, button))) {
 			_app->directoryDialog(
-				[this, images = state.images()](const core::String &path, const io::FormatDescription *) {
+				[this, &state, images = state.images()](const core::String &path, const io::FormatDescription *) {
 					if (images) {
 						_imageDir = path;
 					} else {
 						_collectionMgr->setLocalDir(path);
+						state.localSource = ModelBrowserState::MyFolder;
 					}
+					state.baseDir.clear();
 				},
 				{});
 		}
@@ -487,7 +490,7 @@ void ModelAssetPanel::results(ModelBrowserState &state, bool dock) {
 			break;
 		}
 	} else {
-		if (state.images() || state.localSource <= 1) {
+		if (state.showsFolders()) {
 			const voxelcollection::VoxelCollection *contents = &state.contents;
 			if (!state.images() && state.subdir.empty()) {
 				if (!collections.hasKey(LOCAL_SOURCE)) {
@@ -506,10 +509,12 @@ void ModelAssetPanel::results(ModelBrowserState &state, bool dock) {
 			append(contents->files);
 		}
 		const bool atRoot = state.subdir.empty();
-		if (!state.images() && ((atRoot && state.localSource == 0) || state.localSource == 2)) {
+		if (!state.images() && ((atRoot && state.localSource == ModelBrowserState::AllLocal) ||
+								state.localSource == ModelBrowserState::Downloaded)) {
 			append(_collectionMgr->downloads());
 		}
-		if (!state.images() && ((atRoot && state.localSource == 0) || state.localSource == 3)) {
+		if (!state.images() && ((atRoot && state.localSource == ModelBrowserState::AllLocal) ||
+								state.localSource == ModelBrowserState::Templates)) {
 			append(_templates);
 		}
 	}
@@ -637,17 +642,31 @@ void ModelAssetPanel::browser(ModelBrowserState &state, float reservedHeight, bo
 	if (!state.online() || sources.size() > 1u) {
 		filters(state);
 	}
-	if (!state.online() && (state.images() || state.localSource <= 1)) {
-		if (!state.subdir.empty()) {
-			if (ImGui::IconButton(ICON_LC_ARROW_UP, _("Up"))) {
-				const size_t slash = state.subdir.rfind("/");
-				openFolder(state, slash == core::String::npos ? core::String::Empty : state.subdir.substr(0, slash));
-			}
-			ImGui::SameLine();
+	if (state.showsFolders() && !state.subdir.empty()) {
+		const core::Path current(state.subdir);
+		if (ImGui::IconButton(ICON_LC_ARROW_UP, _("Up"))) {
+			openFolder(state, current.popBack().str());
 		}
-		const core::String path = core::string::path(state.baseDir, state.subdir);
-		ImGui::TextDisabled("%s", path.c_str());
-		ImGui::TooltipTextUnformatted(path.c_str());
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_LC_HOUSE "###assetRoot")) {
+			openFolder(state, "");
+		}
+		ImGui::TooltipTextUnformatted(_("Return to base folder"));
+		core::Path path;
+		int index = 0;
+		for (const core::String &part : current.components()) {
+			path = path.append(part);
+			const float width = ImGui::CalcTextSize(part.c_str()).x + 2 * ImGui::GetStyle().FramePadding.x;
+			if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <=
+				ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x) {
+				ImGui::SameLine();
+			}
+			ImGui::PushID(index++);
+			if (ImGui::Button(part.c_str())) {
+				openFolder(state, path.str());
+			}
+			ImGui::PopID();
+		}
 	}
 	const float height = core_max(ImGui::GetFrameHeight(),
 								  ImGui::GetContentRegionAvail().y - reservedHeight - ImGui::GetStyle().ItemSpacing.y);

@@ -24,7 +24,11 @@ struct ModelBrowserState {
 		return tab == Tab::Images;
 	}
 	bool list = false;
-	int localSource = 0;
+	enum LocalSource { AllLocal, MyFolder, Downloaded, Templates };
+	int localSource = AllLocal;
+	bool showsFolders() const {
+		return images() || (tab == Tab::Local && (localSource == AllLocal || localSource == MyFolder));
+	}
 	core::String baseDir;
 	core::String subdir;
 	voxelcollection::VoxelCollection contents;
