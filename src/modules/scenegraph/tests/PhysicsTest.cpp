@@ -70,6 +70,78 @@ TEST_F(PhysicsTest, testRestingBodyReusesHorizontalSupportContact) {
 	EXPECT_FALSE(body.isGrounded());
 }
 
+TEST_F(PhysicsTest, testTiltedBodyRocksAfterLandingOnStaticFloor) {
+	voxel::RawVolume floor(voxel::Region(-1, 0, -1, 1, 0, 1));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int z = -1; z <= 1; ++z) {
+		for (int x = -1; x <= 1; ++x) {
+			floor.setVoxel(x, 0, z, solid);
+		}
+	}
+	CollisionNodes noColliders;
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+	nodes[0].physicsNodeId = 1;
+	core::DynamicArray<KinematicBody *> candidates;
+	const Physics physics(8192, &candidates);
+
+	constexpr double Step = 1.0 / 60.0;
+	KinematicBody body;
+	body.position = math::Vec3f(0.5f, 1.01f, 0.5f);
+	body.angularVelocity.z = 12.0f;
+	physics.rotate(Step, noColliders, body);
+	const math::Quatf initial = body.rotation;
+	body.angularVelocity.z = 0.0f;
+	body.velocity.y = -2.0f;
+
+	physics.update(Step, nodes, body, 9.8f);
+	ASSERT_TRUE(body.isGrounded());
+	EXPECT_FLOAT_EQ(0.0f, body.velocity.y);
+	physics.rotate(Step, nodes, body);
+	EXPECT_LT(body.rotation.z, initial.z);
+	EXPECT_LT(body.angularVelocity.z, 0.0f);
+
+	float lowestTilt = body.rotation.z;
+	for (int i = 0; i < 180; ++i) {
+		physics.update(Step, nodes, body, 9.8f);
+		physics.rotate(Step, nodes, body);
+		lowestTilt = core_min(lowestTilt, body.rotation.z);
+	}
+	EXPECT_LT(lowestTilt, 0.0f);
+	EXPECT_NEAR(0.0f, body.rotation.z, 0.01f);
+	EXPECT_LT(math::abs(body.angularVelocity.z), 0.1f);
+	EXPECT_TRUE(body.isGrounded());
+	EXPECT_FALSE(physics.exhausted());
+}
+
+TEST_F(PhysicsTest, testSpinningBodyKeepsTurningAgainstStaticWall) {
+	voxel::RawVolume wall(voxel::Region(1, 0, 0, 1, 0, 0));
+	wall.setVoxel(1, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	nodes.emplace_back(&wall, math::Mat4f::identity());
+	nodes[0].physicsNodeId = 1;
+	core::DynamicArray<KinematicBody *> candidates;
+	const Physics physics(1024, &candidates);
+
+	constexpr double Step = 1.0 / 60.0;
+	KinematicBody body;
+	body.position = math::Vec3f(0.79f, 0.1f, 0.5f);
+	body.velocity.x = 2.0f;
+	body.angularVelocity.z = 6.0f;
+	physics.update(Step, nodes, body, 0.0f);
+	ASSERT_TRUE(body.collidedX);
+	ASSERT_FLOAT_EQ(0.0f, body.velocity.x);
+	physics.rotate(Step, nodes, body);
+	const float tilt = body.rotation.z;
+	EXPECT_GT(tilt, 0.0f);
+	EXPECT_LE(body.bounds().getUpperX(), 1.0f);
+
+	physics.update(Step, nodes, body, 0.0f);
+	physics.rotate(Step, nodes, body);
+	EXPECT_GT(body.rotation.z, tilt);
+	EXPECT_LE(body.bounds().getUpperX(), 1.0f);
+}
+
 TEST_F(PhysicsTest, testKinematicContactTransfersMomentumAndSpin) {
 	KinematicBody body;
 	body.position = math::Vec3f(0.5f, 0.0f, 0.5f);

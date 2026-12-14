@@ -25,6 +25,23 @@ namespace {
 
 constexpr float MinBounceSpeed = 1.0f;
 constexpr float MaxAngularSpeed = 30.0f;
+constexpr math::Vec3f BodyHalfExtents(KinematicBody::DefaultExtents.x, KinematicBody::DefaultExtents.y * 0.5f,
+									 KinematicBody::DefaultExtents.z);
+
+bool hasHorizontalVoxelFaces(const math::Mat4f &worldToModel) {
+	return worldToModel[0].y == 0.0f && worldToModel[2].y == 0.0f &&
+		   worldToModel[1].x == 0.0f && worldToModel[1].z == 0.0f;
+}
+
+math::Vec3f groundContactArm(const math::Quatf &rotation) {
+	const math::Mat3f axes = math::mat3_cast(rotation);
+	// Blend across nearly flat faces so the support point does not jump from edge to edge.
+	constexpr float FaceBlend = 0.05f;
+	const math::Vec3f weights = math::clamp(math::Vec3f(axes[0].y, axes[1].y, axes[2].y) / FaceBlend,
+										   math::Vec3f(-1.0f), math::Vec3f(1.0f));
+	return axes * (-BodyHalfExtents * weights);
+}
+
 
 void applyTorque(KinematicBody &body, const math::Vec3f &arm, const math::Vec3f &impulse) {
 	body.angularVelocity += body.inverseInertia(math::cross(arm, impulse));
@@ -67,7 +84,7 @@ bool reusesSupport(const KinematicBody &body, const CollisionNode &collider, con
 		return false;
 	}
 	const math::Mat4f &matrix = collider.worldToModel;
-	if (matrix[0].y != 0.0f || matrix[2].y != 0.0f || matrix[1].x != 0.0f || matrix[1].z != 0.0f) {
+	if (!hasHorizontalVoxelFaces(matrix)) {
 		return false;
 	}
 	const float scale = matrix[1].y;
@@ -182,13 +199,17 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 			body.supportVoxel = hit.voxel;
 			body.supportRevision = collider.physicsRevision;
 		}
-		if (math::abs(speed) >= MinBounceSpeed) {
+		math::Vec3f impulse(0.0f);
+		impulse[axisIdx] = (body.velocity[axisIdx] - speed) * body.mass;
+		if (axis == math::Axis::Y && speed < 0.0f && body.rotation != math::Quatf::identity() &&
+			hasHorizontalVoxelFaces(collider.worldToModel)) {
+			// A tilted box is supported at its lower edge, even after its linear velocity stops.
+			applyTorque(body, groundContactArm(body.rotation), impulse);
+		} else if (math::abs(speed) >= MinBounceSpeed || axis != math::Axis::Y) {
 			const math::Vec3f center = body.center();
 			const math::Vec3f mins(hit.voxel);
 			const math::Vec3f localHit = math::clamp(collider.calcModelSpace(center), mins, mins + 1.0f);
 			const math::Vec3f point(math::inverse(collider.worldToModel) * math::Vec4f(localHit, 1.0f));
-			math::Vec3f impulse(0.0f);
-			impulse[axisIdx] = (body.velocity[axisIdx] - speed) * body.mass;
 			if (math::all(math::isfinite(point))) {
 				applyTorque(body, point - center, impulse);
 			}
@@ -405,14 +426,40 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 	const math::Quatf orientation = math::normalize(
 		math::angleAxis(speed * (float)deltaSeconds, body.angularVelocity / speed) * body.rotation);
 	const math::Mat3f axes = math::mat3_cast(orientation);
-	constexpr math::Vec3f half(KinematicBody::DefaultExtents.x, KinematicBody::DefaultExtents.y * 0.5f,
-							   KinematicBody::DefaultExtents.z);
-	const math::Vec3f rotated = math::abs(axes[0]) * half.x + math::abs(axes[1]) * half.y + math::abs(axes[2]) * half.z;
+	const math::Vec3f rotated = math::abs(axes[0]) * BodyHalfExtents.x + math::abs(axes[1]) * BodyHalfExtents.y +
+							   math::abs(axes[2]) * BodyHalfExtents.z;
 	const math::Vec3f previous = body.extents;
 	body.extents = math::Vec3f(rotated.x, rotated.y * 2.0f, rotated.z);
-	if (checkCollision(nodes, body.position, body)) {
+	Hit hit;
+	if (checkCollision(nodes, body.position, body, &hit)) {
+		// If rotation widens the box against a wall, try shifting away by the amount it grew.
+		math::Vec3f obstacle = body.center();
+		if (hit.body) {
+			obstacle = hit.body->center();
+		} else if (hit.voxelCollider) {
+			const math::Vec3f voxelCenter = math::Vec3f(hit.voxel) + 0.5f;
+			obstacle = math::Vec3f(math::inverse(hit.voxelCollider->worldToModel) * math::Vec4f(voxelCenter, 1.0f));
+		}
+		if (!exhausted() && math::all(math::isfinite(obstacle))) {
+			constexpr int axesByPriority[] = {0, 2, 1};
+			for (int axis : axesByPriority) {
+				const float growth = body.extents[axis] - previous[axis];
+				if (growth <= 0.0f || (axis == 1 && (body.isGrounded() || obstacle.y <= body.center().y))) {
+					continue;
+				}
+				const float direction = obstacle[axis] >= body.center()[axis] ? -1.0f : 1.0f;
+				math::Vec3f shifted = body.position;
+				shifted[axis] += direction * (growth + 2.0f * math::epsilonf);
+				if (!checkCollision(nodes, shifted, body)) {
+					body.position = shifted;
+					body.rotation = orientation;
+					body.wake();
+					return;
+				}
+			}
+		}
 		body.extents = previous;
-		body.angularVelocity *= 0.5f;
+		body.angularVelocity *= math::pow(0.02f, (float)deltaSeconds);
 		return;
 	}
 	body.rotation = orientation;

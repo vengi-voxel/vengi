@@ -259,8 +259,9 @@ Bodies start with their base at the model's world-space origin. Their initial
 collision box has a half-width of `0.2` and a height of `0.8`. Kinematic
 bodies exchange normal impulses based on their masses and bounciness.
 Off-center impacts can spin a body, and its collision box expands to enclose
-the rotated shape. Static voxels stay at their sampled scene transforms,
-including parents and pivots.
+the rotated shape. A tilted body can rock on a level static surface as it
+settles. Static voxels stay at their sampled scene transforms, including
+parents and pivots.
 
 A body resting on static voxels can sleep after half a second below the
 linear and angular speed thresholds. Sleeping bodies still block other

@@ -17,6 +17,8 @@ namespace {
 constexpr float Gravity = 9.8f;
 constexpr float MaxBodySpeed = KinematicBody::MaxSpeed;
 constexpr float CellSize = 4.0f;
+constexpr float MaxRotationShift = KinematicBody::MaxHorizontalExtent - KinematicBody::DefaultExtents.x +
+								   2.0f * math::epsilonf;
 constexpr float SleepDelay = 0.5f;
 constexpr float SleepLinearSpeed = 0.04f;
 constexpr float SleepAngularSpeed = 0.1f;
@@ -314,7 +316,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			continue;
 		}
 		// A contact can transfer speed during this step, so use the worst-case horizontal reach.
-		const math::Vec3f reach(MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + math::epsilonf);
+		const math::Vec3f reach(MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + MaxRotationShift + math::epsilonf);
 		const math::Vec3f mins = body.position - reach;
 		const math::Vec3f maxs = body.position + reach;
 		// Cull horizontally because step-up can move the body above its initial vertical sweep.
@@ -331,7 +333,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			}
 		}
 		// Earlier bodies can move out of their initial cell before this body is solved.
-		const float padding = MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent;
+		const float padding = MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + MaxRotationShift;
 		const int minX = cellCoordinate(mins.x - padding);
 		const int maxX = cellCoordinate(maxs.x + padding);
 		const int minZ = cellCoordinate(mins.z - padding);
