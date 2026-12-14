@@ -406,7 +406,16 @@ TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
 	SceneGraph graph;
 	SceneGraphNode group(SceneGraphNodeType::Group);
 	group.setName("Actors");
-	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(group)));
+	const int groupId = graph.emplace(core::move(group));
+	ASSERT_NE(InvalidNodeId, groupId);
+	SceneGraphNode subgroup(SceneGraphNodeType::Group);
+	subgroup.setName("Route");
+	const int subgroupId = graph.emplace(core::move(subgroup), groupId);
+	ASSERT_NE(InvalidNodeId, subgroupId);
+	SceneGraphNode point(SceneGraphNodeType::Point);
+	point.setName("Start");
+	point.setProperty(PropRole, "waypoint");
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(point), subgroupId));
 	ASSERT_TRUE(graph.setScript(R"(
 		function tick()
 			local group = assert(g_scenegraph.getByName("Actors"))
@@ -414,6 +423,14 @@ TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
 			assert(g_scenegraph.getByUUID(group:uuid()):id() == group:id())
 			assert(g_scenegraph.getByName("missing") == nil)
 			assert(g_scenegraph.getByUUID("invalid") == nil)
+			local direct = group:childIds()
+			assert(#direct == 1 and g_scenegraph.get(direct[1]):name() == "Route")
+			assert(#group:childIds("waypoint") == 0)
+			local descendants = group:childIds(nil, true)
+			assert(#descendants == 2 and descendants[1] == direct[1])
+			local waypoints = group:childIds("waypoint", true)
+			assert(#waypoints == 1 and waypoints[1] == descendants[2])
+			assert(g_scenegraph.get(waypoints[1]):name() == "Start")
 		end
 	)"));
 	graph.setScriptEnabled(true);

@@ -168,6 +168,52 @@ int nodeUUID(lua_State *s) {
 	return 1;
 }
 
+int nodeChildIds(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	size_t roleLength;
+	const char *role = luaL_optlstring(s, 2, "", &roleLength);
+	luaL_argcheck(s, core::string::len(role) == roleLength, 2, "invalid node role");
+	if (!lua_isnoneornil(s, 3)) {
+		luaL_checktype(s, 3, LUA_TBOOLEAN);
+	}
+	const bool recursive = lua_toboolean(s, 3);
+	ScriptContext &ctx = context(s);
+	const SceneGraph &graph = ctx.graph;
+
+	lua_newtable(s);
+	const int result = lua_gettop(s);
+	lua_newtable(s);
+	const int pending = lua_gettop(s);
+	lua_pushinteger(s, node.id());
+	lua_rawseti(s, pending, 1);
+	lua_Integer pendingCount = 1;
+	lua_Integer resultCount = 0;
+	for (lua_Integer index = 1; index <= pendingCount; ++index) {
+		lua_rawgeti(s, pending, index);
+		const int parentId = (int)lua_tointeger(s, -1);
+		lua_pop(s, 1);
+		for (const core::UUID &uuid : graph.node(parentId).children()) {
+			if (!ctx.spendWork()) {
+				return luaL_error(s, "Scene script query budget exceeded");
+			}
+			const SceneGraphNode *child = graph.findNodeByUUID(uuid);
+			if (!child) {
+				continue;
+			}
+			if (roleLength == 0 || child->property(PropRole) == role) {
+				lua_pushinteger(s, child->id());
+				lua_rawseti(s, result, ++resultCount);
+			}
+			if (recursive && !child->children().empty()) {
+				lua_pushinteger(s, child->id());
+				lua_rawseti(s, pending, ++pendingCount);
+			}
+		}
+	}
+	lua_pop(s, 1);
+	return 1;
+}
+
 int nodeVolume(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
 	if (!node.isModelNode()) {
@@ -494,7 +540,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
 		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([includeReferences])","data(name)","module(name)","simulationEnabled()",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
-		"node":["id()","name()","uuid()","property(key)","setProperty(key,value)","volume()","palette()",
+		"node":["id()","name()","uuid()","childIds([role[,recursive]])","property(key)","setProperty(key,value)","volume()","palette()",
 		"applyImpulse(x,y,z)","physicsState()","physicsBodyType([type])","physicsMass([value])","physicsBounciness([value])"]})json");
 	return 1;
 }
@@ -544,7 +590,8 @@ void registerEnvironment(lua_State *s) {
 							  {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");
-	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"uuid", nodeUUID}, {"volume", nodeVolume}, {"palette", nodePalette},
+	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"uuid", nodeUUID}, {"childIds", nodeChildIds},
+							 {"volume", nodeVolume}, {"palette", nodePalette},
 							 {"property", nodeProperty}, {"setProperty", setNodeProperty},
 							 {"applyImpulse", applyImpulse}, {"physicsState", physicsState},
 							 {"physicsBodyType", physicsBodyType}, {"physicsMass", physicsMass},

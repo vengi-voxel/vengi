@@ -223,6 +223,10 @@ Use `g_scenegraph.get(id)`, `g_scenegraph.getByName(name)` or
 lookups return `nil` for a miss. A handle exposes `id()`, `name()`, `uuid()` and
 `property(key)`.
 
+`node:childIds([role[, recursive]])` lists direct child IDs in scene order.
+Pass `true` for `recursive` to include descendants level by level. A nonempty
+role filters the results by the node's `role` property.
+
 ### Scene simulation
 
 Use `g_scenegraph.nodeIds(true)` to include model references alongside models,
