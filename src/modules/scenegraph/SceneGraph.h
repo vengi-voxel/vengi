@@ -106,10 +106,11 @@ protected:
 	double _simulationTime = 0.0;
 	double _simulationRemainder = 0.0;
 	uint64_t _simulationTransformRevision = 0;
-	core::DynamicMap<int, KinematicBody> _simulationBodies;
+	core::DynamicMap<int, KinematicBody, 251> _simulationBodies;
 	struct StaticPhysicsTransform {
 		math::Mat4f modelToWorld;
 		math::Mat4f worldToModel;
+		uint64_t revision;
 	};
 	core::DynamicMap<int, StaticPhysicsTransform> _staticPhysicsTransforms;
 	SceneGraphNodeBlobData _approvedScript;

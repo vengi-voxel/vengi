@@ -134,8 +134,92 @@ TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
 	ASSERT_NE(nullptr, second);
 	EXPECT_LT(first->position.x, second->position.x);
 	EXPECT_FALSE(math::intersects(first->bounds(), second->bounds()));
-	EXPECT_FLOAT_EQ(0.0f, first->velocity.x);
-	EXPECT_FLOAT_EQ(0.0f, second->velocity.x);
+	EXPECT_NEAR(0.0f, first->velocity.x, 0.01f);
+	EXPECT_NEAR(0.0f, second->velocity.x, 0.01f);
+
+	graph.setSimulationEnabled(false);
+	collider.transform().setLocalTranslation(math::Vec3f(2.0f, 0.1f, 0.65f));
+	collider.setProperty(PropPhysicsBounciness, 1.0f);
+	graph.node(moverId).setProperty(PropPhysicsBounciness, 1.0f);
+	graph.updateTransforms();
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(Step));
+	ASSERT_TRUE(graph.applyImpulse(moverId, math::Vec3f(48.0f, 0.0f, 0.0f)));
+	for (int step = 0; step < 8; ++step) {
+		ASSERT_TRUE(graph.tick(Step));
+	}
+	second = graph.physicsBody(obstacleId);
+	ASSERT_NE(nullptr, second);
+	EXPECT_NE(math::Quatf::identity(), second->rotation);
+	EXPECT_NE(0.0f, graph.transformForFrame(collider, 0).worldMatrix()[0].z);
+	graph.setSimulationEnabled(false);
+	EXPECT_FLOAT_EQ(0.0f, graph.transformForFrame(collider, 0).worldMatrix()[0].z);
+}
+
+TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
+	SceneGraph graph;
+	SceneGraphNode floor(SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(0, 0));
+	floor.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	floor.setPhysicsBodyType(PhysicsBodyType::Static);
+	const int floorId = graph.emplace(core::move(floor));
+	ASSERT_NE(InvalidNodeId, floorId);
+
+	SceneGraphNode model(SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0));
+	model.transform().setLocalTranslation(math::Vec3f(0.5f, 1.02f, 0.5f));
+	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	const int id = graph.emplace(core::move(model));
+	ASSERT_NE(InvalidNodeId, id);
+	graph.updateTransforms();
+	graph.setSimulationEnabled(true);
+
+	constexpr double Step = 1.0 / 60.0;
+	ASSERT_TRUE(graph.tick(Step));
+	const KinematicBody *body = graph.physicsBody(id);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FALSE(body->sleeping);
+	for (int step = 0; step < 60; ++step) {
+		ASSERT_TRUE(graph.tick(Step));
+	}
+	ASSERT_TRUE(body->sleeping);
+	const math::Vec3f resting = body->position;
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_EQ(resting, body->position);
+
+	ASSERT_TRUE(graph.applyImpulse(id, math::Vec3f(0.0f, 1.0f, 0.0f)));
+	EXPECT_FALSE(body->sleeping);
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_GT(body->position.y, resting.y);
+	for (int step = 0; step < 60; ++step) {
+		ASSERT_TRUE(graph.tick(Step));
+	}
+	ASSERT_TRUE(body->sleeping);
+	graph.node(floorId).volume()->setVoxel(0, 0, 0, voxel::Voxel());
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_FALSE(body->sleeping);
+	EXPECT_LT(body->position.y, resting.y);
+}
+
+TEST(SceneGraphSimulationTest, testSparseBodiesFitPhysicsWorkBudget) {
+	SceneGraph graph;
+	int lastId = InvalidNodeId;
+	for (int z = 0; z < 40; ++z) {
+		for (int x = 0; x < 25; ++x) {
+			SceneGraphNode model(SceneGraphNodeType::Model);
+			model.createVolume(voxel::Region(0, 0));
+			model.transform().setLocalTranslation(math::Vec3f(3.0f * x, 3.0f, 3.0f * z));
+			model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+			lastId = graph.emplace(core::move(model));
+			ASSERT_NE(InvalidNodeId, lastId);
+		}
+	}
+	graph.updateTransforms();
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(1.0 / 60.0));
+	const KinematicBody *body = graph.physicsBody(lastId);
+	ASSERT_NE(nullptr, body);
+	EXPECT_LT(body->position.y, 3.0f);
 }
 
 TEST(SceneGraphSimulationTest, testGroundFrictionUsesTheNodeProperty) {

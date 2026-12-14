@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/collection/DynamicArray.h"
+#include "math/Mat3f.h"
 #include "math/Mat4f.h"
 #include "math/Vec3f.h"
 
@@ -22,8 +23,11 @@ struct CollisionNode {
 	CollisionNode(const voxel::RawVolume *v, const math::Mat4f &m);
 	// the volume data to check collisions against
 	const voxel::RawVolume *volume = nullptr;
+	int physicsNodeId = -1;
+	uint64_t physicsRevision = 0;
 	// the inverse matrix includes the pivot translation and is used to transform world positions into model space for the given volume
 	math::Mat4f worldToModel = math::Mat4f::identity();
+	math::Mat3f absoluteLinear{1.0f};
 
 	/**
 	 * @brief Transforms a world position into model space.

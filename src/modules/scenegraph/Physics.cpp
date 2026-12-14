@@ -11,6 +11,8 @@
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include "math/Mat3f.h"
+#include "math/Mat4Ops.h"
+#include "math/QuatOps.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
@@ -18,6 +20,72 @@
 #include <limits.h>
 
 namespace scenegraph {
+
+namespace {
+
+constexpr float MinBounceSpeed = 1.0f;
+constexpr float MaxAngularSpeed = 30.0f;
+
+void applyTorque(KinematicBody &body, const math::Vec3f &arm, const math::Vec3f &impulse) {
+	body.angularVelocity += body.inverseInertia(math::cross(arm, impulse));
+	const float speed = math::length(body.angularVelocity);
+	if (speed > MaxAngularSpeed) {
+		body.angularVelocity *= MaxAngularSpeed / speed;
+	}
+}
+
+void exchangeImpulse(KinematicBody &body, KinematicBody &other, const math::Vec3f &normal) {
+	const math::AABB<float> a = body.bounds();
+	const math::AABB<float> b = other.bounds();
+	const math::Vec3f point = (math::max(a.mins(), b.mins()) + math::min(a.maxs(), b.maxs())) * 0.5f;
+	const math::Vec3f arm = point - body.center();
+	const math::Vec3f otherArm = point - other.center();
+	const math::Vec3f contactVelocity = body.velocity + math::cross(body.angularVelocity, arm);
+	const math::Vec3f otherVelocity = other.velocity + math::cross(other.angularVelocity, otherArm);
+	const float closingSpeed = math::dot(otherVelocity - contactVelocity, normal);
+	if (closingSpeed <= math::epsilonf) {
+		return;
+	}
+	const float restitution = closingSpeed >= MinBounceSpeed ? core_min(body.restitution, other.restitution) : 0.0f;
+	const math::Vec3f twist = math::cross(arm, normal);
+	const math::Vec3f otherTwist = math::cross(otherArm, normal);
+	const float inverseMass = 1.0f / body.mass + 1.0f / other.mass +
+		math::dot(twist, body.inverseInertia(twist)) + math::dot(otherTwist, other.inverseInertia(otherTwist));
+	const math::Vec3f impulse = normal * ((1.0f + restitution) * closingSpeed / inverseMass);
+	body.applyImpulse(impulse);
+	other.applyImpulse(-impulse);
+	const math::Vec3f speedLimit(KinematicBody::MaxSpeed);
+	body.velocity = math::clamp(body.velocity, -speedLimit, speedLimit);
+	other.velocity = math::clamp(other.velocity, -speedLimit, speedLimit);
+	applyTorque(body, arm, impulse);
+	applyTorque(other, otherArm, -impulse);
+}
+
+bool reusesSupport(const KinematicBody &body, const CollisionNode &collider, const math::Vec3i &voxel) {
+	if (body.supportId < 0 || body.supportId != collider.physicsNodeId || body.supportRevision != collider.physicsRevision ||
+		body.supportVoxel.y != voxel.y) {
+		return false;
+	}
+	const math::Mat4f &matrix = collider.worldToModel;
+	if (matrix[0].y != 0.0f || matrix[2].y != 0.0f || matrix[1].x != 0.0f || matrix[1].z != 0.0f) {
+		return false;
+	}
+	const float scale = matrix[1].y;
+	const float face = (float)voxel.y + (scale > 0.0f ? 1.0f : 0.0f);
+	const float footY = scale * body.position.y + matrix[3].y;
+	constexpr float MaxGap = 0.0001f;
+	return math::abs(footY - face) <= math::abs(scale) * MaxGap;
+}
+
+} // namespace
+
+math::Vec3f KinematicBody::inverseInertia(const math::Vec3f &torque) const {
+	constexpr math::Vec3f dimensions(DefaultExtents.x * 2.0f, DefaultExtents.y, DefaultExtents.z * 2.0f);
+	constexpr math::Vec3f squared = dimensions * dimensions;
+	constexpr math::Vec3f inertia(squared.y + squared.z, squared.x + squared.z, squared.x + squared.y);
+	const math::Vec3f localTorque = math::conjugate(rotation) * torque;
+	return rotation * (localTorque * (12.0f / mass) / inertia);
+}
 
 bool Physics::consumeWork() const {
 	if (_work == _workLimit) {
@@ -29,9 +97,9 @@ bool Physics::consumeWork() const {
 }
 
 void Physics::binarySearch(const CollisionNodes &nodes, KinematicBody &body, int axisIdx, float low, float high,
-						   int iterations) const {
+						   Hit &hit) const {
 	core_trace_scoped(BinarySearch);
-	for (int i = 0; i < iterations; i++) {
+	for (int i = 0; i < 10; ++i) {
 		if (math::abs(high - low) < math::epsilonf) {
 			// We have converged to a solution.
 			break;
@@ -40,9 +108,11 @@ void Physics::binarySearch(const CollisionNodes &nodes, KinematicBody &body, int
 		math::Vec3f pos = body.position;
 		pos[axisIdx] = mid;
 
-		if (checkCollision(nodes, pos, body)) {
+		Hit probe;
+		if (checkCollision(nodes, pos, body, &probe)) {
 			// Collision at the midpoint, so the actual collision is between low and mid.
 			high = mid;
+			hit = probe;
 		} else {
 			// No collision at the midpoint, so the actual collision is between mid and high.
 			low = mid;
@@ -54,7 +124,7 @@ void Physics::binarySearch(const CollisionNodes &nodes, KinematicBody &body, int
 }
 
 bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &body, const math::Vec3f &nextPos,
-								   math::Axis axis) const {
+								   math::Axis axis, bool wasGrounded) const {
 	core_trace_scoped(CheckCollisionOnAxis);
 	const int axisIdx = math::getIndexForAxis(axis);
 	const float targetPos = nextPos[axisIdx];
@@ -63,6 +133,9 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 	const float distance = math::abs(length);
 	// If there is no movement on this axis, there is no collision to check.
 	if (distance < math::epsilonf) {
+		if (axis == math::Axis::Y) {
+			body.supportId = -1;
+		}
 		return false;
 	}
 
@@ -70,7 +143,11 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 	math::Vec3f pos = body.position;
 	pos[axisIdx] = targetPos;
 
-	if (!checkCollision(nodes, pos, body)) {
+	Hit hit;
+	if (!checkCollision(nodes, pos, body, &hit)) {
+		if (axis == math::Axis::Y) {
+			body.supportId = -1;
+		}
 		// No collision, so we can move the body to the target position.
 		body.position[axisIdx] = targetPos;
 		// we still need this for the contact point - but this is meaningless if there was no collision on any of the other axes
@@ -78,18 +155,50 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 		return false;
 	}
 
-	// A collision was detected. We need to find the exact point of collision.
-	// We use a binary search (bisection method) to find the closest non-colliding position.
-	binarySearch(nodes, body, axisIdx, curPos, targetPos);
-	// Suppress rebounds at resting contact speeds.
-	constexpr float MinBounceSpeed = 1.0f;
 	const float speed = body.velocity[axisIdx];
+	// The overlap probe already verified that the same horizontal support plane still blocks the body.
+	if (wasGrounded && speed < 0.0f && speed > -MinBounceSpeed && hit.voxelCollider &&
+		reusesSupport(body, *hit.voxelCollider, hit.voxel)) {
+		body.contactPoint[axisIdx] = targetPos;
+	} else {
+		binarySearch(nodes, body, axisIdx, curPos, targetPos, hit);
+	}
+	if (axis == math::Axis::Y) {
+		body.supportId = -1;
+	}
+	if (hit.body) {
+		math::Vec3f normal(0.0f);
+		normal[axisIdx] = length > 0.0f ? -1.0f : 1.0f;
+		exchangeImpulse(body, *hit.body, normal);
+		return true;
+	}
+
+	// Suppress rebounds at resting contact speeds.
 	body.velocity[axisIdx] = math::abs(speed) >= MinBounceSpeed ? -speed * body.restitution : 0.0f;
+	if (_bodyColliders && hit.voxelCollider) {
+		const CollisionNode &collider = *hit.voxelCollider;
+		if (axis == math::Axis::Y && speed < 0.0f) {
+			body.supportId = collider.physicsNodeId;
+			body.supportVoxel = hit.voxel;
+			body.supportRevision = collider.physicsRevision;
+		}
+		if (math::abs(speed) >= MinBounceSpeed) {
+			const math::Vec3f center = body.center();
+			const math::Vec3f mins(hit.voxel);
+			const math::Vec3f localHit = math::clamp(collider.calcModelSpace(center), mins, mins + 1.0f);
+			const math::Vec3f point(math::inverse(collider.worldToModel) * math::Vec4f(localHit, 1.0f));
+			math::Vec3f impulse(0.0f);
+			impulse[axisIdx] = (body.velocity[axisIdx] - speed) * body.mass;
+			if (math::all(math::isfinite(point))) {
+				applyTorque(body, point - center, impulse);
+			}
+		}
+	}
 	return true;
 }
 
 bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nextBodyPos,
-							 const KinematicBody &body) const {
+							 const KinematicBody &body, Hit *hit) const {
 	core_trace_scoped(CheckCollision);
 	const float epsilon = math::epsilonf;
 	const math::Vec3f &extents = body.extents;
@@ -97,8 +206,14 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 	const math::Vec3f upper = nextBodyPos + extents;
 	if (_bodyColliders) {
 		const math::AABB<float> bounds(lower, upper);
-		for (const math::AABB<float> &other : *_bodyColliders) {
-			if (!consumeWork() || math::intersects(bounds, other)) {
+		for (KinematicBody *other : *_bodyColliders) {
+			if (!consumeWork()) {
+				return true;
+			}
+			if (math::intersects(bounds, other->bounds())) {
+				if (hit) {
+					hit->body = other;
+				}
 				return true;
 			}
 		}
@@ -114,8 +229,7 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		const voxel::Region &region = node.volume->region();
 		// Transform the entire body AABB, including scale and rotation of the voxel model.
 		const math::Vec3f center = node.calcModelSpace((lower + upper) * 0.5f);
-		const math::Mat3f linear(node.worldToModel);
-		const math::Vec3f modelHalf = math::abs(linear[0]) * half.x + math::abs(linear[1]) * half.y + math::abs(linear[2]) * half.z;
+		const math::Vec3f modelHalf = node.absoluteLinear * half;
 		const math::Vec3f lowerCell = math::floor(center - modelHalf);
 		const math::Vec3f upperCell = math::floor(center + modelHalf);
 		// Animated transforms can send a query outside the integer voxel grid.
@@ -123,10 +237,9 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 			!math::all(math::lessThan(upperCell, math::Vec3f((float)INT_MAX)))) {
 			continue;
 		}
-		const math::Vec3i mins(lowerCell);
-		const math::Vec3i maxs(upperCell);
-		if (math::any(math::lessThan(maxs, region.getLowerCorner())) ||
-			math::any(math::greaterThan(mins, region.getUpperCorner()))) {
+		const math::Vec3i mins = math::max(math::Vec3i(lowerCell), region.getLowerCorner());
+		const math::Vec3i maxs = math::min(math::Vec3i(upperCell), region.getUpperCorner());
+		if (math::any(math::greaterThan(mins, maxs))) {
 			continue;
 		}
 
@@ -143,6 +256,10 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 						return true;
 					}
 					if (voxel::isBlocked(sampler3.voxel().getMaterial())) {
+						if (hit) {
+							hit->voxelCollider = &node;
+							hit->voxel = math::Vec3i(x, y, z);
+						}
 						return true;
 					}
 					sampler3.movePositiveX();
@@ -217,7 +334,7 @@ bool Physics::tryStepUp(const CollisionNodes &nodes, KinematicBody &body, const 
 void Physics::update(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body, float gravity) const {
 	core_trace_scoped(PhysicsUpdate);
 	// If there are no collision nodes, there is nothing to do.
-	if (nodes.empty() && (!_bodyColliders || _bodyColliders->empty())) {
+	if (nodes.empty() && !_bodyColliders) {
 		return;
 	}
 	const bool wasGrounded = body.isGrounded();
@@ -231,7 +348,7 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 
 	// First, handle vertical collision (Y axis)
 	const bool falling = body.velocity.y < 0.0f;
-	const bool collidedY = checkCollisionOnAxis(nodes, body, nextPos, math::Axis::Y);
+	const bool collidedY = checkCollisionOnAxis(nodes, body, nextPos, math::Axis::Y, wasGrounded);
 	const bool landed = falling && collidedY && math::abs(body.velocity.y) < math::epsilonf;
 
 	bool steppedUp = false;
@@ -265,11 +382,40 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 	}
 
 	if (wasGrounded && landed && (!collidedX || !collidedZ)) {
+		const math::Vec3f before = body.velocity;
 		applyFriction(body, deltaSeconds);
+		if (_bodyColliders) {
+			applyTorque(body, body.position - body.center(), (body.velocity - before) * body.mass);
+		}
 	}
 	body.collidedX = collidedX;
 	body.collidedY = collidedY;
 	body.collidedZ = collidedZ;
+}
+
+void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body) const {
+	if (body.isGrounded()) {
+		body.angularVelocity *= math::pow(0.01f, (float)deltaSeconds);
+	}
+	const float speed = math::length(body.angularVelocity);
+	if (speed < math::epsilonf) {
+		return;
+	}
+
+	const math::Quatf orientation = math::normalize(
+		math::angleAxis(speed * (float)deltaSeconds, body.angularVelocity / speed) * body.rotation);
+	const math::Mat3f axes = math::mat3_cast(orientation);
+	constexpr math::Vec3f half(KinematicBody::DefaultExtents.x, KinematicBody::DefaultExtents.y * 0.5f,
+							   KinematicBody::DefaultExtents.z);
+	const math::Vec3f rotated = math::abs(axes[0]) * half.x + math::abs(axes[1]) * half.y + math::abs(axes[2]) * half.z;
+	const math::Vec3f previous = body.extents;
+	body.extents = math::Vec3f(rotated.x, rotated.y * 2.0f, rotated.z);
+	if (checkCollision(nodes, body.position, body)) {
+		body.extents = previous;
+		body.angularVelocity *= 0.5f;
+		return;
+	}
+	body.rotation = orientation;
 }
 
 } // namespace scenegraph

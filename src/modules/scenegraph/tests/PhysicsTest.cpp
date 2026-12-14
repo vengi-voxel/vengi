@@ -42,6 +42,69 @@ TEST_F(PhysicsTest, testGroundRebound) {
 	EXPECT_FLOAT_EQ(0.0f, body.velocity.y);
 }
 
+TEST_F(PhysicsTest, testRestingBodyReusesHorizontalSupportContact) {
+	voxel::RawVolume floor(voxel::Region(0, 0));
+	floor.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+	nodes[0].physicsNodeId = 1;
+
+	core::DynamicArray<KinematicBody *> candidates;
+	KinematicBody body;
+	body.position = math::Vec3f(0.5f, 1.005f, 0.5f);
+	body.velocity.y = -0.5f;
+	const Physics landing(256, &candidates);
+	landing.update(1.0 / 60.0, nodes, body, 9.8f);
+	ASSERT_TRUE(body.isGrounded());
+	const float height = body.position.y;
+
+	const Physics resting(256, &candidates);
+	resting.update(1.0 / 60.0, nodes, body, 9.8f);
+	EXPECT_TRUE(body.isGrounded());
+	EXPECT_FLOAT_EQ(height, body.position.y);
+	EXPECT_EQ(2u, resting.work());
+
+	floor.setVoxel(0, 0, 0, voxel::Voxel());
+	resting.update(1.0 / 60.0, nodes, body, 9.8f);
+	EXPECT_LT(body.position.y, height);
+	EXPECT_FALSE(body.isGrounded());
+}
+
+TEST_F(PhysicsTest, testKinematicContactTransfersMomentumAndSpin) {
+	KinematicBody body;
+	body.position = math::Vec3f(0.5f, 0.0f, 0.5f);
+	body.velocity = math::Vec3f(12.0f, 0.0f, 0.0f);
+	body.restitution = 1.0f;
+
+	KinematicBody other;
+	other.position = math::Vec3f(1.0f, 0.0f, 0.5f);
+	other.mass = 3.0f;
+	other.restitution = 1.0f;
+	other.sleeping = true;
+
+	CollisionNodes nodes;
+	core::DynamicArray<KinematicBody *> candidates;
+	candidates.push_back(&other);
+	const Physics physics(2048, &candidates);
+	physics.update(1.0 / 60.0, nodes, body, 0.0f);
+	EXPECT_NEAR(-6.0f, body.velocity.x, 0.001f);
+	EXPECT_NEAR(6.0f, other.velocity.x, 0.001f);
+	EXPECT_FALSE(other.sleeping);
+	EXPECT_FLOAT_EQ(0.0f, math::length2(body.angularVelocity));
+
+	body.position = math::Vec3f(0.5f, 0.0f, 0.35f);
+	body.velocity = math::Vec3f(12.0f, 0.0f, 0.0f);
+	other.velocity = math::Vec3f(0.0f);
+	physics.update(1.0 / 60.0, nodes, body, 0.0f);
+	EXPECT_NEAR(12.0f, body.velocity.x + other.mass * other.velocity.x, 0.001f);
+	EXPECT_NE(0.0f, body.angularVelocity.y);
+	EXPECT_NE(0.0f, other.angularVelocity.y);
+	candidates.clear();
+	physics.rotate(1.0 / 60.0, nodes, body);
+	EXPECT_NE(math::Quatf::identity(), body.rotation);
+	EXPECT_GT(body.extents.x, KinematicBody::DefaultExtents.x);
+}
+
 TEST_F(PhysicsTest, testGravityAndGroundCollision) {
 	// Create a scene with a ground plane
 	SceneGraph sceneGraph;

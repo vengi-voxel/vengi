@@ -9,7 +9,9 @@
 
 namespace scenegraph {
 
-CollisionNode::CollisionNode(const voxel::RawVolume *v, const math::Mat4f &m) : volume(v), worldToModel(m) {
+CollisionNode::CollisionNode(const voxel::RawVolume *v, const math::Mat4f &m)
+	: volume(v), worldToModel(m),
+	  absoluteLinear(math::abs(math::Vec3f(m[0])), math::abs(math::Vec3f(m[1])), math::abs(math::Vec3f(m[2]))) {
 }
 
 math::Vec3f CollisionNode::calcModelSpace(const math::Vec3f &worldPos) const {

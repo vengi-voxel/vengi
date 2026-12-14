@@ -255,14 +255,19 @@ end
 - `node:physicsState()` returns `x, y, z, vx, vy, vz, grounded` in world space
   or `nil` for a model without an active body.
 
-Bodies start with their base at the model's world-space origin and use the
-native kinematic body's default radius of `0.2` and height of `0.8`.
-Kinematic bodies collide with static voxels and with other kinematic bodies'
-collision boxes. Each body's velocity is resolved independently. Static
-collider transforms are sampled at the current animation frame, including
-parents and pivots. Low-speed contacts settle without a rebound.
+Bodies start with their base at the model's world-space origin. Their initial
+collision box has a half-width of `0.2` and a height of `0.8`. Kinematic
+bodies exchange normal impulses based on their masses and bounciness.
+Off-center impacts can spin a body, and its collision box expands to enclose
+the rotated shape. Static voxels stay at their sampled scene transforms,
+including parents and pivots.
 
-Simulated positions are temporary and also move the model's descendants.
+A body resting on static voxels can sleep after half a second below the
+linear and angular speed thresholds. Sleeping bodies still block other
+bodies. An impulse, an impact or a change to the supporting voxels or their
+transform wakes them.
+
+Simulated positions and rotations are temporary and also move the model's descendants.
 Leaving simulation discards the bodies and restores the authored transforms.
 The world raycast sees simulated positions. Both physics and the raycast skip
 hidden colliders, fully transparent colliders and nodes with `collision=false`.

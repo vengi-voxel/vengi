@@ -7,6 +7,7 @@
 #include "CollisionNode.h"
 #include "math/AABB.h"
 #include "math/Axis.h"
+#include "math/Quatf.h"
 #include "math/Vec3f.h"
 
 namespace scenegraph {
@@ -24,10 +25,20 @@ struct KinematicBody {
 	static constexpr float DefaultMass = 1.0f;
 	static constexpr float MinMass = 0.01f;
 	static constexpr float MaxMass = 1000.0f;
+	static constexpr float MaxSpeed = 128.0f;
+	static constexpr math::Vec3f DefaultExtents{0.2f, 0.8f, 0.2f};
+	// Rounded up from the radius of the unrotated box.
+	static constexpr float MaxHorizontalExtent = 0.49f;
 	math::Vec3f position{0.0f};
 	math::Vec3f velocity{0.0f};
-	// this should not be higher than 0.4998 - otherwise the collision detection can fail because the voxel cell would be off by one
-	math::Vec3f extents{0.2f, 0.8f, 0.2f};
+	math::Vec3f extents = DefaultExtents;
+	math::Quatf rotation = math::Quatf::identity();
+	math::Vec3f angularVelocity{0.0f};
+	int supportId = -1;
+	math::Vec3i supportVoxel{0};
+	uint64_t supportRevision = 0;
+	float restTime = 0.0f;
+	bool sleeping = false;
 	math::Vec3f contactPoint{0.0f};
 	bool collidedX = false;
 	bool collidedY = false;
@@ -38,9 +49,23 @@ struct KinematicBody {
 	ContactListener *contactListener = nullptr;
 
 	/** Apply a world-space impulse. Mass must be positive. */
-	void applyImpulse(const math::Vec3f &impulse) {
-		velocity += impulse / mass;
+	void wake() {
+		sleeping = false;
+		restTime = 0.0f;
 	}
+
+	void applyImpulse(const math::Vec3f &impulse) {
+		if (impulse != math::Vec3f(0.0f)) {
+			wake();
+			velocity += impulse / mass;
+		}
+	}
+
+	math::Vec3f center() const {
+		return position + math::Vec3f(0.0f, extents.y * 0.5f, 0.0f);
+	}
+
+	math::Vec3f inverseInertia(const math::Vec3f &torque) const;
 
 	math::AABB<float> bounds() const {
 		return {position - math::Vec3f(extents.x, 0.0f, extents.z), position + extents};
@@ -64,7 +89,13 @@ struct KinematicBody {
  * https://www.youtube.com/watch?v=3lBYVSplAuo
  */
 class Physics {
-	const core::DynamicArray<math::AABB<float>> *_bodyColliders;
+	struct Hit {
+		KinematicBody *body = nullptr;
+		const CollisionNode *voxelCollider = nullptr;
+		math::Vec3i voxel{0};
+	};
+
+	const core::DynamicArray<KinematicBody *> *_bodyColliders;
 	size_t _workLimit;
 	mutable size_t _work = 0;
 	mutable bool _exhausted = false;
@@ -82,21 +113,21 @@ protected:
 	 * @param[in] axisIdx The index of the axis (0 for X, 1 for Y, 2 for Z) to perform the search on.
 	 * @param[in] low The lower bound of the search range along the axis.
 	 * @param[in] high The upper bound of the search range along the axis.
-	 * @param[in] iterations The number of iterations to perform for the binary search. More iterations lead to higher
-	 * precision.
+	 * @param[in,out] hit The closest contact found on the blocked side.
 	 */
 	void binarySearch(const CollisionNodes &nodes, KinematicBody &body, int axisIdx, float low, float high,
-					  int iterations = 10) const;
+					  Hit &hit) const;
 	/**
 	 * @brief Checks for collision on a single axis and resolves it.
 	 * @param[in] nodes The collision nodes to check against.
 	 * @param[in,out] body The kinematic body to check for collision.
 	 * @param[in] nextPos The next potential position of the body.
 	 * @param[in] axis The axis to check for collision.
+	 * @param[in] wasGrounded Whether this is the vertical probe of a previously grounded body.
 	 * @return @c true if a collision occurred on the given axis, @c false otherwise.
 	 */
 	bool checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &body, const math::Vec3f &nextPos,
-							  math::Axis axis) const;
+							  math::Axis axis, bool wasGrounded = false) const;
 	/**
 	 * @brief Checks for collision at a given position.
 	 * @param[in] nodes The collision nodes to check against.
@@ -104,7 +135,8 @@ protected:
 	 * @param[in] body The kinematic body to check for collision.
 	 * @return @c true if a collision occurred at the given position, @c false otherwise.
 	 */
-	bool checkCollision(const CollisionNodes &nodes, const math::Vec3f &pos, const KinematicBody &body) const;
+	bool checkCollision(const CollisionNodes &nodes, const math::Vec3f &pos, const KinematicBody &body,
+						Hit *hit = nullptr) const;
 
 	/**
 	 * @brief Attempts to step up when horizontal movement is blocked by a low obstacle.
@@ -123,7 +155,7 @@ protected:
 
 public:
 	/** A finite limit bounds collision-node visits and voxel samples across updates. */
-	explicit Physics(size_t workLimit = (size_t)-1, const core::DynamicArray<math::AABB<float>> *bodyColliders = nullptr)
+	explicit Physics(size_t workLimit = (size_t)-1, const core::DynamicArray<KinematicBody *> *bodyColliders = nullptr)
 		: _bodyColliders(bodyColliders), _workLimit(workLimit) {
 	}
 	size_t work() const {
@@ -150,6 +182,7 @@ public:
 	 * @param[in] gravity The gravity to apply to the body.
 	 */
 	void update(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body, float gravity) const;
+	void rotate(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body) const;
 };
 
 } // namespace scenegraph

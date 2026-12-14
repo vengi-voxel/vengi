@@ -8,13 +8,18 @@
 #include "math/Mat4Ops.h"
 #include "math/Scalar.h"
 #include "voxel/RawVolume.h"
+#include "voxel/Voxel.h"
 
 namespace scenegraph {
 
 namespace {
 
 constexpr float Gravity = 9.8f;
-constexpr float MaxBodySpeed = 128.0f;
+constexpr float MaxBodySpeed = KinematicBody::MaxSpeed;
+constexpr float CellSize = 4.0f;
+constexpr float SleepDelay = 0.5f;
+constexpr float SleepLinearSpeed = 0.04f;
+constexpr float SleepAngularSpeed = 0.1f;
 constexpr float MaxStartCoordinate = 1048576.0f;
 constexpr size_t MaxPhysicsWork = 65536;
 
@@ -52,12 +57,37 @@ bool overlapsHorizontally(const math::AABB<float> &bounds, const math::Vec3f &mi
 		   bounds.getUpperZ() >= mins.z && bounds.getLowerZ() <= maxs.z;
 }
 
-bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::DynamicArray<math::AABB<float>> &bodyColliders,
+int cellCoordinate(float coordinate) {
+	constexpr float CellLimit = (float)(1 << 28);
+	return (int)math::clamp(math::floor(coordinate / CellSize), -CellLimit, CellLimit);
+}
+
+uint64_t cellKey(int x, int z) {
+	return ((uint64_t)(uint32_t)x << 32) | (uint32_t)z;
+}
+
+void updateSleeping(KinematicBody &body, float seconds) {
+	if (body.supportId < 0 || !body.isGrounded() || math::length2(body.velocity) >= SleepLinearSpeed * SleepLinearSpeed ||
+		math::length2(body.angularVelocity) >= SleepAngularSpeed * SleepAngularSpeed) {
+		body.restTime = 0.0f;
+		return;
+	}
+	body.restTime += seconds;
+	if (body.restTime >= SleepDelay) {
+		body.sleeping = true;
+		body.velocity = math::Vec3f(0.0f);
+		body.angularVelocity = math::Vec3f(0.0f);
+	}
+}
+
+bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::DynamicArray<KinematicBody *> &bodyColliders,
 			  double seconds, size_t &remainingWork) {
 	if (colliders.empty() && bodyColliders.empty()) {
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y - Gravity * (float)seconds);
 		body.position += body.velocity * (float)seconds;
 		body.collidedX = body.collidedY = body.collidedZ = false;
+		body.supportId = InvalidNodeId;
+		Physics(remainingWork, &bodyColliders).rotate(seconds, colliders, body);
 		return true;
 	}
 
@@ -71,9 +101,9 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 		--remainingWork;
 		// Substep relative to the collider's voxel size, including scaled geometry.
 		for (int axis = 0; axis < 3; ++axis) {
-			const auto &m = collider.worldToModel;
+			const math::Mat3f &m = collider.absoluteLinear;
 			const math::Vec3f row(m[0][axis], m[1][axis], m[2][axis]);
-			distance = core_max(distance, (double)math::dot(math::abs(row), travel));
+			distance = core_max(distance, (double)math::dot(row, travel));
 		}
 	}
 	const double requiredSteps = core_max(1.0, math::ceil(distance / 0.25));
@@ -83,15 +113,40 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 	const int steps = (int)requiredSteps;
 	remainingWork -= (size_t)steps;
 	const double dt = seconds / steps;
-	const Physics physics(remainingWork, &bodyColliders);
+	core::DynamicArray<KinematicBody *> contacts;
+	size_t filterWork = 0;
+	const Physics physics(remainingWork, &contacts);
 	for (int step = 0; step < steps && !physics.exhausted(); ++step) {
+		const math::Vec3f reach = body.extents + math::abs(body.velocity) * (float)dt + math::epsilonf;
+		const math::Vec3f mins = body.position - reach;
+		const math::Vec3f maxs = body.position + reach;
+		contacts.clear();
+		if (bodyColliders.size() > remainingWork - filterWork - physics.work()) {
+			return false;
+		}
+		filterWork += bodyColliders.size();
+		for (KinematicBody *other : bodyColliders) {
+			if (overlapsHorizontally(other->bounds(), mins, maxs)) {
+				contacts.push_back(other);
+			}
+		}
 		const bool falling = body.velocity.y - Gravity * (float)dt < 0.0f;
 		physics.update(dt, colliders, body, Gravity);
 		body.collidedY = falling && body.collidedY;
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y);
+		if (physics.exhausted() || physics.work() > remainingWork - filterWork) {
+			return false;
+		}
 	}
-	remainingWork -= physics.work();
-	return !physics.exhausted();
+	remainingWork -= filterWork + physics.work();
+	if (math::length2(body.angularVelocity) >= math::epsilonSqf) {
+		// The rotated box can reach beyond the last translational sweep.
+		const Physics angularPhysics(remainingWork, &bodyColliders);
+		angularPhysics.rotate(seconds, colliders, body);
+		remainingWork -= angularPhysics.work();
+		return !angularPhysics.exhausted();
+	}
+	return true;
 }
 
 } // namespace
@@ -177,6 +232,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 		return true;
 	}
 	core::DynamicArray<StaticCollider> staticColliders;
+	core::DynamicMap<int, size_t> staticIndex;
 	for (const auto *entry : nodes()) {
 		const SceneGraphNode &model = entry->value;
 		if (model.physicsBodyType() != PhysicsBodyType::Static) {
@@ -193,45 +249,78 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			if (!inverseCollisionTransform(modelToWorld, worldToModel)) {
 				continue;
 			}
-			_staticPhysicsTransforms.put(model.id(), StaticPhysicsTransform{modelToWorld, worldToModel});
+			const uint64_t revision = cached == _staticPhysicsTransforms.end() ? 1 : cached->value.revision + 1;
+			_staticPhysicsTransforms.put(model.id(), StaticPhysicsTransform{modelToWorld, worldToModel, revision});
 			cached = _staticPhysicsTransforms.find(model.id());
 		}
 		const SceneGraphNode *owner = parentNode(model);
 		while (owner && _simulationBodies.find(owner->id()) == _simulationBodies.end()) {
 			owner = parentNode(*owner);
 		}
-		staticColliders.push_back({CollisionNode(volume, cached->value.worldToModel),
-								  worldBounds(volume->region(), modelToWorld), owner ? owner->id() : InvalidNodeId});
+		CollisionNode collider(volume, cached->value.worldToModel);
+		collider.physicsNodeId = model.id();
+		collider.physicsRevision = cached->value.revision;
+		staticIndex.put(model.id(), staticColliders.size());
+		staticColliders.push_back({collider, worldBounds(volume->region(), modelToWorld),
+								   owner ? owner->id() : InvalidNodeId});
 	}
 
 	struct PendingBody {
 		int id;
 		KinematicBody body;
-		bool collidable;
 	};
+	using Cell = core::DynamicArray<size_t, 4>;
 	core::DynamicArray<PendingBody> next;
+	core::DynamicMap<uint64_t, Cell, 1021> cells;
 	for (const auto *entry : _simulationBodies) {
 		const SceneGraphNode &model = node(entry->key);
-		next.push_back({entry->key, entry->value, solidQueryVolume(model, frame) != nullptr});
+		const size_t index = next.size();
+		next.push_back({entry->key, entry->value});
+		KinematicBody &body = next.back().body;
+		if (body.sleeping) {
+			const auto support = staticIndex.find(body.supportId);
+			if (support == staticIndex.end()) {
+				body.wake();
+			} else {
+				const CollisionNode &collider = staticColliders[support->value].collision;
+				if (collider.physicsRevision != body.supportRevision ||
+					!collider.volume->region().containsPoint(body.supportVoxel) ||
+					!voxel::isBlocked(collider.volume->voxel(body.supportVoxel).getMaterial())) {
+					body.wake();
+				}
+			}
+		}
+		body.mass = model.physicsMass();
+		body.frictionDecay = 1.0f - model.physicsFriction();
+		body.restitution = model.physicsBounciness();
+		if (solidQueryVolume(model, frame)) {
+			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));
+			auto cell = cells.find(key);
+			if (cell == cells.end()) {
+				cells.emplace(key, Cell());
+				cell = cells.find(key);
+			}
+			cell->value.push_back(index);
+		}
 	}
 
 	// Solve against the latest pending positions without publishing a partial step.
 	size_t remainingWork = MaxPhysicsWork;
 	CollisionNodes nearbyStatic;
-	core::DynamicArray<math::AABB<float>> nearbyBodies;
+	core::DynamicArray<KinematicBody *> nearbyBodies;
 	for (PendingBody &pending : next) {
 		KinematicBody &body = pending.body;
-		const SceneGraphNode &model = node(pending.id);
-		body.mass = model.physicsMass();
-		body.frictionDecay = 1.0f - model.physicsFriction();
-		body.restitution = model.physicsBounciness();
-		const math::Vec3f reach = body.extents + math::abs(body.velocity) * (float)dt + math::epsilonf;
+		if (body.sleeping) {
+			continue;
+		}
+		// A contact can transfer speed during this step, so use the worst-case horizontal reach.
+		const math::Vec3f reach(MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + math::epsilonf);
 		const math::Vec3f mins = body.position - reach;
 		const math::Vec3f maxs = body.position + reach;
 		// Cull horizontally because step-up can move the body above its initial vertical sweep.
 		nearbyStatic.clear();
 		nearbyBodies.clear();
-		const size_t visits = 1 + staticColliders.size() + next.size();
+		const size_t visits = 1 + staticColliders.size();
 		if (remainingWork < visits) {
 			return false;
 		}
@@ -241,23 +330,40 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 				nearbyStatic.push_back(collider.collision);
 			}
 		}
-		for (const PendingBody &other : next) {
-			if (&other != &pending && other.collidable) {
-				const math::AABB<float> bounds = other.body.bounds();
-				if (overlapsHorizontally(bounds, mins, maxs)) {
-					nearbyBodies.push_back(bounds);
+		// Earlier bodies can move out of their initial cell before this body is solved.
+		const float padding = MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent;
+		const int minX = cellCoordinate(mins.x - padding);
+		const int maxX = cellCoordinate(maxs.x + padding);
+		const int minZ = cellCoordinate(mins.z - padding);
+		const int maxZ = cellCoordinate(maxs.z + padding);
+		for (int z = minZ; z <= maxZ; ++z) {
+			for (int x = minX; x <= maxX; ++x) {
+				const auto cell = cells.find(cellKey(x, z));
+				if (cell == cells.end()) {
+					continue;
+				}
+				if (remainingWork < cell->value.size()) {
+					return false;
+				}
+				remainingWork -= cell->value.size();
+				for (size_t idx : cell->value) {
+					KinematicBody &other = next[idx].body;
+					if (&body != &other && overlapsHorizontally(other.bounds(), mins, maxs)) {
+						nearbyBodies.push_back(&other);
+					}
 				}
 			}
 		}
 		if (!stepBody(body, nearbyStatic, nearbyBodies, dt, remainingWork)) {
 			return false;
 		}
+		updateSleeping(body, (float)dt);
 	}
 	size_t index = 0;
 	bool moved = false;
 	for (auto *entry : _simulationBodies) {
 		const KinematicBody &body = next[index++].body;
-		moved |= entry->value.position != body.position;
+		moved |= entry->value.position != body.position || entry->value.rotation != body.rotation;
 		entry->value = body;
 	}
 	if (moved) {

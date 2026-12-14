@@ -13,7 +13,10 @@ The **Game mode** panel has two independent controls.
   sustained ground contact. **Mass** controls the change in speed from an
   impulse. **Bounciness** controls how much speed the body retains along the
   blocked axis after a collision. `0` stops it and `1` reflects the full speed
-  along that axis for impacts above the low-speed cutoff.
+  along that axis for impacts above the low-speed cutoff. Kinematic bodies
+  exchange impulses and can spin after off-center impacts. Bodies at rest on
+  static voxels can sleep until a collision, impulse or change in support
+  wakes them.
 - **First-person controls** switches the active viewport to an eye camera and
   enables player collision and gravity. The settings below it control movement,
   jumping, and body size. You can still place voxels in [edit mode](SceneAndEditMode.md).

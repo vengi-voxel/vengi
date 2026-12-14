@@ -27,6 +27,7 @@
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
 #include "math/OBB.h"
+#include "math/QuatOps.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "voxel/MaterialColor.h"
 #include "voxel/RawVolume.h"
@@ -642,6 +643,11 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 		if (const KinematicBody *body = physicsBody(node.id())) {
 			math::Mat4f world = transform.worldMatrix();
 			world[3] = math::Vec4f(body->position, 1.0f);
+			if (body->rotation != math::Quatf::identity()) {
+				world = math::mat4_cast(body->rotation) * world;
+				const math::Vec3f offset(0.0f, KinematicBody::DefaultExtents.y * 0.5f, 0.0f);
+				world[3] = math::Vec4f(body->center() - body->rotation * offset, 1.0f);
+			}
 			transform.setWorldMatrix(world);
 		}
 	}
