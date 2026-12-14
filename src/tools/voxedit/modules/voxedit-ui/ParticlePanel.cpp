@@ -28,7 +28,6 @@
 #include "ui/Style.h"
 #include "video/Renderer.h"
 #include "video/ScopedState.h"
-#include "video/ShapeBuilder.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxedit-util/modifier/Modifier.h"
@@ -39,7 +38,7 @@ namespace voxedit {
 
 static constexpr float PreviewMinimum = 8.0f;
 // The built-in explosion spawns its shockwave at y = -4 in the preview.
-static constexpr float PreviewGroundY = -5.0f;
+static constexpr float PreviewGridY = -5.0f;
 
 static math::Vec2i previewPixelSize(const ImVec2 &size) {
 	const ImVec2 &scale = ImGui::GetWindowViewport()->FramebufferScale;
@@ -102,16 +101,11 @@ bool ParticlePanel::initPreview() {
 		return true;
 	}
 	const float minimum = ImGui::Size(PreviewMinimum);
-	if (!_context.init(previewPixelSize(ImVec2(minimum, minimum))) || !_renderer.init() || !_shapes.init()) {
-		_shapes.shutdown();
+	if (!_context.init(previewPixelSize(ImVec2(minimum, minimum))) || !_renderer.init()) {
 		_renderer.shutdown();
 		_context.shutdown();
 		return false;
 	}
-	video::ShapeBuilder builder;
-	builder.setColor(math::Vec4f(0.12f, 0.15f, 0.18f, 1));
-	builder.cube(math::Vec3f(-64, PreviewGroundY - 1.0f, -64), math::Vec3f(64, PreviewGroundY, 64));
-	_floor = _shapes.create(builder);
 	_camera.setNearPlane(0.1f);
 	_camera.setFarPlane(500);
 	_camera.setFieldOfView(48);
@@ -124,7 +118,6 @@ void ParticlePanel::shutdown() {
 	if (_initialized) {
 		_context.shutdown();
 		_renderer.shutdown();
-		_shapes.shutdown();
 	}
 	_initialized = false;
 }
@@ -597,6 +590,10 @@ bool ParticlePanel::menuBar() {
 		ImGui::SetItemTooltipUnformatted(_("Make a copy of the selected emitter."));
 		ImGui::EndMenu();
 	}
+	if (ImGui::BeginIconMenu(ICON_LC_EYE, _("View"))) {
+		ImGui::IconCheckboxVar(ICON_LC_GRID_3X3, cfg::VoxEditShowgrid);
+		ImGui::EndMenu();
+	}
 	bool previewStarted = false;
 	if (ImGui::BeginIconMenu(ICON_LC_MONITOR_PLAY, _("Scene preview"))) {
 		bool enabled = scenePreview;
@@ -615,9 +612,6 @@ bool ParticlePanel::menuBar() {
 		ImGui::SetItemTooltipUnformatted(scenePreview ? _("Stop the effect and pause scene animation.")
 													  : _("Play the emitter in the scene viewport."));
 		ImGui::EndDisabled();
-		ImGui::Separator();
-		ImGui::Checkbox(_("Ground"), &_ground);
-		ImGui::SetItemTooltipUnformatted(_("Show the ground in the particle preview."));
 		ImGui::EndMenu();
 	}
 	ImGui::EndMenuBar();
@@ -706,12 +700,8 @@ void ParticlePanel::canvas() {
 		_context.beginFrame();
 		const video::FrameBufferAttachment color[] = {video::FrameBufferAttachment::Color0};
 		video::drawBuffers(1, color);
-		if (_ground) {
-			_shapes.render(_floor, _camera);
-			// Lift the grid above the floor in world units to avoid z-fighting.
-			constexpr float GridOverlayHeight = 0.02f;
-			_sceneMgr->modifier().renderGridPlane(
-				_camera, math::translate(math::Vec3f(0, PreviewGroundY + GridOverlayHeight, 0)));
+		if (core::getVar(cfg::VoxEditShowgrid)->boolVal()) {
+			_sceneMgr->modifier().renderGridPlane(_camera, math::translate(math::Vec3f(0, PreviewGridY, 0)));
 		}
 		_context.resolveMultisampling();
 		_context.sceneHasGlow =

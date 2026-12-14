@@ -9,7 +9,6 @@
 #include "math/Vec3f.h"
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
-#include "render/ShapeRenderer.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "ui/Panel.h"
@@ -39,9 +38,7 @@ private:
 	particle::ParticleSystem _runtime;
 	voxelrender::RenderContext _context;
 	particle::ParticleRenderer _renderer;
-	render::ShapeRenderer _shapes;
 	video::Camera _camera;
-	int _floor = -1;
 	math::Vec3f _target{0, DefaultTargetY, 0};
 	float _yaw = DefaultYaw;
 	float _pitch = DefaultPitch;
@@ -55,7 +52,6 @@ private:
 	bool _draggingCamera = false;
 	bool _playing = true;
 	bool _loop = true;
-	bool _ground = true;
 	bool _restart = false;
 	bool _pendingCommit = false;
 	bool _curveDragging = false;

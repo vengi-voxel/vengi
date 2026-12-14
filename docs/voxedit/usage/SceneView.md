@@ -38,4 +38,4 @@ Choose **None** to clear the assignment while keeping the Data node in the scene
 
 Use the timeline below the preview to play, step through, or scrub the effect, and set the playback speed and loop period. **Reset camera** restores the preview angle and fits the current particles.
 
-The **Scene preview** menu controls playback in the scene viewport and ground visibility in the particle preview. A running scene preview picks up emitter settings without resetting the playhead.
+**View -> Grid** toggles the preview grid using the same setting as the viewport. The **Scene preview** menu controls playback in the scene viewport. A running scene preview picks up emitter settings without resetting the playhead.

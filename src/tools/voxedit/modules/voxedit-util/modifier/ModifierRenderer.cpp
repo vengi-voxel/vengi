@@ -360,9 +360,6 @@ void ModifierRenderer::update(const ModifierRendererContext &ctx) {
 
 void ModifierRenderer::renderGridPlane(const video::Camera &camera, const math::Mat4f &model,
 									   const math::Vec3i &resolution) {
-	if (!_showPlane->boolVal()) {
-		return;
-	}
 	video::ScopedState depthTest(video::State::DepthTest, true);
 	_gridRenderer.setColor(style::color(style::ColorGridBorder));
 	_gridRenderer.setRenderPlane(true);
@@ -379,7 +376,9 @@ void ModifierRenderer::render(voxelrender::RenderContext &renderContext, const v
 		const video::ScopedState blend(video::State::Blend, true);
 		if (_activeRegion.isValid()) {
 			_gridRenderer.renderForwardArrow(camera);
-			renderGridPlane(camera, math::Mat4f::identity(), _gridResolution);
+			if (_showPlane->boolVal()) {
+				renderGridPlane(camera, math::Mat4f::identity(), _gridResolution);
+			}
 			_gridRenderer.render(camera, scenegraph::toAABB(_activeRegion), modelMatrix);
 		}
 		if (_showLockedAxis->boolVal()) {

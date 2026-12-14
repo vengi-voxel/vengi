@@ -4167,7 +4167,8 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	renderContext.beginOverlays();
 
 	const bool renderUI = (renderMask & RenderUI) != 0u;
-	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels) {
+	if (renderUI && renderContext.isSceneMode() && !renderContext.onlyModels &&
+		core::getVar(cfg::VoxEditShowPlane)->boolVal()) {
 		_modifier->renderGridPlane(camera);
 	}
 	if (renderUI && !particlePreview) {

@@ -35,6 +35,52 @@ struct ScopedPreviewCleanup {
 } // namespace
 
 void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "preview grid in View menu")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		util::ScopedVarChange restoreGrid(cfg::VoxEditShowgrid, 0);
+		util::ScopedVarChange restorePlane(cfg::VoxEditShowPlane, 0);
+		IM_CHECK(focusWindow(ctx, "###app"));
+		ctx->MenuClick("View/Grid");
+		ctx->PopupCloseAll();
+		ctx->Yield(2);
+		IM_CHECK(core::getVar(cfg::VoxEditShowgrid)->boolVal());
+
+		IM_CHECK(focusWindow(ctx, id));
+		ctx->Yield(2);
+		IM_CHECK(_runtime.particles().empty());
+
+		auto capture = [this, ctx]() -> image::ImagePtr {
+			auto result = core::make_shared<image::ImagePtr>();
+			IM_CHECK_RETV(app::runOnMainThread([this, result]() {
+				*result.get() = _context.displayFrameBuffer().image("particle editor grid");
+			}, false), image::ImagePtr{});
+			ctx->Yield(2);
+			return *result.get();
+		};
+		const image::ImagePtr withGrid = capture();
+		IM_CHECK(withGrid && withGrid->isLoaded());
+
+		ctx->MenuClick("View/Grid");
+		ctx->Yield(2);
+		IM_CHECK(!core::getVar(cfg::VoxEditShowgrid)->boolVal());
+		const image::ImagePtr withoutGrid = capture();
+		IM_CHECK(withoutGrid && withoutGrid->isLoaded());
+		IM_CHECK_EQ(withGrid->width(), withoutGrid->width());
+		IM_CHECK_EQ(withGrid->height(), withoutGrid->height());
+
+		int gridPixels = 0;
+		int clearPixels = 0;
+		for (int y = 0; y < withGrid->height(); ++y) {
+			for (int x = 0; x < withGrid->width(); ++x) {
+				gridPixels += withGrid->colorAt(x, y).a != 0;
+				clearPixels += withoutGrid->colorAt(x, y).a == 0;
+			}
+		}
+		IM_CHECK_GT(gridPixels, 0);
+		IM_CHECK_LT(gridPixels, clearPixels);
+		IM_CHECK_EQ(clearPixels, withoutGrid->width() * withoutGrid->height());
+	};
+
 	ImGuiTest *isolatedTest = IM_REGISTER_TEST(engine, testCategory(), "isolated preview, presets, and undo");
 	isolatedTest->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
