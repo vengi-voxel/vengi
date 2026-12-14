@@ -7,7 +7,7 @@ set(SRCS
 set(LIB sound)
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES core app)
 
-# stb_vorbis 1.22, upstream commit 1ee679ca2ef753a528db5ba6801e1067b40481b8.
+# Update stb_vorbis with tools/update-dependencies.py --filter stb.
 set_source_files_properties(external/stb_vorbis.c PROPERTIES COMPILE_DEFINITIONS STB_VORBIS_NO_STDIO)
 engine_source_optimize(external/stb_vorbis.c)
 

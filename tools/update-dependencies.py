@@ -187,7 +187,8 @@ def update_stb():
         [
             (f"stb_truetype.h", "src/modules/image/external/stb_truetype.h"),
             (f"stb_rect_pack.h", "src/modules/voxel/external/stb_rect_pack.h"),
-            (f"stb_image_resize2.h", "contrib/libs/stb_image/stb_image_resize2.h")
+            (f"stb_image_resize2.h", "contrib/libs/stb_image/stb_image_resize2.h"),
+            (f"stb_vorbis.c", "src/modules/sound/external/stb_vorbis.c")
         ]
     )
 
