@@ -114,7 +114,8 @@ static const unsigned char s_jo_ZigZag[] = {0,	1,	5,	6,	14, 15, 27, 28, 2,	4,	7,
 
 typedef struct {
 	io::WriteStream *fp;
-	int buf, cnt;
+	uint32_t buf;
+	int cnt;
 } jo_bits_t;
 
 static void stream_putc(uint8_t c, io::WriteStream *fp) {
