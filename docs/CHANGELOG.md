@@ -16,11 +16,16 @@ General:
    - Performance optimizations
    - Improved 3d printing support
    - Added support for creating palettes from openfilamentdatabase.org
-   - Bump `vengi` file version to 10
+   - Bump `vengi` file version
    - Implemented optional t-junction fix for mesh exports
    - Added sixel terminal printing support
    - Improved `3mf` support
-   - Improved VoxelMax `vmax` support (and add animation support)
+   - Improved VoxelMax `vmax` support (and added animation support)
+   - Added lighting support
+   - Improved `osm` openstreetmap import
+   - Improved `qbcl` support
+   - Improved sandbox `vxm` support
+   - Added data node support to embed e.g. sound, lua or image files in the scene
 
 VoxEdit:
 
@@ -28,6 +33,7 @@ VoxEdit:
    - Added brick-by-brick Build panel with assembly modes and AVI/MPEG2/GIF export
    - Added embedded data nodes and opt-in Lua scene scripts
    - Bumped the editor networking and session recording protocol to version 10
+   - Updated the asset browser
 
 VoxConvert:
 
@@ -70,6 +76,7 @@ General:
    - Improved `qb`, `qbt` and `qbcl` pivot support
    - Fixed Goxel `gox` index out of bounds read
    - Improved windows installer (msi)
+   - Vulkan renderer (`vengi-voxedit -set r_renderer vulkan`)
 
 VoxEdit:
 
