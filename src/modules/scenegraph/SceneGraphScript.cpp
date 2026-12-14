@@ -83,25 +83,39 @@ int pushHandle(lua_State *s, int id, const char *meta) {
 SceneGraphNode &getNode(lua_State *s, const char *meta) {
 	const int id = *(int *)luaL_checkudata(s, 1, meta);
 	SceneGraph &graph = context(s).graph;
-	if (!graph.hasNode(id) || !graph.node(id).isModelNode() || !graph.node(id).volume()) {
+	if (!graph.hasNode(id)) {
 		luaL_error(s, "Model node no longer exists");
 	}
-	return graph.node(id);
+	SceneGraphNode &node = graph.node(id);
+	if (node.isReferenceNode() && meta == NodeMeta) {
+		return node;
+	}
+	if (!node.isModelNode() || !node.volume()) {
+		luaL_error(s, "Model node no longer exists");
+	}
+	return node;
 }
 
 int getModel(lua_State *s) {
 	const SceneGraph &graph = context(s).graph;
 	const int id = lua_isnoneornil(s, 1) ? graph.activeNode() : checkedInt(s, 1, 0, INT_MAX);
-	if (!graph.hasNode(id) || !graph.node(id).isModelNode()) {
-		return luaL_error(s, "No model node with id %i", id);
+	if (!graph.hasNode(id) || !graph.node(id).isAnyModelNode()) {
+		return luaL_error(s, "No model or model reference with id %i", id);
 	}
 	return pushHandle(s, id, NodeMeta);
 }
 
 int modelIds(lua_State *s) {
+	bool includeReferences = false;
+	if (!lua_isnoneornil(s, 1)) {
+		luaL_checktype(s, 1, LUA_TBOOLEAN);
+		includeReferences = lua_toboolean(s, 1);
+	}
+	const SceneGraph &graph = context(s).graph;
 	lua_newtable(s);
 	lua_Integer i = 1;
-	for (auto node = context(s).graph.beginModel(); node != context(s).graph.end(); ++node) {
+	const SceneGraphNodeType filter = includeReferences ? SceneGraphNodeType::AllModels : SceneGraphNodeType::Model;
+	for (SceneGraph::iterator node = graph.begin(filter); node != graph.end(); ++node) {
 		lua_pushinteger(s, (*node).id());
 		lua_rawseti(s, -2, i++);
 	}
@@ -119,11 +133,21 @@ int nodeId(lua_State *s) {
 }
 
 int nodeVolume(lua_State *s) {
-	return pushHandle(s, getNode(s, NodeMeta).id(), VolumeMeta);
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	if (node.isReferenceNode()) {
+		lua_pushnil(s);
+		return 1;
+	}
+	return pushHandle(s, node.id(), VolumeMeta);
 }
 
 int nodePalette(lua_State *s) {
-	return pushHandle(s, getNode(s, NodeMeta).id(), PaletteMeta);
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	if (node.isReferenceNode()) {
+		lua_pushnil(s);
+		return 1;
+	}
+	return pushHandle(s, node.id(), PaletteMeta);
 }
 
 int nodeProperty(lua_State *s) {
@@ -432,7 +456,7 @@ int embeddedModule(lua_State *s) {
 
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
-		"get([id])","nodeIds()","data(name)","module(name)","simulationEnabled()",
+		"get([id])","nodeIds([includeReferences])","data(name)","module(name)","simulationEnabled()",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
 		"node":["id()","name()","property(key)","setProperty(key,value)","volume()","palette()",
 		"applyImpulse(x,y,z)","physicsState()","physicsBodyType([type])","physicsMass([value])","physicsBounciness([value])"]})json");

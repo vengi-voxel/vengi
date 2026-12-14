@@ -220,6 +220,10 @@ zero normal. Input coordinates are bounded to +/- 1048576.
 
 ### Scene simulation
 
+Use `g_scenegraph.nodeIds(true)` to include model references alongside models,
+then pass an ID to `g_scenegraph.get(id)`. A reference has its own physics
+settings and simulation state. Its `volume()` and `palette()` return `nil`.
+
 VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
 enable it through `SceneGraph::setSimulationEnabled(true)`. The scene graph
 advances kinematic models and model references at 60 Hz, even in scenes

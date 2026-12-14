@@ -364,6 +364,44 @@ TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
 	EXPECT_TRUE(sceneGraph.scriptError().contains("Scene script query budget exceeded"));
 }
 
+TEST_F(SceneGraphScriptTest, testPhysicsBindingsForModelReference) {
+	SceneGraph graph;
+	const int sourceId = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, sourceId);
+	SceneGraphNode &source = graph.node(sourceId);
+	source.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(reference.setReference(source));
+	reference.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	reference.transform().setLocalTranslation(math::Vec3f(5.0f, 4.0f, 0.0f));
+	const int referenceId = graph.emplace(core::move(reference));
+	ASSERT_NE(InvalidNodeId, referenceId);
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function init()
+			local models = g_scenegraph.nodeIds()
+			local instances = g_scenegraph.nodeIds(true)
+			assert(#models == 1 and #instances == 2 and models[1] == instances[1])
+			local body = g_scenegraph.get(instances[2])
+			assert(body:id() == instances[2] and body:physicsBodyType() == "kinematic")
+			assert(body:volume() == nil and body:palette() == nil)
+			assert(body:physicsState() == 5)
+			assert(body:physicsMass(2) == 2)
+			assert(body:physicsBounciness(0.5) == 0.5)
+			body:applyImpulse(12, 0, 0)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(1.0 / 60.0)) << graph.scriptError().c_str();
+	const KinematicBody *body = graph.physicsBody(referenceId);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FLOAT_EQ(6.0f, body->velocity.x);
+	EXPECT_EQ(nullptr, graph.physicsBody(sourceId));
+	EXPECT_FLOAT_EQ(1.0f, graph.node(sourceId).physicsMass());
+}
+
 TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	SceneGraph sceneGraph;
 	const int modelId = addModelNode(sceneGraph);
