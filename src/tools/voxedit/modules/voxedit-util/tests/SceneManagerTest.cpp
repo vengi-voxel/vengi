@@ -351,6 +351,48 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
 }
 
+TEST_F(SceneManagerTest, testSceneScriptTranslationAtCurrentFrame) {
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+	group.transform().setLocalTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+	const int groupId = _sceneMgr->moveNodeToSceneGraph(group, graph.root().id());
+	ASSERT_NE(InvalidNodeId, groupId);
+	scenegraph::SceneGraphNode point(scenegraph::SceneGraphNodeType::Point);
+	point.setName("Switch");
+	const int pointId = _sceneMgr->moveNodeToSceneGraph(point, groupId);
+	ASSERT_NE(InvalidNodeId, pointId);
+	scenegraph::SceneGraphNode &node = graph.node(pointId);
+	const core::UUID pointUUID = node.uuid();
+	ASSERT_TRUE(_sceneMgr->nodeAddKeyFrame(pointUUID, 10));
+	ASSERT_TRUE(_sceneMgr->nodeUpdateTransform(pointUUID, math::Vec3f(0.0f), math::Vec3f(3.0f),
+											  math::Vec3f(10.0f, 0.0f, 0.0f), node.keyFrameForFrame(10), true));
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function tick()
+			local node = g_scenegraph.getByName("Switch")
+			local localPos = node:localPosition()
+			assert(localPos == g_vec3.new(5, 0, 0))
+			assert(node:worldPosition() - localPos == g_vec3.new(10, 0, 0))
+			node:setLocalPosition(7, 2, 1)
+			assert(node:localPosition() == g_vec3.new(7, 2, 1))
+			assert(node:worldPosition() == g_vec3.new(17, 2, 1))
+		end
+	)"));
+	_sceneMgr->setCurrentFrame(5);
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	scenegraph::KeyFrameIndex key;
+	ASSERT_TRUE(node.hasKeyFrameForFrame(5, &key));
+	EXPECT_EQ(math::Vec3f(2.0f), node.transform(key).localScale());
+	EXPECT_EQ(math::Vec3f(0.0f), node.transform().localTranslation());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_FALSE(node.hasKeyFrameForFrame(5));
+	EXPECT_EQ(math::Vec3f(15.0f, 0.0f, 0.0f), graph.transformForFrame(node, 5).worldTranslation());
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_EQ(math::Vec3f(17.0f, 2.0f, 1.0f), graph.transformForFrame(node, 5).worldTranslation());
+}
+
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(_sceneMgr->activeNode());

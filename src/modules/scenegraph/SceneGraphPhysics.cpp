@@ -325,7 +325,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			} else {
 				const CollisionNode &collider = staticColliders[support->value].collision;
 				if (collider.physicsRevision != body.supportRevision ||
-					!collider.volume->region().containsPoint(body.supportVoxel) ||
+					!collider.containsPoint(body.supportVoxel) ||
 					!voxel::isBlocked(collider.volume->voxel(body.supportVoxel).getMaterial())) {
 					body.wake();
 				}

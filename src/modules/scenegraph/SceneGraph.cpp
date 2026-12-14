@@ -3,7 +3,7 @@
  */
 
 #include "SceneGraph.h"
-#include "SceneGraphScript.h"
+#include "SceneGraphLUA.h"
 #include "core/TraceScoped.h"
 #include "SceneUtil.h"
 #include "app/Async.h"

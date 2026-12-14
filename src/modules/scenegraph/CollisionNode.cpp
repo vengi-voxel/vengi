@@ -6,6 +6,7 @@
 #include "math/Mat4f.h"
 #include "math/Vec4f.h"
 #include "math/Vec3f.h"
+#include "voxel/RawVolume.h"
 
 namespace scenegraph {
 
@@ -17,6 +18,10 @@ CollisionNode::CollisionNode(const voxel::RawVolume *v, const math::Mat4f &m)
 math::Vec3f CollisionNode::calcModelSpace(const math::Vec3f &worldPos) const {
 	const math::Mat4f model = worldToModel;
 	return math::Vec3f(model * math::Vec4f(worldPos, 1.0f));
+}
+
+bool CollisionNode::containsPoint(const math::Vec3f &point) const {
+	return volume && volume->region().containsPoint(point);
 }
 
 } // namespace scenegraph

@@ -12,7 +12,6 @@ set(SRCS
 	SceneGraphPhysics.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
-	SceneGraphScript.h SceneGraphScript.cpp
 	SceneScriptInput.h
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h

@@ -227,6 +227,14 @@ lookups return `nil` for a miss. A handle exposes `id()`, `name()`, `uuid()` and
 Pass `true` for `recursive` to include descendants level by level. A nonempty
 role filters the results by the node's `role` property.
 
+`node:localPosition()` returns the sampled position relative to its parent, and
+`node:worldPosition()` returns the scene position, including simulation where
+applicable. Both return a `g_vec3` vector for the current animation frame.
+`node:setLocalPosition(x, y, z)` edits the animation of an unlocked scene node
+at that frame. If needed, it inserts a keyframe using the sampled pose and
+changes its translation. In VoxEdit the edit is undoable. Use impulses to move
+an active kinematic body.
+
 ### Scene simulation
 
 Use `g_scenegraph.nodeIds(true)` to include model references alongside models,

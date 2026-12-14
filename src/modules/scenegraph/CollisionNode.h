@@ -35,6 +35,7 @@ struct CollisionNode {
 	 * @return The transformed position in model space - this can be used to e.g. trace inside a volume.
 	 */
 	math::Vec3f calcModelSpace(const math::Vec3f &worldPos) const;
+	bool containsPoint(const math::Vec3f &point) const;
 };
 
 /**

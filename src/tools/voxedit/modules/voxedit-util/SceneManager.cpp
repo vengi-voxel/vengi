@@ -6789,6 +6789,10 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 					_mementoHandler->markNodePropertyChange(_sceneGraph, node);
 					markDirty();
 				}
+				if (change.transform) {
+					_mementoHandler->markKeyFramesChange(_sceneGraph, node);
+					markDirty();
+				}
 			}
 		}
 	}
