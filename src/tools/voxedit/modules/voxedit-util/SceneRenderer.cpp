@@ -71,6 +71,7 @@ bool SceneRenderer::init() {
 		Log::error("Failed to initialize the shape renderer");
 		return false;
 	}
+	_wireBoxes.init();
 	_shapeBuilder.clear();
 	_shapeBuilder.setColor({1.0f, 0.83f, 0.28f, 1.0f});
 	_shapeBuilder.wireLightBulb({0.6f, 0.64f, 0.69f, 1.0f});
@@ -150,6 +151,7 @@ void SceneRenderer::shutdown() {
 	// don't free the volumes here, they belong to the scene graph
 	(void)_meshState->shutdown();
 
+	_wireBoxes.shutdown();
 	_shapeRenderer.shutdown();
 	_shapeBuilder.shutdown();
 
@@ -203,7 +205,20 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 		return;
 	}
 	core_trace_scoped(UpdateAABBMesh);
-	_shapeBuilder.clear();
+	const bool instanced = _wireBoxes.available();
+	if (instanced) {
+		_wireBoxes.clear(sceneGraph.nodes().size() + 1);
+	} else {
+		_shapeBuilder.clear();
+	}
+	const auto addBox = [&](const math::OBBF &box, const math::Vec4f &color) {
+		if (instanced) {
+			_wireBoxes.add(box, color);
+		} else {
+			_shapeBuilder.setColor(color);
+			_shapeBuilder.obb(box);
+		}
+	};
 	const bool activeNodeLocked = activeNode.locked();
 	int modelNodes = 0;
 	for (auto entry : sceneGraph.nodes()) {
@@ -216,12 +231,12 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 		}
 		if (node.uuid() == activeNodeUUID) {
 			continue;
-		} else if (activeNodeLocked && node.locked()) {
-			_shapeBuilder.setColor(style::color(style::ColorLockedNode));
+		}
+		math::Vec4f boxColor = style::color(style::ColorInactiveNode);
+		if (activeNodeLocked && node.locked()) {
+			boxColor = style::color(style::ColorLockedNode);
 		} else if (node.isReferenceNode()) {
-			_shapeBuilder.setColor(style::color(style::ColorReferenceNode));
-		} else {
-			_shapeBuilder.setColor(style::color(style::ColorInactiveNode));
+			boxColor = style::color(style::ColorReferenceNode);
 		}
 		const voxel::Region &region = sceneGraph.resolveRegion(node);
 		if (!region.isValid()) {
@@ -231,29 +246,32 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 		}
 		const math::Vec3f pivot = node.pivot();
 		const scenegraph::FrameTransform &transform = sceneGraph.transformForFrame(node, frameIdx);
-		const math::OBBF &obb = scenegraph::toOBB(true, region, pivot, transform);
-		_shapeBuilder.obb(obb);
+		addBox(scenegraph::toOBB(true, region, pivot, transform), boxColor);
 		++modelNodes;
 	}
 
 	if (activeNode.isAnyModelNode() && activeNode.visible()) {
-		_shapeBuilder.setColor(style::color(style::ColorActiveNode));
 		const voxel::RawVolume *v = sceneGraph.resolveVolume(activeNode);
 		core_assert(v != nullptr);
 		const voxel::Region &region = v->region();
 		const scenegraph::FrameTransform &transform = sceneGraph.transformForFrame(activeNode, frameIdx);
-		_shapeBuilder.obb(scenegraph::toOBB(sceneMode, region, activeNode.pivot(), transform));
+		addBox(scenegraph::toOBB(sceneMode, region, activeNode.pivot(), transform), style::color(style::ColorActiveNode));
 	}
 
 	if (modelNodes > 1 && !activeNode.children().empty()) {
 		const math::AABB<float> &aabb = sceneGraph.calculateGroupAABB(activeNode, frameIdx);
 		if (aabb.isValid()) {
-			_shapeBuilder.setColor(style::color(style::ColorGroupNode));
-			_shapeBuilder.aabb(aabb);
+			addBox(math::OBBF(aabb.mins(), aabb.maxs()), style::color(style::ColorGroupNode));
 		}
 	}
 
-	_shapeRenderer.createOrUpdate(_indices.aabb, _shapeBuilder);
+	if (instanced) {
+		if (!_wireBoxes.update()) {
+			return;
+		}
+	} else {
+		_shapeRenderer.createOrUpdate(_indices.aabb, _shapeBuilder);
+	}
 	_cache.aabbDirty = false;
 	_cache.lastAABBFrame = frameIdx;
 	_cache.lastAABBActiveNode = activeNodeId;
@@ -705,7 +723,11 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 	if (renderContext.isSceneMode()) {
 		const bool showAabb = _showAABB->boolVal() || _addNodePreview.active;
 		if (showAabb) {
-			_shapeRenderer.render(_indices.aabb, camera);
+			if (_wireBoxes.available()) {
+				_wireBoxes.render(camera);
+			} else {
+				_shapeRenderer.render(_indices.aabb, camera);
+			}
 		}
 		if (_indices.particleEmitters >= 0) {
 			_shapeRenderer.render(_indices.particleEmitters, camera);

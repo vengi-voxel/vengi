@@ -5,6 +5,7 @@ set(SRCS
 	CameraRenderer.cpp CameraRenderer.h
 	GridRenderer.cpp GridRenderer.h
 	ShapeRenderer.cpp ShapeRenderer.h
+	WireBoxRenderer.cpp WireBoxRenderer.h
 	SurfaceOverlayRenderer.cpp SurfaceOverlayRenderer.h
 )
 set(SHADERS
@@ -15,9 +16,10 @@ set(SHADERS
 	grid
 	line
 	texture
+	wirebox
 	surfaceoverlay
 )
-set(SRCS_SHADERS)
+set(SRCS_SHADERS shaders/_linequad.glsl)
 foreach (SHADER ${SHADERS})
 	list(APPEND SRCS_SHADERS "shaders/${SHADER}.vert")
 	list(APPEND SRCS_SHADERS "shaders/${SHADER}.frag")

@@ -8,6 +8,7 @@
 #include "math/Axis.h"
 #include "particle/ParticleRenderer.h"
 #include "render/ShapeRenderer.h"
+#include "render/WireBoxRenderer.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "video/ShapeBuilder.h"
@@ -34,6 +35,7 @@ private:
 	particle::ParticleRenderer _particleRenderer;
 	video::ShapeBuilder _shapeBuilder;
 	render::ShapeRenderer _shapeRenderer;
+	render::WireBoxRenderer _wireBoxes;
 
 	core::VarPtr _showAABB;
 	core::VarPtr _showBones;
