@@ -9,6 +9,10 @@ engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES core app)
 
 # Update stb_vorbis with tools/update-dependencies.py --filter stb.
 set_source_files_properties(external/stb_vorbis.c PROPERTIES COMPILE_DEFINITIONS STB_VORBIS_NO_STDIO)
+check_c_compiler_flag("-Wno-shadow" C_NO_SHADOW)
+if (C_NO_SHADOW)
+	set_property(SOURCE external/stb_vorbis.c APPEND_STRING PROPERTY COMPILE_FLAGS " -Wno-shadow")
+endif()
 engine_source_optimize(external/stb_vorbis.c)
 
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
