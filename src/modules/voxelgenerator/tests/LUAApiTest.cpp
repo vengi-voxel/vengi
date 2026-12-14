@@ -148,6 +148,8 @@ TEST_F(LUAApiTest, testExecute) {
 			local maxs = region:maxs()
 			local dim = maxs - mins
 			node:volume():setVoxel(0, 0, 0, color)
+			local hit = g_scenegraph.raycast(-1, 0.5, 0.5, 3, 0.5, 0.5)
+			assert(hit == node:id())
 			local match = node:palette():match(255, 0, 0)
 			-- red matches palette index 37
 			if match == 37 then

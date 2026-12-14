@@ -5,7 +5,9 @@
 | Method | Description |
 | ------ | ----------- |
 | `addKeyFrame(frame, interpolation)` | Add a new keyframe at the specified frame. |
+| `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `bounds(frame)` | World bounds of model geometry under this node, including hidden models and excluding points/empty groups. |
+| `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
 | `children()` | Get the child node UUIDs. |
 | `clearSelection()` | Clear all selection flags from the node's volume. |
 | `clone()` | Create a copy of the node. |
@@ -13,7 +15,7 @@
 | `hasKeyFrameForFrame(frame)` | Check if a keyframe exists at the specified frame. |
 | `hasNormalPalette()` | Check if the node has a normal palette. |
 | `hide()` | Hide the node. |
-| `id()` | Get the ID of the node. |
+| `id()` | Get the node ID. |
 | `isCamera()` | Check if the node is a camera node. |
 | `isGroup()` | Check if the node is a group node. |
 | `isLocked()` | Check if the node is locked. |
@@ -24,8 +26,9 @@
 | `isVisible()` | Check if the node is visible. |
 | `keyFrame(index)` | Get a keyframe by index. |
 | `keyFrameForFrame(frame)` | Get the keyframe for a specific frame number. |
+| `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `lock()` | Lock the node. |
-| `name()` | Get the name of the node. |
+| `name()` | Get the node name. |
 | `normalPalette()` | Get the normal palette of the node. |
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
 | `palette()` | Get the palette of the node. |
@@ -33,12 +36,14 @@
 | `physicsBodyType(type)` | Get or set the model's physics body type. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
+| `physicsState()` | Read the simulated body state in world space. |
 | `pivot()` | Get the normalized pivot point of the node. |
-| `property(key)` | Get a custom property from the node. |
+| `property(key)` | Read a node property. |
 | `region()` | Get the region of the model node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
 | `removeUnusedColors(reindex)` | Remove unused colors from the node's palette. |
+| `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setName(name)` | Set the name of the node. |
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
 | `setPalette(palette, remap)` | Set the palette of the node. |
@@ -46,8 +51,9 @@
 | `setProperty(key, value)` | Set a custom property on the node. |
 | `show()` | Show the node. |
 | `unlock()` | Unlock the node. |
-| `uuid()` | Get the UUID of the node. |
+| `uuid()` | Get the node UUID. |
 | `volume()` | Get the volume of a model node. |
+| `worldPosition()` | Get the world-space position for the current animation frame, including the simulated transform when applicable. |
 
 ## Detailed Documentation
 
@@ -68,6 +74,18 @@ Add a new keyframe at the specified frame.
 | ---- | ----------- |
 | [`keyframe`](keyframe.md) | The newly created keyframe. |
 
+### applyImpulse
+
+Apply a world-space impulse to an active body. The body's mass determines the velocity change.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Impulse along X, from -128 to 128. |
+| `y` | `number` | Impulse along Y, from -128 to 128. |
+| `z` | `number` | Impulse along Z, from -128 to 128. |
+
 ### bounds
 
 World bounds of model geometry under this node, including hidden models and excluding points/empty groups.
@@ -84,6 +102,23 @@ World bounds of model geometry under this node, including hidden models and excl
 | ---- | ----------- |
 | [`vec3`](vector.md) | Lower corner, or nil if there is no model geometry. |
 | [`vec3`](vector.md) | Upper corner (exclusive voxel edges). |
+
+### childIds
+
+List direct children in scene order, or traverse descendants level by level.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `role` | `string` | Filter by the child role property. |
+| `recursive` | `boolean` | Include descendants. Defaults to false. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of node IDs. |
 
 ### children
 
@@ -157,13 +192,13 @@ Hide the node.
 
 ### id
 
-Get the ID of the node.
+Get the node ID.
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `integer` | The node ID. |
+| `integer` | Node ID. |
 
 ### isCamera
 
@@ -277,19 +312,29 @@ Get the keyframe for a specific frame number.
 | ---- | ----------- |
 | [`keyframe`](keyframe.md) | The keyframe. |
 
+### localPosition
+
+Get the sampled position relative to the parent for the current animation frame.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | Local position. |
+
 ### lock
 
 Lock the node.
 
 ### name
 
-Get the name of the node.
+Get the node name.
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | The node name. |
+| `string` | Node name. |
 
 ### normalPalette
 
@@ -379,6 +424,22 @@ Get or set the mass used to convert an impulse to a change in velocity.
 | ---- | ----------- |
 | `number` | The node's mass. |
 
+### physicsState
+
+Read the simulated body state in world space.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | X position, or nil without an active body. |
+| `number` | Y position. |
+| `number` | Z position. |
+| `number` | X velocity. |
+| `number` | Y velocity. |
+| `number` | Z velocity. |
+| `boolean` | Whether the body is grounded. |
+
 ### pivot
 
 Get the normalized pivot point of the node.
@@ -391,19 +452,19 @@ Get the normalized pivot point of the node.
 
 ### property
 
-Get a custom property from the node.
+Read a node property.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `key` | `string` | The property key. |
+| `key` | `string` | Property name. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | The property value. |
+| `string` | Property value. |
 
 ### region
 
@@ -450,6 +511,18 @@ Remove unused colors from the node's palette.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if unused colors were removed. |
+
+### setLocalPosition
+
+Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Local X coordinate, bounded to +/- 1048576. |
+| `y` | `number` | Local Y coordinate, bounded to +/- 1048576. |
+| `z` | `number` | Local Z coordinate, bounded to +/- 1048576. |
 
 ### setName
 
@@ -520,13 +593,13 @@ Unlock the node.
 
 ### uuid
 
-Get the UUID of the node.
+Get the node UUID.
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | The node UUID. |
+| `string` | Node UUID. |
 
 ### volume
 
@@ -537,4 +610,14 @@ Get the volume of a model node.
 | Type | Description |
 | ---- | ----------- |
 | [`volume`](volume.md) | The volume. |
+
+### worldPosition
+
+Get the world-space position for the current animation frame, including the simulated transform when applicable.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | World-space position. |
 

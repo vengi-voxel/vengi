@@ -4,10 +4,13 @@
 
 #include "app/tests/AbstractTest.h"
 #include "core/StringUtil.h"
+#include "io/BufferedReadWriteStream.h"
 #include "io/FormatDescription.h"
+#include "json/JSON.h"
 #include "math/QuatOps.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneScriptInput.h"
 #include "voxel/RawVolume.h"
@@ -43,6 +46,25 @@ protected:
 		return graph.emplace(core::move(node));
 	}
 };
+
+TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
+	io::BufferedReadWriteStream stream;
+	ASSERT_TRUE(sceneScriptApiJsonToStream(stream));
+	ASSERT_EQ(0, stream.seek(0));
+	core::String contents;
+	ASSERT_TRUE(stream.readString((int)stream.size(), contents));
+	const json::Json api = json::Json::parse(contents.c_str());
+	ASSERT_TRUE(api.isValid());
+	bool localPosition = false;
+	for (const json::Json &method : api.get("scene-script-node").get("methods")) {
+		if (method.strVal("name", "") == "localPosition") {
+			EXPECT_EQ("g_vec3", method.get("returns").get((int)0).strVal("type", ""));
+			localPosition = true;
+		}
+	}
+	EXPECT_TRUE(localPosition);
+	EXPECT_FALSE(api.get("g_scenegraph").isValid());
+}
 
 TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	SceneGraph sceneGraph;
@@ -535,9 +557,11 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 				and (g_cmd == nil) and (g_http == nil) and (g_io == nil) and (g_sys == nil)
 				and (require == nil) and (ioloader == nil) and (load == nil)
 				and (dofile == nil) and (loadfile == nil) and (coroutine == nil)
-				and (pcall == nil) and (g_scenegraph.new == nil)
+				and (pcall == nil)
 				and (g_scenegraph.get():palette().save == nil)
 			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local child = g_scenegraph.new("child", true, "Point", node:id())
+			assert(g_scenegraph.getByName("child"):id() == child:id())
 			node:setProperty("sandboxed", blocked and "true" or "false")
 		end
 	)";

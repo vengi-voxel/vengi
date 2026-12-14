@@ -14,6 +14,7 @@
 #include "io/FormatDescription.h"
 #include "palette/FormatConfig.h"
 #include "palette/PaletteFormatDescription.h"
+#include "scenegraph/SceneGraphLUA.h"
 #include "voxedit-util/modifier/brush/LUABrush.h"
 #include "voxedit-util/modifier/brush/LUASelectionMode.h"
 #include "util/XMLUtil.h"
@@ -1145,7 +1146,15 @@ static core::String getDocPageName(const core::String &name) {
 }
 
 static core::String getDocTitle(const core::String &pageName) {
-	if (pageName == "scenegraph") {
+	if (pageName == "scene-script-input") {
+		return "SceneScript Input";
+	} else if (pageName == "scene-script-node") {
+		return "SceneScript Node";
+	} else if (pageName == "scene-script-volume") {
+		return "SceneScript Volume";
+	} else if (pageName == "scene-script-palette") {
+		return "SceneScript Palette";
+	} else if (pageName == "scenegraph") {
 		return "SceneGraph";
 	} else if (pageName == "scenegraphnode") {
 		return "SceneGraphNode";
@@ -1202,7 +1211,9 @@ static core::String getDocTitle(const core::String &pageName) {
 }
 
 static core::String getGlobalName(const core::String &pageName) {
-	if (pageName == "scenegraph") {
+	if (pageName == "scene-script-input") {
+		return "g_input";
+	} else if (pageName == "scenegraph") {
 		return "g_scenegraph";
 	} else if (pageName == "region") {
 		return "g_region";
@@ -1274,6 +1285,12 @@ void FormatPrinter::printLuaApiMarkdown() {
 	}
 	scriptApi.shutdown();
 
+	io::BufferedReadWriteStream sceneScriptStream;
+	if (!scenegraph::sceneScriptApiJsonToStream(sceneScriptStream)) {
+		Log::error("Failed to generate SceneScript API JSON");
+		return;
+	}
+
 	// Get JSON from LUABrush
 	io::BufferedReadWriteStream brushStream;
 	voxedit::LUABrush brush(_filesystem);
@@ -1296,6 +1313,18 @@ void FormatPrinter::printLuaApiMarkdown() {
 	if (!apiJson.isValid()) {
 		Log::error("Failed to parse Lua API JSON");
 		return;
+	}
+
+	sceneScriptStream.seek(0);
+	core::String sceneScriptJsonStr;
+	sceneScriptStream.readString((int)sceneScriptStream.size(), sceneScriptJsonStr);
+	const json::Json sceneScriptJson = json::Json::parse(sceneScriptJsonStr.c_str());
+	if (!sceneScriptJson.isValid()) {
+		Log::error("Failed to parse SceneScript API JSON");
+		return;
+	}
+	for (auto it = sceneScriptJson.begin(); it != sceneScriptJson.end(); ++it) {
+		apiJson.set(it.key().c_str(), *it);
 	}
 
 	// Merge brush API JSON into the main API JSON

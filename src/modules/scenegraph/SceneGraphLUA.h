@@ -164,6 +164,8 @@ int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
  * bindings.
  */
 void registerLuaBindings(lua_State *s);
+bool sceneScriptApiJsonToStream(io::WriteStream &stream);
+void resetLuaSceneModuleCache(lua_State *s);
 
 /**
  * @brief Per-SceneGraph Lua runtime supporting optional @c init() and @c tick(dt, now, frame) callbacks.

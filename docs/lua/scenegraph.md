@@ -11,17 +11,21 @@ Global: `g_scenegraph`
 | `addData(name, mime, bytes, role)` | Add a uniquely named Data node under the scene root. Save as VENGI to keep it in the scene. |
 | `align(padding)` | Align all nodes in the scene graph. |
 | `animations()` | Get all animation names. |
+| `data(name)` | Read a uniquely named embedded Data node. |
 | `detectBodyPartSide(name)` | Detect left/right from a node name. |
 | `duplicateAnimation(source, target)` | Duplicate an existing animation. |
-| `get(id)` | Get a node by its ID. |
-| `getByName(name)` | Get a node by its name. |
-| `getByUUID(uuid)` | Get a node by its UUID. |
+| `get(id)` | Get a scene node by ID, or use the active node when the ID is omitted. |
+| `getByName(name)` | Find a scene node by name. |
+| `getByUUID(uuid)` | Find a scene node by UUID. |
 | `hasAnimation(name)` | Check if an animation exists. |
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
+| `module(name)` | Load a uniquely named embedded Lua module. |
 | `new(name, region, visible, type, parentId)` | Create a model from a region or another node type by name. |
-| `nodeIds()` | Get all node IDs in the scene graph. |
+| `nodeIds(includeReferences)` | List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters. |
+| `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `setAnimation(name)` | Set the active animation. |
+| `simulationEnabled()` | Check whether scene simulation is enabled. |
 | `updateTransforms()` | Update all transforms in the scene graph. |
 
 ## Detailed Documentation
@@ -91,6 +95,23 @@ Get all animation names.
 | ---- | ----------- |
 | `table` | A table of animation names. |
 
+### data
+
+Read a uniquely named embedded Data node.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` | Data node name. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Embedded bytes, or nil. |
+| `string` | MIME type on success. |
+
 ### detectBodyPartSide
 
 Detect left/right from a node name.
@@ -126,51 +147,51 @@ Duplicate an existing animation.
 
 ### get
 
-Get a node by its ID.
+Get a scene node by ID, or use the active node when the ID is omitted.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `id` | `integer` | The node ID (optional, defaults to active node). |
+| `id` | `integer` | Scene node ID. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `node` | The node. |
+| `node` | Node handle in the calling Lua environment. |
 
 ### getByName
 
-Get a node by its name.
+Find a scene node by name.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `name` | `string` | The node name. |
+| `name` | `string` | Exact node name. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `node` | The node, or nil if not found. |
+| `node` | Matching node, or nil. |
 
 ### getByUUID
 
-Get a node by its UUID.
+Find a scene node by UUID.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `uuid` | `string` | The node UUID. |
+| `uuid` | `string` | Node UUID. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `node` | The node, or nil if not found. |
+| `node` | Matching node, or nil. |
 
 ### hasAnimation
 
@@ -214,6 +235,22 @@ Message shown when a node name is not a recognized body part.
 | ---- | ----------- |
 | `string` | The skip/error message. |
 
+### module
+
+Load a uniquely named embedded Lua module.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` | Scene module name. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Module exports. |
+
 ### new
 
 Create a model from a region or another node type by name.
@@ -236,13 +273,48 @@ Create a model from a region or another node type by name.
 
 ### nodeIds
 
-Get all node IDs in the scene graph.
+List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `includeReferences` | `boolean` | If supplied, include model references when true and list only models when false. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `table` | Table of node IDs. |
+| `table` | Array of IDs. |
+
+### raycast
+
+Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x0` | `number` | Start X coordinate. |
+| `y0` | `number` | Start Y coordinate. |
+| `z0` | `number` | Start Z coordinate. |
+| `x1` | `number` | End X coordinate. |
+| `y1` | `number` | End Y coordinate. |
+| `z1` | `number` | End Z coordinate. |
+| `ignoreId` | `integer` | Node ID to exclude. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Hit node ID, or nil on a miss. |
+| `number` | Segment fraction from 0 to 1. |
+| `number` | World-space X coordinate. |
+| `number` | World-space Y coordinate. |
+| `number` | World-space Z coordinate. |
+| `number` | Unit normal X component. |
+| `number` | Unit normal Y component. |
+| `number` | Unit normal Z component. |
 
 ### setAnimation
 
@@ -259,6 +331,16 @@ Set the active animation.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if animation was set successfully. |
+
+### simulationEnabled
+
+Check whether scene simulation is enabled.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Current simulation mode. |
 
 ### updateTransforms
 

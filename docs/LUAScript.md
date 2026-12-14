@@ -211,41 +211,18 @@ Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a 
 Review the source, then select **Enable scene script** to run that version. A scene loaded
 from disk or received over the network starts with scripting disabled.
 
-Use `g_scenegraph.raycast(x0, y0, z0, x1, y1, z1 [, ignoreId])` to find the nearest
-solid voxel along a world-space segment. The optional node ID excludes that
-node. The return values are `id, fraction, x, y, z, nx, ny, nz`, or `nil` if the
-segment misses. The fraction is between `0` and `1`. Position and unit normal
-are in world space. Starting inside a solid voxel returns fraction `0` and a
-zero normal. Input coordinates are bounded to +/- 1048576.
-
-Use `g_scenegraph.get(id)`, `g_scenegraph.getByName(name)` or
-`g_scenegraph.getByUUID(uuid)` to get a scene node handle. The name and UUID
-lookups return `nil` for a miss. A handle exposes `id()`, `name()`, `uuid()` and
-`property(key)`.
-
-`node:childIds([role[, recursive]])` lists direct child IDs in scene order.
-Pass `true` for `recursive` to include descendants level by level. A nonempty
-role filters the results by the node's `role` property.
-
-`node:localPosition()` returns the sampled position relative to its parent, and
-`node:worldPosition()` returns the scene position, including simulation where
-applicable. Both return a `g_vec3` vector for the current animation frame.
-`node:setLocalPosition(x, y, z)` edits the animation of an unlocked scene node
-at that frame. If needed, it inserts a keyframe using the sampled pose and
-changes its translation. In VoxEdit the edit is undoable. Use impulses to move
-an active kinematic body.
+The generated SceneScript reference covers the
+[scene graph](lua/scenegraph.md), [nodes](lua/scene-script-node.md),
+[keyboard input](lua/scene-script-input.md), [volumes](lua/scene-script-volume.md)
+and [palettes](lua/scene-script-palette.md).
 
 ### Scene simulation
-
-Use `g_scenegraph.nodeIds(true)` to include model references alongside models,
-then pass an ID to `g_scenegraph.get(id)`. A reference has its own physics
-settings and simulation state. Its `volume()` and `palette()` return `nil`.
 
 VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
 enable it through `SceneGraph::setSimulationEnabled(true)`. The scene graph
 advances kinematic models and model references at 60 Hz, even in scenes
 without a Lua script. Set **Physics body type** in VoxEdit's Node Inspector or use
-[`node:physicsBodyType(type)`](lua/scenegraphnode.md#physicsbodytype) in Lua.
+[`node:physicsBodyType(type)`](lua/scene-script-node.md#physicsbodytype) in a SceneScript.
 
 - `"none"` excludes the model from simulation and is the default.
 - `"static"` uses the model's solid voxels as a collider at its scene transform.
@@ -257,12 +234,7 @@ and `tick(dt, now, frame)` runs before each physics step. The script can call
 at most four steps.
 
 While a scene viewport has keyboard focus, VoxEdit supplies the same keyboard
-state to each simulation step in an update. Use `g_input.down(key)` with an
-integer from `g_input.KEY`. Keycodes follow the active keyboard layout.
-`g_input.modifiers()` returns an integer mask. For example, test either Shift key
-with `(g_input.modifiers() & g_input.MOD.SHIFT) ~= 0`. Use `MOD.LSHIFT` or
-`MOD.RSHIFT` to test a specific side. Without scene input, keys read as up and
-the modifier mask is zero.
+state to each simulation step in an update.
 
 ```lua
 function init()
@@ -272,17 +244,6 @@ function init()
     end
 end
 ```
-
-- `node:physicsBodyType([type])` reads or sets the model's body type. A change
-  from a scene script takes effect for the next physics step.
-- `node:applyImpulse(x, y, z)` adds the world-space impulse divided by the body's
-  mass to its velocity. Each impulse and velocity component is bounded to
-  `[-128, 128]`.
-- `node:physicsMass([value])` reads or sets the mass (default `1`, range `0.01` to `1000`).
-- `node:physicsBounciness([value])` reads or sets how much speed a body retains
-  along the blocked axis on impact (default `0`, range `0` to `1`).
-- `node:physicsState()` returns `x, y, z, vx, vy, vz, grounded` in world space
-  or `nil` for a model without an active body.
 
 Bodies start at the model's world-space position and orientation, including
 parent transforms. The collision box is fitted to the solid voxel bounds at

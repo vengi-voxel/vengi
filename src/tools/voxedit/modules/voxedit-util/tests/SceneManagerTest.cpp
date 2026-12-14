@@ -324,6 +324,7 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 			node:palette():setColor(1, 23, 45, 67, 255)
 			node:volume():setVoxel(0, 0, 0, 1)
 			node:setProperty("init", "ran")
+			g_scenegraph.new("script point", true, "Point", node:id())
 			error("stop after edits")
 		end
 	)"));
@@ -338,6 +339,7 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_EQ("ran", node.property("init"));
 	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
 	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+	ASSERT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 	EXPECT_FALSE(_sceneMgr->sceneScriptError().empty());
 	ASSERT_TRUE(_sceneMgr->undo(1));
 	_sceneMgr->update(0.048);
@@ -345,10 +347,12 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_TRUE(node.property("init").empty());
 	EXPECT_EQ(oldColor, node.palette().color(1));
 	EXPECT_TRUE(voxel::isAir(node.volume()->voxel(0, 0, 0).getMaterial()));
+	EXPECT_EQ(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 	ASSERT_TRUE(_sceneMgr->redo(1));
 	EXPECT_EQ("ran", node.property("init"));
 	EXPECT_EQ(color::RGBA(23, 45, 67, 255), node.palette().color(1));
 	EXPECT_EQ(1u, node.volume()->voxel(0, 0, 0).getColor());
+	EXPECT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 }
 
 TEST_F(SceneManagerTest, testSceneScriptTranslationAtCurrentFrame) {

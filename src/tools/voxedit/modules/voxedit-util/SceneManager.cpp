@@ -6778,6 +6778,17 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 			for (const auto &entry : changes) {
 				scenegraph::SceneGraphNode &node = _sceneGraph.node(entry->key);
 				const auto &change = entry->value;
+				if (change.added) {
+					const auto parentChange = changes.find(_sceneGraph.parentId(node));
+					if (parentChange == changes.end() || !parentChange->value.added) {
+						onNewNodeAdded(node.id());
+					}
+					continue;
+				}
+				if (change.animations) {
+					_mementoHandler->markAnimationAdded(_sceneGraph, _sceneGraph.activeAnimation());
+					markDirty();
+				}
 				if (change.palette) {
 					_mementoHandler->markPaletteChange(_sceneGraph, node);
 					markDirty();

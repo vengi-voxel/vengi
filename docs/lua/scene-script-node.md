@@ -1,0 +1,233 @@
+# SceneScript Node
+
+## Methods
+
+| Method | Description |
+| ------ | ----------- |
+| `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
+| `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
+| `id()` | Get the node ID. |
+| `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
+| `name()` | Get the node name. |
+| `palette()` | Get the editable palette of a model. |
+| `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
+| `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsMass(value)` | Get or set the body mass. |
+| `physicsState()` | Read the simulated body state in world space. |
+| `property(key)` | Read a node property. |
+| `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
+| `setProperty(key, value)` | Set a property on a model or model reference. |
+| `uuid()` | Get the node UUID. |
+| `volume()` | Get the editable volume of a model. |
+| `worldPosition()` | Get the world-space position for the current animation frame, including the simulated transform when applicable. |
+
+## Detailed Documentation
+
+### applyImpulse
+
+Apply a world-space impulse to an active body. The body's mass determines the velocity change.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Impulse along X, from -128 to 128. |
+| `y` | `number` | Impulse along Y, from -128 to 128. |
+| `z` | `number` | Impulse along Z, from -128 to 128. |
+
+### childIds
+
+List direct children in scene order, or traverse descendants level by level.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `role` | `string` | Filter by the child role property. |
+| `recursive` | `boolean` | Include descendants. Defaults to false. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of node IDs. |
+
+### id
+
+Get the node ID.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Node ID. |
+
+### localPosition
+
+Get the sampled position relative to the parent for the current animation frame.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | Local position. |
+
+### name
+
+Get the node name.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Node name. |
+
+### palette
+
+Get the editable palette of a model.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`scene-script-palette`](scene-script-palette.md) | Palette, or nil for other nodes including model references. |
+
+### physicsBodyType
+
+Get or set the body type on a model or model reference. Changes take effect at the next physics step.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `type` | `string` | none, static or kinematic. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Current body type. |
+
+### physicsBounciness
+
+Get or set the fraction of speed reflected along the blocked axis on impact.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Bounciness between 0 and 1. Defaults to 0. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Current bounciness. |
+
+### physicsMass
+
+Get or set the body mass.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Mass between 0.01 and 1000. Defaults to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Current mass. |
+
+### physicsState
+
+Read the simulated body state in world space.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | X position, or nil without an active body. |
+| `number` | Y position. |
+| `number` | Z position. |
+| `number` | X velocity. |
+| `number` | Y velocity. |
+| `number` | Z velocity. |
+| `boolean` | Whether the body is grounded. |
+
+### property
+
+Read a node property.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Property name. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Property value. |
+
+### setLocalPosition
+
+Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Local X coordinate, bounded to +/- 1048576. |
+| `y` | `number` | Local Y coordinate, bounded to +/- 1048576. |
+| `z` | `number` | Local Z coordinate, bounded to +/- 1048576. |
+
+### setProperty
+
+Set a property on a model or model reference.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Property name. |
+| `value` | `string` | Property value. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the property changed. |
+
+### uuid
+
+Get the node UUID.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Node UUID. |
+
+### volume
+
+Get the editable volume of a model.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`scene-script-volume`](scene-script-volume.md) | Volume, or nil for other nodes including model references. |
+
+### worldPosition
+
+Get the world-space position for the current animation frame, including the simulated transform when applicable.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | World-space position. |
+

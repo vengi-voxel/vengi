@@ -60,6 +60,8 @@ struct SceneScriptNodeChanges {
 	bool palette = false;
 	bool properties = false;
 	bool transform = false;
+	bool added = false;
+	bool animations = false;
 };
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
 
