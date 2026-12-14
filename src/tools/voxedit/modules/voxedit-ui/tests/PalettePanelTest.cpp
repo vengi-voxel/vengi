@@ -334,13 +334,10 @@ void PalettePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	IM_REGISTER_TEST(engine, testCategory(), "context menu duplicate remove")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		ScopedPalette scopedPalette(_sceneMgr);
+		palette::Palette palette = _sceneMgr->activePalette();
+		palette.setSize(16);
+		IM_CHECK(_sceneMgr->setActivePalette(palette));
 		IM_CHECK(focusWindow(ctx, id));
-		ctx->SetRef(id);
-
-		// load commodore64 palette (16 colors) so there are free slots for duplication
-		ctx->MenuClick("File/Lospec/ID");
-		ctx->ItemInputValue("//$FOCUSED/ID", "commodore64");
-		ctx->ItemClick("//$FOCUSED/Ok");
 		ctx->SetRef(id);
 		ctx->Yield(3);
 
