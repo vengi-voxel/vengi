@@ -40,11 +40,55 @@ TEST_F(CaptureToolTest, testRecordAVI) {
 	EXPECT_TRUE(_testApp->filesystem()->exists(filename));
 }
 
+TEST_F(CaptureToolTest, testRecordAVIWithAudio) {
+	CaptureTool tool;
+	const char *filename = "test-capture-audio.avi";
+	ASSERT_TRUE(tool.startRecording(filename, 64, 64, 8000, 1));
+	ASSERT_TRUE(tool.recordsAudio());
+	const image::ImagePtr &img = createImage();
+	int reads = 0;
+	const auto readAudio = [&reads](uint8_t *pcm, int size) {
+		EXPECT_EQ(size, 640);
+		++reads;
+		pcm[0] = 0x34;
+		pcm[1] = 0x12;
+		return 2;
+	};
+	tool.enqueueFrame(img, 0.0, readAudio);
+	EXPECT_FALSE(tool.shouldCaptureFrame(0.03));
+	tool.enqueueFrame(img, 0.09, readAudio);
+	EXPECT_EQ(reads, 3); // The missed interval also gets a video frame and PCM.
+	ASSERT_TRUE(tool.stopRecording());
+	ASSERT_TRUE(tool.flush());
+
+	io::FileStream stream(_testApp->filesystem()->open(filename, io::FileMode::SysRead));
+	ASSERT_TRUE(stream.valid());
+	const auto readUInt32 = [&stream](int64_t pos) {
+		EXPECT_EQ(stream.seek(pos), pos);
+		uint32_t value = 0;
+		EXPECT_EQ(stream.readUInt32(value), 0);
+		return value;
+	};
+	EXPECT_EQ(readUInt32(48), 3u); // avih.dwTotalFrames
+	const int64_t movi = 20 + readUInt32(16) + 8;
+	int64_t chunk = movi + 4;
+	for (int i = 0; i < 3; ++i) {
+		ASSERT_EQ(readUInt32(chunk), FourCC('0','0','d','c'));
+		chunk += 8 + readUInt32(chunk + 4);
+		ASSERT_EQ(readUInt32(chunk), FourCC('0','1','w','b'));
+		ASSERT_EQ(readUInt32(chunk + 4), 640u);
+		EXPECT_EQ(readUInt32(chunk + 8), 0x1234u);
+		chunk += 8 + 640;
+	}
+	EXPECT_EQ(readUInt32(chunk), FourCC('i','d','x','1'));
+}
+
 TEST_F(CaptureToolTest, testRecordMPEG2) {
 	CaptureTool tool;
 	const char *filename = "test.mpg";
-	ASSERT_TRUE(tool.startRecording(filename, 64, 64));
+	ASSERT_TRUE(tool.startRecording(filename, 64, 64, 48000, 2));
 	EXPECT_EQ(tool.type(), CaptureType::MPEG2);
+	EXPECT_FALSE(tool.recordsAudio());
 	EXPECT_TRUE(tool.isRecording());
 
 	const image::ImagePtr &img = createImage();

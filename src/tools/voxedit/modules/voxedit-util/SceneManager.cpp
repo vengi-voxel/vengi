@@ -9332,7 +9332,7 @@ bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
 	}
 	stopAudioPreview();
 	const auto &blob = node->blobData();
-	_audioPreview = _soundManager->loadSound(blob->data(), blob->size());
+	_audioPreview = _soundManager->loadSound(blob->data(), blob->size(), true);
 	if (_soundManager->playSound(_audioPreview, node->audioVolume(), node->audioPitch(), node->audioLoop())) {
 		_audioPreviewNode = nodeUUID;
 		return true;

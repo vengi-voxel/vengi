@@ -33,6 +33,7 @@
 #include "scenegraph/SceneGraphUtil.h"
 #include "scenegraph/SceneUtil.h"
 #include "scenegraph/tests/TestHelper.h"
+#include "sound/SoundManager.h"
 #include "util/VarUtil.h"
 #include "video/Camera.h"
 #include "voxel/RawVolume.h"
@@ -3984,8 +3985,21 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	node.setBlobData(blob);
 	const core::UUID uuid = node.uuid();
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));
-	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
+	auto &sound = _sceneMgr->soundManager();
+	ASSERT_TRUE(sound.startSceneCapture());
+	ASSERT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_EQ(model, _sceneMgr->activeNodeUUID());
+	bool hasAudio = false;
+	for (int i = 0; i < 100 && !hasAudio; ++i) {
+		_testApp->wait(10);
+		uint8_t pcm[4096];
+		const int read = sound.readSceneCapture(pcm, sizeof(pcm));
+		for (int j = 0; j < read; ++j) {
+			hasAudio |= pcm[j] != 0;
+		}
+	}
+	EXPECT_TRUE(hasAudio);
+	sound.stopSceneCapture();
 	_sceneMgr->stopAudioPreview(uuid);
 	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_TRUE(_sceneMgr->nodeRemove(uuid, false));

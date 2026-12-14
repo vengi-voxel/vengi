@@ -54,6 +54,7 @@ private:
 
 	voxelrender::SceneCameraMode _camMode = voxelrender::SceneCameraMode::Free;
 	image::CaptureTool _captureTool;
+	bool _capturingSceneAudio = false;
 	SceneManagerPtr _sceneMgr;
 	core::MRUBuffer<color::RGBA, 10> _recentColors;
 	color::RGBA _lastTrackedColor = {0, 0, 0, 0};
@@ -189,7 +190,7 @@ public:
 
 	static core::String viewportId(int id, bool printable = false);
 
-	image::CaptureTool &captureTool();
+	void stopVideoRecording();
 
 	void toggleScene();
 	bool isSceneMode() const;
@@ -254,10 +255,6 @@ inline const math::Vec2i &Viewport::pos() const {
 
 inline const math::Vec2i &Viewport::size() const {
 	return _size;
-}
-
-inline image::CaptureTool &Viewport::captureTool() {
-	return _captureTool;
 }
 
 } // namespace voxedit

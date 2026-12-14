@@ -6,6 +6,7 @@
 #include "app/App.h"
 #include "app/Async.h"
 #include "core/Log.h"
+#include "core/StandardLib.h"
 #include "core/String.h"
 #include "external/gif.h"
 #include "external/jo_mpeg.h"
@@ -35,10 +36,17 @@ bool CaptureTool::shouldCaptureFrame(double nowSeconds) const {
 	if (_lastFrameSeconds < 0.0) {
 		return true;
 	}
+	if (recordsAudio()) {
+		return nowSeconds >= _captureStartSeconds + _capturedFrames * _frameIntervalSeconds;
+	}
 	return (nowSeconds - _lastFrameSeconds) >= _frameIntervalSeconds;
 }
 
-void CaptureTool::enqueueFrame(const image::ImagePtr &image, double nowSeconds) {
+bool CaptureTool::recordsAudio() const {
+	return _type == CaptureType::AVI && _audioRate > 0;
+}
+
+void CaptureTool::enqueueFrame(const image::ImagePtr &image, double nowSeconds, const AudioReader &readAudio) {
 	if (_stopAcceptingFrames) {
 		Log::debug("CaptureTool is stopping, not accepting new frames");
 		return;
@@ -47,7 +55,34 @@ void CaptureTool::enqueueFrame(const image::ImagePtr &image, double nowSeconds) 
 		return;
 	}
 	_lastFrameSeconds = nowSeconds;
-	_frameQueue.push(image);
+	if (!recordsAudio()) {
+		_frameQueue.push(Frame{image, {}});
+		return;
+	}
+	if (_capturedFrames == 0) {
+		_captureStartSeconds = nowSeconds;
+	}
+	uint64_t framesDue = _capturedFrames;
+	while (nowSeconds >= _captureStartSeconds + framesDue * _frameIntervalSeconds) {
+		++framesDue;
+	}
+	while (_capturedFrames < framesDue) {
+		// Hold the previous image over missed frame intervals to keep the AVI on the audio clock.
+		const uint64_t audioStart = _capturedFrames * _audioRate / _fps;
+		++_capturedFrames;
+		const uint64_t audioEnd = _capturedFrames * _audioRate / _fps;
+		const int size = (int)((audioEnd - audioStart) * _audioChannels * sizeof(int16_t));
+		Frame frame{_capturedFrames < framesDue ? _lastFrame : image, core::Buffer<uint8_t>(size)};
+		if (readAudio && size > 0) {
+			const int written = readAudio(frame.audio.data(), size);
+			if (written > 0 && written < size) {
+				const int complete = written - written % (_audioChannels * (int)sizeof(int16_t));
+				core_memset(frame.audio.data() + complete, 0, size - complete);
+			}
+		}
+		_frameQueue.push(core::move(frame));
+	}
+	_lastFrame = image;
 }
 
 uint32_t CaptureTool::pendingFrames() const {
@@ -60,29 +95,22 @@ uint32_t CaptureTool::pendingFrames() const {
 int CaptureTool::encodeFrame(CaptureTool *inst) {
 	// make a copy of the shared ptr to keep it alive
 	core::SharedPtr<io::FileStream> s = inst->_videoWriteStream;
-	while (!inst->_stopAcceptingFrames) {
-		image::ImagePtr image;
-		bool processed = false;
-		while (inst->_frameQueue.pop(image)) {
-			processed = true;
-			if (inst->_type == CaptureType::AVI) {
-				inst->_avi.writeFrame(*s.get(), image->data(), image->width(), image->height());
-			} else if (inst->_type == CaptureType::MPEG2) {
-				jo_write_mpeg(s.get(), image->data(), image->width(), image->height(), inst->_fps);
-			} else if (inst->_type == CaptureType::GIF) {
-				GifWriteFrame(&inst->_gifWriter->writer, image->data(), image->width(), image->height(),
-							  100 / inst->_fps, inst->_gifBits, inst->_gifDither);
+	for (;;) {
+		Frame frame;
+		if (!inst->_frameQueue.pop(frame)) {
+			if (inst->_stopAcceptingFrames && inst->_frameQueue.empty()) {
+				break;
 			}
-		}
-		if (!processed) {
 			app::App::getInstance()->wait(10);
+			continue;
 		}
-	}
-	// drain remaining frames after stop was requested
-	image::ImagePtr image;
-	while (inst->_frameQueue.pop(image)) {
+		const image::ImagePtr &image = frame.image;
 		if (inst->_type == CaptureType::AVI) {
-			inst->_avi.writeFrame(*s.get(), image->data(), image->width(), image->height());
+			if (!inst->_writeFailed &&
+				(!inst->_avi.writeFrame(*s.get(), image->data(), image->width(), image->height()) ||
+				 (!frame.audio.empty() && !inst->_avi.writeAudio(*s.get(), frame.audio.data(), frame.audio.size())))) {
+				inst->_writeFailed = true;
+			}
 		} else if (inst->_type == CaptureType::MPEG2) {
 			jo_write_mpeg(s.get(), image->data(), image->width(), image->height(), inst->_fps);
 		} else if (inst->_type == CaptureType::GIF) {
@@ -94,9 +122,12 @@ int CaptureTool::encodeFrame(CaptureTool *inst) {
 	return 0;
 }
 
-bool CaptureTool::startRecording(const char *filename, int width, int height) {
-	if (isRecording() || !hasFinished()) {
+bool CaptureTool::startRecording(const char *filename, int width, int height, int audioRate, int audioChannels) {
+	if (!hasFinished()) {
 		Log::warn("CaptureTool is already recording");
+		return false;
+	}
+	if (!flush()) {
 		return false;
 	}
 	_type = image::CaptureType::Max;
@@ -114,6 +145,10 @@ bool CaptureTool::startRecording(const char *filename, int width, int height) {
 	_fps = defaultCaptureFps(_type);
 	_frameIntervalSeconds = 1.0 / (double)_fps;
 	_lastFrameSeconds = -1.0;
+	_audioRate = 0;
+	_audioChannels = 0;
+	_capturedFrames = 0;
+	_writeFailed = false;
 
 	if (_type == CaptureType::GIF) {
 		_gifWriter = new GifWriterWrapper();
@@ -138,11 +173,13 @@ bool CaptureTool::startRecording(const char *filename, int width, int height) {
 		return false;
 	}
 	if (_type == CaptureType::AVI) {
-		if (!_avi.open(*_videoWriteStream.get(), width, height, _fps)) {
+		if (!_avi.open(*_videoWriteStream.get(), width, height, _fps, audioRate, audioChannels)) {
 			Log::error("Failed to open avi in filestream for %s", filename);
 			_videoWriteStream = nullptr;
 			return false;
 		}
+		_audioRate = audioRate;
+		_audioChannels = audioChannels;
 	}
 	_stopAcceptingFrames = false;
 	Log::debug("Starting avirecorder thread");
@@ -186,7 +223,8 @@ bool CaptureTool::flush() {
 		_gifWriter = nullptr;
 	}
 	_videoWriteStream = nullptr;
-	return closed;
+	_lastFrame = nullptr;
+	return closed && !_writeFailed;
 }
 
 void CaptureTool::abort() {

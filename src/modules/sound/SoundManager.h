@@ -47,6 +47,9 @@ bool buildWaveform(const void *bytes, size_t size, Waveform &waveform);
 class SoundManager : public core::IComponent {
 private:
 	core::DynamicArray<SoundData *> _sounds;
+	SDL_AudioDeviceID _sceneDevice = 0;
+	SDL_AudioStream *_sceneCapture = nullptr;
+	bool _capturingScene = false;
 	bool _initialized = false;
 	core::VarPtr _volume;
 	core::VarPtr _enabled;
@@ -61,6 +64,9 @@ private:
 	 * The PCM buffers are kept so sounds can be recreated on re-enable.
 	 */
 	void closeDevice();
+	SDL_AudioStream *openSoundStream(const SoundData &data);
+	bool ensureSceneDevice();
+	bool openSceneCapture();
 	SoundHandle registerSound(SoundData *data);
 
 public:
@@ -80,7 +86,14 @@ public:
 	 */
 	SoundHandle loadSound(const core::String &path);
 	/** Load WAV or Ogg Vorbis from memory. Decoded samples outlive the source buffer. */
-	SoundHandle loadSound(const void *bytes, size_t size);
+	SoundHandle loadSound(const void *bytes, size_t size, bool sceneAudio = false);
+
+	static constexpr int SceneCaptureRate = 48000;
+	static constexpr int SceneCaptureChannels = 2;
+	/** Capture the scene playback mix as stereo 16-bit little-endian PCM. */
+	bool startSceneCapture();
+	int readSceneCapture(uint8_t *pcm, int size);
+	void stopSceneCapture();
 
 	/**
 	 * @brief Free a previously loaded sound

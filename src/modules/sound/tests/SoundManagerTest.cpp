@@ -69,4 +69,51 @@ TEST_F(SoundManagerTest, testEmbeddedPlayback) {
 	EXPECT_EQ(nullptr, manager.loadSound("OggS", 4));
 }
 
+TEST_F(SoundManagerTest, testCaptureSceneAudio) {
+	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+	SoundManager manager;
+	manager.construct();
+	ASSERT_TRUE(manager.init());
+	const io::FilePtr file = _testApp->filesystem()->open("sound-tone.ogg");
+	const long length = file->length();
+	ASSERT_GT(length, 0);
+	core::Buffer<uint8_t> bytes((size_t)length);
+	ASSERT_EQ(length, file->read(bytes.data(), (int)length));
+	SoundHandle otherSound = manager.loadSound(bytes.data(), bytes.size());
+	ASSERT_NE(otherSound, nullptr);
+	ASSERT_TRUE(manager.playSound(otherSound, 1.0f, 1.0f, true));
+	ASSERT_TRUE(manager.startSceneCapture());
+	EXPECT_FALSE(manager.startSceneCapture());
+
+	uint8_t pcm[4096];
+	const auto read = [&]() {
+		int size = 0;
+		for (int i = 0; i < 100 && size == 0; ++i) {
+			_testApp->wait(10);
+			size = manager.readSceneCapture(pcm, sizeof(pcm));
+		}
+		return size;
+	};
+	int size = read();
+	ASSERT_GT(size, 0);
+	for (int i = 0; i < size; ++i) {
+		ASSERT_EQ(pcm[i], 0);
+	}
+
+	SoundHandle sceneSound = manager.loadSound(bytes.data(), bytes.size(), true);
+	ASSERT_NE(sceneSound, nullptr);
+	ASSERT_TRUE(manager.playSound(sceneSound, 0.5f, 1.25f, true));
+	bool heardScene = false;
+	for (int i = 0; i < 100 && !heardScene; ++i) {
+		size = read();
+		ASSERT_GT(size, 0);
+		for (int j = 0; j < size; ++j) {
+			heardScene |= pcm[j] != 0;
+		}
+	}
+	EXPECT_TRUE(heardScene);
+	manager.stopSceneCapture();
+	EXPECT_EQ(manager.readSceneCapture(pcm, sizeof(pcm)), 0);
+}
+
 } // namespace sound

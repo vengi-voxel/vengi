@@ -23,5 +23,8 @@ the output format: AVI by default, MPEG2 for a `.mpeg` filename, or GIF for `.gi
 Choose **Stop recording** from the same menu to finish. Camera rotation and
 animated scenes can be captured this way.
 
+AVI recordings include sound from audio nodes played with **Play sound** in the audio
+node editor. The soundtrack follows the node's volume, pitch, and loop settings.
+
 To save replayable editing changes instead of rendered frames, use
 [session recording](SessionRecording.md) from the main **File > Record** menu.

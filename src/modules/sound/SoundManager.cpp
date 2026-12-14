@@ -30,6 +30,7 @@ struct SoundData {
 	uint8_t *buffer = nullptr;
 	uint32_t length = 0;
 	SDL_AudioStream *stream = nullptr;
+	bool sceneAudio = false;
 };
 
 SoundManager::~SoundManager() {
@@ -59,11 +60,14 @@ bool SoundManager::ensureDevice() {
 	// Recreate audio streams for any previously loaded sounds
 	for (SoundData *data : _sounds) {
 		if (data->stream == nullptr && data->buffer != nullptr) {
-			data->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &data->spec, nullptr, nullptr);
+			data->stream = openSoundStream(*data);
 			if (data->stream == nullptr) {
 				Log::warn("Failed to recreate audio stream: %s", SDL_GetError());
 			}
 		}
+	}
+	if (_capturingScene && !openSceneCapture()) {
+		Log::warn("Failed to resume scene audio capture: %s", SDL_GetError());
 	}
 
 	return true;
@@ -76,6 +80,14 @@ void SoundManager::closeDevice() {
 			SDL_DestroyAudioStream(data->stream);
 			data->stream = nullptr;
 		}
+	}
+	if (_sceneDevice != 0) {
+		SDL_CloseAudioDevice(_sceneDevice);
+		_sceneDevice = 0;
+	}
+	if (_sceneCapture) {
+		SDL_DestroyAudioStream(_sceneCapture);
+		_sceneCapture = nullptr;
 	}
 	if (_initialized) {
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
@@ -121,7 +133,72 @@ void SoundManager::shutdown() {
 		delete data;
 	}
 	_sounds.clear();
+	_capturingScene = false;
 	closeDevice();
+}
+
+bool SoundManager::ensureSceneDevice() {
+	if (_sceneDevice == 0) {
+		_sceneDevice = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
+	}
+	return _sceneDevice != 0;
+}
+
+static void SDLCALL captureSceneMix(void *userdata, const SDL_AudioSpec *spec, float *pcm, int size) {
+	SDL_AudioStream *stream = (SDL_AudioStream *)userdata;
+	// Bound the queue if the viewport stops consuming audio.
+	constexpr int audioBytesPerSecond =
+		SoundManager::SceneCaptureRate * SoundManager::SceneCaptureChannels * sizeof(int16_t);
+	if (SDL_GetAudioStreamAvailable(stream) >= audioBytesPerSecond) {
+		return;
+	}
+	if (SDL_SetAudioStreamFormat(stream, spec, nullptr)) {
+		SDL_PutAudioStreamData(stream, pcm, size);
+	}
+}
+
+bool SoundManager::openSceneCapture() {
+	SDL_AudioSpec source;
+	if (!ensureSceneDevice() || !SDL_GetAudioDeviceFormat(_sceneDevice, &source, nullptr)) {
+		return false;
+	}
+	source.format = SDL_AUDIO_F32;
+	const SDL_AudioSpec target{SDL_AUDIO_S16LE, SceneCaptureChannels, SceneCaptureRate};
+	_sceneCapture = SDL_CreateAudioStream(&source, &target);
+	if (!_sceneCapture) {
+		return false;
+	}
+	if (!SDL_SetAudioPostmixCallback(_sceneDevice, captureSceneMix, _sceneCapture)) {
+		SDL_DestroyAudioStream(_sceneCapture);
+		_sceneCapture = nullptr;
+		return false;
+	}
+	return true;
+}
+
+bool SoundManager::startSceneCapture() {
+	if (_capturingScene) {
+		return false;
+	}
+	if (_initialized && !openSceneCapture()) {
+		Log::warn("Failed to start scene audio capture: %s", SDL_GetError());
+		return false;
+	}
+	_capturingScene = true;
+	return true;
+}
+
+int SoundManager::readSceneCapture(uint8_t *pcm, int size) {
+	return _sceneCapture ? SDL_GetAudioStreamData(_sceneCapture, pcm, size) : 0;
+}
+
+void SoundManager::stopSceneCapture() {
+	_capturingScene = false;
+	if (_sceneCapture) {
+		SDL_SetAudioPostmixCallback(_sceneDevice, nullptr, nullptr);
+		SDL_DestroyAudioStream(_sceneCapture);
+		_sceneCapture = nullptr;
+	}
 }
 
 SoundHandle SoundManager::loadSound(const core::String &path) {
@@ -273,11 +350,12 @@ bool buildWaveform(const void *bytes, size_t size, Waveform &waveform) {
 	return true;
 }
 
-SoundHandle SoundManager::loadSound(const void *bytes, size_t size) {
+SoundHandle SoundManager::loadSound(const void *bytes, size_t size, bool sceneAudio) {
 	if (!_enabled->boolVal()) {
 		return nullptr;
 	}
 	SoundData *data = new SoundData();
+	data->sceneAudio = sceneAudio;
 	if (!decodeEmbeddedSound(bytes, size, *data) || !ensureDevice()) {
 		SDL_free(data->buffer);
 		delete data;
@@ -286,8 +364,23 @@ SoundHandle SoundManager::loadSound(const void *bytes, size_t size) {
 	return registerSound(data);
 }
 
+SDL_AudioStream *SoundManager::openSoundStream(const SoundData &data) {
+	if (!data.sceneAudio) {
+		return SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &data.spec, nullptr, nullptr);
+	}
+	if (!ensureSceneDevice()) {
+		return nullptr;
+	}
+	SDL_AudioStream *stream = SDL_CreateAudioStream(&data.spec, nullptr);
+	if (stream && !SDL_BindAudioStream(_sceneDevice, stream)) {
+		SDL_DestroyAudioStream(stream);
+		return nullptr;
+	}
+	return stream;
+}
+
 SoundHandle SoundManager::registerSound(SoundData *data) {
-	data->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &data->spec, nullptr, nullptr);
+	data->stream = openSoundStream(*data);
 	if (data->stream == nullptr) {
 		Log::warn("Failed to open audio device stream: %s", SDL_GetError());
 		SDL_free(data->buffer);

@@ -29,6 +29,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/IKSolver.h"
+#include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
@@ -523,12 +524,19 @@ void Viewport::setRenderMode(voxelrender::RenderMode renderMode) {
 void Viewport::toggleVideoRecording() {
 	if (_captureTool.isRecording()) {
 		Log::debug("Stop recording");
-		_captureTool.stopRecording();
+		stopVideoRecording();
 		return;
 	}
 	auto callback = [this](const core::String &file, const io::FormatDescription *desc) {
 		const math::Vec2i &dim = _renderContext.frameBuffer.dimension();
-		_captureTool.startRecording(file.c_str(), dim.x, dim.y);
+		if (_captureTool.startRecording(file.c_str(), dim.x, dim.y, sound::SoundManager::SceneCaptureRate,
+									   sound::SoundManager::SceneCaptureChannels) &&
+			_captureTool.recordsAudio()) {
+			_capturingSceneAudio = _sceneMgr->soundManager().startSceneCapture();
+			if (!_capturingSceneAudio) {
+				Log::warn("Scene audio is unavailable for this recording");
+			}
+		}
 	};
 	const char *filename = "video.avi";
 	if (_captureTool.type() == image::CaptureType::MPEG2) {
@@ -537,6 +545,14 @@ void Viewport::toggleVideoRecording() {
 		filename = "video.gif";
 	}
 	video::WindowedApp::getInstance()->saveDialog(callback, {}, nullptr, filename);
+}
+
+void Viewport::stopVideoRecording() {
+	if (_capturingSceneAudio) {
+		_sceneMgr->soundManager().stopSceneCapture();
+		_capturingSceneAudio = false;
+	}
+	_captureTool.stopRecording();
 }
 
 void Viewport::menuBarPolygonModeOptions() {
@@ -757,7 +773,9 @@ void Viewport::update(double nowSeconds, command::CommandExecutionListener *list
 
 	if (_captureTool.isRecording()) {
 		if (_captureTool.shouldCaptureFrame(_nowSeconds)) {
-			_captureTool.enqueueFrame(renderToImage("**video**"), _nowSeconds);
+			_captureTool.enqueueFrame(renderToImage("**video**"), _nowSeconds, [this](uint8_t *pcm, int size) {
+				return _capturingSceneAudio ? _sceneMgr->soundManager().readSceneCapture(pcm, size) : 0;
+			});
 		}
 	} else if (_captureTool.hasFinished()) {
 		_captureTool.flush();
@@ -765,6 +783,7 @@ void Viewport::update(double nowSeconds, command::CommandExecutionListener *list
 }
 
 void Viewport::shutdown() {
+	stopVideoRecording();
 	_captureTool.abort();
 	_renderContext.shutdown();
 	_modifierRenderContext.shutdown();
