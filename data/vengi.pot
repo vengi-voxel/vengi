@@ -211,6 +211,15 @@ msgctxt "A palette of normal vectors converted to RGBA values"
 msgid "The normal palette"
 msgstr ""
 
+msgid "Invalid particle geometry or blend mode"
+msgstr ""
+
+msgid "Invalid emitter direction"
+msgstr ""
+
+msgid "Particle sprite image is missing or could not be decoded"
+msgstr ""
+
 msgctxt "InterpolationType"
 msgid "Instant"
 msgstr ""
@@ -281,6 +290,14 @@ msgstr ""
 
 msgctxt "SceneGraphNodeType"
 msgid "Unknown"
+msgstr ""
+
+msgctxt "SceneGraphNodeType"
+msgid "Data"
+msgstr ""
+
+msgctxt "SceneGraphNodeType"
+msgid "Light"
 msgstr ""
 
 msgctxt "SceneGraphNodeType"
@@ -809,6 +826,33 @@ msgstr ""
 msgid "Paths"
 msgstr ""
 
+msgid "Undo"
+msgstr ""
+
+msgid "Redo"
+msgstr ""
+
+msgid "Cut"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Paste"
+msgstr ""
+
+msgid "Select all"
+msgstr ""
+
+msgid "Reload"
+msgstr ""
+
+msgid "Save as"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
 msgid "Clear the text from the built-in console"
 msgstr ""
 
@@ -908,6 +952,12 @@ msgid "Activate culling for scene nodes"
 msgstr ""
 
 msgid "Cull nodes"
+msgstr ""
+
+msgid "Level of detail"
+msgstr ""
+
+msgid "Use screen-space voxel level of detail for distant or scaled models"
 msgstr ""
 
 msgid "Activate bloom post processing"
@@ -1113,12 +1163,12 @@ msgstr ""
 msgid "The RGB color flatten factor for importing color and mesh formats"
 msgstr ""
 
-msgid "Target"
+msgid "Target colors"
 msgstr ""
 
 msgid ""
-"Target number of colors after voxelization (0 = no limit, otherwise quantize "
-"to this amount)"
+"Target number of colors for palettes on import and export (0 = no limit, "
+"otherwise quantize to this amount)"
 msgstr ""
 
 msgid "Save visible only"
@@ -1191,6 +1241,14 @@ msgid "Apply transformations"
 msgstr ""
 
 msgid "Apply the scene graph transform to mesh exports"
+msgstr ""
+
+msgid "Fix T-junctions"
+msgstr ""
+
+msgid ""
+"Split T-junctions and repair non-manifold edges on triangulated mesh exports "
+"for watertight 3D printing"
 msgstr ""
 
 msgid "Apply optimizations"
@@ -1378,6 +1436,20 @@ msgid ""
 "colors are kept. The printable mesh is still written."
 msgstr ""
 
+msgid "Omit transparent voxels"
+msgstr ""
+
+msgid "Skip transparent voxels when exporting to 3MF"
+msgstr ""
+
+msgid "Split by color"
+msgstr ""
+
+msgid ""
+"Split multi-color models into separate solid 3MF objects per color grouped "
+"as components"
+msgstr ""
+
 msgid "Export materials"
 msgstr ""
 
@@ -1533,13 +1605,20 @@ msgstr ""
 msgid "Overpass API URL"
 msgstr ""
 
-msgid "The URL of the Overpass API endpoint"
+msgid "The URL of the Overpass API interpreter endpoint"
 msgstr ""
 
 msgid "Meters per voxel"
 msgstr ""
 
 msgid "The number of real-world meters each voxel represents in OSM imports"
+msgstr ""
+
+msgid "Merge terrain"
+msgstr ""
+
+msgid ""
+"Combine OSM ground, surface areas, roads, bridges and rails into one model"
 msgstr ""
 
 msgid "LDraw library path"
@@ -1883,6 +1962,27 @@ msgstr ""
 msgid "Use Vulkan hardware ray query acceleration when available"
 msgstr ""
 
+msgid "Chaos"
+msgstr ""
+
+msgid "Circle"
+msgstr ""
+
+msgid "Fall"
+msgstr ""
+
+msgid "Spiral"
+msgstr ""
+
+msgid "Grow"
+msgstr ""
+
+msgid "Rise"
+msgstr ""
+
+msgid "Vortex"
+msgstr ""
+
 msgid "Movement speed"
 msgstr ""
 
@@ -2027,6 +2127,9 @@ msgstr ""
 msgid "Select a model"
 msgstr ""
 
+msgid "File too large for preview"
+msgstr ""
+
 msgid "Mesh preview not available"
 msgstr ""
 
@@ -2069,9 +2172,6 @@ msgid "Download %s"
 msgstr ""
 
 msgid "Quit"
-msgstr ""
-
-msgid "Edit"
 msgstr ""
 
 msgid "Color theme"
@@ -2262,9 +2362,6 @@ msgstr ""
 msgid "Add new animation"
 msgstr ""
 
-msgid "Delete"
-msgstr ""
-
 msgid "Add"
 msgstr ""
 
@@ -2297,9 +2394,6 @@ msgstr ""
 msgid "Keyframe %i, Interpolation: %s"
 msgstr ""
 
-msgid "Paste"
-msgstr ""
-
 msgid "Duplicate keyframe"
 msgstr ""
 
@@ -2308,6 +2402,56 @@ msgstr ""
 
 #, c-format
 msgid "Delete %i keyframes"
+msgstr ""
+
+msgid "Play sound"
+msgstr ""
+
+msgid "Sound preview"
+msgstr ""
+
+msgid "Stop sound"
+msgstr ""
+
+msgid ""
+"Could not play this sound. Check that sound is enabled and the clip is valid."
+msgstr ""
+
+msgid "Pitch"
+msgstr ""
+
+msgid "Range"
+msgstr ""
+
+msgid "Audible distance in scene units. Zero sets non-positional playback."
+msgstr ""
+
+msgid "Falloff"
+msgstr ""
+
+msgid "Linear"
+msgstr ""
+
+msgid "Quadratic"
+msgstr ""
+
+msgid "Attenuation curve for spatial playback."
+msgstr ""
+
+msgid "Audio Data"
+msgstr ""
+
+#, c-format
+msgid "%.2f s  |  %d Hz  |  %s"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Stereo"
+msgstr ""
+
+msgid "No waveform available for this clip."
 msgstr ""
 
 msgid "Click on a voxel to pick the color"
@@ -2431,6 +2575,58 @@ msgctxt "Sculpt smooth wall interpolation"
 msgid "Edge Aware"
 msgstr ""
 
+msgid "Playback"
+msgstr ""
+
+msgid "Play"
+msgstr ""
+
+msgid "Restart"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Bounce"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Camera"
+msgstr ""
+
+msgid "Fit to model"
+msgstr ""
+
+msgid "Export video..."
+msgstr ""
+
+msgid "Retry build preview"
+msgstr ""
+
+msgid "Voxels"
+msgstr ""
+
+msgid "Progress"
+msgstr ""
+
+msgid "truncated"
+msgstr ""
+
+#, c-format
+msgid "Scene exceeds the build view soft cap of %i voxels."
+msgstr ""
+
+msgid "Build view resize failed."
+msgstr ""
+
+msgid "Build"
+msgstr ""
+
+msgid "Failed to initialize build view."
+msgstr ""
+
 msgid "Add new camera"
 msgstr ""
 
@@ -2440,6 +2636,9 @@ msgstr ""
 msgid "Eye"
 msgstr ""
 
+msgid "Target"
+msgstr ""
+
 msgid "Camera movement"
 msgstr ""
 
@@ -2447,9 +2646,6 @@ msgid "Orthogonal"
 msgstr ""
 
 msgid "Perspective"
-msgstr ""
-
-msgid "Camera"
 msgstr ""
 
 msgid "Position"
@@ -2502,9 +2698,6 @@ msgid "Forward"
 msgstr ""
 
 msgid "Home"
-msgstr ""
-
-msgid "Images"
 msgstr ""
 
 msgid "L-System"
@@ -2669,16 +2862,16 @@ msgid ""
 "Do you want to convert the reference into a model?"
 msgstr ""
 
-msgid "New Scene"
-msgstr ""
-
-msgid "Empty scene"
+msgid "Depth"
 msgstr ""
 
 msgid "Height"
 msgstr ""
 
-msgid "Depth"
+msgid "New Scene"
+msgstr ""
+
+msgid "Untitled"
 msgstr ""
 
 msgid "Failed to save"
@@ -2767,20 +2960,14 @@ msgstr ""
 msgid "Palettes"
 msgstr ""
 
+msgid "Images"
+msgstr ""
+
 msgid "History"
 msgstr ""
 
 #, c-format
 msgid "Current state: %i / %i"
-msgstr ""
-
-msgid "Lit"
-msgstr ""
-
-msgid "Shadows"
-msgstr ""
-
-msgid "Unlit"
 msgstr ""
 
 msgid "Shading"
@@ -2790,9 +2977,6 @@ msgid "New"
 msgstr ""
 
 msgid "Load"
-msgstr ""
-
-msgid "Save as"
 msgstr ""
 
 msgid "Export"
@@ -2807,6 +2991,9 @@ msgstr ""
 msgid "Add directory to scene"
 msgstr ""
 
+msgid "Import OpenStreetMap..."
+msgstr ""
+
 msgid "Record"
 msgstr ""
 
@@ -2816,9 +3003,6 @@ msgstr ""
 msgid "Stop recording"
 msgstr ""
 
-msgid "Playback"
-msgstr ""
-
 msgid "Stop playback"
 msgstr ""
 
@@ -2826,15 +3010,6 @@ msgid "Resume"
 msgstr ""
 
 msgid "Speed (s)"
-msgstr ""
-
-msgid "Undo"
-msgstr ""
-
-msgid "Redo"
-msgstr ""
-
-msgid "Cut"
 msgstr ""
 
 msgid "Paste at reference"
@@ -2906,6 +3081,9 @@ msgstr ""
 msgid "Reset layout"
 msgstr ""
 
+msgid "Generate"
+msgstr ""
+
 msgid "Extensions"
 msgstr ""
 
@@ -2924,66 +3102,175 @@ msgstr ""
 msgid "Welcome screen"
 msgstr ""
 
+msgid "Add to scene"
+msgstr ""
+
+msgid "Use stamp"
+msgstr ""
+
+msgid "Create thumbnail"
+msgstr ""
+
+msgid "Open target dir"
+msgstr ""
+
+msgid "Choose folder"
+msgstr ""
+
+msgid "Search images"
+msgstr ""
+
+msgid "Search this collection"
+msgstr ""
+
+msgid "Search local models"
+msgstr ""
+
+msgid "All local models"
+msgstr ""
+
+msgid "Downloaded"
+msgstr ""
+
+msgid "My folder"
+msgstr ""
+
+msgid "Reload online data"
+msgstr ""
+
+msgid "Rescan folder"
+msgstr ""
+
+msgid "Reload collection"
+msgstr ""
+
+msgid "Reload catalog"
+msgstr ""
+
+msgid "Filter by license or format"
+msgstr ""
+
 msgid "License"
 msgstr ""
 
 msgid "Format"
 msgstr ""
 
-msgid "Use stamp"
+msgid "Clear filters"
+msgstr ""
+
+msgid "Grid view"
+msgstr ""
+
+msgid "List view"
+msgstr ""
+
+msgid "Image"
+msgstr ""
+
+msgid "Online"
+msgstr ""
+
+msgid "Loading catalog..."
+msgstr ""
+
+msgid "Request the list of collections from vengi-voxel.de."
+msgstr ""
+
+msgid "Load catalog"
 msgstr ""
 
 msgid ""
-"This is only possible if the model doesn't exceed the max allowed stamp size"
+"Load the listing and available previews. Choose Download for one model or "
+"Download all for the entire collection."
 msgstr ""
 
-msgid "Add to scene"
+msgid "Load collection"
 msgstr ""
 
-msgid "Hide thumbnails"
+msgid "Loading collection..."
 msgstr ""
 
-msgid "Show thumbnails"
+msgid "No matching images"
 msgstr ""
 
-msgid "Open target file"
+msgid "No matching models"
 msgstr ""
 
-msgid "Open target dir"
+msgid "On this device"
 msgstr ""
 
-msgid "Create thumbnail"
+msgid "Online collections"
 msgstr ""
 
-msgid "Double click to create thumbnail"
+#, c-format
+msgid "%i images"
 msgstr ""
 
-msgid "No match for filter found"
+#, c-format
+msgid "%i models"
 msgstr ""
 
-msgid "Models"
+msgid "Up"
 msgstr ""
 
-msgid "Reload collections"
+msgid "Return to base folder"
+msgstr ""
+
+msgid "Deselect"
+msgstr ""
+
+msgid "Empty scene"
+msgstr ""
+
+#, c-format
+msgid "Stop (%i/%i)"
+msgstr ""
+
+#, c-format
+msgid "Stop downloading %s after the current item"
+msgstr ""
+
+#, c-format
+msgid "Download all (%i)"
 msgstr ""
 
 msgid ""
-"Re-download the collection source list and clear loaded online collections"
+"Download the entire collection, including filtered items, and cache previews."
 msgstr ""
 
-msgid "Reload"
+msgid "Downloading..."
 msgstr ""
 
-msgid "Re-download the cached collection listing"
+msgid "Import as plane"
 msgstr ""
 
-msgid "Loading..."
+msgid "Import model"
 msgstr ""
 
-msgid "Loading from cache..."
+msgid "Create from image"
 msgstr ""
 
-msgid "Double click to load"
+msgid "Create from model"
+msgstr ""
+
+msgid "Create empty scene"
+msgstr ""
+
+msgid "Failed to load image"
+msgstr ""
+
+msgid "Failed to load model"
+msgstr ""
+
+#, c-format
+msgid "%i downloads failed"
+msgstr ""
+
+msgid "Download failed. Try again."
+msgstr ""
+
+msgid "Asset browser"
 msgstr ""
 
 msgid "Chat"
@@ -3054,9 +3341,6 @@ msgstr ""
 msgid "%i colors used"
 msgstr ""
 
-msgid "Voxels"
-msgstr ""
-
 msgid "Index"
 msgstr ""
 
@@ -3116,6 +3400,54 @@ msgstr ""
 msgid "XYZ"
 msgstr ""
 
+msgid "Directional"
+msgstr ""
+
+msgid "Point"
+msgstr ""
+
+msgid "Spot"
+msgstr ""
+
+msgid "Light type"
+msgstr ""
+
+msgid ""
+"Point lights emit in all directions. Spot and directional lights follow "
+"rotation."
+msgstr ""
+
+msgid "Light color"
+msgstr ""
+
+msgid "Intensity"
+msgstr ""
+
+#, c-format
+msgid "%.2f deg"
+msgstr ""
+
+msgid "Angular radius"
+msgstr ""
+
+msgid ""
+"The first visible directional light with a radius defines the path tracer "
+"sun disk."
+msgstr ""
+
+msgid "Set range to zero for no distance cutoff."
+msgstr ""
+
+#, c-format
+msgid "%.1f deg"
+msgstr ""
+
+msgid "Cone angle"
+msgstr ""
+
+msgid "Inner cone angle"
+msgstr ""
+
 msgid "Update all locked nodes with this value"
 msgstr ""
 
@@ -3165,9 +3497,6 @@ msgid "Swing Limits"
 msgstr ""
 
 msgid "Yaw"
-msgstr ""
-
-msgid "Pitch"
 msgstr ""
 
 msgid "Radius"
@@ -3300,6 +3629,147 @@ msgstr ""
 msgid "Direction edits affect every voxel using this entry."
 msgstr ""
 
+msgid "Drag to rotate. Click to set the map center."
+msgstr ""
+
+msgid "Could not start the OpenStreetMap import."
+msgstr ""
+
+msgid ""
+"No map data received. Check the coordinates, layers, and Overpass endpoint."
+msgstr ""
+
+msgid "Import OpenStreetMap"
+msgstr ""
+
+msgid "Radius (km)"
+msgstr ""
+
+msgid "Buildings"
+msgstr ""
+
+msgid "Roads and railways"
+msgstr ""
+
+msgid "Natural features"
+msgstr ""
+
+msgid "Water"
+msgstr ""
+
+msgid "Land use"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Loading map data..."
+msgstr ""
+
+msgid "Enter valid coordinates and a positive radius."
+msgstr ""
+
+msgid "Enter an Overpass API URL."
+msgstr ""
+
+msgid "Enter a positive number of meters per voxel."
+msgstr ""
+
+#, c-format
+msgid ""
+"Estimated ground size: %.0f x 2 x %.0f voxels. This exceeds the suggested "
+"volume size of %d cubed."
+msgstr ""
+
+msgid "OpenStreetMap contributors"
+msgstr ""
+
+msgid "Failed to load vendors from openfilamentdatabase.org"
+msgstr ""
+
+#, c-format
+msgid "Failed to load materials for %s"
+msgstr ""
+
+#, c-format
+msgid "Failed to load filaments for %s"
+msgstr ""
+
+msgid "Open Filament Database"
+msgstr ""
+
+msgid ""
+"Browse filament colors from openfilamentdatabase.org and select swatches for "
+"your palette."
+msgstr ""
+
+msgid "Filter vendors..."
+msgstr ""
+
+msgid "<Select vendor>"
+msgstr ""
+
+msgid "Vendor"
+msgstr ""
+
+msgid "Re-download Open Filament Database data and update the local cache"
+msgstr ""
+
+msgid "Material"
+msgstr ""
+
+msgid "Filter filaments or colors..."
+msgstr ""
+
+msgid "Loading vendors..."
+msgstr ""
+
+msgid "Loading materials..."
+msgstr ""
+
+msgid "Loading filament colors..."
+msgstr ""
+
+#, c-format
+msgid "%i filaments loaded"
+msgstr ""
+
+msgid "Select visible"
+msgstr ""
+
+msgid "Clear visible"
+msgstr ""
+
+msgid "Filament"
+msgstr ""
+
+msgid "Hex"
+msgstr ""
+
+#, c-format
+msgid "Selected colors (%i / %i)"
+msgstr ""
+
+msgid "Clear all"
+msgstr ""
+
+msgid "Color match"
+msgstr ""
+
+msgid ""
+"Adopt the current voxels to the best fitting colors of\n"
+"the new palette."
+msgstr ""
+
+msgid "Replace Palette"
+msgstr ""
+
+msgid "Append to Palette"
+msgstr ""
+
 msgid "Full pre-alloc"
 msgstr ""
 
@@ -3372,9 +3842,6 @@ msgstr ""
 msgid "Remove alpha"
 msgstr ""
 
-msgid "Material"
-msgstr ""
-
 msgid "Copy material"
 msgstr ""
 
@@ -3413,6 +3880,9 @@ msgstr ""
 msgid "Press CTRL to re-order"
 msgstr ""
 
+msgid "Drag to set a particle color."
+msgstr ""
+
 msgid "Empty color slot"
 msgstr ""
 
@@ -3425,14 +3895,6 @@ msgstr ""
 msgid ""
 "To add your own palettes here, put a palette-name.png into one of\n"
 "the search directories or load it into any node to appear here."
-msgstr ""
-
-msgid "Color match"
-msgstr ""
-
-msgid ""
-"Adopt the current voxels to the best fitting colors of\n"
-"the new palette."
 msgstr ""
 
 msgid "Selection"
@@ -3469,16 +3931,13 @@ msgstr ""
 msgid "Quantize"
 msgstr ""
 
-msgid "Target colors"
-msgstr ""
-
 msgid "Merge similar selected colors, remap voxels, then clear the selection"
 msgstr ""
 
-msgid "Import"
+msgid "Switch"
 msgstr ""
 
-msgid "Switch"
+msgid "Export the palette"
 msgstr ""
 
 msgid "Lospec"
@@ -3487,7 +3946,10 @@ msgstr ""
 msgid "ID"
 msgstr ""
 
-msgid "Export the palette"
+msgid "Filament DB..."
+msgstr ""
+
+msgid "Create a palette from openfilamentdatabase.org filament colors"
 msgstr ""
 
 msgid "Sort"
@@ -3520,9 +3982,6 @@ msgstr ""
 msgid "Apply to all nodes"
 msgstr ""
 
-msgid "Intensity"
-msgstr ""
-
 msgid "Modify"
 msgstr ""
 
@@ -3545,25 +4004,13 @@ msgstr ""
 msgid "Apply a preset to the current particle."
 msgstr ""
 
+msgid "Create a new particle emitter from a preset."
+msgstr ""
+
 msgid "Wait for the active scene operation before applying changes."
 msgstr ""
 
-msgid "Could not save the particle module."
-msgstr ""
-
 msgid "Particle emitter"
-msgstr ""
-
-msgid "Give the particle a name before saving it as a preset."
-msgstr ""
-
-msgid "Choose a particle name that differs from the built-in presets."
-msgstr ""
-
-msgid "The particle name is too long to use as a preset."
-msgstr ""
-
-msgid "Preset saved in the native scene library."
 msgstr ""
 
 msgid "Number of particles spawned in each burst."
@@ -3642,7 +4089,16 @@ msgstr ""
 msgid "Add built-in smoke, sparks, and a shockwave to each burst."
 msgstr ""
 
-msgid "Import or replace PNG"
+msgid "Missing sprite image"
+msgstr ""
+
+msgid "Could not assign the sprite image."
+msgstr ""
+
+msgid "Sprite image"
+msgstr ""
+
+msgid "Import PNG"
 msgstr ""
 
 msgid "The particle emitter changed while choosing a sprite."
@@ -3651,28 +4107,22 @@ msgstr ""
 msgid "Choose a PNG file up to 1 MiB."
 msgstr ""
 
-msgid "Could not embed the PNG."
+msgid "Could not read the PNG sprite."
 msgstr ""
 
-msgid "Embed a PNG in the scene and use it for the particle sprite."
+msgid "Could not load the PNG sprite."
+msgstr ""
+
+msgid "Could not add the sprite image to the scene."
+msgstr ""
+
+msgid "Import a new image Data node and assign it to this emitter."
 msgstr ""
 
 msgid "Export PNG"
 msgstr ""
 
-msgid "Could not export the embedded PNG."
-msgstr ""
-
-msgid "Save a copy of the embedded sprite as a PNG file."
-msgstr ""
-
-msgid "Remove PNG"
-msgstr ""
-
-msgid "Could not remove the embedded PNG."
-msgstr ""
-
-msgid "Remove the sprite from the scene's embedded resources."
+msgid "Could not export the sprite as PNG."
 msgstr ""
 
 msgctxt "Shape"
@@ -3688,7 +4138,7 @@ msgid "Spark"
 msgstr ""
 
 msgctxt "Shape"
-msgid "Custom PNG sprite"
+msgid "Custom sprite"
 msgstr ""
 
 msgctxt "Shape"
@@ -3699,15 +4149,6 @@ msgid "Shape"
 msgstr ""
 
 msgid "Choose the shape or custom sprite drawn for each particle."
-msgstr ""
-
-msgid "Sprite image"
-msgstr ""
-
-msgid "Choose embedded PNG"
-msgstr ""
-
-msgid "Choose a PNG already embedded in the scene."
 msgstr ""
 
 msgctxt "Blend"
@@ -3803,39 +4244,10 @@ msgstr ""
 msgid "Drag the points to set particle opacity over its life."
 msgstr ""
 
-msgid ""
-"The Lua module is embedded in the native scene. The editor uses a disposable "
-"copy while editing."
-msgstr ""
-
-msgid "Edit the Lua code that defines how the particle effect behaves."
-msgstr ""
-
-msgid "Save Lua module"
-msgstr ""
-
-msgid "Lua module saved in the scene."
-msgstr ""
-
-msgid "Validate the Lua code and save it in the scene."
-msgstr ""
-
-msgid "Restore built-in module"
-msgstr ""
-
-msgid "Load the built-in Lua code into the editor."
-msgstr ""
-
 msgid "New particle"
 msgstr ""
 
 msgid "Create a particle emitter in the scene."
-msgstr ""
-
-msgid "Save preset"
-msgstr ""
-
-msgid "Save the current settings as a preset using the particle name."
 msgstr ""
 
 msgid "Duplicate"
@@ -3856,18 +4268,6 @@ msgstr ""
 msgid "Play the emitter in the scene viewport."
 msgstr ""
 
-msgid "Ground"
-msgstr ""
-
-msgid "Show the ground in the particle preview."
-msgstr ""
-
-msgid "Loop period"
-msgstr ""
-
-msgid "Set how often the preview restarts when Loop is on."
-msgstr ""
-
 msgid "Pause the particle preview."
 msgstr ""
 
@@ -3883,13 +4283,19 @@ msgstr ""
 msgid "Reset camera to the default angle and fit the current particles."
 msgstr ""
 
-msgid "Repeat the preview using the loop period in the Scene preview menu."
+msgid "Repeat the preview using the loop period."
 msgstr ""
 
 msgid "Speed"
 msgstr ""
 
 msgid "Set how fast the particle preview plays."
+msgstr ""
+
+msgid "Loop period"
+msgstr ""
+
+msgid "Set how often the preview restarts when Loop is on."
 msgstr ""
 
 msgid "Timeline"
@@ -3901,10 +4307,12 @@ msgstr ""
 msgid "Particle preview resize failed."
 msgstr ""
 
-msgid "Select a particle emitter or choose New particle in the File menu."
+msgid ""
+"Select a particle emitter, or choose New particle or Load preset in the File "
+"menu."
 msgstr ""
 
-msgid "Name used for the emitter in the scene and when saving a preset."
+msgid "Name used for the emitter in the scene."
 msgstr ""
 
 msgid "Motion"
@@ -3917,9 +4325,6 @@ msgid "Speed variation"
 msgstr ""
 
 msgid "Fraction of the initial speed that can vary randomly between particles."
-msgstr ""
-
-msgid "Cone angle"
 msgstr ""
 
 msgid ""
@@ -3946,9 +4351,6 @@ msgid "Appearance"
 msgstr ""
 
 msgid "Lifetime curves"
-msgstr ""
-
-msgid "Advanced Lua module"
 msgstr ""
 
 msgid "Wait for the active scene operation before starting the preview."
@@ -3995,9 +4397,6 @@ msgstr ""
 msgid "Path tracing with high sample and bounce counts, voxel edge, and bloom"
 msgstr ""
 
-msgid "Preview"
-msgstr ""
-
 msgid "Fast preview for checking lighting and materials"
 msgstr ""
 
@@ -4035,9 +4434,6 @@ msgid "Lens aperture for depth of field. 0 means pinhole (no DOF)."
 msgstr ""
 
 msgid "Lighting"
-msgstr ""
-
-msgid "Sun disk size in degrees."
 msgstr ""
 
 msgid "World haze that brightens toward the sun."
@@ -4227,9 +4623,86 @@ msgstr ""
 msgid "Add new particle emitter node"
 msgstr ""
 
+msgid "Add new light"
+msgstr ""
+
+msgid "Add new Data node"
+msgstr ""
+
+msgid "Data"
+msgstr ""
+
+msgid "Import Data from file"
+msgstr ""
+
+msgid "The scene changed or is locked."
+msgstr ""
+
+msgid "Choose a readable, non-empty file up to 1 MiB."
+msgstr ""
+
+msgid "Could not read the file."
+msgstr ""
+
+msgid "The file does not have a WAV header."
+msgstr ""
+
+msgid "The file does not have an Ogg header."
+msgstr ""
+
+msgid "Lua source contains a NUL byte."
+msgstr ""
+
+msgid "Data nodes at the scene root need a unique name."
+msgstr ""
+
+msgid "Could not add the Data node."
+msgstr ""
+
+msgid "Save or close this script before opening another."
+msgstr ""
+
+msgid "Missing node"
+msgstr ""
+
+msgid "Lua Data"
+msgstr ""
+
+msgid "Store Lua source in this Data node"
+msgstr ""
+
+msgid "Could not reload Lua source from this Data node."
+msgstr ""
+
+msgid "This Data node changed. Reload before saving."
+msgstr ""
+
+msgid ""
+"Could not save Lua source. Check the node lock and the 1 MiB size limit."
+msgstr ""
+
+msgid "Image Data"
+msgstr ""
+
+msgid "Copy image from"
+msgstr ""
+
+msgid "Select an image"
+msgstr ""
+
+msgid "Could not replace the image."
+msgstr ""
+
+#, c-format
+msgid "Could not preview the image. Maximum size is %d pixels per side."
+msgstr ""
+
 msgid ""
 "Disabled because inactive nodes are hidden and the active node is always "
 "visible"
+msgstr ""
+
+msgid "Could not replace the image. PNG data must fit in 1 MiB."
 msgstr ""
 
 msgid "Reference Node"
@@ -4271,16 +4744,16 @@ msgctxt "Scene graph panel node move"
 msgid "Move below but keep position"
 msgstr ""
 
-msgid "Base lighting that affects all surfaces equally"
+msgid "Ambient color"
 msgstr ""
 
-msgid "Ambient color is disabled in Unlit mode"
+msgid "Ambient intensity"
 msgstr ""
 
-msgid "Directional lighting that varies based on surface angle"
+msgid "Set to zero to light the scene using only its light nodes."
 msgstr ""
 
-msgid "Diffuse color is disabled in Unlit mode"
+msgid "Tone mapping preserves detail in bright areas. None clips highlights."
 msgstr ""
 
 msgid "Scene settings"
@@ -4289,10 +4762,58 @@ msgstr ""
 msgid "Lit (No Shadows)"
 msgstr ""
 
+msgid "Shadows"
+msgstr ""
+
 msgid "Unlit (Pure Colors)"
 msgstr ""
 
 msgid "Shading Mode"
+msgstr ""
+
+msgid "Shadows uses the first visible directional light to cast shadows."
+msgstr ""
+
+msgid "Scene Script"
+msgstr ""
+
+msgid "Enable scene script"
+msgstr ""
+
+msgid ""
+"Enable only scripts and embedded modules you trust. Changes require approval "
+"again."
+msgstr ""
+
+msgid "Scene scripts run on the host."
+msgstr ""
+
+msgid "Edit scene script"
+msgstr ""
+
+#, c-format
+msgid "Lua module: %s"
+msgstr ""
+
+msgid "Scene Script Editor"
+msgstr ""
+
+msgid "Store Lua script in the scene"
+msgstr ""
+
+msgid "Script"
+msgstr ""
+
+msgid "Other"
+msgstr ""
+
+msgid "Last used"
+msgstr ""
+
+msgid "No recent scripts"
+msgstr ""
+
+msgid "Show Script Panel"
 msgstr ""
 
 msgid "Scripts"
@@ -4326,9 +4847,6 @@ msgstr ""
 msgid "Overwrite scripts/%s"
 msgstr ""
 
-msgid "Select all"
-msgstr ""
-
 msgid "Fit"
 msgstr ""
 
@@ -4360,37 +4878,10 @@ msgstr ""
 msgid "FPS: %.2f"
 msgstr ""
 
-msgid "Load sun from scene"
-msgstr ""
-
-msgid "Apply the scene root's stored sun settings to the current controls."
-msgstr ""
-
-msgid "Save sun to scene"
-msgstr ""
-
-msgid "Store the current sun settings on the scene root for saving and export."
-msgstr ""
-
-msgid "Sun angle"
-msgstr ""
-
-msgid "Controls the direction of the sun for shadow casting"
-msgstr ""
-
-msgid "Sun angle is only used in Shadows mode"
-msgstr ""
-
 msgid "Elevation"
 msgstr ""
 
-msgid "Sun elevation angle (pitch): -90 (below) to +90 (above)"
-msgstr ""
-
 msgid "Azimuth"
-msgstr ""
-
-msgid "Sun azimuth angle (yaw): 0 (North) to 360"
 msgstr ""
 
 msgid "Preset: Noon"
@@ -4414,6 +4905,11 @@ msgid ""
 "You can record a video of your rotating model in the viewport by using the "
 "'View' menu and the 'Video' option. Make sure to set the camera rotation "
 "speed to e.g. 1."
+msgstr ""
+
+msgid ""
+"Open the Build panel from the View menu to preview a brick-by-brick assembly "
+"and export it as avi, mpeg or gif."
 msgstr ""
 
 msgid ""
@@ -4954,9 +5450,6 @@ msgstr ""
 msgid "Enable normal rendering to see your changes"
 msgstr ""
 
-msgid "Mode"
-msgstr ""
-
 msgid "Strength"
 msgstr ""
 
@@ -5407,6 +5900,20 @@ msgctxt "SceneJob"
 msgid "Splat merging"
 msgstr ""
 
+msgctxt "SceneJob"
+msgid "Importing OpenStreetMap"
+msgstr ""
+
+msgctxt "SceneJob"
+msgid "Preparing build preview"
+msgstr ""
+
+msgid "Sun"
+msgstr ""
+
+msgid "Could not import the OpenStreetMap selection."
+msgstr ""
+
 msgctxt "Temporary merged scene graph node name"
 msgid "merged_temp"
 msgstr ""
@@ -5471,7 +5978,7 @@ msgstr ""
 msgid "Shading mode"
 msgstr ""
 
-msgid "Shading mode: 0=Unlit (pure colors), 1=Lit (no shadows), 2=Shadows"
+msgid "Shading mode: 0=Unlit, 1=Lit, 2=Shadows, 3=Shadows + Lights"
 msgstr ""
 
 msgid ""
@@ -5650,9 +6157,6 @@ msgstr ""
 msgid "Show the L-System panel"
 msgstr ""
 
-msgid "Script"
-msgstr ""
-
 msgid "Show the script panel"
 msgstr ""
 
@@ -5662,13 +6166,16 @@ msgstr ""
 msgid "Show the game mode panel"
 msgstr ""
 
-msgid "Assets"
+msgid "Show the asset browser"
 msgstr ""
 
-msgid "Show the asset panels"
+msgid "Show the particle editor panel"
 msgstr ""
 
 msgid "Show the render panel"
+msgstr ""
+
+msgid "Show the brick-by-brick build panel"
 msgstr ""
 
 msgid "Show the animation settings panel"
@@ -5756,6 +6263,9 @@ msgid "Resize the volume to the current selection"
 msgstr ""
 
 msgid "Executes a lua script"
+msgstr ""
+
+msgid "Import Lua source into the active scene"
 msgstr ""
 
 msgid "Move the cursor by keys, not by viewport mouse trace"
@@ -6051,6 +6561,9 @@ msgid ""
 "width, height, depth)"
 msgstr ""
 
+msgid "Add a light above the surface at the reference position"
+msgstr ""
+
 msgid "Add a new model node adjacent to the hovered face of the active node"
 msgstr ""
 
@@ -6165,19 +6678,22 @@ msgstr ""
 msgid "Shading mode: 0=Unlit, 1=Lit, 2=Shadows"
 msgstr ""
 
-msgid "Ambient color"
+msgid "Default Sun color"
 msgstr ""
 
-msgid "Ambient color for lit rendering in r g b format"
+msgid "Color of the Sun created for new scenes, in r g b format"
 msgstr ""
 
-msgid "Diffuse color"
+msgid "Default Sun angle"
 msgstr ""
 
-msgid "Diffuse color for lit rendering in r g b format"
+msgid "Elevation and azimuth of the Sun created for new scenes, in degrees"
 msgstr ""
 
-msgid "pitch, yaw and ignored roll in degrees"
+msgid "Lit"
+msgstr ""
+
+msgid "Unlit"
 msgstr ""
 
 msgid "Change the modifier type to 'color picker'"

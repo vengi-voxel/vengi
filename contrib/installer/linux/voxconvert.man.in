@@ -241,9 +241,11 @@ Allow to specify input file filter if --input is a directory.
 .PP
 \fBvoxformat_mvapplytransform\fP: Bake MagicaVoxel transforms into voxels
 .PP
+\fBvoxformat_osmmergeterrain\fP: Combine OSM ground, surface areas, roads, bridges and rails into one model
+.PP
 \fBvoxformat_osmmeterspervoxel\fP: The number of real-world meters each voxel represents in OSM imports
 .PP
-\fBvoxformat_osmurl\fP: The URL of the Overpass API endpoint
+\fBvoxformat_osmurl\fP: The URL of the Overpass API interpreter endpoint
 .PP
 \fBvoxformat_pointcloud\fP: Export visible voxels as point samples for mesh formats that support point cloud saving
 .PP

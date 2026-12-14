@@ -104,7 +104,7 @@ const jsonData = {
       ],
       "magics": [],
       "load": true,
-      "save": false
+      "save": true
     },
     {
       "name": "RGB Palette",
@@ -1331,7 +1331,7 @@ const jsonData = {
       ],
       "magics": [],
       "mimetype": "application/x-voxelmax",
-      "animation": false,
+      "animation": true,
       "load": true,
       "save": true
     },
