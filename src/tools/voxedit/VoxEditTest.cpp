@@ -1,10 +1,25 @@
 #include "VoxEdit.h"
+#include "core/Log.h"
+#include "core/StringUtil.h"
 #include "voxedit-util/SceneRenderer.h"
 #include "voxedit-util/modifier/ModifierRenderer.h"
 
-class VoxEditTest : public VoxEdit {
+class VoxEditTest : public VoxEdit, private Log::ILogListener {
 private:
 	using Super = VoxEdit;
+
+	void onLog(Log::Level level, const char *message) override {
+		if (_exitCode == 0 && level == Log::Level::Error && core::string::startsWith(message, "Vulkan [Validation]")) {
+			_exitCode = 1;
+		}
+	}
+
+	app::AppState onCleanup() override {
+		Log::registerLogListener(this);
+		const app::AppState state = Super::onCleanup();
+		Log::unregisterLogListener(this);
+		return state;
+	}
 
 public:
 	VoxEditTest(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider,

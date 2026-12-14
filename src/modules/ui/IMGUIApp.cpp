@@ -1266,6 +1266,7 @@ app::AppState IMGUIApp::onCleanup() {
 	}
 #endif
 	if (_imguiBackendInitialized) {
+		video::waitDeviceIdle();
 #ifdef USE_VK_RENDERER
 		if (video::isVulkanRenderer()) {
 			ImGui_ImplVulkan_Shutdown();
