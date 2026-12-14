@@ -40,13 +40,15 @@ void ParticlePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		util::ScopedVarChange restoreGrid(cfg::VoxEditShowgrid, 0);
 		util::ScopedVarChange restorePlane(cfg::VoxEditShowPlane, 0);
 		IM_CHECK(focusWindow(ctx, "###app"));
-		ctx->MenuClick("View/Grid");
+		ctx->MenuClick("View");
+		IM_CHECK(ctx->ItemExists("//$FOCUSED/Scene"));
+		IM_CHECK(!ctx->ItemExists("//$FOCUSED/Grid"));
 		ctx->PopupCloseAll();
-		ctx->Yield(2);
-		IM_CHECK(core::getVar(cfg::VoxEditShowgrid)->boolVal());
 
 		IM_CHECK(focusWindow(ctx, id));
+		ctx->MenuClick("View/Grid");
 		ctx->Yield(2);
+		IM_CHECK(core::getVar(cfg::VoxEditShowgrid)->boolVal());
 		IM_CHECK(_runtime.particles().empty());
 
 		auto capture = [this, ctx]() -> image::ImagePtr {

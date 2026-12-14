@@ -202,7 +202,6 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 		}
 		if (ImGui::BeginIconMenu(ICON_LC_EYE, _("View"))) {
 			viewModeOption();
-			ImGui::IconCheckboxVar(ICON_LC_GRID_3X3, cfg::VoxEditShowgrid);
 			ImGui::Separator();
 			ImGui::CheckboxVar(cfg::VoxEditShowScene);
 			ImGui::CheckboxVar(cfg::VoxEditShowTools);

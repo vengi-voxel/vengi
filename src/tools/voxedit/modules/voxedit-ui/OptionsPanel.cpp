@@ -66,9 +66,9 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 	case OptionCategory::Layout:
 		return matchesFilter(_("Reset layout"));
 	case OptionCategory::Display:
-		return matchesVarFilter(cfg::VoxEditShowgrid) || matchesVarFilter(cfg::VoxEditShowaxis) ||
-			   matchesVarFilter(cfg::VoxEditShowlockedaxis) || matchesVarFilter(cfg::VoxEditShowaabb) ||
-			   matchesVarFilter(cfg::VoxEditShowBones) || matchesVarFilter(cfg::VoxEditShowPlane) ||
+		return matchesVarFilter(cfg::VoxEditShowaxis) || matchesVarFilter(cfg::VoxEditShowlockedaxis) ||
+			   matchesVarFilter(cfg::VoxEditShowaabb) || matchesVarFilter(cfg::VoxEditShowBones) ||
+			   matchesVarFilter(cfg::VoxEditShowPlane) ||
 			   matchesVarFilter(cfg::VoxEditPlaneSize) || matchesVarFilter(cfg::VoxEditShapeFaceCursor);
 	case OptionCategory::Rendering:
 		return matchesVarFilter(cfg::RenderOutline) || matchesVarFilter(cfg::RenderSelectionTint) ||
@@ -247,9 +247,6 @@ void OptionsPanel::renderLayout() {
 }
 
 void OptionsPanel::renderDisplay() {
-	if (matchesVarFilter(cfg::VoxEditShowgrid)) {
-		ImGui::IconCheckboxVar(ICON_LC_GRID_3X3, cfg::VoxEditShowgrid);
-	}
 	if (matchesVarFilter(cfg::VoxEditShowaxis)) {
 		ImGui::IconCheckboxVar(ICON_LC_ROTATE_3D, cfg::VoxEditShowaxis);
 	}

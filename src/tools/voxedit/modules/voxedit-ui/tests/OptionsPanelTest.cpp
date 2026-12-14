@@ -85,20 +85,12 @@ void OptionsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(info.Window != nullptr);
 		ctx->SetRef(info.Window);
 
-		const core::VarPtr &showGrid = core::getVar(cfg::VoxEditShowgrid);
 		const core::VarPtr &showAxis = core::getVar(cfg::VoxEditShowaxis);
 		const core::VarPtr &showAabb = core::getVar(cfg::VoxEditShowaabb);
 		const core::VarPtr &showBones = core::getVar(cfg::VoxEditShowBones);
 		const core::VarPtr &faceCursor = core::getVar(cfg::VoxEditShapeFaceCursor);
 
-		// Toggle grid off and on
-		const bool gridBefore = showGrid->boolVal();
-		ctx->ItemClick("Grid");
-		ctx->Yield();
-		IM_CHECK_EQ(showGrid->boolVal(), !gridBefore);
-		ctx->ItemClick("Grid");
-		ctx->Yield();
-		IM_CHECK_EQ(showGrid->boolVal(), gridBefore);
+		IM_CHECK(!ctx->ItemExists("Grid"));
 
 		// Toggle axis
 		const bool axisBefore = showAxis->boolVal();
