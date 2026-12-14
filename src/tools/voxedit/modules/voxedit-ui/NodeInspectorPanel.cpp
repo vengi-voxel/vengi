@@ -435,29 +435,6 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 			_sceneMgr->nodeSetOpacity(node.uuid(), opacityPct / 100.0f);
 		}
 		ImGui::TooltipTextUnformatted(_("Fade the whole node without changing voxels"));
-		const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic")};
-		int bodyType = (int)node.physicsBodyType();
-		if (ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
-			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBodyType, scenegraph::PhysicsBodyTypeNames[bodyType]);
-		}
-		if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
-			float mass = node.physicsMass();
-			if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
-								 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsMass, core::string::toString(mass));
-			}
-			ImGui::TooltipTextUnformatted(_("Heavier bodies gain less speed from the same impulse"));
-			float bounciness = node.physicsBounciness();
-			if (ImGui::SliderFloat(_("Bounciness"), &bounciness, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBounciness, core::string::toString(bounciness));
-			}
-			ImGui::TooltipTextUnformatted(_("Fraction of impact speed reflected along the blocked axis"));
-			float friction = node.physicsFriction();
-			if (ImGui::SliderFloat(_("Ground friction"), &friction, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsFriction, core::string::toString(friction));
-			}
-			ImGui::TooltipTextUnformatted(_("Control how quickly this body slows down on the ground"));
-		}
 	} else if (node.isLightNode()) {
 		using scenegraph::LightType;
 		using scenegraph::SceneGraphNodeLight;
@@ -633,6 +610,9 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 
 	keyFrameInterpolationSettings(node, keyFrameIdx);
 
+	if (node.isAnyModelNode()) {
+		physicsSettings(node);
+	}
 	if (core::getVar(cfg::VoxEditShowAnimationSettings)->boolVal()) {
 		ikConstraintSettings(node);
 	}
@@ -667,6 +647,36 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 	} else if (changeMultiple) {
 		_sceneMgr->nodeGroupUpdateTransform(matrixRotation, matrixScale, matrixTranslation, frameIdx,
 											_localSpace->boolVal());
+	}
+}
+
+void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
+	if (!ImGui::IconCollapsingHeader(ICON_LC_WEIGHT, _("Physics"))) {
+		return;
+	}
+
+	const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic")};
+	int bodyType = (int)node.physicsBodyType();
+	if (ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
+		_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBodyType, scenegraph::PhysicsBodyTypeNames[bodyType]);
+	}
+	if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
+		float mass = node.physicsMass();
+		if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
+							 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsMass, core::string::toString(mass));
+		}
+		ImGui::TooltipTextUnformatted(_("Heavier bodies gain less speed from the same impulse"));
+		float bounciness = node.physicsBounciness();
+		if (ImGui::SliderFloat(_("Bounciness"), &bounciness, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBounciness, core::string::toString(bounciness));
+		}
+		ImGui::TooltipTextUnformatted(_("Fraction of impact speed reflected along the blocked axis"));
+		float friction = node.physicsFriction();
+		if (ImGui::SliderFloat(_("Ground friction"), &friction, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsFriction, core::string::toString(friction));
+		}
+		ImGui::TooltipTextUnformatted(_("Control how quickly this body slows down on the ground"));
 	}
 }
 

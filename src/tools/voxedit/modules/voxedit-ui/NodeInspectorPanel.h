@@ -46,6 +46,7 @@ private:
 	void modelView(command::CommandExecutionListener &listener);
 	void modelViewMenuBar(scenegraph::SceneGraphNode &node);
 	void keyFrameInterpolationSettings(scenegraph::SceneGraphNode &node, scenegraph::KeyFrameIndex keyFrameIdx);
+	void physicsSettings(scenegraph::SceneGraphNode &node);
 	void ikConstraintSettings(scenegraph::SceneGraphNode &node);
 	void sceneView(command::CommandExecutionListener &listener, scenegraph::SceneGraphNode &node);
 	void sceneViewMenuBar(scenegraph::SceneGraphNode &node);
