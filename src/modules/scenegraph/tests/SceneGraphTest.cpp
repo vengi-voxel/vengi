@@ -201,6 +201,68 @@ TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 	EXPECT_LT(body->position.y, resting.y);
 }
 
+TEST(SceneGraphSimulationTest, testAuthoredReferenceRotationSettlesOnStaticFloor) {
+	SceneGraph graph;
+	SceneGraphNode floor(SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(-2, 0, -2, 2, 0, 2));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int z = -2; z <= 2; ++z) {
+		for (int x = -2; x <= 2; ++x) {
+			floor.volume()->setVoxel(x, 0, z, solid);
+		}
+	}
+	floor.setPhysicsBodyType(PhysicsBodyType::Static);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(floor)));
+
+	SceneGraphNode source(SceneGraphNodeType::Model);
+	source.createVolume(voxel::Region(0, 0));
+	source.volume()->setVoxel(0, 0, 0, solid);
+	source.setVisible(false);
+	const int sourceId = graph.emplace(core::move(source));
+	ASSERT_NE(InvalidNodeId, sourceId);
+
+	SceneGraphNode group(SceneGraphNodeType::Group);
+	group.transform().setLocalOrientation(math::angleAxis(0.3f, math::Vec3f(0.0f, 1.0f, 0.0f)));
+	const int groupId = graph.emplace(core::move(group));
+	ASSERT_NE(InvalidNodeId, groupId);
+
+	const math::Quatf tilt = math::angleAxis(0.2f, math::Vec3f(0.0f, 0.0f, 1.0f));
+	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(reference.setReference(graph.node(sourceId)));
+	reference.transform().setLocalOrientation(tilt);
+	reference.transform().setLocalTranslation(math::Vec3f(0.5f, 3.0f, 0.5f));
+	reference.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	const int id = graph.emplace(core::move(reference), groupId);
+	ASSERT_NE(InvalidNodeId, id);
+	graph.updateTransforms();
+
+	const SceneGraphNode &node = graph.node(id);
+	const math::Mat4f authored = graph.transformForFrame(node, 0).worldMatrix();
+	graph.setSimulationEnabled(true);
+	constexpr double Step = 1.0 / 60.0;
+	ASSERT_TRUE(graph.tick(Step));
+	const KinematicBody *body = graph.physicsBody(id);
+	ASSERT_NE(nullptr, body);
+	EXPECT_GT(body->extents.x, KinematicBody::DefaultExtents.x);
+	const math::Mat4f falling = graph.transformForFrame(node, 0).worldMatrix();
+	EXPECT_EQ(authored[0], falling[0]);
+	EXPECT_EQ(authored[1], falling[1]);
+	EXPECT_NEAR(authored[3].x, falling[3].x, 0.0001f);
+	EXPECT_NEAR(authored[3].z, falling[3].z, 0.0001f);
+	EXPECT_LT(falling[3].y, authored[3].y);
+
+	for (int step = 0; step < 360; ++step) {
+		ASSERT_TRUE(graph.tick(Step));
+	}
+	EXPECT_TRUE(body->sleeping);
+	const math::Mat4f settled = graph.transformForFrame(node, 0).worldMatrix();
+	const float faceAlignment = core_max(math::abs(settled[0].y),
+										 core_max(math::abs(settled[1].y), math::abs(settled[2].y)));
+	EXPECT_NEAR(1.0f, faceAlignment, 0.01f);
+	graph.setSimulationEnabled(false);
+	EXPECT_EQ(authored, graph.transformForFrame(node, 0).worldMatrix());
+}
+
 TEST(SceneGraphSimulationTest, testSparseBodiesFitPhysicsWorkBudget) {
 	SceneGraph graph;
 	int lastId = InvalidNodeId;

@@ -6,6 +6,7 @@
 #include "SceneUtil.h"
 #include "math/Mat3f.h"
 #include "math/Mat4Ops.h"
+#include "math/QuatOps.h"
 #include "math/Scalar.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -222,7 +223,18 @@ void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
 			continue;
 		}
 		KinematicBody body;
-		body.position = transformForFrame(node, frame).worldTranslation();
+		const FrameTransform &transform = transformForFrame(node, frame);
+		body.position = transform.worldTranslation();
+		math::Vec3f scale, orientationTranslation, skew;
+		math::Vec4f perspective;
+		math::Quatf orientation;
+		if (math::decompose(transform.worldMatrix(), scale, orientation, orientationTranslation, skew, perspective) &&
+			math::all(math::isfinite(math::Vec4f(orientation.x, orientation.y, orientation.z, orientation.w))) &&
+			math::dot(orientation, orientation) > math::epsilonSqf) {
+			body.initialRotation = math::normalize(orientation);
+			body.setRotation(body.initialRotation);
+			body.position += body.rotation * KinematicBody::OriginToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
+		}
 		if (math::all(math::lessThanEqual(math::abs(body.position), math::Vec3f(MaxStartCoordinate)))) {
 			_simulationBodies.emplace(node.id(), core::move(body));
 		}

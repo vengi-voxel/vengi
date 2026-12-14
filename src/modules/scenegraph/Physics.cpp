@@ -96,6 +96,14 @@ bool reusesSupport(const KinematicBody &body, const CollisionNode &collider, con
 
 } // namespace
 
+void KinematicBody::setRotation(const math::Quatf &orientation) {
+	rotation = orientation;
+	const math::Mat3f axes = math::mat3_cast(rotation);
+	const math::Vec3f rotated = math::abs(axes[0]) * BodyHalfExtents.x + math::abs(axes[1]) * BodyHalfExtents.y +
+							   math::abs(axes[2]) * BodyHalfExtents.z;
+	extents = math::Vec3f(rotated.x, rotated.y * 2.0f, rotated.z);
+}
+
 math::Vec3f KinematicBody::inverseInertia(const math::Vec3f &torque) const {
 	constexpr math::Vec3f dimensions(DefaultExtents.x * 2.0f, DefaultExtents.y, DefaultExtents.z * 2.0f);
 	constexpr math::Vec3f squared = dimensions * dimensions;
@@ -425,11 +433,9 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 
 	const math::Quatf orientation = math::normalize(
 		math::angleAxis(speed * (float)deltaSeconds, body.angularVelocity / speed) * body.rotation);
-	const math::Mat3f axes = math::mat3_cast(orientation);
-	const math::Vec3f rotated = math::abs(axes[0]) * BodyHalfExtents.x + math::abs(axes[1]) * BodyHalfExtents.y +
-							   math::abs(axes[2]) * BodyHalfExtents.z;
 	const math::Vec3f previous = body.extents;
-	body.extents = math::Vec3f(rotated.x, rotated.y * 2.0f, rotated.z);
+	const math::Quatf previousRotation = body.rotation;
+	body.setRotation(orientation);
 	Hit hit;
 	if (checkCollision(nodes, body.position, body, &hit)) {
 		// If rotation widens the box against a wall, try shifting away by the amount it grew.
@@ -452,17 +458,15 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 				shifted[axis] += direction * (growth + 2.0f * math::epsilonf);
 				if (!checkCollision(nodes, shifted, body)) {
 					body.position = shifted;
-					body.rotation = orientation;
 					body.wake();
 					return;
 				}
 			}
 		}
 		body.extents = previous;
+		body.rotation = previousRotation;
 		body.angularVelocity *= math::pow(0.02f, (float)deltaSeconds);
-		return;
 	}
-	body.rotation = orientation;
 }
 
 } // namespace scenegraph

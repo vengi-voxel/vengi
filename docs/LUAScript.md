@@ -255,8 +255,9 @@ end
 - `node:physicsState()` returns `x, y, z, vx, vy, vz, grounded` in world space
   or `nil` for a model without an active body.
 
-Bodies start with their base at the model's world-space origin. Their initial
-collision box has a half-width of `0.2` and a height of `0.8`. Kinematic
+Bodies start at the model's world-space position and orientation, including
+parent transforms. The unrotated collision box has a half-width of `0.2` and a
+height of `0.8`. Kinematic
 bodies exchange normal impulses based on their masses and bounciness.
 Off-center impacts can spin a body, and its collision box expands to enclose
 the rotated shape. A tilted body can rock on a level static surface as it

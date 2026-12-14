@@ -27,12 +27,14 @@ struct KinematicBody {
 	static constexpr float MaxMass = 1000.0f;
 	static constexpr float MaxSpeed = 128.0f;
 	static constexpr math::Vec3f DefaultExtents{0.2f, 0.8f, 0.2f};
+	static constexpr math::Vec3f OriginToCenter{0.0f, DefaultExtents.y * 0.5f, 0.0f};
 	// Rounded up from the radius of the unrotated box.
 	static constexpr float MaxHorizontalExtent = 0.49f;
 	math::Vec3f position{0.0f};
 	math::Vec3f velocity{0.0f};
 	math::Vec3f extents = DefaultExtents;
 	math::Quatf rotation = math::Quatf::identity();
+	math::Quatf initialRotation = math::Quatf::identity();
 	math::Vec3f angularVelocity{0.0f};
 	int supportId = -1;
 	math::Vec3i supportVoxel{0};
@@ -65,6 +67,7 @@ struct KinematicBody {
 		return position + math::Vec3f(0.0f, extents.y * 0.5f, 0.0f);
 	}
 
+	void setRotation(const math::Quatf &orientation);
 	math::Vec3f inverseInertia(const math::Vec3f &torque) const;
 
 	math::AABB<float> bounds() const {
