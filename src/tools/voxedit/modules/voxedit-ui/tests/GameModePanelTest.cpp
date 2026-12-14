@@ -23,7 +23,7 @@ void GameModePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const bool initialGravity = _applyGravity->boolVal();
 		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 		scenegraph::SceneGraphNode &model = graph.node(graph.activeNode());
-		model.setPhysicsEnabled(true);
+		model.setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
 		const float height = graph.transformForFrame(model, 0).worldTranslation().y;
 		IM_CHECK(!graph.hasScript());
 		IM_CHECK(!graph.simulationEnabled());

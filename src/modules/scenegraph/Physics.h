@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CollisionNode.h"
+#include "math/AABB.h"
 #include "math/Axis.h"
 #include "math/Vec3f.h"
 
@@ -41,6 +42,10 @@ struct KinematicBody {
 		velocity += impulse / mass;
 	}
 
+	math::AABB<float> bounds() const {
+		return {position - math::Vec3f(extents.x, 0.0f, extents.z), position + extents};
+	}
+
 	bool isColliding() const {
 		return collidedX || collidedY || collidedZ;
 	}
@@ -59,6 +64,7 @@ struct KinematicBody {
  * https://www.youtube.com/watch?v=3lBYVSplAuo
  */
 class Physics {
+	const core::DynamicArray<math::AABB<float>> *_bodyColliders;
 	size_t _workLimit;
 	mutable size_t _work = 0;
 	mutable bool _exhausted = false;
@@ -117,7 +123,8 @@ protected:
 
 public:
 	/** A finite limit bounds collision-node visits and voxel samples across updates. */
-	explicit Physics(size_t workLimit = (size_t)-1) : _workLimit(workLimit) {
+	explicit Physics(size_t workLimit = (size_t)-1, const core::DynamicArray<math::AABB<float>> *bodyColliders = nullptr)
+		: _bodyColliders(bodyColliders), _workLimit(workLimit) {
 	}
 	size_t work() const {
 		return _work;

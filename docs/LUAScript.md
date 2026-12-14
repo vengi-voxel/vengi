@@ -222,11 +222,13 @@ zero normal. Input coordinates are bounded to +/- 1048576.
 
 VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
 enable it through `SceneGraph::setSimulationEnabled(true)`. The scene graph
-advances physics-enabled models and model references at 60 Hz, even in scenes
-without a Lua script. Set the flag when authoring a model with
-**Physics enabled** in VoxEdit's Node Inspector or with
-[`node:setPhysicsEnabled(true)`](lua/scenegraphnode.md#setphysicsenabled) in a
-generator script.
+advances kinematic models and model references at 60 Hz, even in scenes
+without a Lua script. Set **Physics body type** in VoxEdit's Node Inspector or use
+[`node:physicsBodyType(type)`](lua/scenegraphnode.md#physicsbodytype) in Lua.
+
+- `"none"` excludes the model from simulation and is the default.
+- `"static"` uses the model's solid voxels as a collider at its scene transform.
+- `"kinematic"` creates a body that responds to gravity, impulses and collisions.
 
 If the scene has an approved script, `init()` runs at the start of simulation
 and `tick(dt, now, frame)` runs before each physics step. The script can call
@@ -242,6 +244,8 @@ function init()
 end
 ```
 
+- `node:physicsBodyType([type])` reads or sets the model's body type. A change
+  from a scene script takes effect for the next physics step.
 - `node:applyImpulse(x, y, z)` adds the world-space impulse divided by the body's
   mass to its velocity. Each impulse and velocity component is bounded to
   `[-128, 128]`.
@@ -253,17 +257,17 @@ end
 
 Bodies start with their base at the model's world-space origin and use the
 native kinematic body's default radius of `0.2` and height of `0.8`.
-They use gravity and ground friction and collide against the scene's static
-models and model references. Models attached to a simulated body move with it.
-Collider transforms are sampled at
-the current animation frame, including parents and pivots. Bodies are solved
-independently. Low-speed contacts settle without a rebound.
+Kinematic bodies collide with static voxels and with other kinematic bodies'
+collision boxes. Each body's velocity is resolved independently. Static
+collider transforms are sampled at the current animation frame, including
+parents and pivots. Low-speed contacts settle without a rebound.
 
 Simulated positions are temporary and also move the model's descendants.
 Leaving simulation discards the bodies and restores the authored transforms.
 The world raycast sees simulated positions. Both physics and the raycast skip
-hidden colliders, fully transparent colliders, nodes with `collision=false`, and
-non-invertible collider transforms. Work limits bound collision sampling and raycasts.
+hidden colliders, fully transparent colliders and nodes with `collision=false`.
+Voxel queries also skip non-invertible collider transforms. Work limits bound
+collision sampling and raycasts.
 
 ## Brush scripts
 

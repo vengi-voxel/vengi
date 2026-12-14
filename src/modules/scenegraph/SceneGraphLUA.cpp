@@ -2779,12 +2779,14 @@ static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setphysicsenabled(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	luaL_argcheck(s, node->node->isAnyModelNode(), 1, "expected a model or model reference");
-	luaL_checktype(s, 2, LUA_TBOOLEAN);
-	node->node->setPhysicsEnabled(lua_toboolean(s, 2));
-	return 0;
+static int luaVoxel_scenegraphnode_physicsbodytype(lua_State *s) {
+	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	luaL_argcheck(s, node.isAnyModelNode(), 1, "expected a model or model reference");
+	if (!lua_isnoneornil(s, 2)) {
+		node.setPhysicsBodyType((PhysicsBodyType)luaL_checkoption(s, 2, nullptr, PhysicsBodyTypeNames));
+	}
+	lua_pushstring(s, PhysicsBodyTypeNames[(int)node.physicsBodyType()]);
+	return 1;
 }
 
 static int luaVoxel_physicssetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min,
@@ -5056,12 +5058,12 @@ static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp(lua_State *s) {
+static int luaVoxel_scenegraphnode_physicsbodytype_jsonhelp(lua_State *s) {
 	lua_pushliteral(s, R"({
-		"name": "setPhysicsEnabled",
-		"summary": "Set whether the model participates in scene simulation.",
-		"parameters": [{"name": "enabled", "type": "boolean", "description": "Enable or disable physics."}],
-		"returns": []})");
+		"name": "physicsBodyType",
+		"summary": "Get or set the model's physics body type.",
+		"parameters": [{"name": "type", "type": "string", "description": "Optional body type: none, static or kinematic. The default is none.", "optional": true}],
+		"returns": [{"type": "string", "description": "The node's physics body type."}]})");
 	return 1;
 }
 
@@ -5496,7 +5498,7 @@ void registerLuaBindings(lua_State *s) {
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
 		{"isVisible", luaVoxel_scenegraphnode_isvisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
-		{"setPhysicsEnabled", luaVoxel_scenegraphnode_setphysicsenabled, luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp},
+		{"physicsBodyType", luaVoxel_scenegraphnode_physicsbodytype, luaVoxel_scenegraphnode_physicsbodytype_jsonhelp},
 		{"physicsMass", luaVoxel_scenegraphnode_physicsmass, luaVoxel_scenegraphnode_physicsmass_jsonhelp},
 		{"physicsBounciness", luaVoxel_scenegraphnode_physicsbounciness, luaVoxel_scenegraphnode_physicsbounciness_jsonhelp},
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},

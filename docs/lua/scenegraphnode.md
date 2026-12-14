@@ -30,6 +30,7 @@
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
 | `palette()` | Get the palette of the node. |
 | `parent()` | Get the parent node UUID. |
+| `physicsBodyType(type)` | Get or set the model's physics body type. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
 | `pivot()` | Get the normalized pivot point of the node. |
@@ -41,7 +42,6 @@
 | `setName(name)` | Set the name of the node. |
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
 | `setPalette(palette, remap)` | Set the palette of the node. |
-| `setPhysicsEnabled(enabled)` | Set whether the model participates in scene simulation. |
 | `setPivot(pivot, translate)` | Set the pivot point of the node. |
 | `setProperty(key, value)` | Set a custom property on the node. |
 | `show()` | Show the node. |
@@ -331,6 +331,22 @@ Get the parent node UUID.
 | ---- | ----------- |
 | `string` | The parent node UUID, or empty if the node has no parent. |
 
+### physicsBodyType
+
+Get or set the model's physics body type.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `type` | `string` | Optional body type: none, static or kinematic. The default is none. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | The node's physics body type. |
+
 ### physicsBounciness
 
 Get or set the fraction of speed reflected along the blocked axis on impact.
@@ -465,16 +481,6 @@ Set the palette of the node.
 | ---- | ---- | ----------- |
 | `palette` | [`palette`](palette.md) | The new palette. |
 | `remap` | `boolean` | Remap existing colors (optional, default false). |
-
-### setPhysicsEnabled
-
-Set whether the model participates in scene simulation.
-
-**Parameters:**
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| `enabled` | `boolean` | Enable or disable physics. |
 
 ### setPivot
 

@@ -38,7 +38,7 @@ TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
 	SceneGraphNode model(SceneGraphNodeType::Model);
 	model.createVolume(voxel::Region(0, 0));
 	model.transform().setLocalTranslation(math::Vec3f(0.0f, 3.0f, 0.0f));
-	model.setPhysicsEnabled(true);
+	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	const int id = graph.emplace(core::move(model));
 	ASSERT_NE(InvalidNodeId, id);
 	SceneGraphNode stationary(SceneGraphNodeType::Model);
@@ -71,7 +71,71 @@ TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
 	EXPECT_LT(height(), 3.0f);
 	graph.setSimulationEnabled(false);
 	EXPECT_FLOAT_EQ(3.0f, height());
-	EXPECT_TRUE(graph.node(id).physicsEnabled());
+	EXPECT_EQ(PhysicsBodyType::Kinematic, graph.node(id).physicsBodyType());
+}
+
+TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode mover(SceneGraphNodeType::Model);
+	mover.createVolume(voxel::Region(0, 0));
+	mover.volume()->setVoxel(0, 0, 0, solid);
+	mover.transform().setLocalTranslation(math::Vec3f(0.5f, 0.1f, 0.5f));
+	mover.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	const int moverId = graph.emplace(core::move(mover));
+	ASSERT_NE(InvalidNodeId, moverId);
+
+	SceneGraphNode obstacle(SceneGraphNodeType::Model);
+	obstacle.createVolume(voxel::Region(0, 0));
+	obstacle.volume()->setVoxel(0, 0, 0, solid);
+	obstacle.transform().setLocalTranslation(math::Vec3f(2.0f, 0.0f, 0.5f));
+	const int obstacleId = graph.emplace(core::move(obstacle));
+	ASSERT_NE(InvalidNodeId, obstacleId);
+	SceneGraphNode &collider = graph.node(obstacleId);
+	graph.updateTransforms();
+
+	constexpr double Step = 1.0 / 60.0;
+	const math::Vec3f impulse(120.0f, 0.0f, 0.0f);
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(Step));
+	ASSERT_TRUE(graph.applyImpulse(moverId, impulse));
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_GT(graph.physicsBody(moverId)->position.x, 2.0f);
+	EXPECT_EQ(nullptr, graph.physicsBody(obstacleId));
+
+	graph.setSimulationEnabled(false);
+	collider.setPhysicsBodyType(PhysicsBodyType::Static);
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_FALSE(graph.applyImpulse(obstacleId, impulse));
+	ASSERT_TRUE(graph.applyImpulse(moverId, impulse));
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_NEAR(1.8f, graph.physicsBody(moverId)->position.x, 0.001f);
+	EXPECT_FLOAT_EQ(2.0f, graph.transformForFrame(collider, 0).worldTranslation().x);
+
+	collider.transform().setLocalTranslation(math::Vec3f(4.0f, 0.0f, 0.5f));
+	graph.updateTransforms();
+	ASSERT_TRUE(graph.applyImpulse(moverId, impulse));
+	ASSERT_TRUE(graph.tick(Step));
+	EXPECT_GT(graph.physicsBody(moverId)->position.x, 3.0f);
+
+	graph.setSimulationEnabled(false);
+	collider.transform().setLocalTranslation(math::Vec3f(2.0f, 0.1f, 0.5f));
+	collider.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	graph.updateTransforms();
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(Step));
+	ASSERT_TRUE(graph.applyImpulse(moverId, impulse));
+	ASSERT_TRUE(graph.applyImpulse(obstacleId, -impulse));
+	ASSERT_TRUE(graph.tick(Step));
+	const KinematicBody *first = graph.physicsBody(moverId);
+	const KinematicBody *second = graph.physicsBody(obstacleId);
+	ASSERT_NE(nullptr, first);
+	ASSERT_NE(nullptr, second);
+	EXPECT_LT(first->position.x, second->position.x);
+	EXPECT_FALSE(math::intersects(first->bounds(), second->bounds()));
+	EXPECT_FLOAT_EQ(0.0f, first->velocity.x);
+	EXPECT_FLOAT_EQ(0.0f, second->velocity.x);
 }
 
 TEST(SceneGraphSimulationTest, testGroundFrictionUsesTheNodeProperty) {
@@ -82,11 +146,12 @@ TEST(SceneGraphSimulationTest, testGroundFrictionUsesTheNodeProperty) {
 	for (int x = 0; x < 16; ++x) {
 		floor.volume()->setVoxel(x, 0, 0, solid);
 	}
+	floor.setPhysicsBodyType(PhysicsBodyType::Static);
 	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(floor)));
 	SceneGraphNode model(SceneGraphNodeType::Model);
 	model.createVolume(voxel::Region(0, 0));
 	model.transform().setLocalTranslation(math::Vec3f(0.5f, 1.001f, 0.5f));
-	model.setPhysicsEnabled(true);
+	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	model.setProperty(PropPhysicsFriction, "0");
 	const int id = graph.emplace(core::move(model));
 	ASSERT_NE(InvalidNodeId, id);

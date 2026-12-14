@@ -435,11 +435,12 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 			_sceneMgr->nodeSetOpacity(node.uuid(), opacityPct / 100.0f);
 		}
 		ImGui::TooltipTextUnformatted(_("Fade the whole node without changing voxels"));
-		bool physicsEnabled = node.physicsEnabled();
-		if (ImGui::Checkbox(_("Physics enabled"), &physicsEnabled)) {
-			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsEnabled, physicsEnabled ? "true" : "false");
+		const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic")};
+		int bodyType = (int)node.physicsBodyType();
+		if (ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBodyType, scenegraph::PhysicsBodyTypeNames[bodyType]);
 		}
-		if (physicsEnabled) {
+		if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
 			float mass = node.physicsMass();
 			if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
 								 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {

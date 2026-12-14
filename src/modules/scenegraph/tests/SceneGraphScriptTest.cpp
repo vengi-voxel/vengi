@@ -201,7 +201,7 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 	SceneGraph sceneGraph;
 	const int bodyId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, bodyId);
-	sceneGraph.node(bodyId).setPhysicsEnabled(true);
+	sceneGraph.node(bodyId).setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	sceneGraph.node(bodyId).transform().setLocalTranslation(math::Vec3f(2.0f, 4.0f, 1.0f));
 	sceneGraph.node(bodyId).volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
 	SceneGraphNode child(SceneGraphNodeType::Model);
@@ -216,6 +216,7 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 		function init()
 			if not g_scenegraph.simulationEnabled() then return end
 			local body = g_scenegraph.get()
+			assert(body:physicsBodyType() == "kinematic")
 			assert(body:physicsMass(2) == 2)
 			assert(body:physicsMass() == 2)
 			body:applyImpulse(24, 0, 0)
@@ -259,13 +260,20 @@ TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
 	SceneGraph sceneGraph;
 	const int id = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, id);
-	ASSERT_TRUE(sceneGraph.setScript("function init() g_scenegraph.get():applyImpulse(1, 0, 0) end"));
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function init()
+			local node = g_scenegraph.get()
+			assert(node:physicsBodyType() == "none")
+			assert(node:physicsBodyType("static") == "static")
+			node:applyImpulse(1, 0, 0)
+		end
+	)"));
 	sceneGraph.setScriptEnabled(true);
 	sceneGraph.setSimulationEnabled(true);
 	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
 	EXPECT_EQ(nullptr, sceneGraph.physicsBody(id));
 
-	sceneGraph.node(id).setPhysicsEnabled(true);
+	sceneGraph.node(id).setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	ASSERT_TRUE(sceneGraph.setScript("function init() g_scenegraph.get():applyImpulse(0/0, 0, 0) end"));
 	sceneGraph.setScriptEnabled(true);
 	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
@@ -361,7 +369,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	const int modelId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, modelId);
 	SceneGraphNode &model = sceneGraph.node(modelId);
-	model.setPhysicsEnabled(true);
+	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	model.transform().setLocalTranslation(math::Vec3f(10.5f, 0.1f, 1.5f));
 	model.transform().setLocalScale(math::Vec3f(2.0f, 1.0f, 1.0f));
 	const int sourceId = addModelNode(sceneGraph, "wall source");
@@ -372,6 +380,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 
 	SceneGraphNode wall(SceneGraphNodeType::ModelReference);
 	ASSERT_TRUE(wall.setReference(source));
+	wall.setPhysicsBodyType(PhysicsBodyType::Static);
 	wall.transform().setLocalTranslation(math::Vec3f(13.22f, 0.0f, 2.0f));
 	wall.transform().setLocalOrientation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 1.0f, 0.0f)));
 	wall.transform().setLocalScale(math::Vec3f(1.0f, 1.0f, 0.02f));

@@ -132,6 +132,19 @@ int nodeProperty(lua_State *s) {
 	return 1;
 }
 
+bool setNodePropertyValue(lua_State *s, SceneGraphNode &node, const core::String &key, const core::String &value) {
+	const bool exists = node.properties().hasKey(key);
+	if (!exists && node.properties().size() >= UINT16_MAX) {
+		luaL_error(s, "Node has too many properties");
+	}
+	const bool changed = !exists || node.property(key) != value;
+	if (changed) {
+		SceneScriptNodeChanges &changes = changesFor(s, node.id());
+		changes.properties |= node.setProperty(key, value);
+	}
+	return changed;
+}
+
 int setNodeProperty(lua_State *s) {
 	SceneGraphNode &node = getNode(s, NodeMeta);
 	size_t keySize, valueSize;
@@ -139,16 +152,7 @@ int setNodeProperty(lua_State *s) {
 	const char *value = luaL_checklstring(s, 3, &valueSize);
 	luaL_argcheck(s, keySize > 0 && keySize < UINT16_MAX, 2, "invalid property key length");
 	luaL_argcheck(s, valueSize < UINT16_MAX, 3, "invalid property value length");
-	const bool exists = node.properties().hasKey(core::String(key, keySize));
-	if (!exists && node.properties().size() >= UINT16_MAX) {
-		return luaL_error(s, "Node has too many properties");
-	}
-	const bool changed = !exists || node.property(core::String(key, keySize)) != core::String(value, valueSize);
-	if (changed) {
-		auto &changes = changesFor(s, node.id());
-		changes.properties |= node.setProperty(core::String(key, keySize), core::String(value, valueSize));
-	}
-	lua_pushboolean(s, changed);
+	lua_pushboolean(s, setNodePropertyValue(s, node, core::String(key, keySize), core::String(value, valueSize)));
 	return 1;
 }
 
@@ -234,14 +238,20 @@ int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)(
 		const double value = luaL_checknumber(s, 2);
 		luaL_argcheck(s, value >= min && value <= max, 2, "physics value is out of range");
 		if ((float)value != (node.*read)()) {
-			if (node.properties().size() >= UINT16_MAX && !node.properties().hasKey(key)) {
-				return luaL_error(s, "Node has too many properties");
-			}
-			SceneScriptNodeChanges &changes = changesFor(s, node.id());
-			changes.properties |= node.setProperty(key, (float)value);
+			setNodePropertyValue(s, node, key, core::string::toString((float)value));
 		}
 	}
 	lua_pushnumber(s, (node.*read)());
+	return 1;
+}
+
+int physicsBodyType(lua_State *s) {
+	SceneGraphNode &node = getNode(s, NodeMeta);
+	if (!lua_isnoneornil(s, 2)) {
+		const int type = luaL_checkoption(s, 2, nullptr, PhysicsBodyTypeNames);
+		setNodePropertyValue(s, node, PropPhysicsBodyType, PhysicsBodyTypeNames[type]);
+	}
+	lua_pushstring(s, PhysicsBodyTypeNames[(int)node.physicsBodyType()]);
 	return 1;
 }
 
@@ -424,7 +434,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 		"get([id])","nodeIds()","data(name)","module(name)","simulationEnabled()",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
 		"node":["id()","name()","property(key)","setProperty(key,value)","volume()","palette()",
-		"applyImpulse(x,y,z)","physicsState()","physicsMass([value])","physicsBounciness([value])"]})json");
+		"applyImpulse(x,y,z)","physicsState()","physicsBodyType([type])","physicsMass([value])","physicsBounciness([value])"]})json");
 	return 1;
 }
 
@@ -475,7 +485,8 @@ void registerEnvironment(lua_State *s) {
 	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},
 							 {"property", nodeProperty}, {"setProperty", setNodeProperty},
 							 {"applyImpulse", applyImpulse}, {"physicsState", physicsState},
-							 {"physicsMass", physicsMass}, {"physicsBounciness", physicsBounciness},
+							 {"physicsBodyType", physicsBodyType}, {"physicsMass", physicsMass},
+							 {"physicsBounciness", physicsBounciness},
 							 {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {{"voxel", volumeVoxel}, {"setVoxel", setVolumeVoxel}, {nullptr, nullptr}};

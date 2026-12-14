@@ -66,7 +66,8 @@ protected:
 	static constexpr uint16_t VolumeOwned = 1 << 0;
 	static constexpr uint16_t Visible = 1 << 1;
 	static constexpr uint16_t Locked = 1 << 2;
-	static constexpr uint16_t PhysicsEnabled = 1 << 3;
+	static constexpr uint16_t PhysicsStatic = 1 << 3;
+	static constexpr uint16_t PhysicsKinematic = 1 << 4;
 
 	// local or internal ids - if you need to identify a node e.g. across the network, or in the memento state, use the uuid instead
 	int _id = InvalidNodeId;
@@ -100,6 +101,7 @@ protected:
 	void setParent(const core::UUID &uuid);
 	void setId(int id);
 	void sortKeyFrames();
+	void updatePhysicsBodyFlags(const core::String &value);
 
 public:
 	~SceneGraphNode();
@@ -265,8 +267,8 @@ public:
 	void setVisible(bool visible);
 	bool locked() const;
 	void setLocked(bool locked);
-	bool physicsEnabled() const;
-	void setPhysicsEnabled(bool enabled);
+	PhysicsBodyType physicsBodyType() const;
+	void setPhysicsBodyType(PhysicsBodyType type);
 	float physicsFriction() const;
 	float physicsMass() const;
 	float physicsBounciness() const;
@@ -501,8 +503,11 @@ inline void SceneGraphNode::setLocked(bool locked) {
 
 }
 
-inline bool SceneGraphNode::physicsEnabled() const {
-	return _flags & PhysicsEnabled;
+inline PhysicsBodyType SceneGraphNode::physicsBodyType() const {
+	if (_flags & PhysicsKinematic) {
+		return PhysicsBodyType::Kinematic;
+	}
+	return (_flags & PhysicsStatic) ? PhysicsBodyType::Static : PhysicsBodyType::None;
 }
 
 inline float SceneGraphNode::opacity() const {

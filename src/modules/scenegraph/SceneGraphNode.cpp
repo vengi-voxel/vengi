@@ -602,22 +602,27 @@ const SceneGraphNodeProperties &SceneGraphNode::properties() const {
 
 void SceneGraphNode::setProperties(const SceneGraphNodeProperties &properties) {
 	_properties = properties;
-	if (property(PropPhysicsEnabled) == "true") {
-		_flags |= PhysicsEnabled;
-	} else {
-		_flags &= ~PhysicsEnabled;
-	}
+	updatePhysicsBodyFlags(property(PropPhysicsBodyType));
 }
 
 bool SceneGraphNode::removeProperty(const core::String &key) {
-	if (key == PropPhysicsEnabled) {
-		_flags &= ~PhysicsEnabled;
+	if (key == PropPhysicsBodyType) {
+		_flags &= ~(PhysicsStatic | PhysicsKinematic);
 	}
 	return _properties.remove(key);
 }
 
-void SceneGraphNode::setPhysicsEnabled(bool enabled) {
-	setProperty(PropPhysicsEnabled, core::String(enabled ? "true" : "false"));
+void SceneGraphNode::updatePhysicsBodyFlags(const core::String &value) {
+	_flags &= ~(PhysicsStatic | PhysicsKinematic);
+	if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Static]) {
+		_flags |= PhysicsStatic;
+	} else if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Kinematic]) {
+		_flags |= PhysicsKinematic;
+	}
+}
+
+void SceneGraphNode::setPhysicsBodyType(PhysicsBodyType type) {
+	setProperty(PropPhysicsBodyType, PhysicsBodyTypeNames[(int)type]);
 }
 
 static float physicsProperty(const SceneGraphNode &node, const char *key, double min, double max, float fallback) {
@@ -686,12 +691,8 @@ bool SceneGraphNode::setProperty(const core::String &key, const core::String &va
 		}
 	}
 	_properties.put(key, value);
-	if (key == PropPhysicsEnabled) {
-		if (value == "true") {
-			_flags |= PhysicsEnabled;
-		} else {
-			_flags &= ~PhysicsEnabled;
-		}
+	if (key == PropPhysicsBodyType) {
+		updatePhysicsBodyFlags(value);
 	}
 	return true;
 }

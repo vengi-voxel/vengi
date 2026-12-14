@@ -107,6 +107,11 @@ protected:
 	double _simulationRemainder = 0.0;
 	uint64_t _simulationTransformRevision = 0;
 	core::DynamicMap<int, KinematicBody> _simulationBodies;
+	struct StaticPhysicsTransform {
+		math::Mat4f modelToWorld;
+		math::Mat4f worldToModel;
+	};
+	core::DynamicMap<int, StaticPhysicsTransform> _staticPhysicsTransforms;
 	SceneGraphNodeBlobData _approvedScript;
 	struct ApprovedModule {
 		core::UUID uuid;
@@ -119,6 +124,7 @@ protected:
 	void resetSimulation();
 	void syncPhysicsBodies(FrameIndex frame);
 	bool simulatePhysics(FrameIndex frame, double dt);
+	const voxel::RawVolume *solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const;
 	bool solveIK();
 	voxel::Region calcRegion() const;
 	void buildFrameTransforms_r(const SceneGraphNode &node, const math::Mat4f &parentWorld, FrameIndex frameIdx) const;

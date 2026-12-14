@@ -2,11 +2,13 @@
 
 The **Game mode** panel has two independent controls.
 
-- **Physics simulation** advances models marked **Physics enabled** in the Node
-  Inspector. Use it in the Scene viewport with your current camera. Turning it
-  off restores the models' authored transforms. Approved scene scripts can apply
-  impulses during [scene simulation](../../LUAScript.md#scene-simulation).
-  Set **Ground friction** on a physics-enabled model to control how quickly it
+- **Physics simulation** advances **Kinematic** bodies in the Scene viewport
+  with your current camera. Turning it off restores their authored transforms.
+  In the Node Inspector, use **Physics body type** to choose **None** for models
+  outside the simulation, **Static** for solid scenery, or **Kinematic** for
+  bodies that move and collide. Approved scene scripts can apply impulses
+  during [scene simulation](../../LUAScript.md#scene-simulation).
+  Set **Ground friction** on a kinematic body to control how quickly it
   slows down on the ground. `0` keeps horizontal speed and `1` stops it on
   sustained ground contact. **Mass** controls the change in speed from an
   impulse. **Bounciness** controls how much speed the body retains along the

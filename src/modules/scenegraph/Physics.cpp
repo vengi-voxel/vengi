@@ -93,6 +93,17 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 	core_trace_scoped(CheckCollision);
 	const float epsilon = math::epsilonf;
 	const math::Vec3f &extents = body.extents;
+	const math::Vec3f lower = nextBodyPos - math::Vec3f(extents.x + epsilon, epsilon, extents.z + epsilon);
+	const math::Vec3f upper = nextBodyPos + extents;
+	if (_bodyColliders) {
+		const math::AABB<float> bounds(lower, upper);
+		for (const math::AABB<float> &other : *_bodyColliders) {
+			if (!consumeWork() || math::intersects(bounds, other)) {
+				return true;
+			}
+		}
+	}
+	const math::Vec3f half = (upper - lower) * 0.5f;
 	for (const CollisionNode &node : nodes) {
 		if (!consumeWork()) {
 			return true;
@@ -102,9 +113,6 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		}
 		const voxel::Region &region = node.volume->region();
 		// Transform the entire body AABB, including scale and rotation of the voxel model.
-		const math::Vec3f lower = nextBodyPos - math::Vec3f(extents.x + epsilon, epsilon, extents.z + epsilon);
-		const math::Vec3f upper = nextBodyPos + extents;
-		const math::Vec3f half = (upper - lower) * 0.5f;
 		const math::Vec3f center = node.calcModelSpace((lower + upper) * 0.5f);
 		const math::Mat3f linear(node.worldToModel);
 		const math::Vec3f modelHalf = math::abs(linear[0]) * half.x + math::abs(linear[1]) * half.y + math::abs(linear[2]) * half.z;
@@ -209,7 +217,7 @@ bool Physics::tryStepUp(const CollisionNodes &nodes, KinematicBody &body, const 
 void Physics::update(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body, float gravity) const {
 	core_trace_scoped(PhysicsUpdate);
 	// If there are no collision nodes, there is nothing to do.
-	if (nodes.empty()) {
+	if (nodes.empty() && (!_bodyColliders || _bodyColliders->empty())) {
 		return;
 	}
 	const bool wasGrounded = body.isGrounded();

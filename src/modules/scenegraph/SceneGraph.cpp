@@ -638,7 +638,7 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 			transform.setWorldMatrix(parentWorld * local.calculateLocalMatrix());
 		}
 	}
-	if (node.physicsEnabled()) {
+	if (node.physicsBodyType() == PhysicsBodyType::Kinematic) {
 		if (const KinematicBody *body = physicsBody(node.id())) {
 			math::Mat4f world = transform.worldMatrix();
 			world[3] = math::Vec4f(body->position, 1.0f);
@@ -1371,6 +1371,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	for (SceneGraphListener *listener : _listeners) {
 		listener->onNodeRemove(nodeId);
 	}
+	_staticPhysicsTransforms.remove(nodeId);
 	_uuidToNodeId.remove(removedUUID);
 	_nodes.erase(iter);
 	invalidateScriptApproval();
@@ -1669,6 +1670,12 @@ bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameId
 		syncPhysicsBodies(frameIdx);
 		if (_approvedScript) {
 			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx);
+			for (const auto *change : _scriptRuntime->changes()) {
+				if (change->value.properties) {
+					syncPhysicsBodies(frameIdx);
+					break;
+				}
+			}
 		}
 		if (!simulatePhysics(frameIdx, Step)) {
 			Log::error("Scene simulation exceeded its physics work budget");
