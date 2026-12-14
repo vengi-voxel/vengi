@@ -227,6 +227,20 @@ TEST_F(SceneGraphRendererTest, BlackEmissionDoesNotTintTheSceneWhenBloomIsEnable
 	}
 }
 
+TEST_F(SceneGraphRendererTest, UnsupportedMultisamplingStaysOffAfterUpdateAndResize) {
+	if (video::limiti(video::Limit::MaxSamples) >= 2) {
+		GTEST_SKIP() << "The renderer supports multisampling";
+	}
+	util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, 4);
+	RenderContext context;
+	ASSERT_TRUE(context.init(math::Vec2i(32)));
+	EXPECT_TRUE(context.updateMultisampling());
+	EXPECT_FALSE(context.enableMultisampling);
+	EXPECT_TRUE(context.resize(math::Vec2i(64)));
+	EXPECT_TRUE(context.displayFrameBuffer().texture());
+	context.shutdown();
+}
+
 TEST_F(SceneGraphRendererTest, SceneBackgroundDoesNotPolluteBloomAttachment) {
 	for (int samples : {0, 4}) {
 		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);

@@ -266,8 +266,10 @@ bool RenderContext::resize(const math::Vec2i &size) {
 
 bool RenderContext::updateMultisampling() {
 	const core::VarPtr &multisampleSamplesVar = core::getVar(cfg::ClientMultiSampleSamples);
-	bool newEnableMultisampling = multisamplingRequested(multisampleSamplesVar->intVal());
-	int newMultisampleSamples = multisampleSamplesVar->intVal();
+	const int requestedSamples = multisampleSamplesVar->intVal();
+	const bool newEnableMultisampling =
+		multisamplingRequested(requestedSamples) && video::limiti(video::Limit::MaxSamples) >= 2;
+	const int newMultisampleSamples = newEnableMultisampling ? requestedSamples : 0;
 
 	if (enableMultisampling != newEnableMultisampling || multisampleSamples != newMultisampleSamples) {
 		enableMultisampling = newEnableMultisampling;
