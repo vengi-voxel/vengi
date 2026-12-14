@@ -45,6 +45,9 @@ private:
 	struct State {
 		uint32_t moviSize = 0;
 		int fps = 0;
+		uint32_t audioSampleRate = 0;
+		uint16_t audioChannels = 0;
+		uint32_t audioFrames = 0;
 	};
 
 	State _state;
@@ -97,7 +100,7 @@ private:
 		int32_t fcc = 0;
 		// Specifies the size of the structure, not including the initial 8 bytes.
 		uint32_t cb = 0;
-		// Contains a FOURCC that specifies the type of the data contained in the stream. - 'vids' in our case
+		// Contains a FOURCC that specifies the type of data contained in the stream.
 		uint32_t fccType = 0;
 		// Optionally, contains a FOURCC that identifies a specific data handler. The data handler is the preferred
 		// handler for the stream. For audio and video streams, this specifies the codec for decoding the stream.
@@ -197,11 +200,25 @@ private:
 	};
 
 	bool writeHeader(io::SeekableWriteStream &stream, uint32_t riffSize = 0, uint32_t moviSize = 0);
+	bool writeStreamHeader(io::SeekableWriteStream &stream, const AVISTREAMHEADER &header);
+	bool writeIndexEntry(uint32_t chunkId, uint32_t chunkSize);
 
 public:
-	bool open(io::SeekableWriteStream &stream, int width, int height, int fps = 27);
+	/**
+	 * @brief Open an AVI with optional signed 16-bit little-endian PCM audio.
+	 * @param audioSampleRate Audio frames per second, or zero for video only.
+	 * @param audioChannels One for mono, two for stereo, or zero for video only.
+	 */
+	bool open(io::SeekableWriteStream &stream, int width, int height, int fps = 27,
+			  int audioSampleRate = 0, int audioChannels = 0);
 	bool writeFrame(io::SeekableWriteStream &stream, const uint8_t *rgba, int width, int height);
 	bool writeJPEGFrame(io::SeekableWriteStream &stream, const uint8_t *jpeg, size_t size);
+	/**
+	 * @brief Append interleaved PCM samples in complete audio frames.
+	 * @note Call serially with the video writes and supply samples in playback order.
+	 * @param size Size of the PCM buffer in bytes.
+	 */
+	bool writeAudio(io::SeekableWriteStream &stream, const uint8_t *pcm, size_t size);
 	bool close(io::SeekableWriteStream &stream);
 };
 

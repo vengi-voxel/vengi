@@ -3,11 +3,11 @@
  */
 
 #include "AVI.h"
-#include "core/Assert.h"
 #include "core/FourCC.h"
 #include "core/Log.h"
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
+#include <limits.h>
 
 #define AVIF_HASINDEX 0x00000010 // Index at end of file?
 #define AVIF_MUSTUSEINDEX 0x00000020
@@ -93,6 +93,29 @@ public:
 	}
 };
 
+bool AVI::writeStreamHeader(io::SeekableWriteStream &stream, const AVISTREAMHEADER &header) {
+	wrapBool(stream.writeUInt32(FourCC('s','t','r','h')))
+	wrapBool(stream.writeUInt32(56))
+	wrapBool(stream.writeUInt32(header.fccType))
+	wrapBool(stream.writeUInt32(header.fccHandler))
+	wrapBool(stream.writeUInt32(header.dwFlags))
+	wrapBool(stream.writeUInt16(header.wPriority))
+	wrapBool(stream.writeUInt16(header.wLanguage))
+	wrapBool(stream.writeUInt32(header.dwInitialFrames))
+	wrapBool(stream.writeUInt32(header.dwScale))
+	wrapBool(stream.writeUInt32(header.dwRate))
+	wrapBool(stream.writeUInt32(header.dwStart))
+	wrapBool(stream.writeUInt32(header.dwLength))
+	wrapBool(stream.writeUInt32(header.dwSuggestedBufferSize))
+	wrapBool(stream.writeUInt32(header.dwQuality))
+	wrapBool(stream.writeUInt32(header.dwSampleSize))
+	wrapBool(stream.writeUInt16(header.dwRectX1))
+	wrapBool(stream.writeUInt16(header.dwRectY1))
+	wrapBool(stream.writeUInt16(header.dwRectX2))
+	wrapBool(stream.writeUInt16(header.dwRectY2))
+	return true;
+}
+
 bool AVI::writeHeader(io::SeekableWriteStream &stream, uint32_t riffSize, uint32_t moviSize) {
 	wrapBool(stream.writeUInt32(FourCC('R','I','F','F')))
 	wrapBool(stream.writeUInt32(riffSize))
@@ -121,32 +144,14 @@ bool AVI::writeHeader(io::SeekableWriteStream &stream, uint32_t riffSize, uint32
 		{
 			ScopedChunk strl(stream, FourCC('L','I','S','T'), 140);
 			stream.writeUInt32(FourCC('s','t','r','l'));
-			{
-				AVISTREAMHEADER aviStreamHeader;
-				aviStreamHeader.dwRectX2 = _header.dwWidth;
-				aviStreamHeader.dwRectY2 = _header.dwHeight;
-				aviStreamHeader.dwRate = _state.fps;
-				aviStreamHeader.dwLength = _header.dwTotalFrames;
-
-				ScopedChunk strh(stream, FourCC('s','t','r','h'), 56);
-				wrapBool(stream.writeUInt32(FourCC('v','i','d','s')))
-				wrapBool(stream.writeUInt32(FourCC('M','J','P','G')))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwFlags))
-				wrapBool(stream.writeUInt16(aviStreamHeader.wPriority))
-				wrapBool(stream.writeUInt16(aviStreamHeader.wLanguage))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwInitialFrames))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwScale))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwRate))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwStart))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwLength))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwSuggestedBufferSize))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwQuality))
-				wrapBool(stream.writeUInt32(aviStreamHeader.dwSampleSize))
-				wrapBool(stream.writeUInt16(aviStreamHeader.dwRectX1))
-				wrapBool(stream.writeUInt16(aviStreamHeader.dwRectY1))
-				wrapBool(stream.writeUInt16(aviStreamHeader.dwRectX2))
-				wrapBool(stream.writeUInt16(aviStreamHeader.dwRectY2))
-			}
+			AVISTREAMHEADER videoHeader;
+			videoHeader.fccType = FourCC('v','i','d','s');
+			videoHeader.fccHandler = FourCC('M','J','P','G');
+			videoHeader.dwRectX2 = _header.dwWidth;
+			videoHeader.dwRectY2 = _header.dwHeight;
+			videoHeader.dwRate = _state.fps;
+			videoHeader.dwLength = _header.dwTotalFrames;
+			wrapBool(writeStreamHeader(stream, videoHeader))
 
 			{
 				BITMAPINFOHEADER bitmapInfoHeader;
@@ -176,6 +181,28 @@ bool AVI::writeHeader(io::SeekableWriteStream &stream, uint32_t riffSize, uint32
 				wrapBool(stream.writeUInt32(_header.dwTotalFrames))
 			}
 		}
+		if (_state.audioChannels != 0) {
+			ScopedChunk strl(stream, FourCC('L','I','S','T'), 92);
+			wrapBool(stream.writeUInt32(FourCC('s','t','r','l')))
+			const uint16_t blockAlign = _state.audioChannels * sizeof(int16_t);
+			const uint32_t byteRate = _state.audioSampleRate * blockAlign;
+			AVISTREAMHEADER audioHeader;
+			audioHeader.fccType = FourCC('a','u','d','s');
+			audioHeader.dwScale = blockAlign;
+			audioHeader.dwRate = byteRate;
+			audioHeader.dwLength = _state.audioFrames;
+			audioHeader.dwSampleSize = blockAlign;
+			wrapBool(writeStreamHeader(stream, audioHeader))
+
+			wrapBool(stream.writeUInt32(FourCC('s','t','r','f')))
+			wrapBool(stream.writeUInt32(16))
+			wrapBool(stream.writeUInt16(1)) // WAVE_FORMAT_PCM
+			wrapBool(stream.writeUInt16(_state.audioChannels))
+			wrapBool(stream.writeUInt32(_state.audioSampleRate))
+			wrapBool(stream.writeUInt32(byteRate))
+			wrapBool(stream.writeUInt16(blockAlign))
+			wrapBool(stream.writeUInt16(16))
+		}
 	}
 
 	wrapBool(stream.writeUInt32(FourCC('L','I','S','T')))
@@ -184,9 +211,19 @@ bool AVI::writeHeader(io::SeekableWriteStream &stream, uint32_t riffSize, uint32
 	return true;
 }
 
-bool AVI::open(io::SeekableWriteStream &stream, int width, int height, int fps) {
+bool AVI::open(io::SeekableWriteStream &stream, int width, int height, int fps, int audioSampleRate,
+			   int audioChannels) {
+	if (audioSampleRate != 0 || audioChannels != 0) {
+		if (audioSampleRate <= 0 || audioChannels < 1 || audioChannels > 2 ||
+			(uint64_t)audioSampleRate * audioChannels * sizeof(int16_t) > UINT32_MAX) {
+			Log::error("Invalid AVI audio format");
+			return false;
+		}
+	}
 	_state = State();
 	_state.fps = fps;
+	_state.audioSampleRate = audioSampleRate;
+	_state.audioChannels = audioChannels;
 	_state.moviSize = 4; // 4 byte movi id
 
 	_header = AVIMAINHEADER();
@@ -194,6 +231,7 @@ bool AVI::open(io::SeekableWriteStream &stream, int width, int height, int fps) 
 	_header.dwFlags = AVIF_HASINDEX | AVIF_ISINTERLEAVED;
 	_header.dwHeight = height;
 	_header.dwWidth = width;
+	_header.dwStreams = audioChannels == 0 ? 1 : 2;
 
 	wrapBool(writeHeader(stream))
 
@@ -225,15 +263,8 @@ bool AVI::writeJPEGFrame(io::SeekableWriteStream &stream, const uint8_t *jpeg, s
 	for (uint32_t p = 0; p < paddingSize; ++p) {
 		wrapBool(stream.writeUInt8(0))
 	}
+	wrapBool(writeIndexEntry(FourCC('0','0','d','c'), chunkSize))
 	++_header.dwTotalFrames;
-
-	// write index entry
-	wrapBool(_indexStream.writeUInt32(FourCC('0','0','d','c')))
-	wrapBool(_indexStream.writeUInt32(0x00000010)) // KeyFrame
-	wrapBool(_indexStream.writeUInt32(_state.moviSize))
-	wrapBool(_indexStream.writeUInt32(chunkSize))
-	_state.moviSize += chunkSize + 8; // 00dc + size;
-
 	return true;
 }
 
@@ -264,22 +295,50 @@ bool AVI::writeFrame(io::SeekableWriteStream &stream, const uint8_t *rgba, int w
 	for (uint32_t p = 0; p < paddingSize; ++p) {
 		wrapBool(stream.writeUInt8(0))
 	}
+	wrapBool(writeIndexEntry(FourCC('0','0','d','c'), chunkSize))
 	++_header.dwTotalFrames;
+	return true;
+}
 
-	// write index entry
-	wrapBool(_indexStream.writeUInt32(FourCC('0','0','d','c')))
+bool AVI::writeIndexEntry(uint32_t chunkId, uint32_t chunkSize) {
+	wrapBool(_indexStream.writeUInt32(chunkId))
 	wrapBool(_indexStream.writeUInt32(0x00000010)) // KeyFrame
 	wrapBool(_indexStream.writeUInt32(_state.moviSize))
 	wrapBool(_indexStream.writeUInt32(chunkSize))
-	_state.moviSize += chunkSize + 8; // 00dc + size;
+	_state.moviSize += chunkSize + 8;
+	return true;
+}
 
+bool AVI::writeAudio(io::SeekableWriteStream &stream, const uint8_t *pcm, size_t size) {
+	const uint16_t blockAlign = _state.audioChannels * sizeof(int16_t);
+	if (blockAlign == 0 || pcm == nullptr || size == 0 || size > INT_MAX || size % blockAlign != 0) {
+		Log::error("Invalid AVI PCM data or audio stream is disabled");
+		return false;
+	}
+	if ((uint64_t)stream.pos() + size + _indexStream.size() + 16 > UINT32_MAX) {
+		Log::error("AVI file size limit exceeded");
+		return false;
+	}
+
+	const uint32_t chunkId = FourCC('0','1','w','b');
+	wrapBool(stream.writeUInt32(chunkId))
+	wrapBool(stream.writeUInt32((uint32_t)size))
+	if (stream.write(pcm, size) != (int)size) {
+		Log::error("Failed to write AVI audio data");
+		return false;
+	}
+	wrapBool(writeIndexEntry(chunkId, (uint32_t)size))
+	_state.audioFrames += (uint32_t)(size / blockAlign);
 	return true;
 }
 
 bool AVI::close(io::SeekableWriteStream &stream) {
+	if (_indexStream.size() > INT_MAX || stream.size() + _indexStream.size() - 8 > UINT32_MAX) {
+		Log::error("AVI file size limit exceeded");
+		return false;
+	}
 	{
-		uint32_t indexSize = _header.dwTotalFrames * 16;
-		core_assert(_indexStream.size() == indexSize + 8);
+		const uint32_t indexSize = (uint32_t)(_indexStream.size() - 8);
 		wrapSeek(_indexStream.seek(4, SEEK_SET))
 		wrapBool(_indexStream.writeUInt32(indexSize))
 	}
