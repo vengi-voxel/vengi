@@ -863,7 +863,8 @@ static void addSun(scenegraph::SceneGraph &graph) {
 }
 
 static void convertLegacySun(scenegraph::SceneGraph &graph, bool addDefault) {
-	const auto &root = graph.root();
+	const scenegraph::SceneGraphNode &root = graph.root();
+	const int rootId = root.id();
 	constexpr const char *legacyKeys[] = {scenegraph::PropSunElevation, scenegraph::PropSunAzimuth,
 										  scenegraph::PropSunColor, scenegraph::PropSunIntensity, scenegraph::PropSunArea};
 	bool legacy = false;
@@ -874,9 +875,9 @@ static void convertLegacySun(scenegraph::SceneGraph &graph, bool addDefault) {
 		addSun(graph);
 	}
 	if (legacy && hasDirectionalLight(graph)) {
-		auto &properties = graph.node(graph.root().id()).properties();
+		scenegraph::SceneGraphNode &rootNode = graph.node(rootId);
 		for (const char *key : legacyKeys) {
-			properties.remove(key);
+			rootNode.removeProperty(key);
 		}
 	}
 }
@@ -2109,8 +2110,7 @@ bool SceneManager::mementoStateToNode(const memento::MementoState &s) {
 	}
 	newNode.setPalette(s.palette);
 	_sceneGraph.setAllKeyFramesForNode(newNode, s.keyFrames);
-	newNode.properties().clear();
-	newNode.addProperties(s.properties);
+	newNode.setProperties(s.properties);
 	if (s.blobData) {
 		newNode.setBlobData(s.blobData);
 	}
@@ -6768,7 +6768,8 @@ bool SceneManager::update(double nowSeconds) {
 	} else if (state == voxelgenerator::ScriptState::Finished) {
 		finishScript();
 	}
-	if (_sceneGraph.scriptEnabled() && canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
+	if ((_sceneGraph.simulationEnabled() || _sceneGraph.scriptEnabled()) && canRunSceneScript() && !isLocked() &&
+		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
 		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame());
 		const auto &changes = _sceneGraph.scriptChanges();
@@ -7842,7 +7843,7 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 										 const scenegraph::SceneGraphNodeProperties &properties,
 										 const scenegraph::SceneGraphNodeBlobData &blobData) {
-	node.properties() = properties;
+	node.setProperties(properties);
 	node.setBlobData(blobData);
 	_sceneGraph.invalidateScriptApproval();
 	if (node.isParticleEmitterNode() || node.isDataNode()) {
@@ -7905,7 +7906,7 @@ bool SceneManager::nodeRemoveProperty(int nodeId, const core::String &key) {
 		return false;
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
-		if (node->properties().remove(key)) {
+		if (node->removeProperty(key)) {
 			_sceneGraph.invalidateScriptApproval();
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 			markDirty();
@@ -7992,7 +7993,7 @@ bool SceneManager::sceneScriptEnabled() const {
 }
 
 bool SceneManager::canRunSceneScript() const {
-	return (!_client.isConnected() || _server.isRunning()) && !isPlaying();
+	return (!_client.isConnected() || _server.isRunning()) && (_sceneGraph.simulationEnabled() || !isPlaying());
 }
 
 void SceneManager::setSceneScriptEnabled(bool enabled) {

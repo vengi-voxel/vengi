@@ -262,7 +262,7 @@ static void loadGltfLight(const cgltf_light &source, scenegraph::LightType type,
 		light.setInnerConeAngle(math::degrees(source.spot_inner_cone_angle) * 2.0f);
 	}
 	node.setVisible(!hidden);
-	node.properties().remove(PropGltfLightHidden);
+	node.removeProperty(PropGltfLightHidden);
 	node.addProperties(light.properties());
 }
 

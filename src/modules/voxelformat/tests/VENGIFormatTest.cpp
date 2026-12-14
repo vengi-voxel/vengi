@@ -441,6 +441,8 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 		node.setPalette(pal);
 		node.setName("faded");
 		node.setOpacity(0.4f);
+		node.setPhysicsEnabled(true);
+		node.setProperty(scenegraph::PropPhysicsFriction, 0.35f);
 		ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(node)));
 	}
 
@@ -453,6 +455,8 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 	ASSERT_NE(nullptr, loaded);
 	EXPECT_EQ("faded", loaded->name());
 	EXPECT_FLOAT_EQ(0.4f, loaded->opacity());
+	EXPECT_TRUE(loaded->physicsEnabled());
+	EXPECT_FLOAT_EQ(0.35f, loaded->physicsFriction());
 }
 
 TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {

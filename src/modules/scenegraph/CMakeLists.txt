@@ -9,6 +9,7 @@ set(SRCS
 	JsonExporter.h JsonExporter.cpp
 	Physics.h Physics.cpp
 	SceneGraph.h SceneGraph.cpp
+	SceneGraphPhysics.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
 	SceneGraphScript.h SceneGraphScript.cpp

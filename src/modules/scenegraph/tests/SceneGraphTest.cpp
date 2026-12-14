@@ -33,6 +33,76 @@
 
 namespace scenegraph {
 
+TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
+	SceneGraph graph;
+	SceneGraphNode model(SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0));
+	model.transform().setLocalTranslation(math::Vec3f(0.0f, 3.0f, 0.0f));
+	model.setPhysicsEnabled(true);
+	const int id = graph.emplace(core::move(model));
+	ASSERT_NE(InvalidNodeId, id);
+	SceneGraphNode stationary(SceneGraphNodeType::Model);
+	stationary.createVolume(voxel::Region(0, 0));
+	stationary.transform().setLocalTranslation(math::Vec3f(10.0f, 3.0f, 0.0f));
+	const int other = graph.emplace(core::move(stationary));
+	ASSERT_NE(InvalidNodeId, other);
+	graph.updateTransforms();
+	const auto height = [&]() { return graph.transformForFrame(graph.node(id), 0).worldTranslation().y; };
+
+	EXPECT_FALSE(graph.tick(1.0));
+	EXPECT_FLOAT_EQ(3.0f, height());
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(1.0 / 120));
+	EXPECT_FLOAT_EQ(3.0f, height());
+	ASSERT_TRUE(graph.tick(1.0 / 120));
+	EXPECT_LT(height(), 3.0f);
+	EXPECT_EQ(nullptr, graph.physicsBody(other));
+	ASSERT_TRUE(graph.applyImpulse(id, math::Vec3f(0.0f, 12.0f, 0.0f)));
+	ASSERT_TRUE(graph.tick(1.0 / 60));
+	EXPECT_GT(height(), 3.0f);
+
+	const SceneGraphNodeProperties properties = graph.node(id).properties();
+	graph.node(id).setProperties({});
+	ASSERT_TRUE(graph.tick(1.0 / 60));
+	EXPECT_EQ(nullptr, graph.physicsBody(id));
+	EXPECT_FLOAT_EQ(3.0f, height());
+	graph.node(id).setProperties(properties);
+	ASSERT_TRUE(graph.tick(1.0 / 60));
+	EXPECT_LT(height(), 3.0f);
+	graph.setSimulationEnabled(false);
+	EXPECT_FLOAT_EQ(3.0f, height());
+	EXPECT_TRUE(graph.node(id).physicsEnabled());
+}
+
+TEST(SceneGraphSimulationTest, testGroundFrictionUsesTheNodeProperty) {
+	SceneGraph graph;
+	SceneGraphNode floor(SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(0, 0, 0, 15, 0, 0));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int x = 0; x < 16; ++x) {
+		floor.volume()->setVoxel(x, 0, 0, solid);
+	}
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(floor)));
+	SceneGraphNode model(SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0));
+	model.transform().setLocalTranslation(math::Vec3f(0.5f, 1.001f, 0.5f));
+	model.setPhysicsEnabled(true);
+	model.setProperty(PropPhysicsFriction, "0");
+	const int id = graph.emplace(core::move(model));
+	ASSERT_NE(InvalidNodeId, id);
+	graph.updateTransforms();
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(1.0 / 60.0));
+	ASSERT_NE(nullptr, graph.physicsBody(id));
+	ASSERT_TRUE(graph.physicsBody(id)->isGrounded());
+	ASSERT_TRUE(graph.applyImpulse(id, math::Vec3f(6.0f, 0.0f, 0.0f)));
+	ASSERT_TRUE(graph.tick(1.0 / 60.0));
+	EXPECT_FLOAT_EQ(6.0f, graph.physicsBody(id)->velocity.x);
+	graph.node(id).setProperty(PropPhysicsFriction, "1");
+	ASSERT_TRUE(graph.tick(1.0 / 60.0));
+	EXPECT_FLOAT_EQ(0.0f, graph.physicsBody(id)->velocity.x);
+}
+
 class SceneGraphTest : public app::AbstractTest {
 public:
 	void SetUp() override {

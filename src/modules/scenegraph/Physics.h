@@ -19,6 +19,7 @@ struct ContactListener {
  * @brief Represents a physical body that can move and collide with the environment.
  */
 struct KinematicBody {
+	static constexpr float DefaultFrictionDecay = 0.01f;
 	math::Vec3f position{0.0f};
 	math::Vec3f velocity{0.0f};
 	// this should not be higher than 0.4998 - otherwise the collision detection can fail because the voxel cell would be off by one
@@ -27,7 +28,7 @@ struct KinematicBody {
 	bool collidedX = false;
 	bool collidedY = false;
 	bool collidedZ = false;
-	float frictionDecay = 0.01f;
+	float frictionDecay = DefaultFrictionDecay;
 	ContactListener *contactListener = nullptr;
 
 	bool isColliding() const {

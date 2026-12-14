@@ -2779,6 +2779,14 @@ static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_setphysicsenabled(lua_State *s) {
+	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
+	luaL_argcheck(s, node->node->isAnyModelNode(), 1, "expected a model or model reference");
+	luaL_checktype(s, 2, LUA_TBOOLEAN);
+	node->node->setPhysicsEnabled(lua_toboolean(s, 2));
+	return 0;
+}
+
 static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *key = luaL_checkstring(s, 2);
@@ -5026,6 +5034,15 @@ static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "setPhysicsEnabled",
+		"summary": "Set whether the model participates in scene simulation.",
+		"parameters": [{"name": "enabled", "type": "boolean", "description": "Enable or disable physics."}],
+		"returns": []})");
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
@@ -5439,6 +5456,7 @@ void registerLuaBindings(lua_State *s) {
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
 		{"isVisible", luaVoxel_scenegraphnode_isvisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
+		{"setPhysicsEnabled", luaVoxel_scenegraphnode_setphysicsenabled, luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp},
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"property", luaVoxel_scenegraphnode_property, luaVoxel_scenegraphnode_property_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},

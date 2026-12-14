@@ -116,6 +116,7 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
 	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
 	other.setScriptEnabled(false);
+	other.resetSimulation();
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
@@ -123,6 +124,8 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 
 SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	if (this != &other) {
+		resetSimulation();
+		other.resetSimulation();
 		setScriptEnabled(false);
 		other.setScriptEnabled(false);
 		_nodes = core::move(other._nodes);
@@ -635,6 +638,13 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 			transform.setWorldMatrix(parentWorld * local.calculateLocalMatrix());
 		}
 	}
+	if (node.physicsEnabled()) {
+		if (const KinematicBody *body = physicsBody(node.id())) {
+			math::Mat4f world = transform.worldMatrix();
+			world[3] = math::Vec4f(body->position, 1.0f);
+			transform.setWorldMatrix(world);
+		}
+	}
 	return transform;
 }
 
@@ -668,8 +678,8 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 
 	// Single pass: copy solved keyframe worlds for static scenes. If any node has
 	// multiple keyframes, fall back to hierarchical sampling for this frameIdx.
-	bool animated = false;
-	{
+	bool animated = !_simulationBodies.empty();
+	if (!animated) {
 		core_trace_scoped(BuildFrameTransformsFromKeyFrames);
 		for (const auto &entry : _nodes) {
 			const SceneGraphNode &n = entry->value;
@@ -1434,6 +1444,7 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 
 void SceneGraph::clear() {
 	setScriptEnabled(false);
+	resetSimulation();
 	invalidateFrameTransformCache(InvalidNodeId);
 	for (const auto &entry : _nodes) {
 		entry->value.release();
@@ -1559,6 +1570,14 @@ void SceneGraph::resetScript() {
 	}
 }
 
+void SceneGraph::setSimulationEnabled(bool enabled) {
+	if (_simulationEnabled != enabled) {
+		_simulationEnabled = enabled;
+		resetSimulation();
+		resetScript();
+	}
+}
+
 bool SceneGraph::scriptEnabled() const {
 	if (!_approvedScript) {
 		return false;
@@ -1627,13 +1646,37 @@ const SceneScriptChanges &SceneGraph::scriptChanges() const {
 
 bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
 	invalidateScriptApproval();
-	if (!_approvedScript) {
-		return false;
-	}
-	if (_scriptRuntime == nullptr) {
+	if (_approvedScript && _scriptRuntime == nullptr) {
 		_scriptRuntime = new SceneGraphScript();
 	}
-	return _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx);
+	if (_scriptRuntime) {
+		_scriptRuntime->beginUpdate();
+	}
+	if (!simulationEnabled()) {
+		return _approvedScript && _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx);
+	}
+	if (_simulationFailed) {
+		return false;
+	}
+	constexpr double Step = 1.0 / 60.0;
+	// Drop backlog on long frames so the simulation cannot stall its host while catching up.
+	if (deltaSeconds > 0.0) {
+		_simulationRemainder = core_min(_simulationRemainder + deltaSeconds, 4.0 * Step);
+	}
+	while (_simulationRemainder + 1e-9 >= Step) {
+		_simulationRemainder = core_max(0.0, _simulationRemainder - Step);
+		_simulationTime += Step;
+		syncPhysicsBodies(frameIdx);
+		if (_approvedScript) {
+			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx);
+		}
+		if (!simulatePhysics(frameIdx, Step)) {
+			Log::error("Scene simulation exceeded its physics work budget");
+			_simulationFailed = true;
+			return false;
+		}
+	}
+	return scriptError().empty();
 }
 
 bool SceneGraph::hasMoreThanOnePalette() const {

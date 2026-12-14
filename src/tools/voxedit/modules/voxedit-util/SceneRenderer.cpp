@@ -197,7 +197,9 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 	}
 	const scenegraph::SceneGraphNode &activeNode = sceneGraph.node(activeNodeUUID);
 	const int activeNodeId = activeNode.id();
-	if (!_cache.aabbDirty && frameIdx == _cache.lastAABBFrame && activeNodeId == _cache.lastAABBActiveNode) {
+	const uint64_t simulationRevision = sceneGraph.simulationTransformRevision();
+	if (!_cache.aabbDirty && frameIdx == _cache.lastAABBFrame && activeNodeId == _cache.lastAABBActiveNode &&
+		simulationRevision == _cache.lastAABBSimulationRevision) {
 		return;
 	}
 	core_trace_scoped(UpdateAABBMesh);
@@ -255,6 +257,7 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 	_cache.aabbDirty = false;
 	_cache.lastAABBFrame = frameIdx;
 	_cache.lastAABBActiveNode = activeNodeId;
+	_cache.lastAABBSimulationRevision = simulationRevision;
 }
 
 void SceneRenderer::doUpdateBoneMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,

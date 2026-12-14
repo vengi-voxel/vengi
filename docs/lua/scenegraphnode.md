@@ -39,6 +39,7 @@
 | `setName(name)` | Set the name of the node. |
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
 | `setPalette(palette, remap)` | Set the palette of the node. |
+| `setPhysicsEnabled(enabled)` | Set whether the model participates in scene simulation. |
 | `setPivot(pivot, translate)` | Set the pivot point of the node. |
 | `setProperty(key, value)` | Set a custom property on the node. |
 | `show()` | Show the node. |
@@ -430,6 +431,16 @@ Set the palette of the node.
 | ---- | ---- | ----------- |
 | `palette` | [`palette`](palette.md) | The new palette. |
 | `remap` | `boolean` | Remap existing colors (optional, default false). |
+
+### setPhysicsEnabled
+
+Set whether the model participates in scene simulation.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `enabled` | `boolean` | Enable or disable physics. |
 
 ### setPivot
 

@@ -17,6 +17,7 @@ namespace scenegraph {
 class SceneGraphScript {
 private:
 	SceneScriptChanges _changes;
+	int64_t _editVoxels = 0;
 	lua::LUA _lua{false, lua::Libraries::None};
 	core::String _error;
 	bool _loaded = false;
@@ -25,6 +26,7 @@ private:
 
 	bool open();
 	bool call(int arguments, int results = 0);
+	bool runScript(const SceneGraphNodeBlobData &blob, double dt, double now, FrameIndex frame);
 
 public:
 	SceneGraphScript() = default;
@@ -32,6 +34,7 @@ public:
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
 			  FrameIndex frameIdx);
+	void beginUpdate();
 	void reset();
 
 	const core::String &error() const {

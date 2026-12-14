@@ -3,7 +3,9 @@
  */
 
 #include "app/tests/AbstractTest.h"
+#include "core/StringUtil.h"
 #include "io/FormatDescription.h"
+#include "math/QuatOps.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -171,6 +173,223 @@ TEST_F(SceneGraphScriptTest, testTickInstructionLimit) {
 	sceneGraph.setScriptEnabled(true);
 	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
 	EXPECT_FALSE(sceneGraph.scriptError().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
+	SceneGraph sceneGraph;
+	for (int i = 0; i < 2; ++i) {
+		SceneGraphNode node(SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region(0, 0, 0, 767, 1023, 0));
+		ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(node)));
+	}
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		local step = 0
+		function tick()
+			step = step + 1
+			local volume = g_scenegraph.get(g_scenegraph.nodeIds()[step]):volume()
+			assert(volume:setVoxel(0, 0, 0, 1))
+			assert(volume:setVoxel(767, 1023, 0, 1))
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	sceneGraph.setSimulationEnabled(true);
+	EXPECT_FALSE(sceneGraph.tick(2.0 / 60.0));
+	EXPECT_TRUE(sceneGraph.scriptError().contains("voxel edits span too large a region"));
+}
+
+TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransforms) {
+	SceneGraph sceneGraph;
+	const int bodyId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, bodyId);
+	sceneGraph.node(bodyId).setPhysicsEnabled(true);
+	sceneGraph.node(bodyId).transform().setLocalTranslation(math::Vec3f(2.0f, 4.0f, 1.0f));
+	sceneGraph.node(bodyId).volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	SceneGraphNode child(SceneGraphNodeType::Model);
+	child.createVolume(voxel::Region(0, 0));
+	child.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	child.transform().setLocalTranslation(math::Vec3f(0.15f, 0.0f, 0.0f));
+	const int childId = sceneGraph.emplace(core::move(child), bodyId);
+	ASSERT_NE(InvalidNodeId, childId);
+	sceneGraph.updateTransforms();
+
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function init()
+			if not g_scenegraph.simulationEnabled() then return end
+			local body = g_scenegraph.get()
+			body:applyImpulse(12, 0, 0)
+		end
+		function tick(dt, now)
+			if not g_scenegraph.simulationEnabled() then return end
+			assert(math.abs(dt - 1/60) < 0.000001)
+			local x, y, z, vx, vy = g_scenegraph.get():physicsState()
+			assert(math.abs(x - (2 + 12 * (now - dt))) < 0.00001)
+			assert(vx == 12 and z == 1 and y <= 4 and vy <= 0)
+			local id, _, hitX = g_scenegraph.raycast(0, 4.5, 1.5, 6, 4.5, 1.5)
+			assert(id == g_scenegraph.get():id() and math.abs(hitX - x) < 0.00001)
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	const scenegraph::SceneGraphNode &body = sceneGraph.node(bodyId);
+	const auto x = [&]() { return sceneGraph.transformForFrame(body, 0).worldTranslation().x; };
+	ASSERT_TRUE(sceneGraph.tick(1.0, 1.0, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_FLOAT_EQ(2.0f, x());
+
+	sceneGraph.setSimulationEnabled(true);
+	ASSERT_TRUE(sceneGraph.tick(1.0 / 120, 1.01, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_FLOAT_EQ(2.0f, x());
+	ASSERT_TRUE(sceneGraph.tick(1.0 / 120, 1.02, 0)) << sceneGraph.scriptError().c_str();
+	sceneGraph.buildFrameTransforms(0);
+	EXPECT_NEAR(2.2f, x(), 0.00001f);
+	EXPECT_NEAR(2.35f, sceneGraph.transformForFrame(sceneGraph.node(childId), 0).worldTranslation().x, 0.00001f);
+	EXPECT_FLOAT_EQ(2.0f, body.transform().localTranslation().x);
+	ASSERT_TRUE(sceneGraph.tick(2.0 / 60, 1.05, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_NEAR(2.6f, x(), 0.00001f);
+
+	sceneGraph.setSimulationEnabled(false);
+	EXPECT_FLOAT_EQ(2.0f, x());
+	EXPECT_TRUE(sceneGraph.scriptEnabled());
+	sceneGraph.setSimulationEnabled(true);
+	ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 1.07, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_NEAR(2.2f, x(), 0.00001f);
+}
+
+TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
+	SceneGraph sceneGraph;
+	const int id = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, id);
+	ASSERT_TRUE(sceneGraph.setScript("function init() g_scenegraph.get():applyImpulse(1, 0, 0) end"));
+	sceneGraph.setScriptEnabled(true);
+	sceneGraph.setSimulationEnabled(true);
+	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
+	EXPECT_EQ(nullptr, sceneGraph.physicsBody(id));
+
+	sceneGraph.node(id).setPhysicsEnabled(true);
+	ASSERT_TRUE(sceneGraph.setScript("function init() g_scenegraph.get():applyImpulse(0/0, 0, 0) end"));
+	sceneGraph.setScriptEnabled(true);
+	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
+	ASSERT_NE(nullptr, sceneGraph.physicsBody(id));
+	EXPECT_FLOAT_EQ(0.0f, sceneGraph.physicsBody(id)->velocity.x);
+}
+
+TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelReferences) {
+	SceneGraph sceneGraph;
+	const int sourceId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, sourceId);
+	SceneGraphNode &source = sceneGraph.node(sourceId);
+	source.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	source.setVisible(false);
+
+	SceneGraphNode far(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(far.setReference(source));
+	far.transform().setLocalTranslation(math::Vec3f(16.0f, 0.0f, 1.0f));
+	ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(far)));
+
+	SceneGraphNode group(SceneGraphNodeType::Group);
+	group.transform().setLocalTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+	SceneGraphTransform later;
+	later.setLocalTranslation(math::Vec3f(12.0f, 0.0f, 0.0f));
+	const KeyFrameIndex key = group.addKeyFrame(10);
+	ASSERT_NE(InvalidKeyFrame, key);
+	group.setTransform(key, later);
+	const int groupId = sceneGraph.emplace(core::move(group));
+	ASSERT_NE(InvalidNodeId, groupId);
+
+	SceneGraphNode near(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(near.setReference(sceneGraph.node(sourceId)));
+	near.setPivot(math::Vec3f(0.25f, 0.0f, 0.0f));
+	near.transform().setLocalOrientation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 1.0f, 0.0f)));
+	near.transform().setLocalScale(math::Vec3f(2.0f, 1.0f, 1.0f));
+	const int nearId = sceneGraph.emplace(core::move(near), groupId);
+	ASSERT_NE(InvalidNodeId, nearId);
+	sceneGraph.updateTransforms();
+
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function tick(dt, now, frame)
+			local id, fraction, x, y, z, nx, ny, nz = g_scenegraph.raycast(0, 0.5, 1.5, 20, 0.5, 1.5)
+			local expected = frame == 0 and 10 or 12
+			assert(id and math.abs(fraction - expected / 20) < 0.001)
+			assert(math.abs(x - expected) < 0.001 and y == 0.5 and z == 1.5)
+			assert(math.abs(nx + 1) < 0.001 and math.abs(ny) < 0.001 and math.abs(nz) < 0.001)
+			local other, _, farX = g_scenegraph.raycast(0, 0.5, 1.5, 20, 0.5, 1.5, id)
+			assert(other and other ~= id and math.abs(farX - 16) < 0.001)
+			assert(g_scenegraph.raycast(0, 4, 1.5, 20, 4, 1.5) == nil)
+			g_scenegraph.get(g_scenegraph.nodeIds()[1]):setProperty('hit', tostring(id))
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_EQ(core::string::toString(nearId), sceneGraph.node(sourceId).property("hit"));
+	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 10)) << sceneGraph.scriptError().c_str();
+
+	sceneGraph.node(nearId).setProperty("collision", "false");
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function tick()
+			local id, _, x = g_scenegraph.raycast(0, 0.5, 1.5, 20, 0.5, 1.5)
+			assert(id and math.abs(x - 16) < 0.001)
+			local _, fraction, _, _, _, nx = g_scenegraph.raycast(16.5, 0.5, 1.5, 20, 0.5, 1.5)
+			assert(fraction == 0 and nx == 0)
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	EXPECT_TRUE(sceneGraph.tick(0.016, 0.048, 10)) << sceneGraph.scriptError().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
+	SceneGraph sceneGraph;
+	ASSERT_NE(InvalidNodeId, addModelNode(sceneGraph));
+	ASSERT_TRUE(sceneGraph.setScript("function tick() g_scenegraph.raycast(0/0, 0, 0, 1, 0, 0) end"));
+	sceneGraph.setScriptEnabled(true);
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_TRUE(sceneGraph.scriptError().contains("ray coordinate is out of range"));
+
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function tick()
+			for i = 1, 20000 do
+				assert(g_scenegraph.raycast(-1, 0.5, 0.5, 5, 0.5, 0.5) == nil)
+			end
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	EXPECT_FALSE(sceneGraph.tick(0.016, 0.032, 0));
+	EXPECT_TRUE(sceneGraph.scriptError().contains("Scene script query budget exceeded"));
+}
+
+TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
+	SceneGraph sceneGraph;
+	const int modelId = addModelNode(sceneGraph);
+	ASSERT_NE(InvalidNodeId, modelId);
+	SceneGraphNode &model = sceneGraph.node(modelId);
+	model.setPhysicsEnabled(true);
+	model.transform().setLocalTranslation(math::Vec3f(10.5f, 0.1f, 1.5f));
+	model.transform().setLocalScale(math::Vec3f(2.0f, 1.0f, 1.0f));
+	const int sourceId = addModelNode(sceneGraph, "wall source");
+	ASSERT_NE(InvalidNodeId, sourceId);
+	SceneGraphNode &source = sceneGraph.node(sourceId);
+	source.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	source.setVisible(false);
+
+	SceneGraphNode wall(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(wall.setReference(source));
+	wall.transform().setLocalTranslation(math::Vec3f(13.22f, 0.0f, 2.0f));
+	wall.transform().setLocalOrientation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 1.0f, 0.0f)));
+	wall.transform().setLocalScale(math::Vec3f(1.0f, 1.0f, 0.02f));
+	ASSERT_NE(InvalidNodeId, sceneGraph.emplace(core::move(wall)));
+	sceneGraph.updateTransforms();
+
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function init()
+			local model = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			model:applyImpulse(48, 0, 0)
+		end
+	)"));
+	sceneGraph.setScriptEnabled(true);
+	sceneGraph.setSimulationEnabled(true);
+	for (int step = 0; step < 6; ++step) {
+		ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 0, 0)) << sceneGraph.scriptError().c_str();
+	}
+	const float x = sceneGraph.transformForFrame(sceneGraph.node(modelId), 0).worldTranslation().x;
+	EXPECT_GT(x, 13.0f);
+	EXPECT_LT(x, 13.03f);
 }
 
 TEST_F(SceneGraphScriptTest, testTickSandboxed) {

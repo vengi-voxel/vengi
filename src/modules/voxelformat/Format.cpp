@@ -464,7 +464,8 @@ bool Format::save(const scenegraph::SceneGraph &sceneGraph, const core::String &
 		}
 		scenegraph::SceneGraph mergedSceneGraph;
 		scenegraph::SceneGraphNode mergedNode(scenegraph::SceneGraphNodeType::Model);
-		mergedSceneGraph.node(0).properties() = sceneGraph.root().properties();
+		scenegraph::SceneGraphNode &rootNode = mergedSceneGraph.node(0);
+		rootNode.setProperties(sceneGraph.root().properties());
 		mergedNode.setVolume(volume);
 		mergedNode.setPalette(palette);
 		mergedNode.setNormalPalette(normalPalette);

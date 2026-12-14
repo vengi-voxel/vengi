@@ -12,6 +12,7 @@
 #include "util/TextProcessor.h"
 #include "voxedit-ui/Viewport.h"
 #include "voxedit-util/Config.h"
+#include "voxedit-util/SceneManager.h"
 
 namespace voxedit {
 
@@ -35,27 +36,33 @@ void GameModePanel::update(const char *id, command::CommandExecutionListener &li
 	}
 	const core::String &title = makeTitle(ICON_LC_GAMEPAD, _("Game mode"), id);
 	if (ui::ScopedPanel::Scope scope = panel.begin(title.c_str(), ImGuiWindowFlags_NoFocusOnAppearing)) {
-		const char *text = _("Activating the game mode will enable clipping and switch the eye mode camera that is "
-							 "controlled by <cmd:+move_forward>, <cmd:+move_left>, <cmd:+move_backward>, "
-							 "<cmd:+move_right>, <cmd:+jump> for jumping and <cmd:+sprint> for sprinting");
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		bool simulationEnabled = graph.simulationEnabled();
+		if (ImGui::Checkbox(_("Physics simulation"), &simulationEnabled)) {
+			graph.setSimulationEnabled(simulationEnabled);
+		}
+		ImGui::TooltipTextUnformatted(_("Preview physics-enabled models. Stopping restores their authored transforms."));
+
+		bool firstPersonEnabled = _firstPersonEnabled;
+		if (ImGui::IconCheckbox(ICON_LC_GAMEPAD, _("First-person controls"), &firstPersonEnabled)) {
+			if (Viewport *viewport = _mainWindow->activeViewport()) {
+				_clipping->setVal(firstPersonEnabled);
+				_applyGravity->setVal(firstPersonEnabled);
+				if (firstPersonEnabled) {
+					viewport->camera().setRotationType(video::CameraRotationType::Eye);
+					viewport->resetCamera();
+				}
+				_firstPersonEnabled = firstPersonEnabled;
+			}
+		}
+
+		const char *text = _("Move with <cmd:+move_forward>, <cmd:+move_left>, <cmd:+move_backward> and "
+							 "<cmd:+move_right>. Use <cmd:+jump> to jump and <cmd:+sprint> to sprint.");
 		static char buf[4096];
 		if (util::replacePlaceholders(_app->keybindingHandler(), text, buf, sizeof(buf))) {
 			ImGui::TextWrappedUnformatted(buf);
 		}
-		bool gameModeEnabled = _gameModeEnabled;
-		if (ImGui::IconCheckbox(ICON_LC_GAMEPAD, _("Enable"), &gameModeEnabled)) {
-			if (Viewport *viewport = _mainWindow->activeViewport()) {
-				_clipping->setVal(gameModeEnabled);
-				_applyGravity->setVal(gameModeEnabled);
-				if (!_gameModeEnabled && gameModeEnabled) {
-					viewport->camera().setRotationType(video::CameraRotationType::Eye);
-					viewport->resetCamera();
-				}
-				_gameModeEnabled = gameModeEnabled;
-			}
-		}
-
-		ImGui::BeginDisabled(_gameModeEnabled == false);
+		ImGui::BeginDisabled(!_firstPersonEnabled);
 		ImGui::InputVarFloat(_movementSpeed, 0.1f, 100.0f);
 		ImGui::InputVarFloat(_sprintMultiplier, 0.1f, 0.5f);
 		ImGui::InputVarFloat(_jumpVelocity, 0.1f, 100.0f);

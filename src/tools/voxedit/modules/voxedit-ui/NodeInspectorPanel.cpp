@@ -435,6 +435,17 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 			_sceneMgr->nodeSetOpacity(node.uuid(), opacityPct / 100.0f);
 		}
 		ImGui::TooltipTextUnformatted(_("Fade the whole node without changing voxels"));
+		bool physicsEnabled = node.physicsEnabled();
+		if (ImGui::Checkbox(_("Physics enabled"), &physicsEnabled)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsEnabled, physicsEnabled ? "true" : "false");
+		}
+		if (physicsEnabled) {
+			float friction = node.physicsFriction();
+			if (ImGui::SliderFloat(_("Ground friction"), &friction, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsFriction, core::string::toString(friction));
+			}
+			ImGui::TooltipTextUnformatted(_("Control how quickly this body slows down on the ground"));
+		}
 	} else if (node.isLightNode()) {
 		using scenegraph::LightType;
 		using scenegraph::SceneGraphNodeLight;

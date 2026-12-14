@@ -7,8 +7,10 @@
 #include "core/Log.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "math/Scalar.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
+#include "voxelutil/Raycast.h"
 #include <limits.h>
 
 namespace scenegraph {
@@ -20,6 +22,7 @@ constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
 constexpr int64_t MaxEditVoxels = 1024 * 1024;
 constexpr size_t MaxChangedNodes = 32;
 constexpr size_t MaxQueryWork = 65536;
+constexpr double CoordinateLimit = 1 << 20;
 constexpr const char *NodeMeta = "SceneScriptNode";
 constexpr const char *VolumeMeta = "SceneScriptVolume";
 constexpr const char *PaletteMeta = "SceneScriptPalette";
@@ -28,11 +31,13 @@ struct ScriptContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
-	int64_t editVoxels = 0;
+	const FrameIndex frame;
+	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
 
-	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges) {
+	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
+				  int64_t editedVoxels, FrameIndex frameIdx)
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 	}
 
@@ -145,6 +150,111 @@ int setNodeProperty(lua_State *s) {
 	}
 	lua_pushboolean(s, changed);
 	return 1;
+}
+
+math::Vec3f rayPoint(lua_State *s, int arg) {
+	math::Vec3f point;
+	for (int axis = 0; axis < 3; ++axis) {
+		const double value = luaL_checknumber(s, arg + axis);
+		luaL_argcheck(s, math::abs(value) <= CoordinateLimit, arg + axis, "ray coordinate is out of range");
+		point[axis] = (float)value;
+	}
+	return point;
+}
+
+int raycast(lua_State *s) {
+	const math::Vec3f from = rayPoint(s, 1);
+	const math::Vec3f to = rayPoint(s, 4);
+	const int ignore = lua_isnoneornil(s, 7) ? InvalidNodeId : checkedInt(s, 7, 0, INT_MAX);
+	ScriptContext &ctx = context(s);
+	int hit = InvalidNodeId;
+	float fraction = 1.0f;
+	math::Vec3f normal(0.0f);
+	for (const auto *entry : ctx.graph.nodes()) {
+		if (!ctx.spendWork()) {
+			return luaL_error(s, "Scene script query budget exceeded");
+		}
+		const SceneGraphNode &node = entry->value;
+		math::Mat4f worldToModel;
+		const voxel::RawVolume *volume = node.id() == ignore ? nullptr : ctx.graph.collisionVolume(node, ctx.frame, worldToModel);
+		if (!volume) {
+			continue;
+		}
+		const math::Vec3f start(worldToModel * math::Vec4f(from, 1.0f));
+		const math::Vec3f end(worldToModel * math::Vec4f(to, 1.0f));
+		// The voxel raycast converts model-space coordinates to signed integer cells.
+		const math::Vec3f cellLimit((float)(1 << 30));
+		if (!math::all(math::lessThan(math::abs(start), cellLimit)) ||
+			!math::all(math::lessThan(math::abs(end), cellLimit))) {
+			continue;
+		}
+		bool exhausted = false;
+		const auto result = voxelutil::raycastWithEndpoints(volume, start, end, [&](const voxel::RawVolume::Sampler &sampler) {
+			exhausted = !ctx.spendWork();
+			return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
+		});
+		if (exhausted) {
+			return luaL_error(s, "Scene script query budget exceeded");
+		}
+		if (result.isInterrupted() && (result.fract < fraction ||
+										   (result.fract == fraction && (hit == InvalidNodeId || node.id() < hit)))) {
+			hit = node.id();
+			fraction = result.fract;
+			normal = math::Vec3f(math::transpose(worldToModel) * math::Vec4f(math::Vec3f(result.normal), 0.0f));
+		}
+	}
+	if (hit == InvalidNodeId) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const math::Vec3f point = from + (to - from) * fraction;
+	const float normalScale = core_max(math::abs(normal.x), core_max(math::abs(normal.y), math::abs(normal.z)));
+	if (normalScale > 0.0f) {
+		normal = math::normalize(normal / normalScale);
+	}
+	lua_pushinteger(s, hit);
+	lua_pushnumber(s, fraction);
+	lua_pushnumber(s, point.x);
+	lua_pushnumber(s, point.y);
+	lua_pushnumber(s, point.z);
+	lua_pushnumber(s, normal.x);
+	lua_pushnumber(s, normal.y);
+	lua_pushnumber(s, normal.z);
+	return 8;
+}
+
+int simulationEnabled(lua_State *s) {
+	lua_pushboolean(s, context(s).graph.simulationEnabled());
+	return 1;
+}
+
+int applyImpulse(lua_State *s) {
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	math::Vec3f impulse;
+	for (int axis = 0; axis < 3; ++axis) {
+		impulse[axis] = (float)luaL_checknumber(s, axis + 2);
+	}
+	if (!context(s).graph.applyImpulse(node.id(), impulse)) {
+		return luaL_error(s, "Expected an active physics body and impulse components within [-128, 128]");
+	}
+	return 0;
+}
+
+int physicsState(lua_State *s) {
+	const SceneGraphNode &node = getNode(s, NodeMeta);
+	const KinematicBody *body = context(s).graph.physicsBody(node.id());
+	if (!body) {
+		lua_pushnil(s);
+		return 1;
+	}
+	lua_pushnumber(s, body->position.x);
+	lua_pushnumber(s, body->position.y);
+	lua_pushnumber(s, body->position.z);
+	lua_pushnumber(s, body->velocity.x);
+	lua_pushnumber(s, body->velocity.y);
+	lua_pushnumber(s, body->velocity.z);
+	lua_pushboolean(s, body->isGrounded());
+	return 7;
 }
 
 math::Vec3i position(lua_State *s) {
@@ -286,8 +396,10 @@ int embeddedModule(lua_State *s) {
 
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
-		"get([id])","nodeIds()","data(name)","module(name)"],"node":["id()","name()",
-		"property(key)","setProperty(key,value)","volume()","palette()"]})json");
+		"get([id])","nodeIds()","data(name)","module(name)","simulationEnabled()",
+		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
+		"node":["id()","name()","property(key)","setProperty(key,value)","volume()","palette()",
+		"applyImpulse(x,y,z)","physicsState()"]})json");
 	return 1;
 }
 
@@ -330,11 +442,15 @@ void registerEnvironment(lua_State *s) {
 	}
 
 	const luaL_Reg graph[] = {{"get", getModel}, {"nodeIds", modelIds}, {"data", embeddedData},
-							  {"module", embeddedModule}, {"_jsonhelp", sceneScriptJsonHelp}, {nullptr, nullptr}};
+							  {"module", embeddedModule}, {"raycast", raycast}, {"simulationEnabled", simulationEnabled},
+							  {"_jsonhelp", sceneScriptJsonHelp},
+							  {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");
 	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},
-							 {"property", nodeProperty}, {"setProperty", setNodeProperty}, {nullptr, nullptr}};
+							 {"property", nodeProperty}, {"setProperty", setNodeProperty},
+							 {"applyImpulse", applyImpulse}, {"physicsState", physicsState},
+							 {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {{"voxel", volumeVoxel}, {"setVoxel", setVolumeVoxel}, {nullptr, nullptr}};
 	clua_registerfuncs(s, volume, VolumeMeta);
@@ -346,11 +462,16 @@ void registerEnvironment(lua_State *s) {
 
 void SceneGraphScript::reset() {
 	_lua.shutdown();
-	_changes.clear();
+	beginUpdate();
 	_error.clear();
 	_loaded = false;
 	_hasTick = true;
 	_failed = false;
+}
+
+void SceneGraphScript::beginUpdate() {
+	_changes.clear();
+	_editVoxels = 0;
 }
 
 bool SceneGraphScript::call(int arguments, int results) {
@@ -382,15 +503,8 @@ bool SceneGraphScript::open() {
 	return true;
 }
 
-bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
-							double nowSeconds, FrameIndex frameIdx) {
-	_changes.clear();
-	if (_failed || (!_loaded && !open())) {
-		return false;
-	}
-
+bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, double now, FrameIndex frame) {
 	lua_State *s = _lua.state();
-	ScriptContext ctx(s, sceneGraph, _changes);
 	if (!_loaded) {
 		_loaded = true;
 		if (luaL_loadbufferx(s, (const char *)blob->data(), blob->size(), "scene_script", "t") != LUA_OK) {
@@ -409,19 +523,30 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 		}
 	}
 	if (!_hasTick) {
-		return false;
+		return true;
 	}
 
 	lua_pushcfunction(s, [](lua_State *state) { return invokeCallback(state, "tick"); });
-	lua_pushnumber(s, deltaSeconds);
-	lua_pushnumber(s, nowSeconds);
-	lua_pushinteger(s, frameIdx);
+	lua_pushnumber(s, dt);
+	lua_pushnumber(s, now);
+	lua_pushinteger(s, frame);
 	if (!call(3, 1)) {
 		return false;
 	}
 	_hasTick = lua_toboolean(s, -1);
 	lua_pop(s, 1);
-	return _hasTick;
+	return true;
+}
+
+bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
+							double nowSeconds, FrameIndex frameIdx) {
+	if (_failed || (!_loaded && !open())) {
+		return false;
+	}
+	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _editVoxels, frameIdx);
+	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
+	_editVoxels = ctx.editVoxels;
+	return success && _hasTick;
 }
 
 } // namespace scenegraph

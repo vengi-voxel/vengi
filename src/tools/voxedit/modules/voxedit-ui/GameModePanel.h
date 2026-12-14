@@ -29,7 +29,7 @@ private:
 	core::VarPtr _bodySize;
 	core::VarPtr _applyGravity;
 	core::VarPtr _clipping;
-	bool _gameModeEnabled = false;
+	bool _firstPersonEnabled = false;
 	const MainWindow *_mainWindow = nullptr;
 
 public:

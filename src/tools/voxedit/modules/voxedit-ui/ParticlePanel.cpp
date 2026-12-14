@@ -242,7 +242,7 @@ bool ParticlePanel::restart() {
 				}
 				scenegraph::SceneGraphNode copy(child->type(), child->uuid());
 				copy.setName(child->name());
-				copy.properties() = child->properties();
+				copy.setProperties(child->properties());
 				copy.transform().setLocalMatrix(child->transform().localMatrix());
 				const int id = _previewScene.emplace(core::move(copy), copyParent);
 				self(self, *child, id);

@@ -22,6 +22,7 @@
 #include "math/AABB.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/FrameTransformCache.h"
+#include "scenegraph/Physics.h"
 #include "scenegraph/SceneGraphListener.h"
 
 #include <type_traits>
@@ -100,6 +101,12 @@ protected:
 	/** True when the table was filled from single-keyframe world matrices (no sampling). */
 	mutable bool _frameWorldMatricesStatic = false;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
+	bool _simulationEnabled = false;
+	bool _simulationFailed = false;
+	double _simulationTime = 0.0;
+	double _simulationRemainder = 0.0;
+	uint64_t _simulationTransformRevision = 0;
+	core::DynamicMap<int, KinematicBody> _simulationBodies;
 	SceneGraphNodeBlobData _approvedScript;
 	struct ApprovedModule {
 		core::UUID uuid;
@@ -109,6 +116,9 @@ protected:
 	core::DynamicArray<ApprovedModule> _approvedModules;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
+	void resetSimulation();
+	void syncPhysicsBodies(FrameIndex frame);
+	bool simulatePhysics(FrameIndex frame, double dt);
 	bool solveIK();
 	voxel::Region calcRegion() const;
 	void buildFrameTransforms_r(const SceneGraphNode &node, const math::Mat4f &parentWorld, FrameIndex frameIdx) const;
@@ -138,6 +148,8 @@ public:
 	scenegraph::SceneGraphNodeCamera *activeCameraNode() const;
 
 	math::Mat4f worldMatrix(const scenegraph::SceneGraphNode &node, scenegraph::FrameIndex frameIdx = 0, bool applyTransforms = true) const;
+	/** Resolve a visible, solid-query candidate and its inverse transform. */
+	const voxel::RawVolume *collisionVolume(const SceneGraphNode &node, FrameIndex frame, math::Mat4f &worldToModel) const;
 
 	/**
 	 * @brief Returns the first valid palette from any of the nodes
@@ -422,6 +434,12 @@ public:
 	void invalidateScriptApproval();
 	bool scriptEnabled() const;
 	void setScriptEnabled(bool enabled);
+	/** Advance physics-enabled model nodes and any approved script at fixed simulation steps. */
+	void setSimulationEnabled(bool enabled);
+	bool simulationEnabled() const { return _simulationEnabled; }
+	uint64_t simulationTransformRevision() const { return _simulationTransformRevision; }
+	const KinematicBody *physicsBody(int nodeId) const;
+	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
 	const core::String &scriptError() const;
 	const SceneScriptChanges &scriptChanges() const;
 	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0);

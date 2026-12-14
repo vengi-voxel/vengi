@@ -600,8 +600,32 @@ const SceneGraphNodeProperties &SceneGraphNode::properties() const {
 	return _properties;
 }
 
-SceneGraphNodeProperties &SceneGraphNode::properties() {
-	return _properties;
+void SceneGraphNode::setProperties(const SceneGraphNodeProperties &properties) {
+	_properties = properties;
+	if (property(PropPhysicsEnabled) == "true") {
+		_flags |= PhysicsEnabled;
+	} else {
+		_flags &= ~PhysicsEnabled;
+	}
+}
+
+bool SceneGraphNode::removeProperty(const core::String &key) {
+	if (key == PropPhysicsEnabled) {
+		_flags &= ~PhysicsEnabled;
+	}
+	return _properties.remove(key);
+}
+
+void SceneGraphNode::setPhysicsEnabled(bool enabled) {
+	setProperty(PropPhysicsEnabled, core::String(enabled ? "true" : "false"));
+}
+
+float SceneGraphNode::physicsFriction() const {
+	double value;
+	if (core::string::parseDouble(property(PropPhysicsFriction), value) && value >= 0.0 && value <= 1.0) {
+		return (float)value;
+	}
+	return 1.0f - KinematicBody::DefaultFrictionDecay;
 }
 
 core::String SceneGraphNode::property(const core::String &key) const {
@@ -621,12 +645,12 @@ void SceneGraphNode::addProperties(const SceneGraphNodeProperties &map) {
 }
 
 bool SceneGraphNode::setProperty(const core::String &key, const char *value) {
-	_properties.put(key, value);
+	setProperty(key, core::String(value));
 	return true;
 }
 
 bool SceneGraphNode::setProperty(const core::String &key, bool value) {
-	_properties.put(key, core::string::toString(value));
+	setProperty(key, core::string::toString(value));
 	return true;
 }
 
@@ -650,6 +674,13 @@ bool SceneGraphNode::setProperty(const core::String &key, const core::String &va
 		}
 	}
 	_properties.put(key, value);
+	if (key == PropPhysicsEnabled) {
+		if (value == "true") {
+			_flags |= PhysicsEnabled;
+		} else {
+			_flags &= ~PhysicsEnabled;
+		}
+	}
 	return true;
 }
 

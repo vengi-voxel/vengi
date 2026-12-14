@@ -118,6 +118,13 @@ TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
 	EXPECT_EQ(0u, asset->blobData()->data()[1]);
 }
 
+TEST_F(LUAApiTest, testSetPhysicsEnabled) {
+	scenegraph::SceneGraph graph;
+	run(graph, "function main(node) node:setPhysicsEnabled(true) end");
+	ASSERT_NE(nullptr, graph.firstModelNode());
+	EXPECT_TRUE(graph.firstModelNode()->physicsEnabled());
+}
+
 TEST_F(LUAApiTest, testExecute) {
 	const core::String script = R"(
 		function main(node, region, color)

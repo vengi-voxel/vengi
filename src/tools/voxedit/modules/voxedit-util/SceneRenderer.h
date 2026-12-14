@@ -74,6 +74,7 @@ private:
 		bool particleEmittersDirty = true;
 		/** @brief Caches the frame index for which the AABB mesh was last generated. */
 		scenegraph::FrameIndex lastAABBFrame = InvalidFrame;
+		uint64_t lastAABBSimulationRevision = 0;
 		/** @brief Caches the frame index for which the bone mesh was last generated. */
 		scenegraph::FrameIndex lastBoneFrame = InvalidFrame;
 		/** @brief Caches the frame index for which particle emitters were last generated. */

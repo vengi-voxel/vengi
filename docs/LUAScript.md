@@ -211,6 +211,57 @@ Use **Scene Settings > Edit scene script** in VoxEdit to attach Lua source to a 
 Review the source, then select **Enable scene script** to run that version. A scene loaded
 from disk or received over the network starts with scripting disabled.
 
+Use `g_scenegraph.raycast(x0, y0, z0, x1, y1, z1 [, ignoreId])` to find the nearest
+solid voxel along a world-space segment. The optional node ID excludes that
+node. The return values are `id, fraction, x, y, z, nx, ny, nz`, or `nil` if the
+segment misses. The fraction is between `0` and `1`. Position and unit normal
+are in world space. Starting inside a solid voxel returns fraction `0` and a
+zero normal. Input coordinates are bounded to +/- 1048576.
+
+### Scene simulation
+
+VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
+enable it through `SceneGraph::setSimulationEnabled(true)`. The scene graph
+advances physics-enabled models and model references at 60 Hz, even in scenes
+without a Lua script. Set the flag when authoring a model with
+**Physics enabled** in VoxEdit's Node Inspector or with
+[`node:setPhysicsEnabled(true)`](lua/scenegraphnode.md#setphysicsenabled) in a
+generator script.
+
+If the scene has an approved script, `init()` runs at the start of simulation
+and `tick(dt, now, frame)` runs before each physics step. The script can call
+`g_scenegraph.simulationEnabled()` to detect the mode. Long frames catch up by
+at most four steps.
+
+```lua
+function init()
+    if g_scenegraph.simulationEnabled() then
+        local model = g_scenegraph.get()
+        model:applyImpulse(4, 3, 0)
+    end
+end
+```
+
+- `node:applyImpulse(x, y, z)` adds to the active body's world-space velocity as
+  a unit-mass impulse. Each impulse and velocity component is bounded to
+  `[-128, 128]` units per second.
+- `node:physicsState()` returns `x, y, z, vx, vy, vz, grounded` in world space
+  or `nil` for a model without an active body.
+
+Bodies start with their base at the model's world-space origin and use the
+native kinematic body's default radius of `0.2` and height of `0.8`.
+They use gravity and ground friction and collide against the scene's static
+models and model references. Models attached to a simulated body move with it.
+Collider transforms are sampled at
+the current animation frame, including parents and pivots. Bodies are solved
+independently and stop along the blocked axis on impact.
+
+Simulated positions are temporary and also move the model's descendants.
+Leaving simulation discards the bodies and restores the authored transforms.
+The world raycast sees simulated positions. Both physics and the raycast skip
+hidden colliders, fully transparent colliders, nodes with `collision=false`, and
+non-invertible collider transforms. Work limits bound collision sampling and raycasts.
+
 ## Brush scripts
 
 VoxEdit supports Lua-based brush scripts that let you create custom interactive brushes. Unlike generator scripts (which use `main()` and are executed once via the `xs` command), brush scripts define a `generate()` function that is called each time the brush is applied. They also provide an interactive preview in the viewport.

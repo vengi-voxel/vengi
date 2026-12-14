@@ -1,5 +1,16 @@
 # Game mode
 
-The voxel editor has a built-in game mode that allows you to walk your scene in first person mode. You can tweak the player height, jump velocity and so on to mimic your own game behaviour - or simply enjoying walking through your own scene.
+The **Game mode** panel has two independent controls.
 
-While you are in first person game mode, you can still place voxels in [edit](SceneAndEditMode.md) mode.
+- **Physics simulation** advances models marked **Physics enabled** in the Node
+  Inspector. Use it in the Scene viewport with your current camera. Turning it
+  off restores the models' authored transforms. Approved scene scripts can apply
+  impulses during [scene simulation](../../LUAScript.md#scene-simulation).
+  Set **Ground friction** on a physics-enabled model to control how quickly it
+  slows down on the ground. `0` keeps horizontal speed and `1` stops it on
+  sustained ground contact.
+- **First-person controls** switches the active viewport to an eye camera and
+  enables player collision and gravity. The settings below it control movement,
+  jumping, and body size. You can still place voxels in [edit mode](SceneAndEditMode.md).
+
+Enable both to walk through a simulated scene.

@@ -63,9 +63,10 @@ protected:
 	 * this will ensure that we are releasing the volume memory in this instance
 	 * @sa release()
 	 */
-	static constexpr uint8_t VolumeOwned = 1 << 0;
-	static constexpr uint8_t Visible = 1 << 1;
-	static constexpr uint8_t Locked = 1 << 2;
+	static constexpr uint16_t VolumeOwned = 1 << 0;
+	static constexpr uint16_t Visible = 1 << 1;
+	static constexpr uint16_t Locked = 1 << 2;
+	static constexpr uint16_t PhysicsEnabled = 1 << 3;
 
 	// local or internal ids - if you need to identify a node e.g. across the network, or in the memento state, use the uuid instead
 	int _id = InvalidNodeId;
@@ -73,7 +74,7 @@ protected:
 	core::UUID _parent;
 
 	SceneGraphNodeType _type;
-	uint8_t _flags = 0u;
+	uint16_t _flags = 0u;
 	color::RGBA _color{255, 255, 255, 255};
 	/** Whole-node render fade in 0..1 (1 = fully opaque). Does not alter voxel data. */
 	float _opacity = 1.0f;
@@ -264,6 +265,9 @@ public:
 	void setVisible(bool visible);
 	bool locked() const;
 	void setLocked(bool locked);
+	bool physicsEnabled() const;
+	void setPhysicsEnabled(bool enabled);
+	float physicsFriction() const;
 	/**
 	 * @brief Per-node render opacity multiplier in 0..1.
 	 * Values below 1 fade the whole node (see-through) without changing voxels.
@@ -280,7 +284,8 @@ public:
 
 	const SceneGraphNodeChildren &children() const;
 	const SceneGraphNodeProperties &properties() const;
-	SceneGraphNodeProperties &properties();
+	void setProperties(const SceneGraphNodeProperties &properties);
+	bool removeProperty(const core::String &key);
 	core::String property(const core::String& key) const;
 	float propertyf(const core::String& key) const;
 	void addProperties(const SceneGraphNodeProperties& map);
@@ -492,6 +497,10 @@ inline void SceneGraphNode::setLocked(bool locked) {
 		_flags &= ~Locked;
 	}
 
+}
+
+inline bool SceneGraphNode::physicsEnabled() const {
+	return _flags & PhysicsEnabled;
 }
 
 inline float SceneGraphNode::opacity() const {
