@@ -13,6 +13,7 @@
 #include "voxedit-util/modifier/IModifierRenderer.h"
 #include "voxelutil/Picking.h"
 #include "math/Mat4f.h"
+#include <SDL3/SDL_hints.h>
 
 namespace voxedit {
 
@@ -210,6 +211,7 @@ protected:
 		const core::VarDef clientCameraZoomSpeed(cfg::ClientCameraZoomSpeed, 0.1f, "Camera Zoom Speed",
 												 "The speed at which the camera zooms", core::CV_NONE);
 		core::Var::registerVar(clientCameraZoomSpeed);
+		SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
 		_sceneMgr->construct();
 		ASSERT_TRUE(_sceneMgr->init());
 
