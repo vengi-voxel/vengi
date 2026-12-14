@@ -509,7 +509,10 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	scenegraph::SceneGraph graph;
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
 	node.setProperty("mimetype", io::format::audio()[0].mimeType());
-	node.setProperty("pitch", "1.25");
+	node.setProperty(scenegraph::PropAudioRange, 128.0f);
+	node.setProperty(scenegraph::PropAudioVolume, 0.5f);
+	node.setProperty(scenegraph::PropAudioPitch, 1.25f);
+	node.setProperty(scenegraph::PropAudioLoop, true);
 	const uint8_t bytes[] = {42, 0, 17};
 	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
 	const core::UUID uuid = node.uuid();
@@ -543,7 +546,10 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 		const auto *data = loaded.findNodeByUUID(uuid);
 		ASSERT_TRUE(data && data->isDataNode());
 		EXPECT_EQ(io::format::audio(), data->audioDataFormat());
-		EXPECT_EQ("1.25", data->property("pitch"));
+		EXPECT_FLOAT_EQ(128.0f, data->audioRange());
+		EXPECT_FLOAT_EQ(0.5f, data->audioVolume());
+		EXPECT_FLOAT_EQ(1.25f, data->audioPitch());
+		EXPECT_TRUE(data->audioLoop());
 		ASSERT_TRUE(data->hasBlobData());
 		ASSERT_EQ(sizeof(bytes), data->blobData()->size());
 		EXPECT_EQ(0, core_memcmp(bytes, data->blobData()->data(), sizeof(bytes)));

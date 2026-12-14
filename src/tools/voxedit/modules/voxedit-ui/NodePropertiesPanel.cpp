@@ -68,6 +68,41 @@ void NodePropertiesPanel::update(const char *id, command::CommandExecutionListen
 		const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 		scenegraph::SceneGraphNode &node = sceneGraph.node(sceneGraph.activeNodeUUID());
 
+		const bool audio = node.audioDataFormat() != nullptr;
+		if (audio) {
+			if (ImGui::Button(_("Play sound")) && !_sceneMgr->playAudioPreview()) {
+				ImGui::OpenPopup(_("Sound preview"));
+			}
+			ImGui::SameLine();
+			if (ImGui::Button(_("Stop sound"))) {
+				_sceneMgr->stopAudioPreview();
+			}
+			if (ImGui::BeginPopup(_("Sound preview"))) {
+				ImGui::TextUnformatted(_("Could not play this sound. Check that sound is enabled and the clip is valid."));
+				ImGui::EndPopup();
+			}
+			const ui::ScopedID audioId("audio");
+			ImGui::BeginDisabled(node.locked() || _sceneMgr->isLocked());
+			float range = node.audioRange();
+			float volume = node.audioVolume() * 100.0f;
+			float pitch = node.audioPitch();
+			bool loop = node.audioLoop();
+			if (ImGui::DragFloat(_("Range"), &range, 1.0f, 0.0f, 1000000.0f, "%.1f",
+								 ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropAudioRange, core::string::toString(range));
+			}
+			if (ImGui::SliderFloat(_("Volume"), &volume, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropAudioVolume, core::string::toString(volume / 100.0f));
+			}
+			if (ImGui::DragFloat(_("Pitch"), &pitch, 0.01f, 0.125f, 8.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropAudioPitch, core::string::toString(pitch));
+			}
+			if (ImGui::Checkbox(_("Loop"), &loop)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropAudioLoop, core::string::toString(loop));
+			}
+			ImGui::EndDisabled();
+		}
+
 		core::String deleteKey;
 		static const uint32_t tableFlags = ImGuiTableFlags_Reorderable | ImGuiTableFlags_Resizable |
 										   ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY |

@@ -18,3 +18,15 @@ node to store the image as a PNG. **Copy image from** in the preview copies the
 contents of an existing image Data node into the selected node. Both operations
 keep the target's UUID and support Undo. Any emitter referencing that UUID sees
 the replacement.
+
+## Audio Data nodes
+
+Use **Import Data from file** in the Scene panel to embed a WAV or Ogg Vorbis
+clip up to 1 MiB in a VENGI scene. In Scene Mode, click its speaker marker to
+select it or use the Scene panel. Move it with the Scene View gizmo.
+
+In **Node Properties**, **Play sound** and **Stop sound** audition the clip.
+**Volume** sets the level, **Pitch** sets the playback rate (1 is the original
+pitch), and **Loop** repeats the clip. **Range** stores the intended audible
+distance in scene units for spatial playback. The audition plays at the set
+volume regardless of camera position.

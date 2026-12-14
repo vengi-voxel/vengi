@@ -20,6 +20,8 @@
 #include "voxelutil/VolumeVisitor.h"
 #include "voxelutil/VoxelUtil.h"
 #include "math/Quatf.h"
+#include "math/Scalar.h"
+#include <SDL3/SDL_stdinc.h>
 #include "math/Vec3f.h"
 
 namespace scenegraph {
@@ -1027,6 +1029,32 @@ const io::FormatDescription *SceneGraphNode::audioDataFormat() const {
 		}
 	}
 	return nullptr;
+}
+
+static float audioProperty(const SceneGraphNode &node, const char *key, float fallback, float min, float max) {
+	const core::String value = node.property(key);
+	char *end;
+	const float parsed = (float)SDL_strtod(value.c_str(), &end);
+	if (end == value.c_str() || *end != '\0' || !math::isfinite(parsed)) {
+		return fallback;
+	}
+	return math::clamp(parsed, min, max);
+}
+
+float SceneGraphNode::audioRange() const {
+	return audioProperty(*this, PropAudioRange, 32.0f, 0.0f, 1000000.0f);
+}
+
+float SceneGraphNode::audioVolume() const {
+	return audioProperty(*this, PropAudioVolume, 1.0f, 0.0f, 1.0f);
+}
+
+float SceneGraphNode::audioPitch() const {
+	return audioProperty(*this, PropAudioPitch, 1.0f, 0.125f, 8.0f);
+}
+
+bool SceneGraphNode::audioLoop() const {
+	return core::string::toBool(property(PropAudioLoop));
 }
 
 bool SceneGraphNode::isSceneScriptModule() const {

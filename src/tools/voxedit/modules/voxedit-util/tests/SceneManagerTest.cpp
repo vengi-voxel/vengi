@@ -3970,6 +3970,26 @@ TEST_F(SceneManagerTest, testNewPointBecomesActive) {
 	EXPECT_NEAR(world[3][2], 5.0f, 0.001f);
 }
 
+TEST_F(SceneManagerTest, testPlayAudioPreview) {
+	EXPECT_FALSE(_sceneMgr->playAudioPreview());
+	const io::FilePtr wav = _testApp->filesystem()->open("chat-ping.wav");
+	const long length = wav->length();
+	ASSERT_GT(length, 0);
+	auto blob = core::make_shared<scenegraph::BlobData>((size_t)length);
+	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
+
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	node.setProperty("mimetype", io::format::audio()[0].mimeType());
+	node.setBlobData(blob);
+	const core::UUID uuid = node.uuid();
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));
+	ASSERT_TRUE(_sceneMgr->nodeActivate(uuid));
+	EXPECT_TRUE(_sceneMgr->playAudioPreview());
+	_sceneMgr->stopAudioPreview();
+	EXPECT_TRUE(_sceneMgr->playAudioPreview());
+	EXPECT_TRUE(_sceneMgr->nodeRemove(uuid, false));
+}
+
 TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);

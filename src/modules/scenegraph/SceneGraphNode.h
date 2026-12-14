@@ -127,6 +127,10 @@ public:
 	bool isLuaDataNode() const;
 	const io::FormatDescription *imageDataFormat() const;
 	const io::FormatDescription *audioDataFormat() const;
+	float audioRange() const;
+	float audioVolume() const;
+	float audioPitch() const;
+	bool audioLoop() const;
 	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 

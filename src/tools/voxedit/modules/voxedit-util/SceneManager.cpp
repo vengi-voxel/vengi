@@ -3618,6 +3618,7 @@ bool SceneManager::loadSceneGraph(scenegraph::SceneGraph&& sceneGraph, bool disc
 bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool disconnect) {
 	beforeSceneMutation();
 	core_trace_scoped(LoadSceneGraph);
+	stopAudioPreview();
 
 	if (disconnect && client().isConnected() && !server().isRunning()) {
 		disconnectFromServer();
@@ -6855,6 +6856,7 @@ void SceneManager::shutdown() {
 	_player.stopPlayback();
 	_server.shutdown();
 	_client.shutdown();
+	stopAudioPreview();
 	_soundManager->freeSound(_chatSound);
 	_chatSound = nullptr;
 	_soundManager->shutdown();
@@ -8166,6 +8168,9 @@ void SceneManager::markDirty() {
 }
 
 void SceneManager::onNodeRemove(int nodeId) {
+	if (nodeId == activeNode()) {
+		stopAudioPreview();
+	}
 	_sceneRenderer->removeNode(_sceneGraph.uuid(nodeId));
 }
 
@@ -8957,6 +8962,7 @@ bool SceneManager::nodeActivate(int nodeId) {
 		return true;
 	}
 	Log::debug("Activate node %i", nodeId);
+	stopAudioPreview();
 	// cancel any in-progress brush operation before switching nodes
 	_modifier->abort();
 	const scenegraph::SceneGraphNode &node = _sceneGraph.node(nodeId);
@@ -9279,6 +9285,26 @@ const voxelrender::CameraMovement &SceneManager::cameraMovement() const {
 
 voxelrender::CameraMovement &SceneManager::cameraMovement() {
 	return *_camMovement;
+}
+
+bool SceneManager::playAudioPreview() {
+	stopAudioPreview();
+	const scenegraph::SceneGraphNode *node = sceneGraphNode(activeNode());
+	if (!node || !node->audioDataFormat() || !node->hasBlobData()) {
+		return false;
+	}
+	const auto &blob = node->blobData();
+	_audioPreview = _soundManager->loadSound(blob->data(), blob->size());
+	if (_soundManager->playSound(_audioPreview, node->audioVolume(), node->audioPitch(), node->audioLoop())) {
+		return true;
+	}
+	stopAudioPreview();
+	return false;
+}
+
+void SceneManager::stopAudioPreview() {
+	_soundManager->freeSound(_audioPreview);
+	_audioPreview = nullptr;
 }
 
 sound::SoundManager &SceneManager::soundManager() {

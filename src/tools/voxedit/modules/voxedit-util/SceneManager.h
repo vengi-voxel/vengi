@@ -170,6 +170,7 @@ protected:
 	SessionPlayer _player;
 	sound::SoundManager *_soundManager = nullptr;
 	sound::SoundHandle _chatSound = nullptr;
+	sound::SoundHandle _audioPreview = nullptr;
 
 	/**
 	 * The @c video::Camera instance of the currently active @c Viewport
@@ -889,6 +890,8 @@ public:
 	SessionPlayer &player();
 	sound::SoundManager &soundManager();
 	sound::SoundHandle chatSound() const;
+	bool playAudioPreview();
+	void stopAudioPreview();
 	const voxelrender::CameraMovement &cameraMovement() const;
 	voxelrender::CameraMovement &cameraMovement();
 
