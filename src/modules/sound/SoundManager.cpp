@@ -9,6 +9,10 @@
 #include "core/StringUtil.h"
 #include "core/Var.h"
 #include <SDL3/SDL.h>
+#define STB_VORBIS_HEADER_ONLY
+#define STB_VORBIS_NO_STDIO
+#include "external/stb_vorbis.c"
+
 #if defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <errno.h>
@@ -172,14 +176,53 @@ SoundHandle SoundManager::loadSound(const core::String &path) {
 	return handle;
 }
 
+static bool decodeVorbis(SoundData &data, const uint8_t *bytes, int size) {
+	stb_vorbis *decoder = stb_vorbis_open_memory(bytes, size, nullptr, nullptr);
+	if (decoder == nullptr) {
+		return false;
+	}
+	const stb_vorbis_info info = stb_vorbis_get_info(decoder);
+	const unsigned int frames = stb_vorbis_stream_length_in_samples(decoder);
+	constexpr unsigned int maxSamples = 8 * 1024 * 1024;
+	if (info.channels < 1 || info.channels > 2 || info.sample_rate == 0 || info.sample_rate > 192000 ||
+		frames == 0 || frames > maxSamples / info.channels) {
+		stb_vorbis_close(decoder);
+		return false;
+	}
+	const int samples = (int)frames * info.channels;
+	data.buffer = (uint8_t *)SDL_malloc(samples * sizeof(int16_t));
+	if (data.buffer == nullptr) {
+		stb_vorbis_close(decoder);
+		return false;
+	}
+	const int decodedFrames = stb_vorbis_get_samples_short_interleaved(decoder, info.channels,
+																	 (short *)data.buffer, samples);
+	const int error = stb_vorbis_get_error(decoder);
+	stb_vorbis_close(decoder);
+	if (decodedFrames != (int)frames || error != VORBIS__no_error) {
+		SDL_free(data.buffer);
+		data.buffer = nullptr;
+		return false;
+	}
+	data.spec = {SDL_AUDIO_S16, info.channels, (int)info.sample_rate};
+	data.length = samples * sizeof(int16_t);
+	return true;
+}
+
 SoundHandle SoundManager::loadSound(const void *bytes, size_t size) {
-	if (!bytes || !size || size > 8 * 1024 * 1024 || !_enabled->boolVal() || !ensureDevice())
+	if (!bytes || size < 4 || size > 8 * 1024 * 1024 || !_enabled->boolVal() || !ensureDevice()) {
 		return nullptr;
-	SDL_IOStream *stream = SDL_IOFromConstMem(bytes, size);
-	if (!stream)
-		return nullptr;
+	}
 	SoundData *data = new SoundData();
-	if (!SDL_LoadWAV_IO(stream, true, &data->spec, &data->buffer, &data->length)) {
+	bool loaded;
+	if (SDL_memcmp(bytes, "OggS", 4) == 0) {
+		loaded = decodeVorbis(*data, (const uint8_t *)bytes, (int)size);
+	} else {
+		SDL_IOStream *stream = SDL_IOFromConstMem(bytes, size);
+		loaded = stream && SDL_LoadWAV_IO(stream, true, &data->spec, &data->buffer, &data->length);
+	}
+	if (!loaded || data->length == 0 || data->length > 16 * 1024 * 1024) {
+		SDL_free(data->buffer);
 		delete data;
 		return nullptr;
 	}
@@ -222,32 +265,43 @@ void SoundManager::freeSound(SoundHandle handle) {
 	delete data;
 }
 
-void SoundManager::playSound(SoundHandle handle) {
-	if (handle == nullptr) {
-		return;
+static void SDLCALL queueLoop(void *userData, SDL_AudioStream *stream, int additional, int) {
+	const SoundData &data = *(const SoundData *)userData;
+	for (; additional > 0; additional -= (int)data.length) {
+		if (!SDL_PutAudioStreamData(stream, data.buffer, (int)data.length)) {
+			break;
+		}
 	}
-	if (!_enabled->boolVal()) {
-		return;
-	}
-	if (!_initialized) {
-		return;
-	}
+}
 
+bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool loop) {
+	if (!handle || !_initialized || !_enabled->boolVal()) {
+		return false;
+	}
 	SoundData *data = (SoundData *)handle;
+	SDL_AudioStream *stream = data->stream;
+	if (!stream || data->length == 0) {
+		return false;
+	}
+	SDL_LockAudioStream(stream);
+	SDL_SetAudioStreamGetCallback(stream, nullptr, nullptr);
+	SDL_ClearAudioStream(stream);
+	const bool queued = SDL_SetAudioStreamGain(stream, volume * _volume->intVal() / 100.0f) &&
+						SDL_SetAudioStreamFrequencyRatio(stream, pitch) &&
+						SDL_PutAudioStreamData(stream, data->buffer, (int)data->length) &&
+						(loop ? SDL_SetAudioStreamGetCallback(stream, queueLoop, data) : SDL_FlushAudioStream(stream));
+	SDL_UnlockAudioStream(stream);
+	return queued && SDL_ResumeAudioStreamDevice(stream);
+}
 
-	if (data->stream == nullptr) {
-		return;
+void SoundManager::stopSound(SoundHandle handle) {
+	SoundData *data = (SoundData *)handle;
+	if (data && data->stream) {
+		SDL_LockAudioStream(data->stream);
+		SDL_SetAudioStreamGetCallback(data->stream, nullptr, nullptr);
+		SDL_ClearAudioStream(data->stream);
+		SDL_UnlockAudioStream(data->stream);
 	}
-	SDL_ClearAudioStream(data->stream);
-	if (!SDL_PutAudioStreamData(data->stream, data->buffer, (int)data->length)) {
-		Log::warn("Failed to put audio stream data: %s", SDL_GetError());
-		return;
-	}
-	const int volume = _volume->intVal();
-	if (volume < 100) {
-		SDL_SetAudioStreamGain(data->stream, volume / 100.0f);
-	}
-	SDL_ResumeAudioStreamDevice(data->stream);
 }
 
 } // namespace sound

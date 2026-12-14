@@ -21,7 +21,7 @@ struct SoundData;
 using SoundHandle = void *;
 
 /**
- * @brief Simple sound manager for playing WAV files.
+ * @brief Simple sound manager for playing WAV files and embedded Ogg Vorbis sounds.
  *
  * Supports loading multiple sounds via opaque handles. The audio device
  * is initialized lazily when it is first needed. All SDL audio resources
@@ -63,7 +63,7 @@ public:
 	 * @sa freeSound()
 	 */
 	SoundHandle loadSound(const core::String &path);
-	/** Load a WAV from memory; decoded samples outlive the source buffer. */
+	/** Load WAV or Ogg Vorbis from memory. Decoded samples outlive the source buffer. */
 	SoundHandle loadSound(const void *bytes, size_t size);
 
 	/**
@@ -76,7 +76,8 @@ public:
 	 * @brief Play a previously loaded sound
 	 * @param handle The sound handle obtained from @c loadSound
 	 */
-	void playSound(SoundHandle handle);
+	bool playSound(SoundHandle handle, float volume = 1.0f, float pitch = 1.0f, bool loop = false);
+	void stopSound(SoundHandle handle);
 };
 
 } // namespace sound
