@@ -221,12 +221,22 @@ void SceneGraphPanel::importData() {
 		const uint32_t magic = io::loadMagic(stream);
 		const io::FormatDescription *formats[] = {io::format::images(), io::format::lua(), voxelformat::voxelFormats(),
 												  io::format::videos(), io::format::fonts()};
-		const io::FormatDescription *format = nullptr;
+		const io::FormatDescription *format = io::getDescription(path, magic, io::format::audio());
+		if (format == io::format::audio() &&
+			(bytes.size() < 12 || core_memcmp(bytes.data(), "RIFF", 4) != 0 ||
+			 core_memcmp(bytes.data() + 8, "WAVE", 4) != 0)) {
+			_dataImportError = _("The file does not have a WAV header.");
+			return;
+		}
+		if (!format && io::isA(path, io::format::audio())) {
+			_dataImportError = _("The file does not have an Ogg header.");
+			return;
+		}
 		for (const io::FormatDescription *descriptions : formats) {
-			format = io::getDescription(path, magic, descriptions);
 			if (format) {
 				break;
 			}
+			format = io::getDescription(path, magic, descriptions);
 		}
 		const bool lua = format == io::format::lua();
 		if (lua && core::String((const char *)bytes.data(), bytes.size()).size() != bytes.size()) {
@@ -493,7 +503,8 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 
 		const bool luaData = node.isLuaDataNode();
 		const bool imageData = node.imageDataFormat() != nullptr;
-		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE : nodeIcon(node.type());
+		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE :
+						   node.audioDataFormat() ? ICON_LC_FILE_AUDIO : nodeIcon(node.type());
 		char name[256];
 		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
 		const bool selected = nodeId == activeNode;

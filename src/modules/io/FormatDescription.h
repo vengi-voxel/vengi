@@ -193,6 +193,7 @@ const FormatDescription *videos();
 const FormatDescription *images();
 const FormatDescription *fonts();
 const FormatDescription *lua();
+const FormatDescription *audio();
 
 FormatDescription png();
 FormatDescription avi();

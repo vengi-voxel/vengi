@@ -1016,6 +1016,19 @@ const io::FormatDescription *SceneGraphNode::imageDataFormat() const {
 	return nullptr;
 }
 
+const io::FormatDescription *SceneGraphNode::audioDataFormat() const {
+	if (!isDataNode()) {
+		return nullptr;
+	}
+	const core::String &mime = property("mimetype");
+	for (const io::FormatDescription *format = io::format::audio(); format->valid(); ++format) {
+		if (mime == format->mimetype) {
+			return format;
+		}
+	}
+	return nullptr;
+}
+
 bool SceneGraphNode::isSceneScriptModule() const {
 	return hasBlobData() && isLuaDataNode() && property("role") == "scene-module";
 }

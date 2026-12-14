@@ -66,6 +66,16 @@ FormatDescription mpeg() {
 	return {"MPEG-2 Video", "video/mpeg", {"mpeg", "mpeg2", "mpg"}, {"\x00\x00\x01\xBA"}, 0u};
 }
 
+const FormatDescription *audio() {
+	// RIFF alone also matches AVI and other containers.
+	static thread_local const FormatDescription desc[] = {
+		{"Waveform Audio", "audio/wav", {"wav"}, {}, 0u},
+		{"Ogg Vorbis", "audio/ogg", {"ogg", "oga"}, {"OggS"}, 0u},
+		FormatDescription::END
+	};
+	return desc;
+}
+
 const FormatDescription *videos() {
 	// clang-format: off
 	static thread_local FormatDescription desc[] = {

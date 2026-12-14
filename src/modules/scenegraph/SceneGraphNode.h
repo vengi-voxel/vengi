@@ -126,6 +126,7 @@ public:
 	bool isDataNode() const;
 	bool isLuaDataNode() const;
 	const io::FormatDescription *imageDataFormat() const;
+	const io::FormatDescription *audioDataFormat() const;
 	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 

@@ -508,7 +508,8 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	scenegraph::SceneGraph graph;
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
-	node.setProperty("mimetype", "application/octet-stream");
+	node.setProperty("mimetype", io::format::audio()[0].mimeType());
+	node.setProperty("pitch", "1.25");
 	const uint8_t bytes[] = {42, 0, 17};
 	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
 	const core::UUID uuid = node.uuid();
@@ -541,7 +542,8 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 		ASSERT_TRUE(loadFormat(description, archive, loaded, testLoadCtx));
 		const auto *data = loaded.findNodeByUUID(uuid);
 		ASSERT_TRUE(data && data->isDataNode());
-		EXPECT_EQ("application/octet-stream", data->property("mimetype"));
+		EXPECT_EQ(io::format::audio(), data->audioDataFormat());
+		EXPECT_EQ("1.25", data->property("pitch"));
 		ASSERT_TRUE(data->hasBlobData());
 		ASSERT_EQ(sizeof(bytes), data->blobData()->size());
 		EXPECT_EQ(0, core_memcmp(bytes, data->blobData()->data(), sizeof(bytes)));

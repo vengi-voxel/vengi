@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "io/FormatDescription.h"
+#include "core/FourCC.h"
 
 namespace io {
 
@@ -9,6 +10,15 @@ class FormatDescriptionTest: public testing::Test {
 TEST_F(FormatDescriptionTest, testIsA) {
 	EXPECT_TRUE(isA("image.png", io::format::images()));
 	EXPECT_FALSE(isA("something.else", io::format::lua()));
+}
+
+TEST_F(FormatDescriptionTest, testAudioFormats) {
+	const FormatDescription *audio = format::audio();
+	EXPECT_EQ(&audio[0], getDescription("sound.WAV", FourCC('R', 'I', 'F', 'F'), audio));
+	EXPECT_EQ(&audio[1], getDescription("sound.oga", FourCC('O', 'g', 'g', 'S'), audio));
+	EXPECT_EQ(nullptr, getDescription("video.avi", FourCC('R', 'I', 'F', 'F'), audio));
+	EXPECT_EQ("audio/wav", audio[0].mimeType());
+	EXPECT_EQ("audio/ogg", audio[1].mimeType());
 }
 
 TEST_F(FormatDescriptionTest, testCompoundExtensionPriority) {
