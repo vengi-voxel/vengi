@@ -402,6 +402,24 @@ TEST_F(SceneGraphScriptTest, testPhysicsBindingsForModelReference) {
 	EXPECT_FLOAT_EQ(1.0f, graph.node(sourceId).physicsMass());
 }
 
+TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
+	SceneGraph graph;
+	SceneGraphNode group(SceneGraphNodeType::Group);
+	group.setName("Actors");
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(group)));
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local group = assert(g_scenegraph.getByName("Actors"))
+			assert(g_scenegraph.get(group:id()):name() == "Actors")
+			assert(g_scenegraph.getByUUID(group:uuid()):id() == group:id())
+			assert(g_scenegraph.getByName("missing") == nil)
+			assert(g_scenegraph.getByUUID("invalid") == nil)
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(0.016)) << graph.scriptError().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	SceneGraph sceneGraph;
 	const int modelId = addModelNode(sceneGraph);

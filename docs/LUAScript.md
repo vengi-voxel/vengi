@@ -218,6 +218,11 @@ segment misses. The fraction is between `0` and `1`. Position and unit normal
 are in world space. Starting inside a solid voxel returns fraction `0` and a
 zero normal. Input coordinates are bounded to +/- 1048576.
 
+Use `g_scenegraph.get(id)`, `g_scenegraph.getByName(name)` or
+`g_scenegraph.getByUUID(uuid)` to get a scene node handle. The name and UUID
+lookups return `nil` for a miss. A handle exposes `id()`, `name()`, `uuid()` and
+`property(key)`.
+
 ### Scene simulation
 
 Use `g_scenegraph.nodeIds(true)` to include model references alongside models,

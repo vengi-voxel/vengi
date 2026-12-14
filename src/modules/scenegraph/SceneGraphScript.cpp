@@ -80,29 +80,59 @@ int pushHandle(lua_State *s, int id, const char *meta) {
 	return clua_pushudata(s, id, meta);
 }
 
-SceneGraphNode &getNode(lua_State *s, const char *meta) {
+SceneGraphNode &getNode(lua_State *s, const char *meta = NodeMeta) {
 	const int id = *(int *)luaL_checkudata(s, 1, meta);
 	SceneGraph &graph = context(s).graph;
 	if (!graph.hasNode(id)) {
-		luaL_error(s, "Model node no longer exists");
+		luaL_error(s, "Scene node no longer exists");
 	}
-	SceneGraphNode &node = graph.node(id);
+	return graph.node(id);
+}
+
+SceneGraphNode &getModelNode(lua_State *s, const char *meta = NodeMeta) {
+	SceneGraphNode &node = getNode(s, meta);
 	if (node.isReferenceNode() && meta == NodeMeta) {
 		return node;
 	}
 	if (!node.isModelNode() || !node.volume()) {
-		luaL_error(s, "Model node no longer exists");
+		luaL_error(s, "Expected a model node");
 	}
 	return node;
 }
 
-int getModel(lua_State *s) {
+int getById(lua_State *s) {
 	const SceneGraph &graph = context(s).graph;
 	const int id = lua_isnoneornil(s, 1) ? graph.activeNode() : checkedInt(s, 1, 0, INT_MAX);
-	if (!graph.hasNode(id) || !graph.node(id).isAnyModelNode()) {
-		return luaL_error(s, "No model or model reference with id %i", id);
+	if (!graph.hasNode(id)) {
+		return luaL_error(s, "No scene node with id %i", id);
 	}
 	return pushHandle(s, id, NodeMeta);
+}
+
+int getByName(lua_State *s) {
+	size_t length;
+	const char *name = luaL_checklstring(s, 1, &length);
+	luaL_argcheck(s, length <= UINT16_MAX, 1, "node name is too long");
+	ScriptContext &ctx = context(s);
+	const SceneGraph &graph = ctx.graph;
+	if (!ctx.spendWork(graph.nodes().size())) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	if (const SceneGraphNode *node = graph.findNodeByName(core::String(name, length))) {
+		return pushHandle(s, node->id(), NodeMeta);
+	}
+	lua_pushnil(s);
+	return 1;
+}
+
+int getByUUID(lua_State *s) {
+	size_t length;
+	const char *uuid = luaL_checklstring(s, 1, &length);
+	if (const SceneGraphNode *node = context(s).graph.findNodeByUUID(core::UUID(uuid, length))) {
+		return pushHandle(s, node->id(), NodeMeta);
+	}
+	lua_pushnil(s);
+	return 1;
 }
 
 int modelIds(lua_State *s) {
@@ -123,18 +153,24 @@ int modelIds(lua_State *s) {
 }
 
 int nodeName(lua_State *s) {
-	lua_pushstring(s, getNode(s, NodeMeta).name().c_str());
+	lua_pushstring(s, getNode(s).name().c_str());
 	return 1;
 }
 
 int nodeId(lua_State *s) {
-	lua_pushinteger(s, getNode(s, NodeMeta).id());
+	lua_pushinteger(s, getNode(s).id());
+	return 1;
+}
+
+int nodeUUID(lua_State *s) {
+	const core::String uuid = getNode(s).uuid().str();
+	lua_pushlstring(s, uuid.c_str(), uuid.size());
 	return 1;
 }
 
 int nodeVolume(lua_State *s) {
-	const SceneGraphNode &node = getNode(s, NodeMeta);
-	if (node.isReferenceNode()) {
+	const SceneGraphNode &node = getNode(s);
+	if (!node.isModelNode()) {
 		lua_pushnil(s);
 		return 1;
 	}
@@ -142,8 +178,8 @@ int nodeVolume(lua_State *s) {
 }
 
 int nodePalette(lua_State *s) {
-	const SceneGraphNode &node = getNode(s, NodeMeta);
-	if (node.isReferenceNode()) {
+	const SceneGraphNode &node = getNode(s);
+	if (!node.isModelNode()) {
 		lua_pushnil(s);
 		return 1;
 	}
@@ -151,7 +187,7 @@ int nodePalette(lua_State *s) {
 }
 
 int nodeProperty(lua_State *s) {
-	const auto &value = getNode(s, NodeMeta).property(luaL_checkstring(s, 2));
+	const auto &value = getNode(s).property(luaL_checkstring(s, 2));
 	lua_pushlstring(s, value.c_str(), value.size());
 	return 1;
 }
@@ -170,7 +206,7 @@ bool setNodePropertyValue(lua_State *s, SceneGraphNode &node, const core::String
 }
 
 int setNodeProperty(lua_State *s) {
-	SceneGraphNode &node = getNode(s, NodeMeta);
+	SceneGraphNode &node = getModelNode(s);
 	size_t keySize, valueSize;
 	const char *key = luaL_checklstring(s, 2, &keySize);
 	const char *value = luaL_checklstring(s, 3, &valueSize);
@@ -257,7 +293,7 @@ int simulationEnabled(lua_State *s) {
 }
 
 int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min, double max) {
-	SceneGraphNode &node = getNode(s, NodeMeta);
+	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
 		const double value = luaL_checknumber(s, 2);
 		luaL_argcheck(s, value >= min && value <= max, 2, "physics value is out of range");
@@ -270,7 +306,7 @@ int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)(
 }
 
 int physicsBodyType(lua_State *s) {
-	SceneGraphNode &node = getNode(s, NodeMeta);
+	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
 		const int type = luaL_checkoption(s, 2, nullptr, PhysicsBodyTypeNames);
 		setNodePropertyValue(s, node, PropPhysicsBodyType, PhysicsBodyTypeNames[type]);
@@ -288,7 +324,7 @@ int physicsBounciness(lua_State *s) {
 }
 
 int applyImpulse(lua_State *s) {
-	const SceneGraphNode &node = getNode(s, NodeMeta);
+	const SceneGraphNode &node = getModelNode(s);
 	math::Vec3f impulse;
 	for (int axis = 0; axis < 3; ++axis) {
 		impulse[axis] = (float)luaL_checknumber(s, axis + 2);
@@ -300,7 +336,7 @@ int applyImpulse(lua_State *s) {
 }
 
 int physicsState(lua_State *s) {
-	const SceneGraphNode &node = getNode(s, NodeMeta);
+	const SceneGraphNode &node = getModelNode(s);
 	const KinematicBody *body = context(s).graph.physicsBody(node.id());
 	if (!body) {
 		lua_pushnil(s);
@@ -323,13 +359,13 @@ math::Vec3i position(lua_State *s) {
 }
 
 int volumeVoxel(lua_State *s) {
-	const auto &voxel = getNode(s, VolumeMeta).volume()->voxel(position(s));
+	const auto &voxel = getModelNode(s, VolumeMeta).volume()->voxel(position(s));
 	lua_pushinteger(s, voxel::isAir(voxel.getMaterial()) ? -1 : voxel.getColor());
 	return 1;
 }
 
 int setVolumeVoxel(lua_State *s) {
-	SceneGraphNode &node = getNode(s, VolumeMeta);
+	SceneGraphNode &node = getModelNode(s, VolumeMeta);
 	const math::Vec3i pos = position(s);
 	const int color = lua_isnoneornil(s, 5) ? 1 : checkedInt(s, 5, -1, palette::PaletteMaxColors - 1);
 	const int normal = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
@@ -358,7 +394,7 @@ int setVolumeVoxel(lua_State *s) {
 }
 
 int paletteRGBA(lua_State *s) {
-	const auto &palette = getNode(s, PaletteMeta).palette();
+	const auto &palette = getModelNode(s, PaletteMeta).palette();
 	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
 	const color::RGBA color = palette.color(index);
 	lua_pushinteger(s, color.r);
@@ -369,7 +405,7 @@ int paletteRGBA(lua_State *s) {
 }
 
 int setPaletteColor(lua_State *s) {
-	SceneGraphNode &node = getNode(s, PaletteMeta);
+	SceneGraphNode &node = getModelNode(s, PaletteMeta);
 	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
 	const int r = checkedInt(s, 3, 0, 255);
 	const int g = checkedInt(s, 4, 0, 255);
@@ -456,9 +492,9 @@ int embeddedModule(lua_State *s) {
 
 int sceneScriptJsonHelp(lua_State *s) {
 	lua_pushliteral(s, R"json({"module":"g_scenegraph","functions":[
-		"get([id])","nodeIds([includeReferences])","data(name)","module(name)","simulationEnabled()",
+		"get([id])","getByName(name)","getByUUID(uuid)","nodeIds([includeReferences])","data(name)","module(name)","simulationEnabled()",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
-		"node":["id()","name()","property(key)","setProperty(key,value)","volume()","palette()",
+		"node":["id()","name()","uuid()","property(key)","setProperty(key,value)","volume()","palette()",
 		"applyImpulse(x,y,z)","physicsState()","physicsBodyType([type])","physicsMass([value])","physicsBounciness([value])"]})json");
 	return 1;
 }
@@ -501,13 +537,14 @@ void registerEnvironment(lua_State *s) {
 		lua_pop(s, 1);
 	}
 
-	const luaL_Reg graph[] = {{"get", getModel}, {"nodeIds", modelIds}, {"data", embeddedData},
+	const luaL_Reg graph[] = {{"get", getById}, {"getByName", getByName}, {"getByUUID", getByUUID},
+							  {"nodeIds", modelIds}, {"data", embeddedData},
 							  {"module", embeddedModule}, {"raycast", raycast}, {"simulationEnabled", simulationEnabled},
 							  {"_jsonhelp", sceneScriptJsonHelp},
 							  {nullptr, nullptr}};
 	luaL_newlib(s, graph);
 	lua_setglobal(s, "g_scenegraph");
-	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},
+	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"uuid", nodeUUID}, {"volume", nodeVolume}, {"palette", nodePalette},
 							 {"property", nodeProperty}, {"setProperty", setNodeProperty},
 							 {"applyImpulse", applyImpulse}, {"physicsState", physicsState},
 							 {"physicsBodyType", physicsBodyType}, {"physicsMass", physicsMass},
