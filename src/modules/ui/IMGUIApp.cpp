@@ -5,6 +5,7 @@
 #include "color/ColorUtil.h"
 #include "core/TraceScoped.h"
 #include "IMGUIApp.h"
+#include "IMGUIInput.h"
 #include "IconsLucide.h"
 #include "Panel.h"
 #include "ScopedID.h"
@@ -1021,7 +1022,7 @@ app::AppState IMGUIApp::onRunning() {
 	}
 #endif
 	ImGui_ImplSDL3_NewFrame();
-	ImGui::NewFrame();
+	beginImGuiFrame();
 
 	const bool renderUI = _renderUI->boolVal();
 	if (renderUI) {

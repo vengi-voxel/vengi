@@ -8,6 +8,7 @@ set(SRCS
 	IMGUIConsole.cpp IMGUIConsole.h
 	IMGUIEx.cpp IMGUIEx.h
 	IMGUIApp.cpp IMGUIApp.h
+	IMGUIInput.cpp IMGUIInput.h
 	IMGUIStyle.cpp IMGUIStyle.h
 	Notify.cpp Notify.h
 	Markdown.cpp Markdown.h
