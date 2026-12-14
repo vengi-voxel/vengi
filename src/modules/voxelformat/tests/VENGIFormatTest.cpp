@@ -443,6 +443,8 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 		node.setOpacity(0.4f);
 		node.setPhysicsEnabled(true);
 		node.setProperty(scenegraph::PropPhysicsFriction, 0.35f);
+		node.setProperty(scenegraph::PropPhysicsMass, 2.5f);
+		node.setProperty(scenegraph::PropPhysicsBounciness, 0.75f);
 		ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(node)));
 	}
 
@@ -457,6 +459,8 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 	EXPECT_FLOAT_EQ(0.4f, loaded->opacity());
 	EXPECT_TRUE(loaded->physicsEnabled());
 	EXPECT_FLOAT_EQ(0.35f, loaded->physicsFriction());
+	EXPECT_FLOAT_EQ(2.5f, loaded->physicsMass());
+	EXPECT_FLOAT_EQ(0.75f, loaded->physicsBounciness());
 }
 
 TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {

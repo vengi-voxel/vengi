@@ -16,6 +16,32 @@ namespace scenegraph {
 
 class PhysicsTest : public app::AbstractTest {};
 
+TEST_F(PhysicsTest, testGroundRebound) {
+	voxel::RawVolume floor(voxel::Region(0, 0, 0, 0, 0, 0));
+	floor.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+
+	Physics physics;
+	KinematicBody body;
+	body.position = math::Vec3f(0.5f, 1.3f, 0.5f);
+	body.velocity = math::Vec3f(0.0f, -8.0f, 0.0f);
+	body.restitution = 0.5f;
+	physics.update(0.05, nodes, body, 0.0f);
+	ASSERT_TRUE(body.collidedY);
+	EXPECT_FLOAT_EQ(4.0f, body.velocity.y);
+	EXPECT_FALSE(body.isGrounded());
+
+	body.velocity.y = math::epsilonf * 0.5f;
+	EXPECT_TRUE(body.isGrounded());
+
+	body.position.y = 1.005f;
+	body.velocity.y = -0.5f;
+	physics.update(0.05, nodes, body, 0.0f);
+	EXPECT_TRUE(body.isGrounded());
+	EXPECT_FLOAT_EQ(0.0f, body.velocity.y);
+}
+
 TEST_F(PhysicsTest, testGravityAndGroundCollision) {
 	// Create a scene with a ground plane
 	SceneGraph sceneGraph;

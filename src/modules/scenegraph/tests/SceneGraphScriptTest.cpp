@@ -216,7 +216,9 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 		function init()
 			if not g_scenegraph.simulationEnabled() then return end
 			local body = g_scenegraph.get()
-			body:applyImpulse(12, 0, 0)
+			assert(body:physicsMass(2) == 2)
+			assert(body:physicsMass() == 2)
+			body:applyImpulse(24, 0, 0)
 		end
 		function tick(dt, now)
 			if not g_scenegraph.simulationEnabled() then return end
@@ -379,6 +381,8 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	ASSERT_TRUE(sceneGraph.setScript(R"(
 		function init()
 			local model = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			assert(model:physicsBounciness(0.5) == 0.5)
+			assert(model:physicsBounciness() == 0.5)
 			model:applyImpulse(48, 0, 0)
 		end
 	)"));
@@ -388,8 +392,11 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 		ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 0, 0)) << sceneGraph.scriptError().c_str();
 	}
 	const float x = sceneGraph.transformForFrame(sceneGraph.node(modelId), 0).worldTranslation().x;
-	EXPECT_GT(x, 13.0f);
-	EXPECT_LT(x, 13.03f);
+	EXPECT_GT(x, 10.5f);
+	EXPECT_LT(x, 13.0f);
+	const KinematicBody *body = sceneGraph.physicsBody(modelId);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FLOAT_EQ(-24.0f, body->velocity.x);
 }
 
 TEST_F(SceneGraphScriptTest, testTickSandboxed) {

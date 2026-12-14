@@ -228,6 +228,31 @@ int simulationEnabled(lua_State *s) {
 	return 1;
 }
 
+int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min, double max) {
+	SceneGraphNode &node = getNode(s, NodeMeta);
+	if (!lua_isnoneornil(s, 2)) {
+		const double value = luaL_checknumber(s, 2);
+		luaL_argcheck(s, value >= min && value <= max, 2, "physics value is out of range");
+		if ((float)value != (node.*read)()) {
+			if (node.properties().size() >= UINT16_MAX && !node.properties().hasKey(key)) {
+				return luaL_error(s, "Node has too many properties");
+			}
+			SceneScriptNodeChanges &changes = changesFor(s, node.id());
+			changes.properties |= node.setProperty(key, (float)value);
+		}
+	}
+	lua_pushnumber(s, (node.*read)());
+	return 1;
+}
+
+int physicsMass(lua_State *s) {
+	return physicsSetting(s, PropPhysicsMass, &SceneGraphNode::physicsMass, KinematicBody::MinMass, KinematicBody::MaxMass);
+}
+
+int physicsBounciness(lua_State *s) {
+	return physicsSetting(s, PropPhysicsBounciness, &SceneGraphNode::physicsBounciness, 0.0, 1.0);
+}
+
 int applyImpulse(lua_State *s) {
 	const SceneGraphNode &node = getNode(s, NodeMeta);
 	math::Vec3f impulse;
@@ -399,7 +424,7 @@ int sceneScriptJsonHelp(lua_State *s) {
 		"get([id])","nodeIds()","data(name)","module(name)","simulationEnabled()",
 		"raycast(x0,y0,z0,x1,y1,z1[,ignoreId])"],
 		"node":["id()","name()","property(key)","setProperty(key,value)","volume()","palette()",
-		"applyImpulse(x,y,z)","physicsState()"]})json");
+		"applyImpulse(x,y,z)","physicsState()","physicsMass([value])","physicsBounciness([value])"]})json");
 	return 1;
 }
 
@@ -450,6 +475,7 @@ void registerEnvironment(lua_State *s) {
 	const luaL_Reg node[] = {{"id", nodeId}, {"name", nodeName}, {"volume", nodeVolume}, {"palette", nodePalette},
 							 {"property", nodeProperty}, {"setProperty", setNodeProperty},
 							 {"applyImpulse", applyImpulse}, {"physicsState", physicsState},
+							 {"physicsMass", physicsMass}, {"physicsBounciness", physicsBounciness},
 							 {nullptr, nullptr}};
 	clua_registerfuncs(s, node, NodeMeta);
 	const luaL_Reg volume[] = {{"voxel", volumeVoxel}, {"setVoxel", setVolumeVoxel}, {nullptr, nullptr}};

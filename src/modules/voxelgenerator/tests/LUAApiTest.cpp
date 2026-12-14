@@ -120,9 +120,18 @@ TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
 
 TEST_F(LUAApiTest, testSetPhysicsEnabled) {
 	scenegraph::SceneGraph graph;
-	run(graph, "function main(node) node:setPhysicsEnabled(true) end");
-	ASSERT_NE(nullptr, graph.firstModelNode());
-	EXPECT_TRUE(graph.firstModelNode()->physicsEnabled());
+	run(graph, R"(
+		function main(node)
+			node:setPhysicsEnabled(true)
+			assert(node:physicsMass(2.5) == 2.5)
+			assert(node:physicsBounciness(0.75) == 0.75)
+		end
+	)");
+	const scenegraph::SceneGraphNode *node = graph.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	EXPECT_TRUE(node->physicsEnabled());
+	EXPECT_FLOAT_EQ(2.5f, node->physicsMass());
+	EXPECT_FLOAT_EQ(0.75f, node->physicsBounciness());
 }
 
 TEST_F(LUAApiTest, testExecute) {

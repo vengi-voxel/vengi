@@ -242,9 +242,12 @@ function init()
 end
 ```
 
-- `node:applyImpulse(x, y, z)` adds to the active body's world-space velocity as
-  a unit-mass impulse. Each impulse and velocity component is bounded to
-  `[-128, 128]` units per second.
+- `node:applyImpulse(x, y, z)` adds the world-space impulse divided by the body's
+  mass to its velocity. Each impulse and velocity component is bounded to
+  `[-128, 128]`.
+- `node:physicsMass([value])` reads or sets the mass (default `1`, range `0.01` to `1000`).
+- `node:physicsBounciness([value])` reads or sets how much speed a body retains
+  along the blocked axis on impact (default `0`, range `0` to `1`).
 - `node:physicsState()` returns `x, y, z, vx, vy, vz, grounded` in world space
   or `nil` for a model without an active body.
 
@@ -254,7 +257,7 @@ They use gravity and ground friction and collide against the scene's static
 models and model references. Models attached to a simulated body move with it.
 Collider transforms are sampled at
 the current animation frame, including parents and pivots. Bodies are solved
-independently and stop along the blocked axis on impact.
+independently. Low-speed contacts settle without a rebound.
 
 Simulated positions are temporary and also move the model's descendants.
 Leaving simulation discards the bodies and restores the authored transforms.

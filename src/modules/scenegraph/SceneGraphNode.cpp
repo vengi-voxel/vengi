@@ -620,12 +620,24 @@ void SceneGraphNode::setPhysicsEnabled(bool enabled) {
 	setProperty(PropPhysicsEnabled, core::String(enabled ? "true" : "false"));
 }
 
-float SceneGraphNode::physicsFriction() const {
+static float physicsProperty(const SceneGraphNode &node, const char *key, double min, double max, float fallback) {
 	double value;
-	if (core::string::parseDouble(property(PropPhysicsFriction), value) && value >= 0.0 && value <= 1.0) {
+	if (core::string::parseDouble(node.property(key), value) && value >= min && value <= max) {
 		return (float)value;
 	}
-	return 1.0f - KinematicBody::DefaultFrictionDecay;
+	return fallback;
+}
+
+float SceneGraphNode::physicsFriction() const {
+	return physicsProperty(*this, PropPhysicsFriction, 0.0, 1.0, 1.0f - KinematicBody::DefaultFrictionDecay);
+}
+
+float SceneGraphNode::physicsMass() const {
+	return physicsProperty(*this, PropPhysicsMass, KinematicBody::MinMass, KinematicBody::MaxMass, KinematicBody::DefaultMass);
+}
+
+float SceneGraphNode::physicsBounciness() const {
+	return physicsProperty(*this, PropPhysicsBounciness, 0.0, 1.0, 0.0f);
 }
 
 core::String SceneGraphNode::property(const core::String &key) const {

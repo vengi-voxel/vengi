@@ -2787,6 +2787,28 @@ static int luaVoxel_scenegraphnode_setphysicsenabled(lua_State *s) {
 	return 0;
 }
 
+static int luaVoxel_physicssetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min,
+								   double max) {
+	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	luaL_argcheck(s, node.isAnyModelNode(), 1, "expected a model or model reference");
+	if (!lua_isnoneornil(s, 2)) {
+		const double value = luaL_checknumber(s, 2);
+		luaL_argcheck(s, value >= min && value <= max, 2, "physics value is out of range");
+		node.setProperty(key, (float)value);
+	}
+	lua_pushnumber(s, (node.*read)());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_physicsmass(lua_State *s) {
+	return luaVoxel_physicssetting(s, PropPhysicsMass, &SceneGraphNode::physicsMass, KinematicBody::MinMass,
+								   KinematicBody::MaxMass);
+}
+
+static int luaVoxel_scenegraphnode_physicsbounciness(lua_State *s) {
+	return luaVoxel_physicssetting(s, PropPhysicsBounciness, &SceneGraphNode::physicsBounciness, 0.0, 1.0);
+}
+
 static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *key = luaL_checkstring(s, 2);
@@ -5043,6 +5065,24 @@ static int luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_physicsmass_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "physicsMass",
+		"summary": "Get or set the mass used to convert an impulse to a change in velocity.",
+		"parameters": [{"name": "value", "type": "number", "description": "Optional mass between 0.01 and 1000. The default is 1.", "optional": true}],
+		"returns": [{"type": "number", "description": "The node's mass."}]})");
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_physicsbounciness_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "physicsBounciness",
+		"summary": "Get or set the fraction of speed reflected along the blocked axis on impact.",
+		"parameters": [{"name": "value", "type": "number", "description": "Optional bounciness between 0 and 1. The default is 0.", "optional": true}],
+		"returns": [{"type": "number", "description": "The node's bounciness."}]})");
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
@@ -5457,6 +5497,8 @@ void registerLuaBindings(lua_State *s) {
 		{"isVisible", luaVoxel_scenegraphnode_isvisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
 		{"setPhysicsEnabled", luaVoxel_scenegraphnode_setphysicsenabled, luaVoxel_scenegraphnode_setphysicsenabled_jsonhelp},
+		{"physicsMass", luaVoxel_scenegraphnode_physicsmass, luaVoxel_scenegraphnode_physicsmass_jsonhelp},
+		{"physicsBounciness", luaVoxel_scenegraphnode_physicsbounciness, luaVoxel_scenegraphnode_physicsbounciness_jsonhelp},
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"property", luaVoxel_scenegraphnode_property, luaVoxel_scenegraphnode_property_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},

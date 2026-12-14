@@ -20,6 +20,9 @@ struct ContactListener {
  */
 struct KinematicBody {
 	static constexpr float DefaultFrictionDecay = 0.01f;
+	static constexpr float DefaultMass = 1.0f;
+	static constexpr float MinMass = 0.01f;
+	static constexpr float MaxMass = 1000.0f;
 	math::Vec3f position{0.0f};
 	math::Vec3f velocity{0.0f};
 	// this should not be higher than 0.4998 - otherwise the collision detection can fail because the voxel cell would be off by one
@@ -29,14 +32,21 @@ struct KinematicBody {
 	bool collidedY = false;
 	bool collidedZ = false;
 	float frictionDecay = DefaultFrictionDecay;
+	float mass = DefaultMass;
+	float restitution = 0.0f;
 	ContactListener *contactListener = nullptr;
+
+	/** Apply a world-space impulse. Mass must be positive. */
+	void applyImpulse(const math::Vec3f &impulse) {
+		velocity += impulse / mass;
+	}
 
 	bool isColliding() const {
 		return collidedX || collidedY || collidedZ;
 	}
 
 	bool isGrounded() const {
-		return collidedY;
+		return collidedY && math::abs(velocity.y) < math::epsilonf;
 	}
 };
 

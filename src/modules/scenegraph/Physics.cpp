@@ -51,8 +51,6 @@ void Physics::binarySearch(const CollisionNodes &nodes, KinematicBody &body, int
 	// Move the body to the last known non-colliding position.
 	body.position[axisIdx] = low;
 	body.contactPoint[axisIdx] = high;
-	// Stop movement on this axis.
-	body.velocity[axisIdx] = 0.0f;
 }
 
 bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &body, const math::Vec3f &nextPos,
@@ -83,6 +81,10 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 	// A collision was detected. We need to find the exact point of collision.
 	// We use a binary search (bisection method) to find the closest non-colliding position.
 	binarySearch(nodes, body, axisIdx, curPos, targetPos);
+	// Suppress rebounds at resting contact speeds.
+	constexpr float MinBounceSpeed = 1.0f;
+	const float speed = body.velocity[axisIdx];
+	body.velocity[axisIdx] = math::abs(speed) >= MinBounceSpeed ? -speed * body.restitution : 0.0f;
 	return true;
 }
 
@@ -161,11 +163,6 @@ void Physics::applyFriction(KinematicBody &body, double deltaSeconds) const {
 
 bool Physics::tryStepUp(const CollisionNodes &nodes, KinematicBody &body, const math::Vec3f &desiredHorizontalPos) const {
 	core_trace_scoped(TryStepUp);
-	// Only allow stepping up when grounded
-	if (!body.collidedY) {
-		return false;
-	}
-
 	// Check if there's horizontal movement being attempted
 	const math::Vec2f horizontalDelta(desiredHorizontalPos.x - body.position.x, desiredHorizontalPos.z - body.position.z);
 	const float horizontalDistance = math::length(horizontalDelta);
@@ -215,6 +212,7 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 	if (nodes.empty()) {
 		return;
 	}
+	const bool wasGrounded = body.isGrounded();
 	// Apply gravity to the body.
 	body.velocity.y -= gravity * (float)deltaSeconds;
 	body.contactPoint = {0.0f, 0.0f, 0.0f};
@@ -224,12 +222,14 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 	const math::Vec3f nextPos = body.position + (body.velocity * (float)deltaSeconds);
 
 	// First, handle vertical collision (Y axis)
+	const bool falling = body.velocity.y < 0.0f;
 	const bool collidedY = checkCollisionOnAxis(nodes, body, nextPos, math::Axis::Y);
+	const bool landed = falling && collidedY && math::abs(body.velocity.y) < math::epsilonf;
 
 	bool steppedUp = false;
 	const bool hasHorizontalVelocity = math::abs(body.velocity.x) > math::epsilonf || math::abs(body.velocity.z) > math::epsilonf;
 
-	if (collidedY && hasHorizontalVelocity) {
+	if (wasGrounded && landed && hasHorizontalVelocity) {
 		math::Vec3f testPos = body.position;
 		testPos.x = nextPos.x;
 		testPos.z = nextPos.z;
@@ -256,7 +256,7 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 		}
 	}
 
-	if (body.collidedY && collidedY && body.velocity.y <= math::epsilonf && (!collidedX || !collidedZ)) {
+	if (wasGrounded && landed && (!collidedX || !collidedZ)) {
 		applyFriction(body, deltaSeconds);
 	}
 	body.collidedX = collidedX;

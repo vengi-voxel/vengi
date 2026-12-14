@@ -95,7 +95,9 @@ bool SceneGraph::applyImpulse(int nodeId, const math::Vec3f &impulse) {
 		!math::all(math::lessThanEqual(math::abs(impulse), speedLimit))) {
 		return false;
 	}
-	body->value.velocity = math::clamp(body->value.velocity + impulse, -speedLimit, speedLimit);
+	body->value.mass = node(nodeId).physicsMass();
+	body->value.applyImpulse(impulse);
+	body->value.velocity = math::clamp(body->value.velocity, -speedLimit, speedLimit);
 	return true;
 }
 
@@ -169,7 +171,10 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 		--remainingWork;
 		next.push_back(entry->value);
 		KinematicBody &body = next.back();
-		body.frictionDecay = 1.0f - node(entry->key).physicsFriction();
+		const SceneGraphNode &model = node(entry->key);
+		body.mass = model.physicsMass();
+		body.frictionDecay = 1.0f - model.physicsFriction();
+		body.restitution = model.physicsBounciness();
 		if (!stepBody(body, colliders, dt, remainingWork)) {
 			return false;
 		}

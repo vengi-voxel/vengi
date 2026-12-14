@@ -440,6 +440,17 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsEnabled, physicsEnabled ? "true" : "false");
 		}
 		if (physicsEnabled) {
+			float mass = node.physicsMass();
+			if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
+								 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsMass, core::string::toString(mass));
+			}
+			ImGui::TooltipTextUnformatted(_("Heavier bodies gain less speed from the same impulse"));
+			float bounciness = node.physicsBounciness();
+			if (ImGui::SliderFloat(_("Bounciness"), &bounciness, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBounciness, core::string::toString(bounciness));
+			}
+			ImGui::TooltipTextUnformatted(_("Fraction of impact speed reflected along the blocked axis"));
 			float friction = node.physicsFriction();
 			if (ImGui::SliderFloat(_("Ground friction"), &friction, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
 				_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsFriction, core::string::toString(friction));

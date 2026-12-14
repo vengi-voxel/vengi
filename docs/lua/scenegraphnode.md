@@ -30,6 +30,8 @@
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
 | `palette()` | Get the palette of the node. |
 | `parent()` | Get the parent node UUID. |
+| `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
 | `pivot()` | Get the normalized pivot point of the node. |
 | `property(key)` | Get a custom property from the node. |
 | `region()` | Get the region of the model node. |
@@ -328,6 +330,38 @@ Get the parent node UUID.
 | Type | Description |
 | ---- | ----------- |
 | `string` | The parent node UUID, or empty if the node has no parent. |
+
+### physicsBounciness
+
+Get or set the fraction of speed reflected along the blocked axis on impact.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Optional bounciness between 0 and 1. The default is 0. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | The node's bounciness. |
+
+### physicsMass
+
+Get or set the mass used to convert an impulse to a change in velocity.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Optional mass between 0.01 and 1000. The default is 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | The node's mass. |
 
 ### pivot
 

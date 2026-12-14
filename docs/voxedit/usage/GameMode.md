@@ -8,7 +8,10 @@ The **Game mode** panel has two independent controls.
   impulses during [scene simulation](../../LUAScript.md#scene-simulation).
   Set **Ground friction** on a physics-enabled model to control how quickly it
   slows down on the ground. `0` keeps horizontal speed and `1` stops it on
-  sustained ground contact.
+  sustained ground contact. **Mass** controls the change in speed from an
+  impulse. **Bounciness** controls how much speed the body retains along the
+  blocked axis after a collision. `0` stops it and `1` reflects the full speed
+  along that axis for impacts above the low-speed cutoff.
 - **First-person controls** switches the active viewport to an eye camera and
   enables player collision and gravity. The settings below it control movement,
   jumping, and body size. You can still place voxels in [edit mode](SceneAndEditMode.md).
