@@ -18,6 +18,13 @@
 
 namespace voxedit {
 
+static void copyPropertyOnRightClick(const core::String &value) {
+	if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+		ImGui::SetClipboardText(value.c_str());
+	}
+	ImGui::TooltipTextUnformatted(_("Right-click to copy the value to the clipboard"));
+}
+
 bool NodePropertiesPanel::init() {
 	return true;
 }
@@ -96,7 +103,10 @@ void NodePropertiesPanel::update(const char *id, command::CommandExecutionListen
 			ImGui::TableNextColumn();
 			ImGui::SetNextItemWidth(-1);
 			const core::String &uuidStr = node.uuid().str();
-			ImGui::TextUnformatted(uuidStr.c_str());
+			if (ImGui::Selectable(uuidStr.c_str())) {
+				ImGui::SetClipboardText(uuidStr.c_str());
+			}
+			ImGui::TooltipTextUnformatted(_("Click to copy the UUID to the clipboard"));
 
 			ImGui::TableNextRow();
 			ImGui::TableNextColumn();
@@ -107,6 +117,7 @@ void NodePropertiesPanel::update(const char *id, command::CommandExecutionListen
 			if (ImGui::Selectable(node.name().c_str())) {
 				command::executeCommands("toggle ve_popuprenamenode", &listener);
 			}
+			copyPropertyOnRightClick(node.name());
 
 			ImGuiListClipper clipper;
 			clipper.Begin(node.properties().size());
@@ -142,6 +153,7 @@ void NodePropertiesPanel::update(const char *id, command::CommandExecutionListen
 							}
 						}
 					}
+					copyPropertyOnRightClick(entry->value);
 					ImGui::TableNextColumn();
 					if (ImGui::Button(ICON_LC_X)) {
 						deleteKey = entry->key;
