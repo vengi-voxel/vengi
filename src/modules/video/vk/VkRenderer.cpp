@@ -222,9 +222,6 @@ struct VkState : public RendererState {
 	PFN_vkGetAccelerationStructureDeviceAddressKHR pfnGetAccelerationStructureDeviceAddressKHR = nullptr;
 	PFN_vkCmdBuildAccelerationStructuresKHR pfnCmdBuildAccelerationStructuresKHR = nullptr;
 	SDL_Window *window = nullptr;
-	int windowWidth = 0;
-	int windowHeight = 0;
-	float scaleFactor = 1.0f;
 	uint32_t graphicsQueueFamily = UINT32_MAX;
 	uint32_t presentQueueFamily = UINT32_MAX;
 
@@ -249,6 +246,7 @@ struct VkState : public RendererState {
 	VkSwapchainKHR swapchain = VK_NULL_HANDLE;
 	VkFormat swapchainFormat = (VkFormat)0;
 	VkExtent2D swapchainExtent = {0, 0};
+	VkExtent2D swapchainWindowExtent = {0, 0};
 	uint32_t swapchainImageCount = 0;
 	uint32_t swapchainMinImageCount = 0;
 	VkImage *swapchainImages = nullptr;
@@ -1256,6 +1254,7 @@ static bool createSwapchain(VkState &s) {
 
 	s.currentFrame = 0;
 	s.frameAcquired = false;
+	s.swapchainWindowExtent = {(uint32_t)s.windowWidth, (uint32_t)s.windowHeight};
 	Log::info("Swapchain created: %ux%u, %u images, format=%d, presentMode=%u", extent.width, extent.height,
 			  s.swapchainImageCount, (int)chosenFormat.format, chosenPresentModeRaw);
 	return true;
@@ -3874,12 +3873,11 @@ void _priv::VkRenderer::syncPendingState() {
 		return;
 	}
 
-	// Generic renderer::resize() updates rendererState().windowWidth/windowHeight.
-	// Recreate swapchain lazily here when dimensions changed.
+	// The surface may choose an extent different from the last window size.
 	const uint32_t desiredW = (uint32_t)s.windowWidth;
 	const uint32_t desiredH = (uint32_t)s.windowHeight;
 	if (desiredW != 0u && desiredH != 0u &&
-		(s.swapchainExtent.width != desiredW || s.swapchainExtent.height != desiredH)) {
+		(s.swapchainWindowExtent.width != desiredW || s.swapchainWindowExtent.height != desiredH)) {
 		_priv::destroySwapchainResources(s, false);
 		if (!_priv::createSwapchain(s)) {
 			Log::error("Failed to recreate swapchain in syncPendingState");
