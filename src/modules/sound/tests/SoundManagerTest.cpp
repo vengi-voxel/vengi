@@ -8,6 +8,45 @@ namespace sound {
 
 class SoundManagerTest : public app::AbstractTest {};
 
+TEST_F(SoundManagerTest, testStereoWaveform) {
+	const uint8_t wav[] = {
+		'R', 'I', 'F', 'F', 44, 0, 0, 0, 'W', 'A', 'V', 'E',
+		'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0, 64, 31, 0, 0, 0, 125, 0, 0, 4, 0, 16, 0,
+		'd', 'a', 't', 'a', 8, 0, 0, 0, 0, 64, 0, 192, 0, 224, 0, 32
+	};
+	Waveform waveform;
+	ASSERT_TRUE(buildWaveform(wav, sizeof(wav), waveform));
+	EXPECT_EQ(2, waveform.channelCount);
+	EXPECT_EQ(8000, waveform.sampleRate);
+	EXPECT_DOUBLE_EQ(2.0 / 8000.0, waveform.duration);
+	ASSERT_EQ(2u, waveform.channels[0].size());
+	ASSERT_EQ(2u, waveform.channels[1].size());
+	EXPECT_FLOAT_EQ(0.5f, waveform.channels[0][0].maximum);
+	EXPECT_FLOAT_EQ(-0.25f, waveform.channels[0][1].minimum);
+	EXPECT_FLOAT_EQ(-0.5f, waveform.channels[1][0].minimum);
+	EXPECT_FLOAT_EQ(0.25f, waveform.channels[1][1].maximum);
+
+	EXPECT_FALSE(buildWaveform("OggS", 4, waveform));
+	EXPECT_EQ(0, waveform.channelCount);
+	EXPECT_TRUE(waveform.channels[0].empty());
+	EXPECT_TRUE(waveform.channels[1].empty());
+}
+
+TEST_F(SoundManagerTest, testVorbisWaveform) {
+	const io::FilePtr file = _testApp->filesystem()->open("sound-tone.ogg");
+	const long length = file->length();
+	ASSERT_GT(length, 0);
+	core::Buffer<uint8_t> bytes((size_t)length);
+	ASSERT_EQ(length, file->read(bytes.data(), (int)length));
+	Waveform waveform;
+	ASSERT_TRUE(buildWaveform(bytes.data(), bytes.size(), waveform));
+	EXPECT_EQ(1, waveform.channelCount);
+	EXPECT_EQ(8000, waveform.sampleRate);
+	EXPECT_DOUBLE_EQ(0.1, waveform.duration);
+	EXPECT_EQ(512u, waveform.channels[0].size());
+	EXPECT_TRUE(waveform.channels[1].empty());
+}
+
 TEST_F(SoundManagerTest, testEmbeddedPlayback) {
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 	SoundManager manager;

@@ -8,6 +8,7 @@
 #include "core/String.h"
 #include "core/Var.h"
 #include "core/collection/DynamicArray.h"
+#include "core/collection/Buffer.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_version.h>
 
@@ -19,6 +20,21 @@ struct SoundData;
  * @brief Opaque handle to a loaded sound
  */
 using SoundHandle = void *;
+
+struct WaveformPeak {
+	float minimum;
+	float maximum;
+};
+
+struct Waveform {
+	core::Buffer<WaveformPeak> channels[2];
+	int channelCount = 0;
+	int sampleRate = 0;
+	double duration = 0.0;
+};
+
+/** Decode a clip for display without opening an audio device. */
+bool buildWaveform(const void *bytes, size_t size, Waveform &waveform);
 
 /**
  * @brief Simple sound manager for playing WAV files and embedded Ogg Vorbis sounds.

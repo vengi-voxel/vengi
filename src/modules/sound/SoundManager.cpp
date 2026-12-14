@@ -209,19 +209,76 @@ static bool decodeVorbis(SoundData &data, const uint8_t *bytes, int size) {
 	return true;
 }
 
+static bool decodeEmbeddedSound(const void *bytes, size_t size, SoundData &data) {
+	if (!bytes || size < 4 || size > 8 * 1024 * 1024) {
+		return false;
+	}
+	bool loaded;
+	if (SDL_memcmp(bytes, "OggS", 4) == 0) {
+		loaded = decodeVorbis(data, (const uint8_t *)bytes, (int)size);
+	} else {
+		SDL_IOStream *stream = SDL_IOFromConstMem(bytes, size);
+		loaded = stream && SDL_LoadWAV_IO(stream, true, &data.spec, &data.buffer, &data.length);
+	}
+	if (!loaded || data.spec.channels <= 0 || data.spec.freq <= 0 ||
+		data.length == 0 || data.length > 16 * 1024 * 1024) {
+		SDL_free(data.buffer);
+		data.buffer = nullptr;
+		return false;
+	}
+	return true;
+}
+
+bool buildWaveform(const void *bytes, size_t size, Waveform &waveform) {
+	waveform = {};
+	SoundData data;
+	if (!decodeEmbeddedSound(bytes, size, data)) {
+		return false;
+	}
+	const SDL_AudioSpec format = {SDL_AUDIO_F32, SDL_min(data.spec.channels, 2), data.spec.freq};
+	uint8_t *pcm = nullptr;
+	int length = 0;
+	const bool converted = SDL_ConvertAudioSamples(&data.spec, data.buffer, (int)data.length, &format, &pcm, &length);
+	SDL_free(data.buffer);
+	if (!converted) {
+		return false;
+	}
+	const int frames = length / (format.channels * (int)sizeof(float));
+	if (frames == 0) {
+		SDL_free(pcm);
+		return false;
+	}
+	const float *samples = (const float *)pcm;
+	const int bins = SDL_min(frames, 512);
+	for (int channel = 0; channel < format.channels; ++channel) {
+		auto &peaks = waveform.channels[channel];
+		peaks.resize(bins);
+		for (int bin = 0; bin < bins; ++bin) {
+			WaveformPeak &peak = peaks[bin];
+			peak = {1.0f, -1.0f};
+			const int first = (int)((int64_t)bin * frames / bins);
+			const int end = (int)((int64_t)(bin + 1) * frames / bins);
+			for (int frame = first; frame < end; ++frame) {
+				const float sample = samples[frame * format.channels + channel];
+				const float amplitude = SDL_isnanf(sample) ? 0.0f : SDL_clamp(sample, -1.0f, 1.0f);
+				peak.minimum = SDL_min(peak.minimum, amplitude);
+				peak.maximum = SDL_max(peak.maximum, amplitude);
+			}
+		}
+	}
+	SDL_free(pcm);
+	waveform.channelCount = format.channels;
+	waveform.sampleRate = format.freq;
+	waveform.duration = (double)frames / format.freq;
+	return true;
+}
+
 SoundHandle SoundManager::loadSound(const void *bytes, size_t size) {
-	if (!bytes || size < 4 || size > 8 * 1024 * 1024 || !_enabled->boolVal() || !ensureDevice()) {
+	if (!_enabled->boolVal()) {
 		return nullptr;
 	}
 	SoundData *data = new SoundData();
-	bool loaded;
-	if (SDL_memcmp(bytes, "OggS", 4) == 0) {
-		loaded = decodeVorbis(*data, (const uint8_t *)bytes, (int)size);
-	} else {
-		SDL_IOStream *stream = SDL_IOFromConstMem(bytes, size);
-		loaded = stream && SDL_LoadWAV_IO(stream, true, &data->spec, &data->buffer, &data->length);
-	}
-	if (!loaded || data->length == 0 || data->length > 16 * 1024 * 1024) {
+	if (!decodeEmbeddedSound(bytes, size, *data) || !ensureDevice()) {
 		SDL_free(data->buffer);
 		delete data;
 		return nullptr;
