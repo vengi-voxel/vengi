@@ -243,7 +243,7 @@ int embeddedData(lua_State *s) {
 		return luaL_error(s, "Scene script query budget exceeded");
 	}
 	const auto &properties = node->properties();
-	const auto entry = properties.find("mimetype");
+	const auto entry = properties.find(scenegraph::PropMimetype);
 	const core::String &mime = entry != properties.end() ? entry->value : core::String::Empty;
 	lua_pushlstring(s, size > 0 ? (const char *)blob->data() : "", size);
 	lua_pushlstring(s, mime.c_str(), mime.size());

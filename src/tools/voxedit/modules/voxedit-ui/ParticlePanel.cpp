@@ -415,7 +415,7 @@ void ParticlePanel::spriteFiles() {
 					name = core::String::format("%s %d.png", basename.c_str(), suffix);
 				}
 				image.setName(name);
-				image.setProperty("mimetype", pngFormat[0].mimeType());
+				image.setProperty(scenegraph::PropMimetype, pngFormat[0].mimeType());
 				image.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
 				memento::ScopedMementoGroup group(_sceneMgr->mementoHandler(), "Import particle sprite");
 				const int id = _sceneMgr->moveNodeToSceneGraph(image, scene.root().id());

@@ -183,7 +183,7 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 				name = core::String::format("%s %d", baseName, suffix);
 			}
 			data.setName(name);
-			data.setProperty("mimetype", "application/octet-stream");
+			data.setProperty(scenegraph::PropMimetype, "application/octet-stream");
 			const int added = _sceneMgr->moveNodeToSceneGraph(data, sceneGraph.root().id());
 			if (added != InvalidNodeId) {
 				_sceneMgr->nodeActivate(sceneGraph.uuid(added));
@@ -252,9 +252,9 @@ void SceneGraphPanel::importData() {
 		}
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
 		node.setName(name);
-		node.setProperty("mimetype", format ? format->mimeType() : "application/octet-stream");
+		node.setProperty(scenegraph::PropMimetype, format ? format->mimeType() : "application/octet-stream");
 		if (lua) {
-			node.setProperty("role", "scene-module");
+			node.setProperty(scenegraph::PropRole, "scene-module");
 		}
 		node.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
 		const int id = _sceneMgr->moveNodeToSceneGraph(node, graph.root().id());

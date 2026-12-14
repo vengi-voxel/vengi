@@ -997,19 +997,26 @@ core::DynamicArray<ColorHistogramEntry> SceneGraphNode::colorHistogram(bool incl
 	return result;
 }
 
+bool SceneGraphNode::isSceneScript() const {
+	if (!isLuaDataNode()) {
+		return false;
+	}
+	return property(scenegraph::PropRole) == "scene-script";
+}
+
 bool SceneGraphNode::isLuaDataNode() const {
 	if (!isDataNode()) {
 		return false;
 	}
-	const auto mime = _properties.find("mimetype");
-	return mime != _properties.end() && mime->value == io::format::lua()->mimeType();
+	const auto iter = _properties.find(scenegraph::PropMimetype);
+	return iter != _properties.end() && iter->value == io::format::lua()->mimeType();
 }
 
 const io::FormatDescription *SceneGraphNode::imageDataFormat() const {
 	if (!isDataNode()) {
 		return nullptr;
 	}
-	const core::String &mime = property("mimetype");
+	const core::String &mime = property(scenegraph::PropMimetype);
 	for (const io::FormatDescription *format = io::format::images(); format->valid(); ++format) {
 		if (mime == format->mimetype) {
 			return format;
@@ -1022,7 +1029,7 @@ const io::FormatDescription *SceneGraphNode::audioDataFormat() const {
 	if (!isDataNode()) {
 		return nullptr;
 	}
-	const core::String &mime = property("mimetype");
+	const core::String &mime = property(scenegraph::PropMimetype);
 	for (const io::FormatDescription *format = io::format::audio(); format->valid(); ++format) {
 		if (mime == format->mimetype) {
 			return format;
@@ -1058,7 +1065,7 @@ bool SceneGraphNode::audioLoop() const {
 }
 
 bool SceneGraphNode::isSceneScriptModule() const {
-	return hasBlobData() && isLuaDataNode() && property("role") == "scene-module";
+	return hasBlobData() && isLuaDataNode() && property(scenegraph::PropRole) == "scene-module";
 }
 
 bool SceneGraphNode::setBlobData(const void *bytes, size_t size) {

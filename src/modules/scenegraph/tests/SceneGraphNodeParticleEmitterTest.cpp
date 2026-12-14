@@ -74,7 +74,7 @@ TEST_F(SceneGraphNodeParticleEmitterTest, testSpriteReferencesFollowSceneCopies)
 	SceneGraph source;
 	SceneGraphNode data(SceneGraphNodeType::Data);
 	data.setName("sprite");
-	data.setProperty("mimetype", io::format::png().mimeType());
+	data.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(data.setBlobData("abc", 3));
 	const int dataId = source.emplace(core::move(data));
 	ASSERT_NE(InvalidNodeId, dataId);

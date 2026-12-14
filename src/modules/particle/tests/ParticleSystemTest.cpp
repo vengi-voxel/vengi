@@ -28,12 +28,12 @@ TEST_F(ParticleSystemTest, testEmitterLayersUseSceneImagesAndSeeReplacement) {
 	ASSERT_TRUE(image::Image::writePNG(redPNG, red, 1, 1, 4));
 	ASSERT_TRUE(image::Image::writePNG(bluePNG, blue, 1, 1, 4));
 	scenegraph::SceneGraphNode redImage(scenegraph::SceneGraphNodeType::Data);
-	redImage.setProperty("mimetype", io::format::png().mimeType());
+	redImage.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(redImage.setBlobData(redPNG.getBuffer(), redPNG.size()));
 	const int redId = scene.emplace(core::move(redImage));
 	ASSERT_NE(InvalidNodeId, redId);
 	scenegraph::SceneGraphNode blueImage(scenegraph::SceneGraphNodeType::Data);
-	blueImage.setProperty("mimetype", io::format::png().mimeType());
+	blueImage.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(blueImage.setBlobData(bluePNG.getBuffer(), bluePNG.size()));
 	const int blueId = scene.emplace(core::move(blueImage));
 	ASSERT_NE(InvalidNodeId, blueId);
@@ -89,7 +89,7 @@ TEST_F(ParticleSystemTest, testPreviewsWithWorldTransformsAndRestartsDeterminist
 	scenegraph::BlobData bytes(png.size());
 	ASSERT_EQ((int)bytes.size(), png.read(bytes.data(), bytes.size()));
 	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
-	sprite.setProperty("mimetype", io::format::png().mimeType());
+	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData(bytes.data(), bytes.size()));
 	const int spriteId = scene.emplace(core::move(sprite));
 	ASSERT_NE(InvalidNodeId, spriteId);

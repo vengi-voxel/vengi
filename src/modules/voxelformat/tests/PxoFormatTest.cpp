@@ -105,7 +105,7 @@ TEST_F(PxoFormatTest, testLoadVoxeloramaDepth) {
 			ASSERT_TRUE(jsonStream->writeString(root.dump(1), false));
 		}
 		{
-			core::ScopedPtr<io::SeekableWriteStream> mimeStream(zipArchive.writeStream("mimetype"));
+			core::ScopedPtr<io::SeekableWriteStream> mimeStream(zipArchive.writeStream(scenegraph::PropMimetype));
 			ASSERT_TRUE(mimeStream);
 			ASSERT_TRUE(mimeStream->writeString("application/x-pixelorama", false));
 		}

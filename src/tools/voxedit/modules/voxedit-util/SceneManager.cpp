@@ -7889,12 +7889,12 @@ bool SceneManager::nodeSetImageData(const core::UUID &nodeUUID, const io::Format
 	}
 	const auto &currentBlob = node->blobData();
 	const core::String mime = format.mimeType();
-	if (node->property("mimetype") == mime && currentBlob && currentBlob->size() == blobData->size() &&
+	if (node->property(scenegraph::PropMimetype) == mime && currentBlob && currentBlob->size() == blobData->size() &&
 		core_memcmp(currentBlob->data(), blobData->data(), blobData->size()) == 0) {
 		return true;
 	}
 	auto properties = node->properties();
-	properties.put("mimetype", mime);
+	properties.put(scenegraph::PropMimetype, mime);
 	nodeReplaceProperties(*node, properties, blobData);
 	return true;
 }

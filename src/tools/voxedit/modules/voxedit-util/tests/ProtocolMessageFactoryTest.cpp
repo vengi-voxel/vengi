@@ -420,7 +420,7 @@ TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessage) {
 TEST_F(ProtocolMessageFactoryTest, testDataNodeMessages) {
 	memento::MementoState state = createTestMementoState();
 	state.nodeType = scenegraph::SceneGraphNodeType::Data;
-	state.properties.put("mimetype", io::format::lua()->mimeType());
+	state.properties.put(scenegraph::PropMimetype, io::format::lua()->mimeType());
 	const scenegraph::BlobData bytes = {'-', '-', ' ', 'x'};
 	state.blobData = core::make_shared<scenegraph::BlobData>(bytes);
 	state.data = {};

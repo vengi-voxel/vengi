@@ -125,6 +125,7 @@ public:
 	bool isPointNode() const;
 	bool isDataNode() const;
 	bool isLuaDataNode() const;
+	bool isSceneScript() const;
 	const io::FormatDescription *imageDataFormat() const;
 	const io::FormatDescription *audioDataFormat() const;
 	float audioRange() const;

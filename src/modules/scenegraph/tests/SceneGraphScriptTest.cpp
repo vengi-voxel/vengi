@@ -31,8 +31,8 @@ protected:
 				const char *role) {
 		SceneGraphNode node(SceneGraphNodeType::Data);
 		node.setName(name);
-		node.setProperty("mimetype", mime);
-		node.setProperty("role", role);
+		node.setProperty(scenegraph::PropMimetype, mime);
+		node.setProperty(scenegraph::PropRole, role);
 		if (!node.setBlobData(bytes.c_str(), bytes.size())) {
 			return InvalidNodeId;
 		}
@@ -51,7 +51,7 @@ TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	EXPECT_EQ(src, sceneGraph.script());
 	ASSERT_NE(nullptr, sceneGraph.scriptNode());
 	EXPECT_TRUE(sceneGraph.scriptNode()->isDataNode());
-	EXPECT_EQ(io::format::lua()->mimeType(), sceneGraph.scriptNode()->property("mimetype"));
+	EXPECT_EQ(io::format::lua()->mimeType(), sceneGraph.scriptNode()->property(scenegraph::PropMimetype));
 	EXPECT_FALSE(sceneGraph.root().hasBlobData());
 
 	sceneGraph.clearScript();
@@ -222,7 +222,7 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	const char config[] = {'a', '\0', 'b'};
 	SceneGraphNode settings(SceneGraphNodeType::Data);
 	settings.setName("settings");
-	settings.setProperty("mimetype", "application/octet-stream");
+	settings.setProperty(scenegraph::PropMimetype, "application/octet-stream");
 	ASSERT_TRUE(settings.setBlobData(config, sizeof(config)));
 	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(settings)));
 	ASSERT_NE(InvalidNodeId, addData(graph, "cooldowns", luaMime, R"(

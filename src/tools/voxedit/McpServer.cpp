@@ -524,7 +524,7 @@ bool McpServer::sendToolImageResult(const json::Json &id, const core::String &pn
 	json::Json imageContent = json::Json::object();
 	imageContent.set("type", "image");
 	imageContent.set("data", pngBase64.c_str());
-	imageContent.set("mimeType", mimeType.c_str());
+	imageContent.set(scenegraph::PropMimetype, mimeType.c_str());
 	contentArr.push(imageContent);
 	result.set("content", contentArr);
 	if (isError) {

@@ -91,7 +91,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
-	sprite.setProperty("mimetype", io::format::png().mimeType());
+	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData("image data", 10));
 	const int spriteId = scene.emplace(core::move(sprite));
 	ASSERT_NE(InvalidNodeId, spriteId);
@@ -473,8 +473,8 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 	}
 	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
 	module.setName("colors");
-	module.setProperty("mimetype", io::format::lua()->mimeType());
-	module.setProperty("role", "scene-module");
+	module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
+	module.setProperty(scenegraph::PropRole, "scene-module");
 	const core::String moduleSource = "return { 11, 22, 33 }";
 	ASSERT_TRUE(module.setBlobData(moduleSource.c_str(), moduleSource.size()));
 	ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(module)));
@@ -508,7 +508,7 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	scenegraph::SceneGraph graph;
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
-	node.setProperty("mimetype", io::format::audio()[0].mimeType());
+	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setProperty(scenegraph::PropAudioRange, 128.0f);
 	node.setProperty(scenegraph::PropAudioVolume, 0.5f);
 	node.setProperty(scenegraph::PropAudioPitch, 1.25f);

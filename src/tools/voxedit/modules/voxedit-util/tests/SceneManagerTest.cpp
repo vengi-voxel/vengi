@@ -3980,7 +3980,7 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
 
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
-	node.setProperty("mimetype", io::format::audio()[0].mimeType());
+	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setBlobData(blob);
 	const core::UUID uuid = node.uuid();
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));

@@ -2145,9 +2145,9 @@ static int luaVoxel_scenegraph_add_data(lua_State *s) {
 	{
 		SceneGraphNode node(SceneGraphNodeType::Data);
 		node.setName(name);
-		node.setProperty("mimetype", mime);
+		node.setProperty(scenegraph::PropMimetype, mime);
 		if (*role) {
-			node.setProperty("role", role);
+			node.setProperty(scenegraph::PropRole, role);
 		}
 		if (node.setBlobData(bytes, size)) {
 			id = graph.emplace(core::move(node), 0);

@@ -33,7 +33,7 @@ void ModelAssetPanel::registerImageUITests(ImGuiTestEngine *engine, const char *
 		util::ScopedVarChange showAssets(cfg::VoxEditShowAssets, "true");
 		scenegraph::SceneGraphNode target(scenegraph::SceneGraphNodeType::Data);
 		target.setName("image drop target");
-		target.setProperty("mimetype", io::format::png().mimeType());
+		target.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		const uint8_t originalPixel[] = {200, 21, 33, 255};
 		io::BufferedReadWriteStream original;
 		IM_CHECK(image::Image::writePNG(original, originalPixel, 1, 1, 4));

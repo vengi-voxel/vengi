@@ -1111,9 +1111,10 @@ bool GLTFFormat::importSkins(const cgltf_data *data, const core::String &filenam
 				if (id == parent || id == InvalidNodeId) {
 					return false;
 				}
-				sceneGraph.node(id).setProperty("role", "skin-part");
-				sceneGraph.node(id).setProperty("skin.mode", "rigid");
-				sceneGraph.node(id).setProperty("skin.joint", skin.joints[ji]->name ? skin.joints[ji]->name : "joint");
+				scenegraph::SceneGraphNode &vnode = sceneGraph.node(id);
+				vnode.setProperty(scenegraph::PropRole, "skin-part");
+				vnode.setProperty("skin.mode", "rigid");
+				vnode.setProperty("skin.joint", skin.joints[ji]->name ? skin.joints[ji]->name : "joint");
 				applyVengiNodeProperties(source.extensions, source.extensions_count, sceneGraph.node(id));
 			}
 		}

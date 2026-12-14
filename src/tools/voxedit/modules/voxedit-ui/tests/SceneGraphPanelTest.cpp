@@ -9,6 +9,7 @@
 #include "io/BufferedReadWriteStream.h"
 #include "io/Filesystem.h"
 #include "io/FormatDescription.h"
+#include "scenegraph/SceneGraphNodeProperties.h"
 #include "util/VarUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -43,14 +44,14 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(!image::loadImageLimited("preview.png", png.getBuffer(), (int)png.size(), 1));
 		scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
 		sprite.setName("test sprite");
-		sprite.setProperty("mimetype", io::format::png().mimeType());
+		sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		IM_CHECK(sprite.setBlobData(png.getBuffer(), png.size()));
 		const int nodeId = _sceneMgr->moveNodeToSceneGraph(sprite, 0);
 		IM_CHECK_NE(nodeId, InvalidNodeId);
 		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
 		scenegraph::SceneGraphNode copySource(scenegraph::SceneGraphNodeType::Data);
 		copySource.setName("copy source");
-		copySource.setProperty("mimetype", io::format::png().mimeType());
+		copySource.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		io::BufferedReadWriteStream square;
 		IM_CHECK(image::Image::writePNG(square, pixels, 1, 1, 4));
 		IM_CHECK(copySource.setBlobData(square.getBuffer(), square.size()));
@@ -93,7 +94,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 		scenegraph::SceneGraphNode clip(scenegraph::SceneGraphNodeType::Data);
 		clip.setName("test audio");
-		clip.setProperty("mimetype", io::format::audio()[0].mimeType());
+		clip.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 		clip.setBlobData(blob);
 		const core::UUID uuid = clip.uuid();
 		IM_CHECK_NE(_sceneMgr->moveNodeToSceneGraph(clip, 0), InvalidNodeId);
@@ -161,8 +162,8 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
 		scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
 		module.setName("test module");
-		module.setProperty("mimetype", io::format::lua()->mimeType());
-		module.setProperty("role", "scene-module");
+		module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
+		module.setProperty(scenegraph::PropRole, "scene-module");
 		const core::String source = "return {}";
 		IM_CHECK(module.setBlobData(source.c_str(), source.size()));
 		const int nodeId = _sceneMgr->moveNodeToSceneGraph(module, 0);

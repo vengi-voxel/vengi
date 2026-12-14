@@ -836,7 +836,7 @@ bool PxoFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core:
 			}
 		}
 		{
-			core::ScopedPtr<io::SeekableWriteStream> mimeStream(zipArchive.writeStream("mimetype"));
+			core::ScopedPtr<io::SeekableWriteStream> mimeStream(zipArchive.writeStream(scenegraph::PropMimetype));
 			if (!mimeStream || !mimeStream->writeString("application/x-pixelorama", false)) {
 				Log::error("Failed to write mimetype");
 				return false;

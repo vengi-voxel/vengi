@@ -127,8 +127,8 @@ TEST_F(ClientTest, testSceneScriptSyncsHostEditsAndUndo) {
 	ASSERT_TRUE(peer.init());
 	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
 	module.setName("colors");
-	module.setProperty("mimetype", io::format::lua()->mimeType());
-	module.setProperty("role", "scene-module");
+	module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
+	module.setProperty(scenegraph::PropRole, "scene-module");
 	const core::String moduleSource = "return { 23, 45, 67 }";
 	ASSERT_TRUE(module.setBlobData(moduleSource.c_str(), moduleSource.size()));
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(module));
@@ -185,7 +185,7 @@ TEST_F(ClientTest, testSharedParticleSpriteSyncsWithUndo) {
 	ASSERT_TRUE(waitFor(peer, [&] { return peer.sceneGraph().root().uuid() == _sceneMgr->sceneGraph().root().uuid(); }));
 
 	scenegraph::SceneGraphNode image(scenegraph::SceneGraphNodeType::Data);
-	image.setProperty("mimetype", io::format::png().mimeType());
+	image.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(image.setBlobData("old", 3));
 	const core::UUID imageUUID = image.uuid();
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(image, 0));

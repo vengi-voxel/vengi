@@ -109,8 +109,8 @@ TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
 	const auto *module = graph.rootDataNode("rules");
 	ASSERT_NE(nullptr, module);
 	EXPECT_TRUE(module->isDataNode());
-	EXPECT_EQ("scene-module", module->property("role"));
-	EXPECT_EQ(luaMime, module->property("mimetype"));
+	EXPECT_EQ("scene-module", module->property(scenegraph::PropRole));
+	EXPECT_EQ(luaMime, module->property(scenegraph::PropMimetype));
 	const auto *asset = graph.rootDataNode("asset");
 	ASSERT_NE(nullptr, asset);
 	ASSERT_TRUE(asset->hasBlobData());

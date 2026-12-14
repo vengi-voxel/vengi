@@ -7,10 +7,12 @@
 #include "core/Pair.h"
 #include "core/ScopedPtr.h"
 #include "core/collection/DynamicArray.h"
+#include "io/FormatDescription.h"
 #include "math/tests/TestMathHelper.h"
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -956,18 +958,18 @@ TEST_F(MementoHandlerTest, testImageDataUndoRedo) {
 
 	const uint8_t bytes1[] = {1, 2, 3};
 	ASSERT_TRUE(node.setBlobData(bytes1, sizeof(bytes1)));
-	node.setProperty("mimetype", "image/png");
+	node.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(2, (int)_mementoHandler.stateSize());
 
 	const uint8_t bytes2[] = {4, 5, 6, 7};
 	ASSERT_TRUE(node.setBlobData(bytes2, sizeof(bytes2)));
-	node.setProperty("mimetype", "image/jpeg");
+	node.setProperty(scenegraph::PropMimetype, "image/jpeg");
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(3, (int)_mementoHandler.stateSize());
 
 	node.clearBlobData();
-	node.setProperty("mimetype", "");
+	node.setProperty(scenegraph::PropMimetype, "");
 	_mementoHandler.markNodePropertyChange(_sceneGraph, node);
 	EXPECT_EQ(4, (int)_mementoHandler.stateSize());
 
@@ -976,14 +978,14 @@ TEST_F(MementoHandlerTest, testImageDataUndoRedo) {
 	ASSERT_TRUE((bool)undoClear.blobData);
 	EXPECT_EQ(4u, undoClear.blobData->size());
 	core::String mimetype;
-	ASSERT_TRUE(undoClear.properties.get("mimetype", mimetype));
+	ASSERT_TRUE(undoClear.properties.get(scenegraph::PropMimetype, mimetype));
 	EXPECT_EQ("image/jpeg", mimetype);
 
 	MementoState undoReplace = firstState(_mementoHandler.undo());
 	EXPECT_EQ(MementoType::SceneNodeProperties, undoReplace.type);
 	ASSERT_TRUE((bool)undoReplace.blobData);
 	EXPECT_EQ(3u, undoReplace.blobData->size());
-	ASSERT_TRUE(undoReplace.properties.get("mimetype", mimetype));
+	ASSERT_TRUE(undoReplace.properties.get(scenegraph::PropMimetype, mimetype));
 	EXPECT_EQ("image/png", mimetype);
 
 	MementoState undoAdd = firstState(_mementoHandler.undo());
@@ -1458,7 +1460,7 @@ TEST_F(MementoHandlerTest, UndoPropertiesRestoresTheLastSnapshotOfThePreviousGro
 	ASSERT_TRUE(_mementoHandler.markNodePropertyChange(_sceneGraph, node));
 	{
 		ScopedMementoGroup group(_mementoHandler, "Emitter settings");
-		node.setProperty("role", "emitter");
+		node.setProperty(scenegraph::PropRole, "emitter");
 		ASSERT_TRUE(_mementoHandler.markNodePropertyChange(_sceneGraph, node));
 		node.setProperty("particle.count", "12");
 		ASSERT_TRUE(_mementoHandler.markNodePropertyChange(_sceneGraph, node));

@@ -557,7 +557,7 @@ TEST_F(GodotSceneFormatTest, testParticleEmitterExportAndRoundTrip) {
 
 	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
 	sprite.setName("spark");
-	sprite.setProperty("mimetype", io::format::png().mimeType());
+	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData(png.getBuffer(), png.size()));
 	const int spriteId = graph.emplace(core::move(sprite));
 	ASSERT_NE(InvalidNodeId, spriteId);
