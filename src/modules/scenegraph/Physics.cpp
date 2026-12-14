@@ -25,21 +25,19 @@ namespace {
 
 constexpr float MinBounceSpeed = 1.0f;
 constexpr float MaxAngularSpeed = 30.0f;
-constexpr math::Vec3f BodyHalfExtents(KinematicBody::DefaultExtents.x, KinematicBody::DefaultExtents.y * 0.5f,
-									 KinematicBody::DefaultExtents.z);
 
 bool hasHorizontalVoxelFaces(const math::Mat4f &worldToModel) {
 	return worldToModel[0].y == 0.0f && worldToModel[2].y == 0.0f &&
 		   worldToModel[1].x == 0.0f && worldToModel[1].z == 0.0f;
 }
 
-math::Vec3f groundContactArm(const math::Quatf &rotation) {
-	const math::Mat3f axes = math::mat3_cast(rotation);
+math::Vec3f groundContactArm(const KinematicBody &body) {
+	const math::Mat3f axes = math::mat3_cast(body.rotation);
 	// Blend across nearly flat faces so the support point does not jump from edge to edge.
 	constexpr float FaceBlend = 0.05f;
 	const math::Vec3f weights = math::clamp(math::Vec3f(axes[0].y, axes[1].y, axes[2].y) / FaceBlend,
 										   math::Vec3f(-1.0f), math::Vec3f(1.0f));
-	return axes * (-BodyHalfExtents * weights);
+	return axes * (-body.halfExtents * weights);
 }
 
 
@@ -99,15 +97,14 @@ bool reusesSupport(const KinematicBody &body, const CollisionNode &collider, con
 void KinematicBody::setRotation(const math::Quatf &orientation) {
 	rotation = orientation;
 	const math::Mat3f axes = math::mat3_cast(rotation);
-	const math::Vec3f rotated = math::abs(axes[0]) * BodyHalfExtents.x + math::abs(axes[1]) * BodyHalfExtents.y +
-							   math::abs(axes[2]) * BodyHalfExtents.z;
+	const math::Vec3f rotated = math::abs(axes[0]) * halfExtents.x + math::abs(axes[1]) * halfExtents.y +
+							   math::abs(axes[2]) * halfExtents.z;
 	extents = math::Vec3f(rotated.x, rotated.y * 2.0f, rotated.z);
 }
 
 math::Vec3f KinematicBody::inverseInertia(const math::Vec3f &torque) const {
-	constexpr math::Vec3f dimensions(DefaultExtents.x * 2.0f, DefaultExtents.y, DefaultExtents.z * 2.0f);
-	constexpr math::Vec3f squared = dimensions * dimensions;
-	constexpr math::Vec3f inertia(squared.y + squared.z, squared.x + squared.z, squared.x + squared.y);
+	const math::Vec3f squared = halfExtents * halfExtents * 4.0f;
+	const math::Vec3f inertia(squared.y + squared.z, squared.x + squared.z, squared.x + squared.y);
 	const math::Vec3f localTorque = math::conjugate(rotation) * torque;
 	return rotation * (localTorque * (12.0f / mass) / inertia);
 }
@@ -212,7 +209,7 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 		if (axis == math::Axis::Y && speed < 0.0f && body.rotation != math::Quatf::identity() &&
 			hasHorizontalVoxelFaces(collider.worldToModel)) {
 			// A tilted box is supported at its lower edge, even after its linear velocity stops.
-			applyTorque(body, groundContactArm(body.rotation), impulse);
+			applyTorque(body, groundContactArm(body), impulse);
 		} else if (math::abs(speed) >= MinBounceSpeed || axis != math::Axis::Y) {
 			const math::Vec3f center = body.center();
 			const math::Vec3f mins(hit.voxel);

@@ -256,8 +256,8 @@ end
   or `nil` for a model without an active body.
 
 Bodies start at the model's world-space position and orientation, including
-parent transforms. The unrotated collision box has a half-width of `0.2` and a
-height of `0.8`. Kinematic
+parent transforms. The collision box is fitted to the solid voxel bounds at
+spawn using the model's scale and pivot. Kinematic
 bodies exchange normal impulses based on their masses and bounciness.
 Off-center impacts can spin a body, and its collision box expands to enclose
 the rotated shape. A tilted body can rock on a level static surface as it

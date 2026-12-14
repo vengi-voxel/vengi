@@ -282,9 +282,10 @@ int physicsState(lua_State *s) {
 		lua_pushnil(s);
 		return 1;
 	}
-	lua_pushnumber(s, body->position.x);
-	lua_pushnumber(s, body->position.y);
-	lua_pushnumber(s, body->position.z);
+	const math::Vec3f origin = body->modelOrigin();
+	lua_pushnumber(s, origin.x);
+	lua_pushnumber(s, origin.y);
+	lua_pushnumber(s, origin.z);
 	lua_pushnumber(s, body->velocity.x);
 	lua_pushnumber(s, body->velocity.y);
 	lua_pushnumber(s, body->velocity.z);

@@ -10,6 +10,7 @@
 #include "math/Scalar.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include "voxelutil/VolumeCropper.h"
 
 namespace scenegraph {
 
@@ -18,8 +19,6 @@ namespace {
 constexpr float Gravity = 9.8f;
 constexpr float MaxBodySpeed = KinematicBody::MaxSpeed;
 constexpr float CellSize = 4.0f;
-constexpr float MaxRotationShift = KinematicBody::MaxHorizontalExtent - KinematicBody::DefaultExtents.x +
-								   2.0f * math::epsilonf;
 constexpr float SleepDelay = 0.5f;
 constexpr float SleepLinearSpeed = 0.04f;
 constexpr float SleepAngularSpeed = 0.1f;
@@ -216,25 +215,50 @@ void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
 		++_simulationTransformRevision;
 		invalidateFrameTransformCache(InvalidNodeId);
 	}
+	core::DynamicMap<const voxel::RawVolume *, voxel::Region, 251> modelBounds;
 	for (const auto *entry : nodes()) {
 		const SceneGraphNode &node = entry->value;
 		if (node.physicsBodyType() != PhysicsBodyType::Kinematic || !node.isAnyModelNode() ||
 			_simulationBodies.find(node.id()) != _simulationBodies.end()) {
 			continue;
 		}
+		const voxel::RawVolume *volume = resolveVolume(node);
+		if (!volume || !volume->valid()) {
+			continue;
+		}
+		const voxel::Region &region = volume->region();
+		voxel::Region solidRegion = region;
+		if (region.voxels() > 1 && !modelBounds.get(volume, solidRegion)) {
+			math::Vec3i mins, maxs;
+			if (voxelutil::computeSolidBounds(volume, mins, maxs)) {
+				solidRegion = voxel::Region(mins, maxs);
+			}
+			modelBounds.put(volume, solidRegion);
+		}
 		KinematicBody body;
 		const FrameTransform &transform = transformForFrame(node, frame);
-		body.position = transform.worldTranslation();
-		math::Vec3f scale, orientationTranslation, skew;
+		const math::Vec3f origin = transform.worldTranslation();
+		math::Vec3f scale, translation, skew;
 		math::Vec4f perspective;
 		math::Quatf orientation;
-		if (math::decompose(transform.worldMatrix(), scale, orientation, orientationTranslation, skew, perspective) &&
+		if (math::decompose(transform.worldMatrix(), scale, orientation, translation, skew, perspective) &&
 			math::all(math::isfinite(math::Vec4f(orientation.x, orientation.y, orientation.z, orientation.w))) &&
 			math::dot(orientation, orientation) > math::epsilonSqf) {
 			body.initialRotation = math::normalize(orientation);
-			body.setRotation(body.initialRotation);
-			body.position += body.rotation * KinematicBody::OriginToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
 		}
+		// Fit the box in the body's frame, including a reference's pivot and world scale.
+		math::Mat4f modelToWorld = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
+		modelToWorld[3] -= math::Vec4f(origin, 0.0f);
+		const math::Mat4f worldToBody = math::mat4_cast(math::conjugate(body.initialRotation));
+		const math::AABB<float> local = worldBounds(solidRegion, worldToBody * modelToWorld);
+		const math::Vec3f half = local.getWidth() * 0.5f;
+		if (!math::all(math::isfinite(half)) || !math::all(math::lessThanEqual(half, math::Vec3f(MaxStartCoordinate)))) {
+			continue;
+		}
+		body.halfExtents = math::max(half, math::Vec3f(math::epsilonf));
+		body.originToCenter = local.getCenter();
+		body.setRotation(body.initialRotation);
+		body.position = origin + body.rotation * body.originToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
 		if (math::all(math::lessThanEqual(math::abs(body.position), math::Vec3f(MaxStartCoordinate)))) {
 			_simulationBodies.emplace(node.id(), core::move(body));
 		}
@@ -282,14 +306,17 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 	struct PendingBody {
 		int id;
 		KinematicBody body;
+		float radius;
 	};
 	using Cell = core::DynamicArray<size_t, 4>;
 	core::DynamicArray<PendingBody> next;
 	core::DynamicMap<uint64_t, Cell, 1021> cells;
+	float largestRadius = 0.0f;
 	for (const auto *entry : _simulationBodies) {
 		const SceneGraphNode &model = node(entry->key);
 		const size_t index = next.size();
-		next.push_back({entry->key, entry->value});
+		const float radius = math::length(entry->value.halfExtents);
+		next.push_back({entry->key, entry->value, radius});
 		KinematicBody &body = next.back().body;
 		if (body.sleeping) {
 			const auto support = staticIndex.find(body.supportId);
@@ -308,6 +335,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 		body.frictionDecay = 1.0f - model.physicsFriction();
 		body.restitution = model.physicsBounciness();
 		if (solidQueryVolume(model, frame)) {
+			largestRadius = core_max(largestRadius, radius);
 			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));
 			auto cell = cells.find(key);
 			if (cell == cells.end()) {
@@ -328,7 +356,8 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			continue;
 		}
 		// A contact can transfer speed during this step, so use the worst-case horizontal reach.
-		const math::Vec3f reach(MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + MaxRotationShift + math::epsilonf);
+		const float smallestHalf = core_min(body.halfExtents.x, core_min(body.halfExtents.y, body.halfExtents.z));
+		const math::Vec3f reach(MaxBodySpeed * (float)dt + 2.0f * pending.radius - smallestHalf + 4.0f * math::epsilonf);
 		const math::Vec3f mins = body.position - reach;
 		const math::Vec3f maxs = body.position + reach;
 		// Cull horizontally because step-up can move the body above its initial vertical sweep.
@@ -345,25 +374,37 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			}
 		}
 		// Earlier bodies can move out of their initial cell before this body is solved.
-		const float padding = MaxBodySpeed * (float)dt + KinematicBody::MaxHorizontalExtent + MaxRotationShift;
+		const float padding = MaxBodySpeed * (float)dt + 2.0f * largestRadius + 2.0f * math::epsilonf;
 		const int minX = cellCoordinate(mins.x - padding);
 		const int maxX = cellCoordinate(maxs.x + padding);
 		const int minZ = cellCoordinate(mins.z - padding);
 		const int maxZ = cellCoordinate(maxs.z + padding);
-		for (int z = minZ; z <= maxZ; ++z) {
-			for (int x = minX; x <= maxX; ++x) {
-				const auto cell = cells.find(cellKey(x, z));
-				if (cell == cells.end()) {
-					continue;
+		const auto appendCandidates = [&](const Cell &cell) {
+			if (remainingWork < cell.size()) {
+				return false;
+			}
+			remainingWork -= cell.size();
+			for (size_t idx : cell) {
+				KinematicBody &other = next[idx].body;
+				if (&body != &other && overlapsHorizontally(other.bounds(), mins, maxs)) {
+					nearbyBodies.push_back(&other);
 				}
-				if (remainingWork < cell->value.size()) {
+			}
+			return true;
+		};
+		const uint64_t cellCount = (uint64_t)(maxX - minX + 1) * (uint64_t)(maxZ - minZ + 1);
+		if (cellCount > cells.size()) {
+			for (const auto *cell : cells) {
+				if (!appendCandidates(cell->value)) {
 					return false;
 				}
-				remainingWork -= cell->value.size();
-				for (size_t idx : cell->value) {
-					KinematicBody &other = next[idx].body;
-					if (&body != &other && overlapsHorizontally(other.bounds(), mins, maxs)) {
-						nearbyBodies.push_back(&other);
+			}
+		} else {
+			for (int z = minZ; z <= maxZ; ++z) {
+				for (int x = minX; x <= maxX; ++x) {
+					const auto cell = cells.find(cellKey(x, z));
+					if (cell != cells.end() && !appendCandidates(cell->value)) {
+						return false;
 					}
 				}
 			}

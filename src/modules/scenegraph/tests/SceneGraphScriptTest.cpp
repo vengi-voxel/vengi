@@ -370,6 +370,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	ASSERT_NE(InvalidNodeId, modelId);
 	SceneGraphNode &model = sceneGraph.node(modelId);
 	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	model.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
 	model.transform().setLocalTranslation(math::Vec3f(10.5f, 0.1f, 1.5f));
 	model.transform().setLocalScale(math::Vec3f(2.0f, 1.0f, 1.0f));
 	const int sourceId = addModelNode(sceneGraph, "wall source");
@@ -401,8 +402,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 		ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 0, 0)) << sceneGraph.scriptError().c_str();
 	}
 	const float x = sceneGraph.transformForFrame(sceneGraph.node(modelId), 0).worldTranslation().x;
-	EXPECT_GT(x, 10.5f);
-	EXPECT_LT(x, 13.0f);
+	EXPECT_LT(x, 10.5f);
 	const KinematicBody *body = sceneGraph.physicsBody(modelId);
 	ASSERT_NE(nullptr, body);
 	EXPECT_FLOAT_EQ(-24.0f, body->velocity.x);

@@ -642,14 +642,11 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 	if (node.physicsBodyType() == PhysicsBodyType::Kinematic) {
 		if (const KinematicBody *body = physicsBody(node.id())) {
 			math::Mat4f world = transform.worldMatrix();
-			world[3] = math::Vec4f(body->position, 1.0f);
 			if (body->rotation != body->initialRotation) {
 				const math::Quatf delta = body->rotation * math::conjugate(body->initialRotation);
 				world = math::mat4_cast(delta) * world;
 			}
-			if (body->rotation != math::Quatf::identity() || body->initialRotation != math::Quatf::identity()) {
-				world[3] = math::Vec4f(body->center() - body->rotation * KinematicBody::OriginToCenter, 1.0f);
-			}
+			world[3] = math::Vec4f(body->modelOrigin(), 1.0f);
 			transform.setWorldMatrix(world);
 		}
 	}

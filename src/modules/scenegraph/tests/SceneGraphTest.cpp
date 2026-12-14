@@ -110,7 +110,7 @@ TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
 	EXPECT_FALSE(graph.applyImpulse(obstacleId, impulse));
 	ASSERT_TRUE(graph.applyImpulse(moverId, impulse));
 	ASSERT_TRUE(graph.tick(Step));
-	EXPECT_NEAR(1.8f, graph.physicsBody(moverId)->position.x, 0.001f);
+	EXPECT_NEAR(1.5f, graph.physicsBody(moverId)->position.x, 0.001f);
 	EXPECT_FLOAT_EQ(2.0f, graph.transformForFrame(collider, 0).worldTranslation().x);
 
 	collider.transform().setLocalTranslation(math::Vec3f(4.0f, 0.0f, 0.5f));
@@ -167,6 +167,7 @@ TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 
 	SceneGraphNode model(SceneGraphNodeType::Model);
 	model.createVolume(voxel::Region(0, 0));
+	model.setPivot(math::Vec3f(0.5f, 0.0f, 0.5f));
 	model.transform().setLocalTranslation(math::Vec3f(0.5f, 1.02f, 0.5f));
 	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	const int id = graph.emplace(core::move(model));
@@ -229,6 +230,7 @@ TEST(SceneGraphSimulationTest, testAuthoredReferenceRotationSettlesOnStaticFloor
 	const math::Quatf tilt = math::angleAxis(0.2f, math::Vec3f(0.0f, 0.0f, 1.0f));
 	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
 	ASSERT_TRUE(reference.setReference(graph.node(sourceId)));
+	reference.setPivot(math::Vec3f(0.5f));
 	reference.transform().setLocalOrientation(tilt);
 	reference.transform().setLocalTranslation(math::Vec3f(0.5f, 3.0f, 0.5f));
 	reference.setPhysicsBodyType(PhysicsBodyType::Kinematic);
@@ -251,9 +253,15 @@ TEST(SceneGraphSimulationTest, testAuthoredReferenceRotationSettlesOnStaticFloor
 	EXPECT_NEAR(authored[3].z, falling[3].z, 0.0001f);
 	EXPECT_LT(falling[3].y, authored[3].y);
 
+	float lowestCornerY = authored[3].y;
 	for (int step = 0; step < 360; ++step) {
 		ASSERT_TRUE(graph.tick(Step));
+		const math::Mat4f voxelToWorld = graph.worldMatrix(node, 0);
+		const float cornerY = voxelToWorld[3].y + core_min(0.0f, voxelToWorld[0].y) +
+							  core_min(0.0f, voxelToWorld[1].y) + core_min(0.0f, voxelToWorld[2].y);
+		lowestCornerY = core_min(lowestCornerY, cornerY);
 	}
+	EXPECT_GE(lowestCornerY, 1.0f - 0.0001f);
 	EXPECT_TRUE(body->sleeping);
 	const math::Mat4f settled = graph.transformForFrame(node, 0).worldMatrix();
 	const float faceAlignment = core_max(math::abs(settled[0].y),
@@ -296,6 +304,7 @@ TEST(SceneGraphSimulationTest, testGroundFrictionUsesTheNodeProperty) {
 	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(floor)));
 	SceneGraphNode model(SceneGraphNodeType::Model);
 	model.createVolume(voxel::Region(0, 0));
+	model.setPivot(math::Vec3f(0.5f, 0.0f, 0.5f));
 	model.transform().setLocalTranslation(math::Vec3f(0.5f, 1.001f, 0.5f));
 	model.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	model.setProperty(PropPhysicsFriction, "0");
