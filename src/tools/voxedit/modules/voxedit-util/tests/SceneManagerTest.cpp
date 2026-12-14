@@ -3971,7 +3971,8 @@ TEST_F(SceneManagerTest, testNewPointBecomesActive) {
 }
 
 TEST_F(SceneManagerTest, testPlayAudioPreview) {
-	EXPECT_FALSE(_sceneMgr->playAudioPreview());
+	const core::UUID model = _sceneMgr->activeNodeUUID();
+	EXPECT_FALSE(_sceneMgr->playAudioPreview(model));
 	const io::FilePtr wav = _testApp->filesystem()->open("chat-ping.wav");
 	const long length = wav->length();
 	ASSERT_GT(length, 0);
@@ -3983,10 +3984,10 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	node.setBlobData(blob);
 	const core::UUID uuid = node.uuid();
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));
-	ASSERT_TRUE(_sceneMgr->nodeActivate(uuid));
-	EXPECT_TRUE(_sceneMgr->playAudioPreview());
-	_sceneMgr->stopAudioPreview();
-	EXPECT_TRUE(_sceneMgr->playAudioPreview());
+	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
+	EXPECT_EQ(model, _sceneMgr->activeNodeUUID());
+	_sceneMgr->stopAudioPreview(uuid);
+	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_TRUE(_sceneMgr->nodeRemove(uuid, false));
 }
 

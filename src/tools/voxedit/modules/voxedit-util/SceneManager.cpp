@@ -8168,10 +8168,9 @@ void SceneManager::markDirty() {
 }
 
 void SceneManager::onNodeRemove(int nodeId) {
-	if (nodeId == activeNode()) {
-		stopAudioPreview();
-	}
-	_sceneRenderer->removeNode(_sceneGraph.uuid(nodeId));
+	const core::UUID uuid = _sceneGraph.uuid(nodeId);
+	stopAudioPreview(uuid);
+	_sceneRenderer->removeNode(uuid);
 }
 
 void SceneManager::onNodeVolumeChanged(int nodeId) {
@@ -9287,15 +9286,16 @@ voxelrender::CameraMovement &SceneManager::cameraMovement() {
 	return *_camMovement;
 }
 
-bool SceneManager::playAudioPreview() {
-	stopAudioPreview();
-	const scenegraph::SceneGraphNode *node = sceneGraphNode(activeNode());
+bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
+	const scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
 	if (!node || !node->audioDataFormat() || !node->hasBlobData()) {
 		return false;
 	}
+	stopAudioPreview();
 	const auto &blob = node->blobData();
 	_audioPreview = _soundManager->loadSound(blob->data(), blob->size());
 	if (_soundManager->playSound(_audioPreview, node->audioVolume(), node->audioPitch(), node->audioLoop())) {
+		_audioPreviewNode = nodeUUID;
 		return true;
 	}
 	stopAudioPreview();
@@ -9305,6 +9305,13 @@ bool SceneManager::playAudioPreview() {
 void SceneManager::stopAudioPreview() {
 	_soundManager->freeSound(_audioPreview);
 	_audioPreview = nullptr;
+	_audioPreviewNode = core::UUID{};
+}
+
+void SceneManager::stopAudioPreview(const core::UUID &nodeUUID) {
+	if (_audioPreviewNode == nodeUUID) {
+		stopAudioPreview();
+	}
 }
 
 sound::SoundManager &SceneManager::soundManager() {
