@@ -1,6 +1,6 @@
 layout(binding = 0) uniform sampler2D u_depth;
 layout(binding = 1) uniform sampler2D u_sprite;
-layout(std140, binding = 1) uniform u_frag {
+layout(std140, binding = 3) uniform u_frag {
 	mat4 u_inverseprojection;
 	vec4 u_viewport; // xy = inverse dimensions, z = soft depth enabled
 };

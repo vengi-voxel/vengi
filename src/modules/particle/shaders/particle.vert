@@ -4,7 +4,7 @@ layout(location = 2) in vec4 a_color;
 layout(location = 3) in vec4 a_style;
 layout(location = 4) in vec4 a_effect;
 
-layout(std140, binding = 0) uniform u_vert {
+layout(std140, binding = 2) uniform u_vert {
 	mat4 u_viewprojection;
 	vec4 u_right;
 	vec4 u_up;
