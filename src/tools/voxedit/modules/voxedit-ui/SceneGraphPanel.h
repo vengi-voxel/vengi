@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "AudioNodeEditor.h"
 #include "ui/Panel.h"
 #include "ui/ScriptEditor.h"
 #include "video/Texture.h"
@@ -47,6 +48,7 @@ private:
 	core::UUID _lastActivedNodeUUID;
 	SceneManagerPtr _sceneMgr;
 	ui::ScriptEditor _luaEditor;
+	AudioNodeEditor _audioEditor;
 	core::UUID _luaNode;
 	scenegraph::SceneGraphNodeBlobData _luaBlob;
 	core::String _savedLuaText;

@@ -503,8 +503,9 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 
 		const bool luaData = node.isLuaDataNode();
 		const bool imageData = node.imageDataFormat() != nullptr;
+		const bool audioData = node.audioDataFormat() != nullptr;
 		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE :
-						   node.audioDataFormat() ? ICON_LC_FILE_AUDIO : nodeIcon(node.type());
+						   audioData ? ICON_LC_FILE_AUDIO : nodeIcon(node.type());
 		char name[256];
 		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
 		const bool selected = nodeId == activeNode;
@@ -549,11 +550,13 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 			ImGui::Unindent(indent);
 		}
 
-		if ((luaData || imageData) && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+		if ((luaData || imageData || audioData) && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
 			if (_sceneMgr->nodeActivate(node.uuid())) {
 				_lastActivedNodeUUID = node.uuid();
 				if (luaData) {
 					openLuaEditor(node);
+				} else if (audioData) {
+					_audioEditor.open(*_sceneMgr.get(), node.uuid());
 				} else {
 					_imageNode = node.uuid();
 					_imagePreviewOpen = true;
@@ -633,6 +636,7 @@ bool SceneGraphPanel::init() {
 }
 
 void SceneGraphPanel::shutdown() {
+	_audioEditor.close(*_sceneMgr.get());
 	_imageTexture.release();
 	_imageBlob.release();
 }
@@ -832,6 +836,7 @@ void SceneGraphPanel::update(video::Camera& camera, const char *id, ModelNodeSet
 	registerPopups();
 	updateLuaEditor();
 	updateImagePreview();
+	_audioEditor.update(*_sceneMgr.get());
 }
 
 void SceneGraphPanel::registerPopups() {

@@ -14,6 +14,7 @@ set(SRCS
 	HelpPanel.h HelpPanel.cpp
 	ViewMode.h
 	NodeInspectorPanel.h NodeInspectorPanel.cpp
+	AudioNodeEditor.h AudioNodeEditor.cpp
 	NodePropertiesPanel.h NodePropertiesPanel.cpp
 	LSystemPanel.h LSystemPanel.cpp
 	MainWindow.h MainWindow.cpp

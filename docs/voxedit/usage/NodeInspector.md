@@ -25,8 +25,12 @@ Use **Import Data from file** in the Scene panel to embed a WAV or Ogg Vorbis
 clip up to 1 MiB in a VENGI scene. In Scene Mode, click its speaker marker to
 select it or use the Scene panel. Move it with the Scene View gizmo.
 
-In **Node Properties**, **Play sound** and **Stop sound** audition the clip.
+Double-click the clip in the Scene panel to open the Audio Data editor. It shows
+the clip's waveform, duration and sample rate. Stereo clips have one waveform per
+channel. **Play sound** and **Stop sound** audition the clip.
+
 **Volume** sets the level, **Pitch** sets the playback rate (1 is the original
-pitch), and **Loop** repeats the clip. **Range** stores the intended audible
-distance in scene units for spatial playback. The audition plays at the set
-volume regardless of camera position.
+pitch), and **Loop** repeats the clip. **Range** and **Falloff** store the
+distance and attenuation curve for spatial playback. Zero range is
+non-positional. The audition plays at the set volume regardless of camera position.
+The same settings are available in **Node Properties**.

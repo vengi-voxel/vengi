@@ -1,0 +1,33 @@
+/**
+ * @file
+ */
+#pragma once
+
+#include "core/UUID.h"
+#include "scenegraph/SceneGraphNodeBlob.h"
+#include "sound/SoundManager.h"
+
+namespace scenegraph {
+class SceneGraphNode;
+}
+
+namespace voxedit {
+
+class SceneManager;
+
+void audioNodeControls(SceneManager &sceneMgr, const scenegraph::SceneGraphNode &node);
+
+class AudioNodeEditor {
+private:
+	core::UUID _node;
+	scenegraph::SceneGraphNodeBlobData _blob;
+	sound::Waveform _waveform;
+	bool _focus = false;
+
+public:
+	void open(SceneManager &sceneMgr, const core::UUID &uuid);
+	void close(SceneManager &sceneMgr);
+	void update(SceneManager &sceneMgr);
+};
+
+} // namespace voxedit

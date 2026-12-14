@@ -46,6 +46,7 @@ static constexpr const char *PropAudioRange = "audio_range";
 static constexpr const char *PropAudioVolume = "audio_volume";
 static constexpr const char *PropAudioPitch = "audio_pitch";
 static constexpr const char *PropAudioLoop = "audio_loop";
+static constexpr const char *PropAudioFalloff = "audio_falloff";
 
 using SceneGraphNodeProperties = core::DynamicStringMap<core::String>;
 

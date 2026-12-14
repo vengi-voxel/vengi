@@ -82,6 +82,42 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(!_imageTexture);
 	};
 
+	IM_REGISTER_TEST(engine, testCategory(), "edit embedded audio data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		const io::FilePtr wav = _app->filesystem()->open("chat-ping.wav");
+		const long length = wav->length();
+		IM_CHECK_GT(length, 0);
+		auto blob = core::make_shared<scenegraph::BlobData>((size_t)length);
+		IM_CHECK_EQ(wav->read(blob->data(), (int)length), length);
+
+		scenegraph::SceneGraphNode clip(scenegraph::SceneGraphNodeType::Data);
+		clip.setName("test audio");
+		clip.setProperty("mimetype", io::format::audio()[0].mimeType());
+		clip.setBlobData(blob);
+		const core::UUID uuid = clip.uuid();
+		IM_CHECK_NE(_sceneMgr->moveNodeToSceneGraph(clip, 0), InvalidNodeId);
+		ctx->Yield();
+		const core::String row = "##nodelist/test audio##" + uuid.str();
+		ctx->ItemDoubleClick(row.c_str());
+		ctx->Yield();
+		IM_CHECK_EQ(_sceneMgr->activeNodeUUID(), uuid);
+		IM_CHECK(focusWindow(ctx, "###dataAudioEditor"));
+		ctx->ItemClick("Loop");
+		IM_CHECK(_sceneMgr->sceneGraph().node(uuid).audioLoop());
+		ctx->ComboClick("Falloff/Quadratic");
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioFalloff), "quadratic");
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioFalloff).empty());
+		const auto &stored = _sceneMgr->sceneGraph().node(uuid).blobData();
+		IM_CHECK(stored);
+		IM_CHECK_EQ(stored->size(), blob->size());
+		IM_CHECK_EQ(core_memcmp(stored->data(), blob->data(), blob->size()), 0);
+		ctx->ItemClick("Play sound");
+		ctx->ItemClick("Stop sound");
+		ctx->WindowClose("");
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "import embedded data file")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
