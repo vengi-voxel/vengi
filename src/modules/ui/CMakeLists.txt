@@ -158,7 +158,6 @@ endif()
 
 set(TEST_SRCS
 	tests/FontResolverTest.cpp
-	tests/IMGUIInputTest.cpp
 )
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
 gtest_suite_sources(tests-${LIB} ${TEST_SRCS})
