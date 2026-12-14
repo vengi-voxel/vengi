@@ -6736,7 +6736,7 @@ void SceneManager::updateParticlePreview(double fps) {
 	}
 }
 
-bool SceneManager::update(double nowSeconds) {
+bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput *input) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
 		stepLSystem();
@@ -6771,7 +6771,7 @@ bool SceneManager::update(double nowSeconds) {
 	if ((_sceneGraph.simulationEnabled() || _sceneGraph.scriptEnabled()) && canRunSceneScript() && !isLocked() &&
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
-		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame());
+		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
 		const auto &changes = _sceneGraph.scriptChanges();
 		if (!changes.empty()) {
 			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");

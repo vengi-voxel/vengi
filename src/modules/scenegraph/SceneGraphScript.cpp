@@ -3,6 +3,7 @@
  */
 
 #include "SceneGraphScript.h"
+#include "SceneScriptInput.h"
 #include "commonlua/LUAFunctions.h"
 #include "core/Log.h"
 #include "core/StandardLib.h"
@@ -11,6 +12,7 @@
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
 #include "voxelutil/Raycast.h"
+#include <SDL3/SDL_keycode.h>
 #include <limits.h>
 
 namespace scenegraph {
@@ -31,13 +33,14 @@ struct ScriptContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
+	const SceneScriptInput *input;
 	const FrameIndex frame;
 	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
 
 	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
-				  int64_t editedVoxels, FrameIndex frameIdx)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges), frame(frameIdx), editVoxels(editedVoxels) {
+				  int64_t editedVoxels, FrameIndex frameIdx, const SceneScriptInput *keyboard)
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), input(keyboard), frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 	}
 
@@ -545,6 +548,70 @@ int sceneScriptJsonHelp(lua_State *s) {
 	return 1;
 }
 
+int inputDown(lua_State *s) {
+	luaL_checktype(s, 1, LUA_TNUMBER);
+	const lua_Integer key = luaL_checkinteger(s, 1);
+	const SceneScriptInput *input = context(s).input;
+	lua_pushboolean(s, input && key > 0 && key <= UINT32_MAX && input->keys.has((uint32_t)key));
+	return 1;
+}
+
+int inputModifiers(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushinteger(s, input ? input->modifiers : 0);
+	return 1;
+}
+
+int inputJsonHelp(lua_State *s) {
+	lua_pushliteral(s, R"json({"module":"g_input","functions":["down(key)","modifiers()"],
+		"constants":{"KEY":"Keyboard keycodes","MOD":"Keyboard modifier bitmasks"}})json");
+	return 1;
+}
+
+void registerInput(lua_State *s) {
+	struct Constant {
+		const char *name;
+		lua_Integer value;
+	};
+#define KEY(name) {#name, SDLK_##name}
+	constexpr Constant keys[] = {
+		KEY(A), KEY(B), KEY(C), KEY(D), KEY(E), KEY(F), KEY(G), KEY(H), KEY(I), KEY(J), KEY(K), KEY(L), KEY(M),
+		KEY(N), KEY(O), KEY(P), KEY(Q), KEY(R), KEY(S), KEY(T), KEY(U), KEY(V), KEY(W), KEY(X), KEY(Y), KEY(Z),
+		{"NUM_0", SDLK_0}, {"NUM_1", SDLK_1}, {"NUM_2", SDLK_2}, {"NUM_3", SDLK_3}, {"NUM_4", SDLK_4},
+		{"NUM_5", SDLK_5}, {"NUM_6", SDLK_6}, {"NUM_7", SDLK_7}, {"NUM_8", SDLK_8}, {"NUM_9", SDLK_9},
+		KEY(SPACE), KEY(RETURN), KEY(ESCAPE), KEY(TAB), KEY(BACKSPACE), KEY(INSERT), KEY(DELETE),
+		KEY(HOME), KEY(END), KEY(PAGEUP), KEY(PAGEDOWN), KEY(UP), KEY(DOWN), KEY(LEFT), KEY(RIGHT),
+		KEY(LSHIFT), KEY(RSHIFT), KEY(LCTRL), KEY(RCTRL), KEY(LALT), KEY(RALT), KEY(LGUI), KEY(RGUI),
+		KEY(F1), KEY(F2), KEY(F3), KEY(F4), KEY(F5), KEY(F6), KEY(F7), KEY(F8), KEY(F9), KEY(F10), KEY(F11), KEY(F12),
+		KEY(KP_0), KEY(KP_1), KEY(KP_2), KEY(KP_3), KEY(KP_4), KEY(KP_5), KEY(KP_6), KEY(KP_7), KEY(KP_8), KEY(KP_9),
+		KEY(KP_DIVIDE), KEY(KP_MULTIPLY), KEY(KP_MINUS), KEY(KP_PLUS), KEY(KP_ENTER), KEY(KP_PERIOD),
+		KEY(MINUS), KEY(EQUALS), KEY(COMMA), KEY(PERIOD), KEY(SLASH), KEY(BACKSLASH), KEY(SEMICOLON),
+		KEY(APOSTROPHE), KEY(LEFTBRACKET), KEY(RIGHTBRACKET), KEY(GRAVE),
+	};
+#undef KEY
+#define MOD(name) {#name, SDL_KMOD_##name}
+	constexpr Constant modifiers[] = {
+		MOD(NONE), MOD(SHIFT), MOD(CTRL), MOD(ALT), MOD(GUI),
+		MOD(LSHIFT), MOD(RSHIFT), MOD(LCTRL), MOD(RCTRL), MOD(LALT), MOD(RALT), MOD(LGUI), MOD(RGUI),
+		MOD(CAPS), MOD(NUM), MOD(SCROLL), MOD(MODE),
+	};
+#undef MOD
+	const luaL_Reg functions[] = {{"down", inputDown}, {"modifiers", inputModifiers},
+								  {"_jsonhelp", inputJsonHelp}, {nullptr, nullptr}};
+	luaL_newlib(s, functions);
+	const auto setConstants = [s](const char *name, const Constant *constants, int size) {
+		lua_createtable(s, 0, size);
+		for (int i = 0; i < size; ++i) {
+			lua_pushinteger(s, constants[i].value);
+			lua_setfield(s, -2, constants[i].name);
+		}
+		lua_setfield(s, -2, name);
+	};
+	setConstants("KEY", keys, lengthof(keys));
+	setConstants("MOD", modifiers, lengthof(modifiers));
+	lua_setglobal(s, "g_input");
+}
+
 void instructionLimit(lua_State *s, lua_Debug *) {
 	luaL_error(s, "Scene script exceeded instruction limit");
 }
@@ -582,6 +649,7 @@ void registerEnvironment(lua_State *s) {
 		luaL_requiref(s, library.name, library.func, 1);
 		lua_pop(s, 1);
 	}
+	registerInput(s);
 
 	const luaL_Reg graph[] = {{"get", getById}, {"getByName", getByName}, {"getByUUID", getByUUID},
 							  {"nodeIds", modelIds}, {"data", embeddedData},
@@ -685,11 +753,11 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 }
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
-							double nowSeconds, FrameIndex frameIdx) {
+							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input) {
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
-	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _editVoxels, frameIdx);
+	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _editVoxels, frameIdx, input);
 	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
 	_editVoxels = ctx.editVoxels;
 	return success && _hasTick;

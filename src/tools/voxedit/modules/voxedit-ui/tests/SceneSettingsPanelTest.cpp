@@ -18,7 +18,6 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		ctx->ComboClick("Shading Mode/Unlit (Pure Colors)");
 		ctx->ComboClick("Shading Mode/Lit (No Shadows)");
 		ctx->ComboClick("Shading Mode/Shadows");
-
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "shading modes toggle")->TestFunc = [=](ImGuiTestContext *ctx) {

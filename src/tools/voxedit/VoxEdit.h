@@ -7,6 +7,7 @@
 #include "core/Var.h"
 #include "core/collection/DynamicArray.h"
 #include "io/FormatDescription.h"
+#include "scenegraph/SceneScriptInput.h"
 #include "ui/IMGUIApp.h"
 #include "video/TexturePool.h"
 #include "voxedit-util/ISceneRenderer.h"
@@ -33,6 +34,8 @@ typedef core::SharedPtr<SceneManager> SceneManagerPtr;
 class VoxEdit : public ui::IMGUIApp {
 private:
 	using Super = ui::IMGUIApp;
+	scenegraph::SceneScriptInput _sceneScriptInput;
+	bool sceneScriptHasKeyboardFocus() const;
 
 protected:
 	voxedit::MainWindow *_mainWindow = nullptr;

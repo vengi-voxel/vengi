@@ -248,6 +248,14 @@ and `tick(dt, now, frame)` runs before each physics step. The script can call
 `g_scenegraph.simulationEnabled()` to detect the mode. Long frames catch up by
 at most four steps.
 
+While a scene viewport has keyboard focus, VoxEdit supplies the same keyboard
+state to each simulation step in an update. Use `g_input.down(key)` with an
+integer from `g_input.KEY`. Keycodes follow the active keyboard layout.
+`g_input.modifiers()` returns an integer mask. For example, test either Shift key
+with `(g_input.modifiers() & g_input.MOD.SHIFT) ~= 0`. Use `MOD.LSHIFT` or
+`MOD.RSHIFT` to test a specific side. Without scene input, keys read as up and
+the modifier mask is zero.
+
 ```lua
 function init()
     if g_scenegraph.simulationEnabled() then

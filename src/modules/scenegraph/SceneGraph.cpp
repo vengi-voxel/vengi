@@ -1650,7 +1650,7 @@ const SceneScriptChanges &SceneGraph::scriptChanges() const {
 	return _scriptRuntime->changes();
 }
 
-bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
+bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input) {
 	invalidateScriptApproval();
 	if (_approvedScript && _scriptRuntime == nullptr) {
 		_scriptRuntime = new SceneGraphScript();
@@ -1674,7 +1674,7 @@ bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameId
 		_simulationTime += Step;
 		syncPhysicsBodies(frameIdx);
 		if (_approvedScript) {
-			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx);
+			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx, input);
 			for (const auto *change : _scriptRuntime->changes()) {
 				if (change->value.properties) {
 					syncPhysicsBodies(frameIdx);

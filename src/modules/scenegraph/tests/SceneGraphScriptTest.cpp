@@ -9,8 +9,10 @@
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneScriptInput.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include <SDL3/SDL_keycode.h>
 
 namespace scenegraph {
 
@@ -254,6 +256,47 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 	sceneGraph.setSimulationEnabled(true);
 	ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 1.07, 0)) << sceneGraph.scriptError().c_str();
 	EXPECT_NEAR(2.2f, x(), 0.00001f);
+}
+
+TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
+	SceneGraph graph;
+	const int id = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, id);
+	SceneGraphNode &node = graph.node(id);
+	node.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	node.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	graph.updateTransforms();
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local input = g_input
+			assert(math.type(input.KEY.SPACE) == "integer")
+			assert(not input.down(0))
+			local shift = (input.modifiers() & input.MOD.SHIFT) ~= 0
+			assert(shift == input.down(input.KEY.SPACE))
+			if input.down(input.KEY.SPACE) then
+				g_scenegraph.get():applyImpulse(2, 0, 0)
+			end
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	SceneScriptInput input;
+	input.keys.insert(SDLK_SPACE);
+	input.modifiers = SDL_KMOD_RSHIFT;
+	constexpr double Step = 1.0 / 60.0;
+	ASSERT_TRUE(graph.tick(Step, Step, 0, &input)) << graph.scriptError().c_str();
+	EXPECT_EQ(nullptr, graph.physicsBody(id));
+
+	graph.setSimulationEnabled(true);
+	ASSERT_TRUE(graph.tick(2.0 * Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_NE(nullptr, graph.physicsBody(id));
+	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
+
+	input.keys.remove(SDLK_SPACE);
+	input.modifiers = SDL_KMOD_NONE;
+	ASSERT_TRUE(graph.tick(Step, 4.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
+	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0)) << graph.scriptError().c_str();
+	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
 }
 
 TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {

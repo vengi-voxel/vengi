@@ -832,7 +832,12 @@ void VoxEdit::onRenderUI() {
 	if (_touchKey != 0) {
 		_sceneMgr->setMouseDelta(0, 0);
 	}
-	if (_sceneMgr->update(_nowSeconds)) {
+	const bool sceneInputActive = sceneScriptHasKeyboardFocus();
+	if (!sceneInputActive) {
+		_sceneScriptInput.clear();
+	}
+	if (_sceneMgr->update(_nowSeconds, sceneInputActive ? &_sceneScriptInput : nullptr)) {
+		_sceneScriptInput.clear();
 		_mainWindow->onNewScene();
 	}
 	_mainWindow->update(_nowSeconds);

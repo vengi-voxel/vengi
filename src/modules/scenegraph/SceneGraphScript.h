@@ -33,7 +33,7 @@ public:
 	~SceneGraphScript() = default;
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
-			  FrameIndex frameIdx);
+			  FrameIndex frameIdx, const SceneScriptInput *input = nullptr);
 	void beginUpdate();
 	void reset();
 

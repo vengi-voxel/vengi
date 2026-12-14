@@ -10,6 +10,7 @@
 #include "voxedit-util/modifier/Modifier.h"
 #include "voxedit-util/modifier/brush/AABBBrush.h"
 #include <cfloat>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_pen.h>
 #include <SDL3/SDL_touch.h>
 #include <SDL3/SDL_video.h>
@@ -73,6 +74,11 @@ int VoxEdit::viewportBindingContext(const voxedit::Viewport &viewport) const {
 	return ctx;
 }
 
+bool VoxEdit::sceneScriptHasKeyboardFocus() const {
+	return _mainWindow && _sceneMgr->sceneGraph().simulationEnabled() && _sceneMgr->sceneGraph().scriptEnabled() &&
+		   _mainWindow->sceneViewportHasKeyboardFocus();
+}
+
 bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 #ifdef __ANDROID__
 	if (event.type >= SDL_EVENT_USER && event.type == androidPenCancelEvent()) {
@@ -83,6 +89,22 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	}
 #endif
 	switch (event.type) {
+	case SDL_EVENT_KEY_DOWN:
+	case SDL_EVENT_KEY_UP:
+		if (!sceneScriptHasKeyboardFocus()) {
+			_sceneScriptInput.clear();
+			break;
+		}
+		_sceneScriptInput.modifiers = event.key.mod;
+		if (event.type == SDL_EVENT_KEY_UP) {
+			_sceneScriptInput.keys.remove(event.key.key);
+		} else if (!event.key.repeat && event.key.key != SDLK_UNKNOWN) {
+			_sceneScriptInput.keys.insert(event.key.key);
+		}
+		break;
+	case SDL_EVENT_KEYMAP_CHANGED:
+		_sceneScriptInput.clear();
+		break;
 	case SDL_EVENT_FINGER_DOWN:
 	case SDL_EVENT_FINGER_MOTION:
 	case SDL_EVENT_FINGER_UP:
@@ -93,6 +115,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		return false;
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 	case SDL_EVENT_WINDOW_HIDDEN:
+		_sceneScriptInput.clear();
 		if (_touchWindow == event.window.windowID) {
 			cancelTouch();
 		}
@@ -104,6 +127,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		}
 		break;
 	case SDL_EVENT_WILL_ENTER_BACKGROUND:
+		_sceneScriptInput.clear();
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);

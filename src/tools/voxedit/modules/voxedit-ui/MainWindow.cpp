@@ -294,6 +294,20 @@ bool MainWindow::isPaletteWidgetDropTarget() const {
 	return _palettePanel.hasFocus();
 }
 
+bool MainWindow::sceneViewportHasKeyboardFocus() const {
+	const ImGuiContext *ctx = ImGui::GetCurrentContext();
+	if (!ctx || !ctx->NavWindow || ctx->IO.WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+		return false;
+	}
+	for (const Viewport *viewport : _viewports) {
+		if (viewport->isSceneMode() && viewport->isVisible() &&
+			ctx->NavWindow == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str())) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // left side
 
 void MainWindow::configureLeftTopWidgetDock(ImGuiID dockId) {

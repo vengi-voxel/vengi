@@ -13,6 +13,7 @@ set(SRCS
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphLUA.h SceneGraphLUA.cpp
 	SceneGraphScript.h SceneGraphScript.cpp
+	SceneScriptInput.h
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
 	SceneGraphAnimation.h
 	SceneGraphKeyFrame.h
@@ -30,6 +31,7 @@ set(SRCS
 	SceneGraphListener.h
 )
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES voxelutil commonlua)
+target_link_libraries(${LIB} PRIVATE sdl3)
 
 set(TEST_SRCS
 	tests/FrameTransformTest.cpp
