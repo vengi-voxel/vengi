@@ -56,6 +56,8 @@ private:
 		/** @brief for visualizing particle emitter nodes and directions. */
 		int32_t particleEmitters = -1;
 		int32_t lightBulb = -1;
+		int32_t dataMarker = -1;
+		int32_t speaker = -1;
 		int32_t lightRange = -1;
 		int32_t lightCone = -1;
 		int32_t lightArrows = -1;
@@ -92,6 +94,7 @@ private:
 	void doUpdateParticleEmitterMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,
 									 scenegraph::FrameIndex frameIdx);
 	bool initLightGuides();
+	void renderDataMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera);
 	void renderLightMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera);
 	void doUpdateSliceRegionMesh();
 	void doUpdateAddNodePreviewMesh();

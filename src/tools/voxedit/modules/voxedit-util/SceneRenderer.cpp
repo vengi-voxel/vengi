@@ -77,7 +77,16 @@ bool SceneRenderer::init() {
 	_indices.lightBulb = _shapeRenderer.create(_shapeBuilder);
 	_shapeBuilder.clear();
 
-	return _indices.lightBulb >= 0 && initLightGuides();
+	_shapeBuilder.setColor({0.4f, 0.78f, 1.0f, 1.0f});
+	_shapeBuilder.obb(math::OBBF(math::Vec3f(-0.65f), math::Vec3f(0.65f)));
+	_indices.dataMarker = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+	_shapeBuilder.setColor({0.4f, 0.9f, 0.7f, 1.0f});
+	_shapeBuilder.wireSpeaker();
+	_indices.speaker = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+
+	return _indices.lightBulb >= 0 && _indices.dataMarker >= 0 && _indices.speaker >= 0 && initLightGuides();
 }
 
 bool SceneRenderer::initLightGuides() {
@@ -151,6 +160,8 @@ void SceneRenderer::shutdown() {
 	_indices.addNodePreview = -1;
 	_indices.particleEmitters = -1;
 	_indices.lightBulb = -1;
+	_indices.dataMarker = -1;
+	_indices.speaker = -1;
 	_indices.lightRange = -1;
 	_indices.lightCone = -1;
 	_indices.lightArrows = -1;
@@ -601,6 +612,23 @@ void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const
 	_sceneGraphRenderer.render(_meshState, renderContext, camera, _renderShadow->boolVal(), false);
 }
 
+void SceneRenderer::renderDataMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera) {
+	const scenegraph::SceneGraph &graph = *renderContext.sceneGraph;
+	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Data); it != graph.end(); ++it) {
+		const auto &node = *it;
+		const bool active = node.id() == graph.activeNode();
+		if ((!active && renderContext.hideInactive) || !graph.visibleForFrame(node, renderContext.frame)) {
+			continue;
+		}
+		const math::Vec3f position(graph.worldMatrix(node, renderContext.frame)[3]);
+		if (!math::all(math::isfinite(position))) {
+			continue;
+		}
+		_shapeRenderer.render(node.audioDataFormat() ? _indices.speaker : _indices.dataMarker, camera,
+							  math::translate(math::Mat4f(1.0f), position));
+	}
+}
+
 void SceneRenderer::renderLightMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera) {
 	const scenegraph::SceneGraph &graph = *renderContext.sceneGraph;
 	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Light); it != graph.end(); ++it) {
@@ -705,6 +733,9 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 	}
 	if (!renderContext.onlyModels) {
 		renderLightMarkers(renderContext, camera);
+		if (renderContext.isSceneMode()) {
+			renderDataMarkers(renderContext, camera);
+		}
 	}
 }
 

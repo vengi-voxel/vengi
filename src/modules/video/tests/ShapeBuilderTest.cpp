@@ -19,6 +19,13 @@ TEST_F(ShapeBuilderTest, testOBB) {
 	EXPECT_EQ(24u, shapeBuilder.getIndices().size());
 }
 
+TEST_F(ShapeBuilderTest, testWireSpeaker) {
+	ShapeBuilder builder(256);
+	builder.wireSpeaker();
+	EXPECT_EQ(Primitive::Lines, builder.primitive());
+	EXPECT_EQ(24u + 128u, builder.getIndices().size());
+}
+
 TEST_F(ShapeBuilderTest, testClearResetsPrimitiveForBones) {
 	ShapeBuilder shapeBuilder(256);
 	shapeBuilder.obb(math::OBBF(math::Vec3f(0.0f), math::Vec3f(1.0f), math::Mat3f(1.0f)));

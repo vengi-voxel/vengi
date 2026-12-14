@@ -7021,35 +7021,46 @@ bool SceneManager::trace(bool sceneMode, bool force, const math::Mat4f &invModel
 }
 
 int SceneManager::traceScene(bool skipActiveNode) {
+	if (_camera == nullptr) {
+		return InvalidNodeId;
+	}
 	const int previousNodeId = activeNode();
+	const bool addNodeMode = isAddNodeModeActive();
+	const bool hideInactive = core::getVar(cfg::VoxEditHideInactive)->boolVal();
 	int nodeId = InvalidNodeId;
 	core_trace_scoped(EditorSceneOnProcessUpdateRay);
 	float intersectDist = _camera->farPlane();
-	const math::Ray& ray = _camera->mouseRay(_mouseCursor);
+	const math::Ray &ray = _camera->mouseRay(_mouseCursor);
 	for (auto entry : _sceneGraph.nodes()) {
-		const scenegraph::SceneGraphNode& node = entry->second;
+		const scenegraph::SceneGraphNode &node = entry->second;
 		if (skipActiveNode && previousNodeId == node.id()) {
 			continue;
 		}
-		if (!node.isAnyModelNode()) {
-			continue;
-		}
-		if (!node.visible()) {
-			continue;
-		}
-		if (!_sceneRenderer->isVisible(node.uuid(), false)) {
-			continue;
-		}
 		float distance = 0.0f;
-		const voxel::Region& region = _sceneGraph.resolveRegion(node);
-		const math::Vec3f pivot = node.pivot();
-		const scenegraph::FrameTransform &transform = _sceneGraph.transformForFrame(node, _currentFrameIdx);
-		const math::OBBF& obb = scenegraph::toOBB(true, region, pivot, transform);
-		if (obb.intersect(ray.origin, ray.direction, distance)) {
-			if (distance < intersectDist) {
-				intersectDist = distance;
-				nodeId = node.id();
+		bool hit = false;
+		if (node.isAnyModelNode()) {
+			if (!node.visible() || !_sceneRenderer->isVisible(node.uuid(), false)) {
+				continue;
 			}
+			const voxel::Region &region = _sceneGraph.resolveRegion(node);
+			const scenegraph::FrameTransform &transform = _sceneGraph.transformForFrame(node, _currentFrameIdx);
+			const math::OBBF obb = scenegraph::toOBB(true, region, node.pivot(), transform);
+			hit = obb.intersect(ray.origin, ray.direction, distance);
+		} else if (!addNodeMode && (node.isLightNode() || node.isDataNode() || node.isCameraNode())) {
+			if ((hideInactive && !node.isCameraNode() && node.id() != previousNodeId) ||
+				!_sceneGraph.visibleForFrame(node, _currentFrameIdx)) {
+				continue;
+			}
+			const math::Vec3f position(_sceneGraph.worldMatrix(node, _currentFrameIdx)[3]);
+			if (!math::all(math::isfinite(position))) {
+				continue;
+			}
+			const math::OBBF marker(position - math::Vec3f(1.0f, 1.65f, 1.0f), position + math::Vec3f(1.0f));
+			hit = marker.intersect(ray.origin, ray.direction, distance);
+		}
+		if (hit && distance < intersectDist) {
+			intersectDist = distance;
+			nodeId = node.id();
 		}
 	}
 	Log::debug("Hovered node: %i", nodeId);

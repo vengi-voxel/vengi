@@ -788,6 +788,21 @@ void ShapeBuilder::camera(const Camera& camera) {
 	}
 }
 
+void ShapeBuilder::wireSpeaker() {
+	obb(math::OBBF({-0.65f, -1.0f, -0.5f}, {0.65f, 1.0f, 0.5f}));
+	constexpr int slices = 16;
+	for (float face : {-0.5f, 0.5f}) {
+		for (int i = 0; i < slices; ++i) {
+			const float a = math::twoPi * i / slices;
+			const float b = math::twoPi * (i + 1) / slices;
+			line({0.36f * math::cos(a), -0.35f + 0.36f * math::sin(a), face},
+				 {0.36f * math::cos(b), -0.35f + 0.36f * math::sin(b), face});
+			line({0.18f * math::cos(a), 0.45f + 0.18f * math::sin(a), face},
+				 {0.18f * math::cos(b), 0.45f + 0.18f * math::sin(b), face});
+		}
+	}
+}
+
 void ShapeBuilder::wireLightBulb(const math::Vec4f &baseColor) {
 	constexpr int slices = 16;
 	constexpr float baseRadius = 0.5f;

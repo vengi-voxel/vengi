@@ -1838,6 +1838,37 @@ TEST_F(SceneManagerTest, testRemoveColors) {
 	EXPECT_TRUE(voxel::isBlocked(v->voxel(0, 0, 0).getMaterial()));
 }
 
+TEST_F(SceneManagerTest, testSelectSceneMarkers) {
+	video::Camera camera;
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(50.0f);
+	camera.setSize(math::Vec2i(800, 600));
+	camera.setWorldPosition(math::Vec3f(30.0f, 0.0f, 10.0f));
+	camera.lookAt(math::Vec3f(30.0f, 0.0f, 0.0f), math::Vec3f(0, 1, 0));
+	camera.update(0.0);
+	_sceneMgr->setActiveCamera(&camera, false);
+	_sceneMgr->setMousePos(400, 300);
+
+	const core::UUID model = _sceneMgr->activeNodeUUID();
+	const auto &graph = _sceneMgr->sceneGraph();
+	for (const auto type : {scenegraph::SceneGraphNodeType::Light, scenegraph::SceneGraphNodeType::Data,
+						   scenegraph::SceneGraphNodeType::Camera}) {
+		SCOPED_TRACE((int)type);
+		scenegraph::SceneGraphNode node(type);
+		scenegraph::SceneGraphTransform transform;
+		transform.setLocalTranslation(math::Vec3f(30.0f, 0.0f, 0.0f));
+		node.setTransform(0, transform);
+		const core::UUID uuid = node.uuid();
+		const int id = _sceneMgr->moveNodeToSceneGraph(node, graph.root().id());
+		ASSERT_NE(InvalidNodeId, id);
+		_sceneMgr->nodeActivate(model);
+		ASSERT_EQ(1, command::executeCommands("mouse_scene"));
+		EXPECT_EQ(id, _sceneMgr->activeNode());
+		ASSERT_TRUE(_sceneMgr->nodeRemove(uuid, false));
+	}
+	_sceneMgr->setActiveCamera(nullptr, false);
+}
+
 TEST_F(SceneManagerTest, testTraceClearsPreviousNormal) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "trace_normal", voxel::Region(-3, 3)));
 	voxel::RawVolume *volume = _sceneMgr->volume(_sceneMgr->activeNodeUUID());

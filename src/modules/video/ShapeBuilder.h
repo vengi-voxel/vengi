@@ -180,6 +180,7 @@ public:
 	 */
 	void sphere(int numSlices, int numStacks, float radius);
 	/** @brief Draws a wireframe bulb with a unit-radius globe in the current color. */
+	void wireSpeaker();
 	void wireLightBulb(const math::Vec4f &baseColor);
 	void axis(float scale) { axis(math::Vec3f(scale)); }
 	void axis(const math::Vec3f& scale);

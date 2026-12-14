@@ -46,6 +46,13 @@ app::AppState TestShapeBuilder::onInit() {
 	_meshUnitCube = _shapeRenderer.create(_shapeBuilder);
 	_shapeBuilder.clear();
 
+	_shapeBuilder.setColor({0.4f, 0.9f, 0.7f, 1.0f});
+	_shapeBuilder.wireSpeaker();
+	_position[_meshCount] = {12, 12, 0};
+	_scale[_meshCount] = math::Vec3f(6.0f);
+	_meshes[_meshCount++] = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
+
 	return state;
 }
 
