@@ -2037,7 +2037,7 @@ Id _priv::GLRenderer::bindRenderbuffer(Id handle) {
 	return prev;
 }
 
-void _priv::GLRenderer::bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size) {
+void _priv::GLRenderer::bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size, bool) {
 	video_trace_scoped(BufferData);
 	if (size <= 0) {
 		return;

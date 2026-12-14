@@ -340,6 +340,7 @@ struct VkState : public RendererState {
 		void *mapped = nullptr;
 		VkMemoryRange slabRange;
 	};
+	core::DynamicArray<PendingBufferDestroy> orphanedBuffers[MAX_FRAMES_IN_FLIGHT];
 	PendingBufferDestroy *pendingBufferDestroys = nullptr;
 	uint32_t pendingBufferDestroyCount = 0u;
 	uint32_t pendingBufferDestroyCapacity = 0u;
@@ -830,7 +831,8 @@ static bool hasInstanceLayer(const char *layerName) {
 	return false;
 }
 
-static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h);
+static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h, bool orphan = false);
+static void releaseOrphanedBuffers(VkState &s, uint32_t frame);
 static bool dedicatedAlloc(VkState &s, VkDeviceSize size, uint32_t memoryTypeBits, VkMemoryPropertyFlags properties,
 						   VkDeviceMemory *outMemory, void **outMapped, VkMemoryPropertyFlags preferred = 0);
 static void releasePendingResourceDestroys(VkState &s);
@@ -878,6 +880,7 @@ static void destroySwapchainResources(VkState &s, bool destroySwapchainHandle) {
 			vkFreeCommandBuffers(s.device, s.frameCommandPools[i], 1, &s.frameCommandBuffers[i]);
 			s.frameCommandBuffers[i] = VK_NULL_HANDLE;
 		}
+		releaseOrphanedBuffers(s, i);
 	}
 
 	// Destroy framebuffers (they reference the image views being destroyed below)
@@ -2795,6 +2798,7 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	s.pendingBufferDestroyCapacity = 0u;
 	s.pendingTextureDestroys.release();
 	for (uint32_t f = 0; f < _priv::MAX_FRAMES_IN_FLIGHT; ++f) {
+		s.orphanedBuffers[f].release();
 		if (s.pendingFreeSets[f] != nullptr) {
 			core_free(s.pendingFreeSets[f]);
 			s.pendingFreeSets[f] = nullptr;
@@ -3769,6 +3773,7 @@ static bool beginVulkanFrame(VkState &s) {
 	// Free descriptor sets allocated during the previous iteration of this frame slot.
 	// The GPU is guaranteed to be done with them because we just waited on its fence.
 	releasePendingDescriptorSets(s, s.currentFrame);
+	releaseOrphanedBuffers(s, s.currentFrame);
 	// Destroy off-screen FBO objects replaced during the last frame(s). Must run before
 	// vkResetFences: waitAllInFlightFrames waits every fence, including the current slot
 	// which is still signaled here but unsignaled immediately after reset.
@@ -4546,32 +4551,44 @@ static bool bufferUseDeviceLocal(BufferType type) {
 		   type == BufferType::ShaderStorageBuffer || type == BufferType::IndirectBuffer;
 }
 
-static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h) {
+static void releaseOrphanedBuffers(VkState &s, uint32_t frame) {
+	for (const VkState::PendingBufferDestroy &p : s.orphanedBuffers[frame]) {
+		if (p.buffer != VK_NULL_HANDLE) {
+			vkDestroyBuffer(s.device, p.buffer, nullptr);
+		}
+		freeGpuMemory(s, p.memory, p.slabRange, p.mapped);
+	}
+	s.orphanedBuffers[frame].clear();
+}
+
+static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h, bool orphan) {
 	if (h.buffer == VK_NULL_HANDLE && h.memory == VK_NULL_HANDLE && h.mapped == nullptr) {
 		h.capacity = 0u;
 		h.slabRange = {};
 		h.usage = 0u;
 		return;
 	}
+	s.boundVaoId = InvalidId;
 	// Defer GPU destroy: the old VkBuffer may still be referenced by an in-flight
 	// or currently recording command buffer (common when meshes grow on upload).
-	if (s.pendingBufferDestroyCount >= s.pendingBufferDestroyCapacity) {
-		const uint32_t newCap = s.pendingBufferDestroyCapacity == 0u ? 64u : s.pendingBufferDestroyCapacity * 2u;
-		VkState::PendingBufferDestroy *newArr =
-			(VkState::PendingBufferDestroy *)core_malloc(sizeof(VkState::PendingBufferDestroy) * newCap);
-		if (s.pendingBufferDestroys != nullptr) {
-			core_memcpy(newArr, s.pendingBufferDestroys,
-						sizeof(VkState::PendingBufferDestroy) * s.pendingBufferDestroyCount);
-			core_free(s.pendingBufferDestroys);
+	const VkState::PendingBufferDestroy allocation{h.buffer, h.memory, h.mapped, h.slabRange};
+	if (orphan && s.frameAcquired) {
+		s.orphanedBuffers[s.currentFrame].push_back(allocation);
+	} else {
+		if (s.pendingBufferDestroyCount >= s.pendingBufferDestroyCapacity) {
+			const uint32_t newCap = s.pendingBufferDestroyCapacity == 0u ? 64u : s.pendingBufferDestroyCapacity * 2u;
+			VkState::PendingBufferDestroy *newArr =
+				(VkState::PendingBufferDestroy *)core_malloc(sizeof(VkState::PendingBufferDestroy) * newCap);
+			if (s.pendingBufferDestroys != nullptr) {
+				core_memcpy(newArr, s.pendingBufferDestroys,
+							sizeof(VkState::PendingBufferDestroy) * s.pendingBufferDestroyCount);
+				core_free(s.pendingBufferDestroys);
+			}
+			s.pendingBufferDestroys = newArr;
+			s.pendingBufferDestroyCapacity = newCap;
 		}
-		s.pendingBufferDestroys = newArr;
-		s.pendingBufferDestroyCapacity = newCap;
+		s.pendingBufferDestroys[s.pendingBufferDestroyCount++] = allocation;
 	}
-	VkState::PendingBufferDestroy &p = s.pendingBufferDestroys[s.pendingBufferDestroyCount++];
-	p.buffer = h.buffer;
-	p.memory = h.memory;
-	p.mapped = h.mapped;
-	p.slabRange = h.slabRange;
 	h.buffer = VK_NULL_HANDLE;
 	h.memory = VK_NULL_HANDLE;
 	h.mapped = nullptr;
@@ -6472,7 +6489,7 @@ Id _priv::VkRenderer::bindRenderbuffer(Id handle) {
 	return InvalidId;
 }
 
-void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size) {
+void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size, bool orphan) {
 	if (size <= 0u) {
 		return;
 	}
@@ -6482,6 +6499,9 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 	if (h == nullptr) {
 		statsUploadScopeEnd();
 		return;
+	}
+	if (orphan) {
+		_priv::destroyBufferAlloc(s, *h, true);
 	}
 	h->type = type;
 	if (h->size != size) {

@@ -63,8 +63,8 @@ RENDERER_METHOD(bool, setupRenderBuffer,
 	(rbo, format, w, h, samples))
 RENDERER_METHOD(Id, bindRenderbuffer, (Id handle), (handle))
 RENDERER_METHOD(void, bufferData,
-	(Id handle, BufferType type, BufferMode mode, const void *data, size_t size),
-	(handle, type, mode, data, size))
+	(Id handle, BufferType type, BufferMode mode, const void *data, size_t size, bool orphan),
+	(handle, type, mode, data, size, orphan))
 RENDERER_METHOD(void, bufferSubData,
 	(Id handle, BufferType type, intptr_t offset, const void *data, size_t size),
 	(handle, type, offset, data, size))

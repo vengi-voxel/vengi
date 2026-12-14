@@ -226,7 +226,7 @@ bool Buffer::update(int32_t idx, const void* data, size_t size, bool orphaning) 
 	const BufferType type = _targets[idx];
 	const Id id = _handles[idx];
 	if (size > 0 && data == nullptr) {
-		video::bufferData(id, type, _modes[idx], nullptr, size);
+		video::bufferData(id, type, _modes[idx], nullptr, size, orphaning);
 		return true;
 	}
 	// Streamed orphaned storage is written directly. A staging GPU copy makes
@@ -247,15 +247,13 @@ bool Buffer::update(int32_t idx, const void* data, size_t size, bool orphaning) 
 		// WebGL has no native buffer mapping. Upload directly instead of using
 		// Emscripten's temporary mapping emulation and unsupported map flags.
 		if (orphaning || oldSize < size || _modes[idx] == BufferMode::Static) {
-			video::bufferData(id, type, _modes[idx], data, size);
+			video::bufferData(id, type, _modes[idx], data, size, orphaning);
 		} else {
 			video::bufferSubData(id, type, 0, data, size);
 		}
 	} else if (size > 0) {
 		if (orphaning) {
-			// Orphaning strategy: allocate new buffer storage to avoid GPU stalls
-			// Always call bufferData with nullptr to orphan the old storage, regardless of size
-			video::bufferData(id, type, _modes[idx], nullptr, size);
+			video::bufferData(id, type, _modes[idx], nullptr, size, true);
 
 			// Try to map and write directly to avoid extra copy
 			void *ptr = video::mapBufferRange(id, type, 0, size, video::AccessMode::Write,

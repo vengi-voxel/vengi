@@ -448,8 +448,9 @@ Id bindRenderbuffer(Id handle);
  * @param mode Usage hint (StaticDraw, DynamicDraw, StreamDraw, ...).
  * @param data Pointer to source data or nullptr to reserve uninitialized storage.
  * @param size Size in bytes of the data/storage.
+ * @param orphan Whether to use fresh storage and keep the previous storage alive for pending draws.
  */
-void bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size);
+void bufferData(Id handle, BufferType type, BufferMode mode, const void *data, size_t size, bool orphan = false);
 
 /**
  * @brief Update a sub-range of an existing buffer object's data store.
