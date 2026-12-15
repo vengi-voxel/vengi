@@ -89,6 +89,19 @@ protected:
 	}
 };
 
+TEST_F(LUAApiTest, testRemoveSparseKeyFrame) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			node:addKeyFrame(10)
+			assert(not pcall(node.removeKeyFrame, node, -1))
+			assert(not pcall(node.removeKeyFrame, node, 2))
+			node:removeKeyFrameForFrame(10)
+			assert(node:numKeyFrames() == 1 and node:hasKeyFrameForFrame(0))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

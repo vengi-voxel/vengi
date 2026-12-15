@@ -67,6 +67,7 @@ namespace scenegraph {
 
 namespace {
 
+int checkedInt(lua_State *s, int arg, lua_Integer min, lua_Integer max);
 SceneGraph &bindingGraph(lua_State *s);
 int pushBindingNode(lua_State *s, SceneGraphNode &node);
 void spendSceneScriptWork(lua_State *s, size_t work);
@@ -2333,12 +2334,12 @@ static int luaVoxel_scenegraphnode_hasframe(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_removekeyframeforframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
+	scenegraph::FrameIndex frame = checkedInt(s, 2, 0, INT_MAX);
 	scenegraph::KeyFrameIndex existingIndex = InvalidKeyFrame;
 	if (!node->node->hasKeyFrameForFrame(frame, &existingIndex)) {
 		return clua_error(s, "Failed to remove keyframe for frame %d", frame);
 	}
-	if (!node->node->removeKeyFrame(existingIndex)) {
+	if (!node->node->removeKeyFrameByIndex(existingIndex)) {
 		return clua_error(s, "Failed to remove keyframe %d", existingIndex);
 	}
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
@@ -2348,7 +2349,7 @@ static int luaVoxel_scenegraphnode_removekeyframeforframe(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_removekeyframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::KeyFrameIndex keyFrameIdx = (scenegraph::KeyFrameIndex)luaL_checkinteger(s, 2);
+	const int keyFrameIdx = checkedInt(s, 2, 0, (int)node->node->keyFrames()->size() - 1);
 	if (!node->node->removeKeyFrameByIndex(keyFrameIdx)) {
 		return clua_error(s, "Failed to remove keyframe %d", keyFrameIdx);
 	}
