@@ -54,7 +54,8 @@ public:
 	const KinematicBody *body(int nodeId) const;
 	const core::DynamicArray<PhysicsTriggerEvent> &triggerEvents() const { return _triggerEvents; }
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
-	bool resetBody(int nodeId, const math::Vec3f &worldOrigin);
+	bool resetBody(int nodeId, const math::Vec3f &worldOrigin, const math::Quatf *orientation = nullptr,
+				   const math::Vec3f &velocity = math::Vec3f(0.0f), const math::Vec3f &angularVelocity = math::Vec3f(0.0f));
 	/** @brief Get the simulated pose or fit a preview to the model at this frame. */
 	bool bodyForFrame(const SceneGraphNode &node, FrameIndex frame, KinematicBody &result,
 					  size_t *remainingWork = nullptr) const;

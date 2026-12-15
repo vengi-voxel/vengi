@@ -3,10 +3,13 @@
  */
 
 #include "sceneruntime/SceneRuntime.h"
+#include "app/App.h"
 #include "app/tests/AbstractTest.h"
+#include "core/MD5.h"
 #include "core/StringUtil.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/FormatDescription.h"
+#include "io/ScopedTempFile.h"
 #include "json/JSON.h"
 #include "math/QuatOps.h"
 #include "network/MessageChannel.h"
@@ -52,6 +55,35 @@ protected:
 		return graph.emplace(core::move(node));
 	}
 };
+
+TEST_F(SceneGraphScriptTest, testSceneStateSurvivesSceneRestart) {
+	const core::String source = "-- " + core::UUID::generate().str() + R"(
+		function tick()
+			local root = g_scenegraph.get(0)
+			local state = g_scenegraph.loadState()
+			if state == nil then
+				assert(g_scenegraph.saveState("round\0save"))
+				root:setProperty("test_state", "written")
+			else
+				assert(state == "round\0save")
+				root:setProperty("test_state", "read")
+			end
+		end
+	)";
+	const core::String signature = core::md5sum((const uint8_t *)source.c_str(), (uint32_t)source.size());
+	const core::String key = core::md5sum((const uint8_t *)signature.c_str(), (uint32_t)signature.size());
+	const io::ScopedTempFile cleanup(io::filesystem()->homeWritePath("scene-state/" + key + ".dat"));
+	ASSERT_TRUE(cleanup.valid());
+
+	for (const char *expected : {"written", "read"}) {
+		SceneGraph graph;
+		SceneRuntime runtime;
+		ASSERT_TRUE(graph.setScript(source));
+		runtime.setScriptEnabled(graph, true);
+		ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+		EXPECT_EQ(expected, graph.root().property("test_state"));
+	}
+}
 
 TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	io::BufferedReadWriteStream stream;
@@ -513,10 +545,22 @@ TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
 			assert(ball:resetPhysicsBody(destination))
 			assert(ball:worldPosition() == destination)
 			assert(marker:worldPosition() == destination + g_vec3.new(0, 2, 0))
+			local rotation = g_quat.rotateY(0.7)
+			local spin = g_vec3.new(0, 7, 0)
+			local originalRotation = ball:physicsRotation()
+			assert(not ball:resetPhysicsBody(destination, rotation, nil, g_vec3.new(20, 20, 20)))
+			assert(ball:resetPhysicsBody(destination, rotation, g_vec3.new(1, 2, 3), spin))
+			local restored, angularVelocity = ball:physicsRotation()
+			assert(math.abs(restored.y - rotation.y) < 0.00001 and angularVelocity == spin)
+			local _, _, _, motionX, motionY, motionZ = ball:physicsState()
+			assert(motionX == 1 and motionY == 2 and motionZ == 3)
 			ball:applyImpulse(2, 3, 4)
 			assert(ball:resetPhysicsBody(destination))
 			local x, y, z, vx, vy, vz, grounded = ball:physicsState()
 			assert(x == 4 and y == 8 and z == 6 and vx == 0 and vy == 0 and vz == 0 and not grounded)
+			local kept, cleared = ball:physicsRotation()
+			assert(math.abs(kept.y - rotation.y) < 0.00001 and cleared == g_vec3.new(0))
+			assert(ball:resetPhysicsBody(destination, originalRotation))
 			local cx, cy, cz, impact = ball:physicsContacts()
 			assert(cx == false and cy == false and cz == false and impact == false)
 			assert(g_scenegraph.getByName("floor"):physicsContacts() == nil)

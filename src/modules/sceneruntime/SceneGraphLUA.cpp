@@ -8,6 +8,7 @@
 #include "color/ColorUtil.h"
 #include "commonlua/NetworkLUA.h"
 #include "core/Log.h"
+#include "core/MD5.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
 #include "image/Image.h"
@@ -6014,18 +6015,22 @@ int nodeWorldOrientation(lua_State *s) {
 	return clua_push(s, orientation);
 }
 
+math::Quatf checkedOrientation(lua_State *s, int arg) {
+	const math::Quatf orientation = clua_toquat(s, arg);
+	const math::Vec4f components(orientation.x, orientation.y, orientation.z, orientation.w);
+	luaL_argcheck(s, math::all(math::isfinite(components)), arg, "expected a finite quaternion");
+	const math::Vec4f magnitude = math::abs(components);
+	const float maxComponent = core_max(core_max(magnitude.x, magnitude.y), core_max(magnitude.z, magnitude.w));
+	luaL_argcheck(s, maxComponent > 0.0f, arg, "expected a nonzero quaternion");
+	return math::normalize(orientation / maxComponent);
+}
+
 int nodeSetLocalOrientation(lua_State *s) {
 	SceneGraphNode &node = getNode(s);
 	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
 	luaL_argcheck(s, !bindingGraph(s).physics().body(node.id()), 1, "cannot set orientation on an active physics body");
-	const math::Quatf orientation = clua_toquat(s, 2);
-	const math::Vec4f components(orientation.x, orientation.y, orientation.z, orientation.w);
-	luaL_argcheck(s, math::all(math::isfinite(components)), 2, "expected a finite quaternion");
-	const math::Vec4f magnitude = math::abs(components);
-	const float maxComponent = core_max(core_max(magnitude.x, magnitude.y), core_max(magnitude.z, magnitude.w));
-	luaL_argcheck(s, maxComponent > 0.0f, 2, "expected a nonzero quaternion");
-	return setNodeLocalTransform(s, node, math::normalize(orientation / maxComponent),
-								 &SceneGraphTransform::localOrientation, &SceneGraphTransform::setLocalOrientation);
+	return setNodeLocalTransform(s, node, checkedOrientation(s, 2), &SceneGraphTransform::localOrientation,
+								 &SceneGraphTransform::setLocalOrientation);
 }
 
 int raycast(lua_State *s) {
@@ -6254,7 +6259,12 @@ int applyImpulse(lua_State *s) {
 int resetPhysicsBody(lua_State *s) {
 	const SceneGraphNode &node = getModelNode(s);
 	const math::Vec3f position = clua_tovec<math::Vec3f>(s, 2);
-	lua_pushboolean(s, bindingGraph(s).physics().resetBody(node.id(), position));
+	const bool hasOrientation = !lua_isnoneornil(s, 3);
+	const math::Quatf orientation = hasOrientation ? checkedOrientation(s, 3) : math::Quatf::identity();
+	const math::Vec3f velocity = lua_isnoneornil(s, 4) ? math::Vec3f(0.0f) : clua_tovec<math::Vec3f>(s, 4);
+	const math::Vec3f angularVelocity = lua_isnoneornil(s, 5) ? math::Vec3f(0.0f) : clua_tovec<math::Vec3f>(s, 5);
+	lua_pushboolean(s, bindingGraph(s).physics().resetBody(node.id(), position, hasOrientation ? &orientation : nullptr,
+														  velocity, angularVelocity));
 	return 1;
 }
 
@@ -6274,6 +6284,18 @@ int physicsState(lua_State *s) {
 	lua_pushnumber(s, body->velocity.z);
 	lua_pushboolean(s, body->isGrounded());
 	return 7;
+}
+
+int physicsRotation(lua_State *s) {
+	const SceneGraphNode &node = getModelNode(s);
+	const KinematicBody *body = bindingGraph(s).physics().body(node.id());
+	if (!body) {
+		lua_pushnil(s);
+		return 1;
+	}
+	clua_push(s, body->rotation);
+	clua_push(s, body->angularVelocity);
+	return 2;
 }
 
 int physicsContacts(lua_State *s) {
@@ -6830,6 +6852,17 @@ int physicsState_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsRotation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsRotation",
+		"summary": "Read the simulated orientation and angular velocity in world space.",
+		"returns": [
+			{"type": "g_quat", "description": "World orientation, or nil without an active body."},
+			{"type": "g_vec3", "description": "World angular velocity in radians per second."}
+		]})");
+	return 1;
+}
+
 int physicsContacts_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsContacts",
@@ -6963,9 +6996,12 @@ int physicsStepUp_jsonhelp(lua_State *s) {
 int resetPhysicsBody_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "resetPhysicsBody",
-		"summary": "Move an active body to a free world-space position, keep its orientation and clear its motion and contacts.",
+		"summary": "Move an active body to a free world-space position and clear its contacts.",
 		"parameters": [
-			{"name": "position", "type": "g_vec3", "description": "World position of the model origin, as returned by worldPosition(). The destination must be clear of obstacles."}
+			{"name": "position", "type": "g_vec3", "description": "World position of the model origin, as returned by worldPosition(). The destination must be clear of obstacles."},
+			{"name": "orientation", "type": "g_quat", "description": "World orientation. Defaults to the current orientation.", "optional": true},
+			{"name": "velocity", "type": "g_vec3", "description": "World linear velocity, with components from -128 to 128. Defaults to zero.", "optional": true},
+			{"name": "angularVelocity", "type": "g_vec3", "description": "World angular velocity, up to 30 radians per second. Defaults to zero.", "optional": true}
 		],
 		"returns": [
 			{"type": "boolean", "description": "Whether an active body was reset to a valid position."}
@@ -7659,6 +7695,97 @@ int invokeCallback(lua_State *s, const char *name) {
 	return 1;
 }
 
+static constexpr size_t MaxSceneStateBytes = 64 * 1024;
+
+static core::String sceneStatePath(const SceneGraph &graph) {
+	const SceneGraphNodeData *script = graph.scriptNode();
+	if (!script || !script->blobData()) {
+		return {};
+	}
+	const SceneGraphNodeBlobData &source = script->blobData();
+	// Regenerating a scene with the same script and modules keeps its save slot.
+	core::String signature = core::md5sum(source->data(), (uint32_t)source->size());
+	for (const core::UUID &id : graph.root().children()) {
+		const SceneGraphNodeData *module = toDataNode(graph.findNodeByUUID(id));
+		if (module && module->isSceneScriptModule() && module->blobData()) {
+			const SceneGraphNodeBlobData &blob = module->blobData();
+			signature += core::md5sum(blob->data(), (uint32_t)blob->size());
+		}
+	}
+	return "scene-state/" + core::md5sum((const uint8_t *)signature.c_str(), (uint32_t)signature.size()) + ".dat";
+}
+
+static int loadSceneState(lua_State *s) {
+	const ScriptContext *ctx = activeSceneScript(s);
+	luaL_argcheck(s, ctx && !ctx->fixed, 1, "expected a scene script outside fixedTick");
+	const io::FilesystemPtr filesystem = io::filesystem();
+	const core::String slot = sceneStatePath(ctx->graph);
+	if (!slot.empty()) {
+		const core::String path = filesystem->homeWritePath(slot);
+		if (io::Filesystem::sysExists(path)) {
+			const io::FilePtr file = filesystem->open(path, io::FileMode::SysRead);
+			const long length = file->length();
+			if (length > 0 && length <= (long)MaxSceneStateBytes) {
+				core::Buffer<char> bytes;
+				bytes.resize((size_t)length);
+				if (file->read(bytes.data(), (int)length) == length) {
+					lua_pushlstring(s, bytes.data(), (size_t)length);
+					return 1;
+				}
+			}
+			lua_pushnil(s);
+			lua_pushliteral(s, "read_failed");
+			return 2;
+		}
+	}
+	lua_pushnil(s);
+	return 1;
+}
+
+static int saveSceneState(lua_State *s) {
+	const ScriptContext *ctx = activeSceneScript(s);
+	luaL_argcheck(s, ctx && !ctx->fixed, 1, "expected a scene script outside fixedTick");
+	size_t length;
+	const char *bytes = luaL_checklstring(s, 1, &length);
+	luaL_argcheck(s, length > 0 && length <= MaxSceneStateBytes, 1, "expected 1 to 65536 bytes");
+	const io::FilesystemPtr filesystem = io::filesystem();
+	const core::String slot = sceneStatePath(ctx->graph);
+	bool saved = false;
+	if (!slot.empty()) {
+		const core::String temp = slot + "." + core::UUID::generate().str() + ".tmp";
+		const core::String tempPath = filesystem->homeWritePath(temp);
+		saved = filesystem->homeWrite(temp, (const uint8_t *)bytes, length) &&
+				io::Filesystem::sysRenamePath(tempPath, filesystem->homeWritePath(slot));
+		if (!saved) {
+			io::Filesystem::sysRemoveFile(tempPath);
+		}
+	}
+	lua_pushboolean(s, saved);
+	return 1;
+}
+
+static int loadSceneState_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "loadState",
+		"summary": "Load the save slot for this scene script and its embedded modules.",
+		"returns": [
+			{"type": "string", "description": "Saved bytes. Returns nil if there is no save."},
+			{"type": "string", "description": "read_failed if an existing save could not be read.", "optional": true}
+		]})");
+	return 1;
+}
+
+static int saveSceneState_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "saveState",
+		"summary": "Atomically replace this scene script's save slot in the player write path.",
+		"parameters": [
+			{"name": "data", "type": "string", "description": "1 to 65536 bytes to save."}
+		],
+		"returns": [{"type": "boolean", "description": "True if the save was written."}]})");
+	return 1;
+}
+
 void registerSceneGraphGlobals(lua_State *s) {
 	// clang-format off
 	static const clua_Reg sceneGraphFuncs[] = {
@@ -7685,6 +7812,8 @@ void registerSceneGraphGlobals(lua_State *s) {
 		{"simulationEnabled", simulationEnabled, simulationEnabled_jsonhelp},
 		{"physicsTriggerEvents", physicsTriggerEvents, physicsTriggerEvents_jsonhelp},
 		{"raycast", raycast, raycast_jsonhelp},
+		{"loadState", loadSceneState, loadSceneState_jsonhelp},
+		{"saveState", saveSceneState, saveSceneState_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on
@@ -7724,6 +7853,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
+		{"physicsRotation", physicsRotation, physicsRotation_jsonhelp},
 		{"physicsContacts", physicsContacts, physicsContacts_jsonhelp},
 		{"physicsTrajectory", physicsTrajectory, physicsTrajectory_jsonhelp},
 		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},

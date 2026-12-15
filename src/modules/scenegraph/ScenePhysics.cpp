@@ -344,31 +344,41 @@ bool ScenePhysics::applyImpulse(int nodeId, const math::Vec3f &impulse) {
 	return true;
 }
 
-bool ScenePhysics::resetBody(int nodeId, const math::Vec3f &worldOrigin) {
+bool ScenePhysics::resetBody(int nodeId, const math::Vec3f &worldOrigin, const math::Quatf *orientation,
+							 const math::Vec3f &velocity, const math::Vec3f &angularVelocity) {
 	const decltype(_simulationBodies)::iterator bodyIter = _simulationBodies.find(nodeId);
 	const math::Vec3f limit(MaxStartCoordinate);
+	const float angularSpeed = math::length(angularVelocity);
 	if (bodyIter == _simulationBodies.end() || !_graph.hasNode(nodeId) ||
 		_graph.node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
-		!math::all(math::lessThanEqual(math::abs(worldOrigin), limit))) {
+		!math::all(math::lessThanEqual(math::abs(worldOrigin), limit)) ||
+		!math::all(math::lessThanEqual(math::abs(velocity), math::Vec3f(MaxBodySpeed))) ||
+		!(angularSpeed <= KinematicBody::MaxAngularSpeed + math::epsilonf * KinematicBody::MaxAngularSpeed)) {
 		return false;
 	}
 	KinematicBody &body = bodyIter->value;
-	const math::Vec3f position =
-		worldOrigin + body.rotation * body.originToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
-	if (!math::all(math::lessThanEqual(math::abs(position), limit))) {
+	KinematicBody reset = body;
+	if (orientation) {
+		if (!(math::abs(math::dot(*orientation, *orientation) - 1.0f) <= 0.0001f)) {
+			return false;
+		}
+		reset.setRotation(*orientation);
+	}
+	reset.position = worldOrigin + reset.rotation * reset.originToCenter - math::Vec3f(0.0f, reset.extents.y * 0.5f, 0.0f);
+	if (!math::all(math::lessThanEqual(math::abs(reset.position), limit))) {
 		return false;
 	}
-	const bool moved = body.position != position;
-	body.position = position;
-	body.velocity = math::Vec3f(0.0f);
-	body.angularVelocity = math::Vec3f(0.0f);
-	body.contactPoint = math::Vec3f(0.0f);
-	body.collidedX = body.collidedY = body.collidedZ = false;
-	body.exchangedImpulse = false;
-	body.supportId = InvalidNodeId;
-	body.supportVoxel = math::Vec3i(0);
-	body.supportRevision = 0;
-	body.wake();
+	const bool moved = body.position != reset.position || body.rotation != reset.rotation;
+	reset.velocity = velocity;
+	reset.angularVelocity = angularVelocity;
+	reset.contactPoint = math::Vec3f(0.0f);
+	reset.collidedX = reset.collidedY = reset.collidedZ = false;
+	reset.exchangedImpulse = false;
+	reset.supportId = InvalidNodeId;
+	reset.supportVoxel = math::Vec3i(0);
+	reset.supportRevision = 0;
+	reset.wake();
+	body = reset;
 	if (moved) {
 		++_simulationTransformRevision;
 		_graph.invalidateFrameTransformCache(nodeId);

@@ -20,6 +20,7 @@ Global: `g_scenegraph`
 | `hasAnimation(name)` | Check if an animation exists. |
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
+| `loadState()` | Load the save slot for this scene script and its embedded modules. |
 | `modelIds(includeReferences)` | List models, optionally including model references. |
 | `module(name)` | Load a uniquely named embedded Lua module. |
 | `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
@@ -27,6 +28,7 @@ Global: `g_scenegraph`
 | `physicsTriggerEvents()` | Read the trigger events from the preceding physics step. The list is empty outside fixedTick. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
+| `saveState(data)` | Atomically replace this scene script's save slot in the player write path. |
 | `setAnimation(name)` | Set the active animation. |
 | `simulationEnabled()` | Check whether scene simulation is enabled. |
 | `updateTransforms()` | Update all transforms in the scene graph. |
@@ -238,6 +240,17 @@ Message shown when a node name is not a recognized body part.
 | ---- | ----------- |
 | `string` | The skip/error message. |
 
+### loadState
+
+Load the save slot for this scene script and its embedded modules.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Saved bytes. Returns nil if there is no save. |
+| `string` | read_failed if an existing save could not be read. |
+
 ### modelIds
 
 List models, optionally including model references.
@@ -353,6 +366,22 @@ Remove an animation and invalidate its keyframe handles. Removing the active ani
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if the animation existed and was removed. |
+
+### saveState
+
+Atomically replace this scene script's save slot in the player write path.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `data` | `string` | 1 to 65536 bytes to save. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the save was written. |
 
 ### setAnimation
 

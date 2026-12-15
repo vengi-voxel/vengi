@@ -31,6 +31,7 @@
 | `physicsContacts()` | Read the body's contacts from the last simulation step. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
+| `physicsRotation()` | Read the simulated orientation and angular velocity in world space. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `physicsStepUp(enabled)` | Get or set whether a grounded body can automatically step over low obstacles. |
 | `physicsTrajectory(x, y, z, steps)` | Predict a world-space impulse using this collider and the current obstacle poses. Stop at the first new impact. |
@@ -38,7 +39,7 @@
 | `property(key)` | Read a node property. |
 | `referenceId()` | Get the numeric ID of the model targeted by this reference. |
 | `referenceUUID()` | Get the UUID of the model targeted by this reference. |
-| `resetPhysicsBody(position)` | Move an active body to a free world-space position, keep its orientation and clear its motion and contacts. |
+| `resetPhysicsBody(position, orientation, velocity, angularVelocity)` | Move an active body to a free world-space position and clear its contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setProperty(key, value)` | Set a custom property on any node type. |
@@ -391,6 +392,17 @@ Get or set the body mass.
 | ---- | ----------- |
 | `number` | Current mass. |
 
+### physicsRotation
+
+Read the simulated orientation and angular velocity in world space.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_quat`](quat.md) | World orientation, or nil without an active body. |
+| [`g_vec3`](vector.md) | World angular velocity in radians per second. |
+
 ### physicsState
 
 Read the simulated body state in world space.
@@ -490,13 +502,16 @@ Get the UUID of the model targeted by this reference.
 
 ### resetPhysicsBody
 
-Move an active body to a free world-space position, keep its orientation and clear its motion and contacts.
+Move an active body to a free world-space position and clear its contacts.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `position` | [`g_vec3`](vector.md) | World position of the model origin, as returned by worldPosition(). The destination must be clear of obstacles. |
+| `orientation` | [`g_quat`](quat.md) | World orientation. Defaults to the current orientation. |
+| `velocity` | [`g_vec3`](vector.md) | World linear velocity, with components from -128 to 128. Defaults to zero. |
+| `angularVelocity` | [`g_vec3`](vector.md) | World angular velocity, up to 30 radians per second. Defaults to zero. |
 
 **Returns:**
 

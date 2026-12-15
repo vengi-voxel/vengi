@@ -27,6 +27,7 @@ struct KinematicBody {
 	static constexpr float MinMass = 0.01f;
 	static constexpr float MaxMass = 1000.0f;
 	static constexpr float MaxSpeed = 128.0f;
+	static constexpr float MaxAngularSpeed = 30.0f;
 	static constexpr math::Vec3f DefaultExtents{0.2f, 0.8f, 0.2f};
 	static constexpr math::Vec3f DefaultHalfExtents{DefaultExtents.x, DefaultExtents.y * 0.5f, DefaultExtents.z};
 	static constexpr math::Vec3f DefaultOriginToCenter{0.0f, DefaultHalfExtents.y, 0.0f};

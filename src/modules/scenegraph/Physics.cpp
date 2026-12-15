@@ -25,7 +25,6 @@ namespace scenegraph {
 namespace {
 
 constexpr float MinBounceSpeed = 1.0f;
-constexpr float MaxAngularSpeed = 30.0f;
 
 bool hasHorizontalVoxelFaces(const math::Mat4f &worldToModel) {
 	return worldToModel[0].y == 0.0f && worldToModel[2].y == 0.0f &&
@@ -213,8 +212,8 @@ ClosestContact bodyContact(const KinematicBody &body, const math::Vec3f &center,
 void applyTorque(KinematicBody &body, const math::Vec3f &arm, const math::Vec3f &impulse) {
 	body.angularVelocity += body.inverseInertia(math::cross(arm, impulse));
 	const float speed = math::length(body.angularVelocity);
-	if (speed > MaxAngularSpeed) {
-		body.angularVelocity *= MaxAngularSpeed / speed;
+	if (speed > KinematicBody::MaxAngularSpeed) {
+		body.angularVelocity *= KinematicBody::MaxAngularSpeed / speed;
 	}
 }
 
