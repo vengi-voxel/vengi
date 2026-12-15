@@ -143,6 +143,8 @@ protected:
 
 	scenegraph::SceneGraph _sceneGraph;
 	particle::ParticleSystem _particlePreview;
+	core::ScopedPtr<scenegraph::SceneGraph> _playScene;
+	scenegraph::FrameIndex _playFrame = 0;
 	particle::ParticleSystem _sceneScriptParticles;
 	int _particlePreviewNode = InvalidNodeId;
 	scenegraph::FrameIndex _particlePreviewStart = 0;
@@ -520,6 +522,16 @@ public:
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
 	bool update(double nowSeconds, scenegraph::SceneScriptInput *input = nullptr);
+	bool startPlay(bool approveScript = false);
+	void stopPlay();
+	void updatePlay(double nowSeconds, scenegraph::SceneScriptInput *input);
+	void renderPlay(voxelrender::RenderContext &context, const video::Camera &camera);
+	const scenegraph::SceneGraph *playScene() const {
+		return _playScene;
+	}
+	scenegraph::FrameIndex playFrame() const {
+		return _playFrame;
+	}
 	bool startParticlePreview(const core::UUID &emitter);
 	void stopParticlePreview();
 	bool hasParticlePreview() const {
@@ -1054,7 +1066,7 @@ public:
 	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNode &node, bool loop);
 	void updateSceneScriptSounds();
 	void stopSceneScriptSounds();
-	void handleSceneScriptEvents();
+	void handleSceneScriptEvents(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

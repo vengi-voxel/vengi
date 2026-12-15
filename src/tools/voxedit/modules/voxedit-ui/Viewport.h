@@ -84,6 +84,7 @@ private:
 	math::Vec2i _resizeRequestSize{0, 0};
 	math::Vec2i _pos{0};
 	math::Vec2f _canvasMin{0.0f};
+	bool _gameCameraReady = false;
 	math::Vec2f _canvasMax{0.0f};
 	ImVec2 _sliceControlsMax{0.0f, 0.0f};
 	math::Vec2i _size{0};
@@ -162,7 +163,7 @@ private:
 	bool renderGizmo(video::Camera &camera, float headerSize, const ImVec2 &size);
 	void updateViewportInput();
 	void renderViewportImage(const math::Vec2i &contentSize);
-	void renderSceneScriptHud() const;
+	void renderSceneScriptHud(const scenegraph::SceneGraph &graph) const;
 	void dragAndDrop();
 	void renderCursor();
 	void renderCursorDetails() const;
@@ -214,6 +215,8 @@ public:
 	 */
 	void update(double nowSeconds, command::CommandExecutionListener *listener);
 	bool init();
+	bool initGame();
+	bool updateGame();
 	void shutdown();
 
 	int id() const;

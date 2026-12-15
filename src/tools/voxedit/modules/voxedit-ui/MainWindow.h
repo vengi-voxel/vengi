@@ -68,6 +68,7 @@ private:
 	core::VarPtr _popupRenameNode;
 
 	core::Buffer<Viewport *> _viewports;
+	core::ScopedPtr<Viewport> _gameViewport;
 	Viewport *_lastHoveredViewport = nullptr;
 
 	bool _popupUnsaved = false;
@@ -212,6 +213,9 @@ public:
 	void onNewScene();
 	void onNewPaletteImport(const core::String &paletteName, bool setActive, bool searchBestColors);
 	void update(double nowSeconds);
+	bool startPlay(bool approveScript = false);
+	void stopPlay();
+	bool updateGameView();
 	QuitDisallowReason allowToQuit();
 	Viewport *hoveredViewport();
 	Viewport *viewportAt(const math::Vec2f &position);

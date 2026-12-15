@@ -341,11 +341,11 @@ void Viewport::renderViewportImage(const math::Vec2i &contentSize) {
 	ImGui::Image(texture->handle(), contentSize, uva, uvc);
 }
 
-void Viewport::renderSceneScriptHud() const {
+void Viewport::renderSceneScriptHud(const scenegraph::SceneGraph &graph) const {
 	if (!isSceneMode()) {
 		return;
 	}
-	const scenegraph::SceneScriptHud &hud = _sceneMgr->sceneGraph().scriptHud();
+	const scenegraph::SceneScriptHud &hud = graph.scriptHud();
 	if (hud.texts.empty() && hud.worldLines.empty()) {
 		return;
 	}
@@ -508,7 +508,7 @@ void Viewport::renderViewport() {
 		const ImVec2 canvasMax = ImGui::GetItemRectMax();
 		_canvasMin = {canvasMin.x, canvasMin.y};
 		_canvasMax = {canvasMax.x, canvasMax.y};
-		renderSceneScriptHud();
+		renderSceneScriptHud(_sceneMgr->sceneGraph());
 		const bool modifiedRegion = renderGizmo(camera(), headerSize, contentSize);
 
 		if (_sceneMgr->isLoading()) {
@@ -820,6 +820,73 @@ void Viewport::update(double nowSeconds, command::CommandExecutionListener *list
 	} else if (_captureTool.hasFinished()) {
 		_captureTool.flush();
 	}
+}
+
+bool Viewport::initGame() {
+	_windowTitle = core::String::format("%s%s", _("Game View"), _uiId.c_str());
+	if (!_renderContext.init(_app->frameBufferDimension())) {
+		return false;
+	}
+	_renderContext.enableBloom = core::getVar(cfg::ClientBloom)->boolVal();
+	_camera.setSize(_app->frameBufferDimension());
+	return true;
+}
+
+bool Viewport::updateGame() {
+	const scenegraph::SceneGraph &graph = *_sceneMgr->playScene();
+	const ImGuiViewport &viewport = *ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(viewport.WorkPos);
+	ImGui::SetNextWindowSize(viewport.WorkSize);
+	ImGui::SetNextWindowViewport(viewport.ID);
+	if (!_visible) {
+		ImGui::SetNextWindowFocus();
+	}
+	ui::ScopedStyle style;
+	style.setWindowPadding(ImVec2(0, 0));
+	style.setWindowBorderSize(0.0f);
+	const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
+								   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
+	bool stop = false;
+	_visible = ImGui::Begin(_windowTitle.c_str(), nullptr, flags);
+	if (_visible) {
+		if (ImGui::BeginMenuBar()) {
+			ImGui::TextUnformatted(_("Game View"));
+			stop = ImGui::Button(_("Stop"));
+			if (!graph.scriptError().empty()) {
+				ImGui::TextUnformatted(graph.scriptError().c_str());
+			}
+			ImGui::EndMenuBar();
+		}
+		const math::Vec2i size = ImGui::GetContentRegionAvail();
+		const math::Vec2i pixels(math::Vec2f(size) * dpiScale());
+		if (!stop && pixels.x > 0 && pixels.y > 0) {
+			if (_renderContext.frameBuffer.dimension() != pixels) {
+				_renderContext.resize(pixels);
+			}
+			const scenegraph::FrameIndex frame = _sceneMgr->playFrame();
+			const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
+			if (cameraNode != graph.end()) {
+				_camera = voxelrender::toCamera(pixels, graph, scenegraph::toCameraNode(*cameraNode), frame);
+			} else if (!_gameCameraReady || _camera.size() != pixels) {
+				_camera.setSize(pixels);
+				const voxel::Region region = graph.sceneRegion(frame, true);
+				voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
+											 voxelrender::SceneCameraMode::Top, 1024.0f);
+				_gameCameraReady = true;
+			}
+			_camera.update(0.0);
+			video::clearColor(color::Clear());
+			_sceneMgr->renderPlay(_renderContext, _camera);
+			renderViewportImage(size);
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			_canvasMin = {min.x, min.y};
+			_canvasMax = {max.x, max.y};
+			renderSceneScriptHud(graph);
+		}
+	}
+	ImGui::End();
+	return stop;
 }
 
 void Viewport::shutdown() {

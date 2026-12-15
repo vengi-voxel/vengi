@@ -197,6 +197,7 @@ void MainWindow::stopViewportRecordings() {
 }
 
 void MainWindow::shutdown() {
+	_gameViewport.deallocate();
 	_osmImportPanel.shutdown();
 	for (size_t i = 0; i < _viewports.size(); ++i) {
 		_viewports[i]->shutdown();
@@ -297,6 +298,14 @@ bool MainWindow::isPaletteWidgetDropTarget() const {
 const Viewport *MainWindow::focusedSceneViewport() const {
 	const ImGuiContext *ctx = ImGui::GetCurrentContext();
 	if (!ctx || !ctx->NavWindow || ctx->IO.WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+		return nullptr;
+	}
+	if (_gameViewport) {
+		const Viewport *viewport = _gameViewport;
+		if (viewport->isVisible() &&
+			ctx->NavWindow == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str())) {
+			return viewport;
+		}
 		return nullptr;
 	}
 	for (const Viewport *viewport : _viewports) {
@@ -1147,6 +1156,27 @@ bool MainWindow::willRebuildViewports() const {
 	return _numViewports->isDirty() || _allViewports != viewModeAllViewports(_viewMode->intVal());
 }
 
+bool MainWindow::startPlay(bool approveScript) {
+	if (_gameViewport || !_sceneMgr->startPlay(approveScript)) {
+		return false;
+	}
+	_gameViewport = new Viewport(_app, _sceneMgr, -2, voxelrender::RenderMode::Scene);
+	if (!_gameViewport->initGame()) {
+		stopPlay();
+		return false;
+	}
+	return true;
+}
+
+void MainWindow::stopPlay() {
+	_gameViewport.deallocate();
+	_sceneMgr->stopPlay();
+}
+
+bool MainWindow::updateGameView() {
+	return _gameViewport && _gameViewport->updateGame();
+}
+
 void MainWindow::update(double nowSeconds) {
 	core_trace_scoped(MainWindow);
 	const bool viewModeDirty = _viewMode->isDirty();
@@ -1308,6 +1338,10 @@ Viewport *MainWindow::viewportAt(const math::Vec2f &position) {
 	ImGuiWindow *hovered = nullptr;
 	ImGuiWindow *underMoving = nullptr;
 	ImGui::FindHoveredWindowEx({position.x, position.y}, true, &hovered, &underMoving);
+	if (_gameViewport) {
+		Viewport *viewport = _gameViewport;
+		return hovered && viewport->containsCanvas(hovered->Name, position) ? viewport : nullptr;
+	}
 	if (hovered != nullptr) {
 		for (Viewport *viewport : _viewports) {
 			if (viewport->containsCanvas(hovered->Name, position)) {

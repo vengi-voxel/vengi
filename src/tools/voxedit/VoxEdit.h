@@ -35,6 +35,13 @@ class VoxEdit : public ui::IMGUIApp {
 private:
 	using Super = ui::IMGUIApp;
 	scenegraph::SceneScriptInput _sceneScriptInput;
+	bool _playRequested = false;
+	bool _stopPlayRequested = false;
+	bool _launchGame = false;
+	bool _launchPending = false;
+	bool _showConsoleBeforePlay = false;
+	bool _showTestEngineBeforePlay = false;
+	bool startGameView(bool approveScript);
 	int _sceneScriptViewportId = -1;
 	const voxedit::Viewport *sceneScriptViewport() const;
 	void collectSceneScriptMouse(const voxedit::Viewport &viewport);

@@ -150,6 +150,8 @@ public:
 
 	SceneGraph(SceneGraph&& other) noexcept;
 	SceneGraph &operator=(SceneGraph &&move) noexcept;
+	/** Copy authored nodes and identities without listeners, script state or simulation. */
+	SceneGraph snapshot() const;
 
 	/**
 	 * @brief Aligns all model nodes next to other without overlapping and put them to the group

@@ -314,6 +314,39 @@ TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
 	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
 }
 
+TEST_F(SceneManagerTest, testPlaySessionDiscardsSceneChanges) {
+	scenegraph::SceneGraph &editor = _sceneMgr->sceneGraph();
+	const int id = _sceneMgr->activeNode();
+	const core::UUID uuid = editor.node(id).uuid();
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			local node = g_scenegraph.get()
+			node:volume():setVoxel(0, 0, 0, 1)
+			node:setProperty("played", "yes")
+		end
+	)"));
+	_sceneMgr->clearDirty();
+	ASSERT_FALSE(_sceneMgr->startPlay());
+	ASSERT_TRUE(_sceneMgr->startPlay(true));
+	const scenegraph::SceneGraph *game = _sceneMgr->playScene();
+	ASSERT_NE(nullptr, game);
+	EXPECT_EQ(uuid, game->node(id).uuid());
+	EXPECT_EQ(editor.root().uuid(), game->root().uuid());
+	_sceneMgr->updatePlay(1.0 / 60.0, nullptr);
+	EXPECT_TRUE(game->scriptError().empty()) << game->scriptError().c_str();
+	EXPECT_EQ("yes", game->node(id).property("played"));
+	EXPECT_EQ(1u, game->node(id).volume()->voxel(0, 0, 0).getColor());
+	EXPECT_TRUE(voxel::isAir(editor.node(id).volume()->voxel(0, 0, 0).getMaterial()));
+	EXPECT_FALSE(editor.scriptEnabled());
+	EXPECT_FALSE(editor.simulationEnabled());
+
+	_sceneMgr->stopPlay();
+	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_EQ(uuid, editor.node(id).uuid());
+	EXPECT_TRUE(editor.node(id).property("played").empty());
+	EXPECT_FALSE(_sceneMgr->dirty());
+}
+
 TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	const int id = _sceneMgr->activeNode();
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(id);

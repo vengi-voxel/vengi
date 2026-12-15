@@ -611,8 +611,8 @@ void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const
 		_cache.lastGrayInactive = grayInactiveNow;
 		markDirty();
 	}
-	renderContext.hideInactive = hideInactiveNow;
-	renderContext.grayInactive = grayInactiveNow;
+	renderContext.hideInactive = hideInactiveNow && !renderContext.gameView;
+	renderContext.grayInactive = grayInactiveNow && !renderContext.gameView;
 	const ShadingMode mode = shadingModeFromValue(_shadingMode->intVal());
 	renderContext.enableSceneLights = usesSceneLights(mode);
 	renderContext.shadowSceneLight = true;

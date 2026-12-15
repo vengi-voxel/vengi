@@ -292,6 +292,13 @@ bool MenuBar::update(ui::IMGUIApp *app, command::CommandExecutionListener &liste
 			ImGui::EndMenu();
 		}
 
+		const char *playLabel = _("Play");
+		const float playWidth = ImGui::CalcTextSize(ICON_LC_PLAY " ").x + ImGui::CalcTextSize(playLabel).x;
+		const float playX = ImGui::GetWindowWidth() - playWidth - ImGui::GetStyle().ItemSpacing.x;
+		if (playX > ImGui::GetCursorPosX()) {
+			ImGui::SetCursorPosX(playX);
+		}
+		ImGui::CommandIconMenuItem(ICON_LC_PLAY, playLabel, "play_scene", true, &listener);
 		ImGui::EndMenuBar();
 	}
 	if (_optionsPanel && _optionsPanel->shouldResetDockLayout()) {

@@ -137,6 +137,11 @@ void VoxEdit::saveProjectAs() {
 
 app::AppState VoxEdit::onConstruct() {
 	const app::AppState state = Super::onConstruct();
+	registerArg("--play").setDescription(
+		"Open the given VENGI scene directly in Game View and run its embedded script");
+	command::Command::registerCommand("play_scene")
+		.setHandler([this](const command::CommandArgs &) { _playRequested = true; })
+		.setHelp(_("Start the current scene in Game View"));
 	registerArg("--mcpjson")
 		.setDescription(_("Print mcp.json for MCP clients using the current network settings and quit"))
 		.addFlag(ARGUMENT_FLAG_BOOL);
@@ -784,7 +789,20 @@ app::AppState VoxEdit::onInit() {
 
 	core::setBindingContext(core::BindingContext::UI);
 
-	if (_argc >= 2) {
+	_launchGame = hasArg("--play");
+	_launchPending = _launchGame;
+	if (_launchGame) {
+		_persistUISettings = false;
+		_showConsole = false;
+		_showTestEngine = false;
+		const core::String path = getArgVal("--play");
+		io::FileDescription file;
+		file.set(path);
+		if (!core::string::endsWith(path, ".vengi", true) || !_sceneMgr->load(file)) {
+			Log::error("Expected a VENGI scene for --play");
+			return app::AppState::InitFailure;
+		}
+	} else if (_argc >= 2) {
 		const char *file = _argv[_argc - 1];
 		const io::FilePtr &filePtr = filesystem()->open(file);
 		if (filePtr->exists()) {
@@ -807,12 +825,17 @@ app::AppState VoxEdit::onInit() {
 	_mainWindow->registerUITests(_imguiTestEngine, "###app");
 #endif
 
-	_paletteCache.detectPalettes();
+	if (!_launchGame) {
+		_paletteCache.detectPalettes();
+	}
 
 	return state;
 }
 
 bool VoxEdit::allowedToQuit() {
+	if (_launchGame) {
+		return true;
+	}
 	voxedit::QuitDisallowReason reason = _mainWindow->allowToQuit();
 	if (reason == voxedit::QuitDisallowReason::UnsavedChanges) {
 		_showFileDialog = false;
@@ -821,7 +844,74 @@ bool VoxEdit::allowedToQuit() {
 	return true;
 }
 
+bool VoxEdit::startGameView(bool approveScript) {
+	if (!_mainWindow->startPlay(approveScript)) {
+		return false;
+	}
+	_sceneScriptInput.clear();
+	_stopPlayRequested = false;
+	setRelativeMouseMode(false);
+	closeTransientDialogs();
+	_showConsoleBeforePlay = _showConsole;
+	_showTestEngineBeforePlay = _showTestEngine;
+	_showConsole = false;
+	_showTestEngine = false;
+	return true;
+}
+
 void VoxEdit::onRenderUI() {
+	bool startPlay = false;
+	bool approveScript = false;
+	const char *approval = _("Run scene script in Game View?");
+	if (_playRequested) {
+		_playRequested = false;
+		if (_sceneMgr->sceneGraph().hasScript() && !_sceneMgr->sceneGraph().scriptEnabled()) {
+			ImGui::OpenPopup(approval);
+		} else {
+			startPlay = true;
+		}
+	}
+	if (ImGui::BeginPopupModal(approval, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		ImGui::TextUnformatted(_("Play runs the embedded Lua script in a temporary scene."));
+		if (ImGui::Button(_("Play"))) {
+			startPlay = approveScript = true;
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button(_("Cancel"))) {
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	if (startPlay) {
+		if (!startGameView(approveScript)) {
+			Log::warn("Could not start Game View. Finish any editing or network session first.");
+		}
+	}
+	if (_sceneMgr->playScene()) {
+		const voxedit::Viewport *viewport = sceneScriptViewport();
+		if (viewport) {
+			collectSceneScriptMouse(*viewport);
+		} else {
+			_sceneScriptInput.clear();
+		}
+		_sceneMgr->updatePlay(_nowSeconds, viewport ? &_sceneScriptInput : nullptr);
+		if (_stopPlayRequested || _mainWindow->updateGameView()) {
+			_stopPlayRequested = false;
+			_sceneScriptInput.clear();
+			_sceneScriptViewportId = -1;
+			_mainWindow->stopPlay();
+			_showConsole = _showConsoleBeforePlay;
+			_showTestEngine = _showTestEngineBeforePlay;
+			if (_launchGame) {
+				requestQuit();
+			}
+		}
+		return;
+	}
+	if (_launchGame && !_launchPending) {
+		return;
+	}
 	if (_mainWindow->willRebuildViewports()) {
 		_sceneScriptInput.clearMouse();
 		cancelTouch();
@@ -840,9 +930,21 @@ void VoxEdit::onRenderUI() {
 		_sceneScriptInput.clear();
 		_sceneScriptViewportId = -1;
 	}
-	if (_sceneMgr->update(_nowSeconds, sceneInputViewport ? &_sceneScriptInput : nullptr)) {
+	const bool loaded = _sceneMgr->update(_nowSeconds, sceneInputViewport ? &_sceneScriptInput : nullptr);
+	if (loaded) {
 		_sceneScriptInput.clear();
 		_mainWindow->onNewScene();
+	}
+	if (_launchPending) {
+		if (!_sceneMgr->isLoading()) {
+			_launchPending = false;
+			if (!loaded || !startGameView(true)) {
+				Log::error("Failed to start the requested VENGI scene");
+				_exitCode = 1;
+				requestQuit();
+			}
+		}
+		return;
 	}
 	_mainWindow->update(_nowSeconds);
 	updateSlicePointer();
@@ -851,6 +953,10 @@ void VoxEdit::onRenderUI() {
 app::AppState VoxEdit::onRunning() {
 	app::AppState state = Super::onRunning();
 	if (state != app::AppState::Running) {
+		return state;
+	}
+	if (_sceneMgr->playScene() || _launchGame) {
+		clearWindowProgress();
 		return state;
 	}
 

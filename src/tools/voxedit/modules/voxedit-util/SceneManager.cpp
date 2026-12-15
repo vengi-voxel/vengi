@@ -6753,6 +6753,75 @@ void SceneManager::updateParticlePreview(double fps) {
 	}
 }
 
+bool SceneManager::startPlay(bool approveScript) {
+	if (_playScene || isLoading() || isLocked() || _lsystemRunning || _luaApi->scriptStillRunning() ||
+		client().isConnected() || server().isRunning() || isPlaying() || isRecording() || _modifier->isEditActive() ||
+		_modifier->hasDraft()) {
+		return false;
+	}
+	if (_sceneGraph.hasScript() && !approveScript && !_sceneGraph.scriptEnabled()) {
+		return false;
+	}
+	_playScene = new scenegraph::SceneGraph(_sceneGraph.snapshot());
+	_playFrame = currentFrame();
+	_playScene->setScriptEnabled(true);
+	_playScene->setSimulationEnabled(true);
+	stopParticlePreview();
+	stopAudioPreview();
+	stopSceneScriptSounds();
+	_sceneScriptParticles.stop();
+	_sceneRenderer->clear();
+	_sceneRenderer->update();
+	return true;
+}
+
+void SceneManager::stopPlay() {
+	if (!_playScene) {
+		return;
+	}
+	_sceneScriptParticles.stop();
+	stopSceneScriptSounds();
+	_sceneRenderer->clear();
+	_sceneRenderer->update();
+	_playScene.deallocate();
+}
+
+void SceneManager::updatePlay(double nowSeconds, scenegraph::SceneScriptInput *input) {
+	if (!_playScene) {
+		return;
+	}
+	updateDelta(nowSeconds);
+	_soundManager->update(nowSeconds);
+	updateSceneScriptSounds();
+	_playScene->tick(deltaSeconds(), nowSeconds, _playFrame, input);
+	handleSceneScriptEvents(*_playScene, _playFrame);
+	for (const auto *entry : _playScene->scriptChanges()) {
+		const scenegraph::SceneGraphNode &node = _playScene->node(entry->key);
+		if (entry->value.volume.isValid()) {
+			_sceneRenderer->updateNodeRegion(node.uuid(), entry->value.volume);
+		}
+	}
+	_playScene->updateTransforms();
+	if (_sceneScriptParticles.running()) {
+		_sceneScriptParticles.update(deltaSeconds(), false);
+	}
+	_sceneRenderer->update();
+}
+
+void SceneManager::renderPlay(voxelrender::RenderContext &context, const video::Camera &camera) {
+	context.sceneGraph = _playScene;
+	context.frame = _playFrame;
+	context.gameView = true;
+	context.markLocked = false;
+	context.beginFrame();
+	_sceneRenderer->renderScene(context, camera);
+	context.resolveMultisampling();
+	_sceneRenderer->renderParticles(context, camera, _sceneScriptParticles.particles());
+	context.applyBloom();
+	context.beginOverlays();
+	context.endFrame();
+}
+
 bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
@@ -6790,7 +6859,7 @@ bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
 		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
-		handleSceneScriptEvents();
+		handleSceneScriptEvents(_sceneGraph, currentFrame());
 		if (_sceneGraph.dirty()) {
 			markDirty();
 			_sceneGraph.markClean();
@@ -6892,6 +6961,7 @@ bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input
 }
 
 void SceneManager::shutdown() {
+	stopPlay();
 	stopParticlePreview();
 	if (_initialized > 0) {
 		--_initialized;
@@ -9413,24 +9483,24 @@ void SceneManager::stopSceneScriptSounds() {
 	_sceneScriptSounds.clear();
 }
 
-void SceneManager::handleSceneScriptEvents() {
-	for (const scenegraph::SceneScriptEvent &event : _sceneGraph.scriptEvents()) {
-		if (!_sceneGraph.hasNode(event.nodeId)) {
+void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame) {
+	for (const scenegraph::SceneScriptEvent &event : graph.scriptEvents()) {
+		if (!graph.hasNode(event.nodeId)) {
 			continue;
 		}
 		switch (event.type) {
 		case scenegraph::SceneScriptEvent::Type::PlaySound:
 			if (_sceneScriptSounds.size() < MaxSceneScriptSounds) {
-				if (sound::SoundHandle handle = playNodeSound(_sceneGraph.node(event.nodeId), false)) {
+				if (sound::SoundHandle handle = playNodeSound(graph.node(event.nodeId), false)) {
 					_sceneScriptSounds.push_back(handle);
 				}
 			}
 			break;
 		case scenegraph::SceneScriptEvent::Type::EmitParticles:
 			if (!_sceneScriptParticles.running()) {
-				_sceneScriptParticles.start(_sceneGraph);
+				_sceneScriptParticles.start(graph);
 			}
-			_sceneScriptParticles.setSceneFrame(currentFrame());
+			_sceneScriptParticles.setSceneFrame(frame);
 			_sceneScriptParticles.emit(event.nodeId);
 			break;
 		}

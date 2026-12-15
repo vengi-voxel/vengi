@@ -152,6 +152,30 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	return *this;
 }
 
+SceneGraph SceneGraph::snapshot() const {
+	SceneGraph result;
+	result._nodes.clear();
+	result._uuidToNodeId.clear();
+	result._animations = _animations;
+	result._activeAnimation = _activeAnimation;
+	result._activeNodeId = _activeNodeId;
+	result._nextNodeId = _nextNodeId;
+	for (const auto *entry : _nodes) {
+		const SceneGraphNode &source = entry->value;
+		SceneGraphNode node(source.type(), source.uuid());
+		copyNode(source, node, source.volume() != nullptr);
+		node.setId(source.id());
+		node._parent = source._parent;
+		node._children = source._children;
+		node._ikConstraint = source._ikConstraint;
+		node.setAnimation(_activeAnimation);
+		result._uuidToNodeId.put(node.uuid(), node.id());
+		result._nodes.emplace(node.id(), core::move(node));
+	}
+	result.updateTransforms();
+	return result;
+}
+
 void SceneGraph::registerListener(SceneGraphListener *listener) {
 	for (SceneGraphListener *l : _listeners) {
 		if (l == listener) {

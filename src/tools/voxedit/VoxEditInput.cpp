@@ -4,6 +4,7 @@
 
 #include "VoxEdit.h"
 #include "core/BindingContext.h"
+#include "ui/dearimgui/backends/imgui_impl_sdl3.h"
 #include "util/CustomButtonNames.h"
 #include "voxedit-ui/MainWindow.h"
 #include "voxedit-ui/Viewport.h"
@@ -76,6 +77,9 @@ int VoxEdit::viewportBindingContext(const voxedit::Viewport &viewport) const {
 }
 
 const voxedit::Viewport *VoxEdit::sceneScriptViewport() const {
+	if (_mainWindow && _sceneMgr->playScene()) {
+		return _mainWindow->focusedSceneViewport();
+	}
 	if (!_mainWindow || !_sceneMgr->sceneGraph().simulationEnabled() || !_sceneMgr->sceneGraph().scriptEnabled()) {
 		return nullptr;
 	}
@@ -120,6 +124,10 @@ void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
 }
 
 bool VoxEdit::handleSDLEvent(SDL_Event &event) {
+	if (_sceneMgr->playScene() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+		_stopPlayRequested = true;
+		return false;
+	}
 #ifdef __ANDROID__
 	if (event.type >= SDL_EVENT_USER && event.type == androidPenCancelEvent()) {
 		if (_penId != 0) {
@@ -149,7 +157,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	case SDL_EVENT_FINGER_MOTION:
 	case SDL_EVENT_FINGER_UP:
 	case SDL_EVENT_FINGER_CANCELED:
-		if (_mainWindow != nullptr && _penId == 0) {
+		if (_mainWindow != nullptr && _penId == 0 && !_sceneMgr->playScene()) {
 			handleTouch(event.tfinger);
 		}
 		return false;
@@ -175,6 +183,29 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		break;
 	default:
 		break;
+	}
+	if (_sceneMgr->playScene()) {
+		switch (event.type) {
+		case SDL_EVENT_KEY_DOWN:
+		case SDL_EVENT_KEY_UP:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_MOUSE_MOTION:
+		case SDL_EVENT_MOUSE_WHEEL:
+			ImGui_ImplSDL3_ProcessEvent(&event);
+			return false;
+		case SDL_EVENT_PEN_DOWN:
+		case SDL_EVENT_PEN_UP:
+		case SDL_EVENT_PEN_MOTION:
+		case SDL_EVENT_PEN_BUTTON_DOWN:
+		case SDL_EVENT_PEN_BUTTON_UP:
+		case SDL_EVENT_PEN_PROXIMITY_IN:
+		case SDL_EVENT_PEN_PROXIMITY_OUT:
+		case SDL_EVENT_PEN_AXIS:
+			return false;
+		default:
+			break;
+		}
 	}
 	return Super::handleSDLEvent(event);
 }
