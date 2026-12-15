@@ -47,6 +47,7 @@
 | `region()` | Get the region of the model node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
+| `removeProperty(key)` | Remove a property from a node. |
 | `removeUnusedColors(reindex)` | Remove unused colors from the node's palette. |
 | `resetPhysicsBody(position)` | Move an active body to a free world-space position, keep its orientation and clear its motion and contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
@@ -560,6 +561,22 @@ Remove the keyframe at the specified frame.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `frame` | `integer` | The frame number. |
+
+### removeProperty
+
+Remove a property from a node.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Property name. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the property existed and was removed. |
 
 ### removeUnusedColors
 

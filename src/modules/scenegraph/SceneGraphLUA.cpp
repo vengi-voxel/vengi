@@ -2816,6 +2816,19 @@ static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_removeproperty(lua_State *s) {
+	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	size_t length;
+	const char *key = luaL_checklstring(s, 2, &length);
+	luaL_argcheck(s, length > 0 && length < UINT16_MAX && core::string::len(key) == length, 2, "invalid property key");
+	const bool removed = node.removeProperty(key);
+	if (removed) {
+		bindingGraph(s).markDirty();
+	}
+	lua_pushboolean(s, removed);
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_tostring(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushfstring(s, "node: [%d, %s]", node->node->id(), node->node->name().c_str());
@@ -4994,6 +5007,19 @@ static int luaVoxel_scenegraphnode_physicsbounciness_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_removeproperty_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "removeProperty",
+		"summary": "Remove a property from a node.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "Property name."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True if the property existed and was removed."}
+		]})");
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
@@ -7153,6 +7179,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"physicsBodyType", luaVoxel_scenegraphnode_physicsbodytype, luaVoxel_scenegraphnode_physicsbodytype_jsonhelp},
 		{"physicsMass", luaVoxel_scenegraphnode_physicsmass, luaVoxel_scenegraphnode_physicsmass_jsonhelp},
 		{"physicsBounciness", luaVoxel_scenegraphnode_physicsbounciness, luaVoxel_scenegraphnode_physicsbounciness_jsonhelp},
+		{"removeProperty", luaVoxel_scenegraphnode_removeproperty, luaVoxel_scenegraphnode_removeproperty_jsonhelp},
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},
 		{"keyFrameForFrame", luaVoxel_scenegraphnode_keyframeforframe,

@@ -417,6 +417,20 @@ TEST_F(LUAApiTest, testReferenceTarget) {
 	)");
 }
 
+TEST_F(LUAApiTest, testRemoveNodeProperty) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			assert(not node:removeProperty("custom"))
+			assert(node:setProperty("custom", "value"))
+			assert(node:removeProperty("custom"))
+			assert(node:property("custom") == "")
+			assert(not node:removeProperty("custom"))
+			assert(not pcall(node.removeProperty, node, ""))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
