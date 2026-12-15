@@ -87,7 +87,12 @@ set(SRCS
 	Var.cpp Var.h
 )
 
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tracy/public/TracyClient.cpp)
+if(EMSCRIPTEN)
+	set_source_files_properties(concurrent/Concurrency.cpp PROPERTIES
+		COMPILE_DEFINITIONS "VENGI_PTHREAD_POOL_SIZE=${VENGI_PTHREAD_POOL_SIZE}")
+endif()
+
+if(NOT EMSCRIPTEN AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tracy/public/TracyClient.cpp)
 	list(APPEND SRCS tracy/public/TracyClient.cpp)
 	message(STATUS "Building with tracy enabled")
 	set_source_files_properties(tracy/public/TracyClient.cpp PROPERTIES
@@ -107,7 +112,7 @@ if (USE_STACKTRACES)
 endif()
 
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES ${LIBS})
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tracy/public/TracyClient.cpp)
+if(NOT EMSCRIPTEN AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tracy/public/TracyClient.cpp)
 	# TRACY_NO_CRASH_HANDLER: Tracy's SIGPWR ThreadFreezer races with backward/other
 	# handlers and can freeze the whole process after a profiler connect
 	target_compile_definitions(${LIB} PUBLIC TRACY_ENABLE TRACY_ON_DEMAND TRACY_NO_CRASH_HANDLER)

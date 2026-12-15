@@ -3,6 +3,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "core/concurrent/Concurrency.h"
 #include "core/concurrent/ThreadPool.h"
 #include "core/collection/DynamicArray.h"
 #include "core/concurrent/Atomic.h"
@@ -19,6 +20,12 @@ public:
 		_executed = false;
 	}
 };
+
+TEST_F(ThreadPoolTest, testMostCpus) {
+	const uint32_t workers = mostcpus();
+	EXPECT_GE(workers, 1u);
+	EXPECT_LE(workers, cpus());
+}
 
 TEST_F(ThreadPoolTest, testPush) {
 	core::ThreadPool pool(1);

@@ -132,7 +132,13 @@ uint32_t halfcpus() {
 }
 
 uint32_t mostcpus() {
-	return core_max(1, cpus() - 1u);
+	const uint32_t workers = core_max(1u, cpus() - 1u);
+#ifdef __EMSCRIPTEN__
+	// Creating more workers requires returning to the browser event loop.
+	return core_min(workers, (uint32_t)VENGI_PTHREAD_POOL_SIZE);
+#else
+	return workers;
+#endif
 }
 
 }

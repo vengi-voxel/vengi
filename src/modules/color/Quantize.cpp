@@ -188,7 +188,7 @@ static int quantizeMedianCut(RGBA *targetBuf, size_t maxTargetBufColors, const R
 }
 
 static int quantizeOctree(RGBA *targetBuf, size_t maxTargetBufColors, const RGBA *inputBuf, size_t inputBufColors) {
-	core_assert(math::isPowerOfTwo(maxTargetBufColors));
+	core_assert(math::isPowerOfTwo((uint64_t)maxTargetBufColors));
 	using BBox = math::AABB<uint8_t>;
 	struct ColorNode {
 		inline ColorNode(color::RGBA c) : color(c) {};

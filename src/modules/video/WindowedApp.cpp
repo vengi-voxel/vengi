@@ -535,6 +535,10 @@ app::AppState WindowedApp::onInit() {
 
 	video::setup();
 
+#ifdef __EMSCRIPTEN__
+	// SDL 3.2.4 passes the default Emscripten window sentinel to strcmp.
+	SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "body");
+#endif
 #ifdef SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 #endif
