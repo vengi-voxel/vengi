@@ -185,6 +185,21 @@ TEST_F(LUAApiTest, testSimilarBounds) {
 	)");
 }
 
+TEST_F(LUAApiTest, testLassoBounds) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local v = node:volume()
+			local path = {{x=0,y=0,z=0}, {x=2,y=0,z=0}, {x=0,y=2,z=0}}
+			assert(v:lassoContains(path, 0, 0, 0, 1))
+			assert(not pcall(v.lassoContains, v, path, 0, 0, 3, 1))
+			path[2].x = nil
+			local ok, err = pcall(v.lassoContains, v, path, 0, 0, 0, 1)
+			assert(not ok and err:find("path[2]", 1, true))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

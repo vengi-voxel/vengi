@@ -668,29 +668,47 @@ static int luaVoxel_volumewrapper_visitslopesurface(lua_State *s) {
 static int luaVoxel_volumewrapper_lassocontains(lua_State *s) {
 	luaVoxel_tovolumewrapper(s, 1);
 	luaL_checktype(s, 2, LUA_TTABLE);
-	const int pu = (int)luaL_checkinteger(s, 3);
-	const int pv = (int)luaL_checkinteger(s, 4);
-	const int uAxis = (int)luaL_checkinteger(s, 5);
-	const int vAxis = (int)luaL_checkinteger(s, 6);
-	core::DynamicArray<math::Vec3i> path;
-	const int len = (int)lua_rawlen(s, 2);
-	path.reserve(len);
-	for (int i = 1; i <= len; ++i) {
-		lua_rawgeti(s, 2, i);
-		lua_getfield(s, -1, "x");
-		const int px = (int)lua_tointeger(s, -1);
-		lua_pop(s, 1);
-		lua_getfield(s, -1, "y");
-		const int py = (int)lua_tointeger(s, -1);
-		lua_pop(s, 1);
-		lua_getfield(s, -1, "z");
-		const int pz = (int)lua_tointeger(s, -1);
-		lua_pop(s, 1);
-		lua_pop(s, 1);
-		path.push_back(math::Vec3i(px, py, pz));
+	const int pu = checkedInt(s, 3, INT_MIN, INT_MAX);
+	const int pv = checkedInt(s, 4, INT_MIN, INT_MAX);
+	const int uAxis = checkedInt(s, 5, 0, 2);
+	const int vAxis = checkedInt(s, 6, 0, 2);
+	const size_t len = lua_rawlen(s, 2);
+	luaL_argcheck(s, len <= INT_MAX, 2, "path too long");
+	size_t i = 1;
+	{
+		core::DynamicArray<math::Vec3i> path;
+		path.reserve(len);
+		for (; i <= len; ++i) {
+			lua_rawgeti(s, 2, i);
+			if (!lua_istable(s, -1)) {
+				break;
+			}
+			math::Vec3i point;
+			int axis = 0;
+			const char *fields[] = {"x", "y", "z"};
+			for (; axis < 3; ++axis) {
+				lua_pushstring(s, fields[axis]);
+				lua_rawget(s, -2);
+				int valid;
+				const lua_Integer value = lua_tointegerx(s, -1, &valid);
+				lua_pop(s, 1);
+				if (!valid || value < INT_MIN || value > INT_MAX) {
+					break;
+				}
+				point[axis] = (int)value;
+			}
+			lua_pop(s, 1);
+			if (axis != 3) {
+				break;
+			}
+			path.push_back(point);
+		}
+		if (i > len) {
+			lua_pushboolean(s, voxelutil::lassoContains(path, pu, pv, uAxis, vAxis));
+			return 1;
+		}
 	}
-	lua_pushboolean(s, voxelutil::lassoContains(path, pu, pv, uAxis, vAxis) ? 1 : 0);
-	return 1;
+	return luaL_error(s, "Expected integer x, y, z at path[%d]", (int)i);
 }
 
 static void luaVoxel_facePlaneAxes(voxel::FaceNames face, int &uAxis, int &vAxis, int &wAxis, bool &positiveNormal) {
