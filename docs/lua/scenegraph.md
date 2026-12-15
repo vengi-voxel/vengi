@@ -24,6 +24,7 @@ Global: `g_scenegraph`
 | `new(name, regionOrVisible, visibleOrType, parentId)` | Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference. |
 | `nodeIds(includeReferences)` | List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
+| `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
 | `setAnimation(name)` | Set the active animation. |
 | `simulationEnabled()` | Check whether scene simulation is enabled. |
 | `updateTransforms()` | Update all transforms in the scene graph. |
@@ -314,6 +315,22 @@ Find the nearest solid voxel on a world-space segment. Coordinates are bounded t
 | `number` | Unit normal X component. |
 | `number` | Unit normal Y component. |
 | `number` | Unit normal Z component. |
+
+### removeAnimation
+
+Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` | Animation name. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the animation existed and was removed. |
 
 ### setAnimation
 

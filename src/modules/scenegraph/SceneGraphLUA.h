@@ -59,6 +59,7 @@ struct LuaKeyFrame {
 	KeyFrameIndex keyFrameIdx;
 	FrameIndex frame;
 	core::String animation;
+	lua_Integer generation;
 
 	SceneGraphKeyFrame &keyFrame();
 };

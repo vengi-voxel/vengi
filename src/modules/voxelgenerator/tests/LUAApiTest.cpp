@@ -431,6 +431,27 @@ TEST_F(LUAApiTest, testRemoveNodeProperty) {
 	)");
 }
 
+TEST_F(LUAApiTest, testRemoveAnimation) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local g = g_scenegraph
+			local original = g.activeAnimation()
+			local key = node:keyFrame(0)
+			assert(not g.removeAnimation("missing"))
+			assert(g.addAnimation("walk") and g.setAnimation("walk"))
+			local walk = node:keyFrame(0)
+			assert(g.removeAnimation("walk") and g.activeAnimation() == original)
+			assert(not pcall(walk.frame, walk))
+			assert(key:frame() == 0)
+			assert(g.removeAnimation(original))
+			assert(#g.animations() == 1 and g.hasAnimation(g.activeAnimation()))
+			assert(not pcall(key.frame, key))
+			assert(node:keyFrame(0):frame() == 0)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

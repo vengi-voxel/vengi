@@ -270,15 +270,31 @@ voxel::FaceNames luaVoxel_getFace(lua_State *s, int index) {
 	return voxel::toFaceNames(face);
 }
 
+// Removing the last animation can recreate the default track under the same name.
+static lua_Integer animationGeneration(lua_State *s, const char *name, bool removed = false) {
+	luaL_getsubtable(s, LUA_REGISTRYINDEX, "vengi.animationGenerations");
+	lua_getfield(s, -1, name);
+	lua_Integer generation = lua_tointeger(s, -1);
+	lua_pop(s, 1);
+	if (removed) {
+		lua_pushinteger(s, ++generation);
+		lua_setfield(s, -2, name);
+	}
+	lua_pop(s, 1);
+	return generation;
+}
+
 int luaVoxel_pushkeyframe(lua_State *s, scenegraph::SceneGraphNode &node, scenegraph::KeyFrameIndex keyFrameIdx) {
-	LuaKeyFrame *keyframe = new LuaKeyFrame{&node, keyFrameIdx, node.keyFrame(keyFrameIdx).frameIdx,
-										 luaVoxel_scenegraph(s)->activeAnimation()};
+	const core::String &animation = luaVoxel_scenegraph(s)->activeAnimation();
+	const lua_Integer generation = animationGeneration(s, animation.c_str());
+	LuaKeyFrame *keyframe = new LuaKeyFrame{&node, keyFrameIdx, node.keyFrame(keyFrameIdx).frameIdx, animation, generation};
 	return clua_pushudata(s, keyframe, luaVoxel_metakeyframe());
 }
 
 LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n) {
 	LuaKeyFrame *key = luaVoxel_checkedPointer<LuaKeyFrame>(s, n, luaVoxel_metakeyframe());
 	luaL_argcheck(s, key->animation == luaVoxel_scenegraph(s)->activeAnimation() &&
+						key->generation == animationGeneration(s, key->animation.c_str()) &&
 						key->node->hasKeyFrameForFrame(key->frame, &key->keyFrameIdx),
 				  n, "keyframe no longer belongs to the active track");
 	return key;
@@ -2175,6 +2191,20 @@ static int luaVoxel_scenegraph_add_data_jsonhelp(lua_State *s) {
 		],
 		"returns": [{"type": "node", "description": "The embedded Data node."}]
 	})");
+	return 1;
+}
+
+static int luaVoxel_scenegraph_removeanimation(lua_State *s) {
+	size_t length;
+	const char *name = luaL_checklstring(s, 1, &length);
+	luaL_argcheck(s, length > 0 && core::string::len(name) == length, 1, "invalid animation name");
+	SceneGraph &graph = bindingGraph(s);
+	const bool removed = graph.removeAnimation(name);
+	if (removed) {
+		animationGeneration(s, name, true);
+		graph.markDirty();
+	}
+	lua_pushboolean(s, removed);
 	return 1;
 }
 
@@ -4488,6 +4518,19 @@ static int luaVoxel_scenegraph_updatetransforms_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraph_removeanimation_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "removeAnimation",
+		"summary": "Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only.",
+		"parameters": [
+			{"name": "name", "type": "string", "description": "Animation name."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True if the animation existed and was removed."}
+		]})");
+	return 1;
+}
+
 static int luaVoxel_scenegraph_addanimation_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "addAnimation",
@@ -5361,6 +5404,10 @@ void registerLuaBindings(lua_State *s) {
 	registerRegionBindings(s);
 
 	registerSceneGraphGlobals(s);
+	static const clua_Reg generatorGraphFuncs[] = {
+		{"removeAnimation", luaVoxel_scenegraph_removeanimation, luaVoxel_scenegraph_removeanimation_jsonhelp},
+		{nullptr, nullptr, nullptr}};
+	clua_addfuncs(s, generatorGraphFuncs, luaVoxel_metascenegraph());
 
 	registerSceneGraphNodeBindings(s, false);
 

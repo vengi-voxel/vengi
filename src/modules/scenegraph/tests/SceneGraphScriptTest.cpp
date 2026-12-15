@@ -729,6 +729,8 @@ TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
 	ASSERT_TRUE(graph.setScript(R"(
 		function tick()
 			local group = assert(g_scenegraph.getByName("Actors"))
+			assert(g_scenegraph.removeAnimation == nil)
+			assert(group.removeProperty == nil and group.referenceUUID == nil)
 			assert(g_scenegraph.get(group:id()):name() == "Actors")
 			assert(g_scenegraph.getByUUID(group:uuid()):id() == group:id())
 			assert(g_scenegraph.getByName("missing") == nil)
