@@ -109,28 +109,39 @@ static int luaVoxel_pushvoxelfont(lua_State* s, voxelfont::VoxelFont* font) {
 	return clua_pushudata(s, font, luaVoxel_metavoxelfont());
 }
 
+static uint8_t fontSize(lua_State *s, int index) {
+	const lua_Integer size = luaL_optinteger(s, index, 16);
+	luaL_argcheck(s, size > 0 && size <= UINT8_MAX, index, "font size must be in 1..255");
+	return (uint8_t)size;
+}
+
+static int renderText(voxelfont::VoxelFont &font, LuaRawVolumeWrapper &volume, const char *text, math::Vec3i pos,
+					  uint8_t size, int thickness, int spacing, int color) {
+	const int start = pos.x;
+	const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
+	for (int c = core::unicode::next(&text); c != -1; c = core::unicode::next(&text)) {
+		pos.x += font.renderCharacter(c, size, thickness, pos, volume, voxel);
+		pos.x += spacing;
+	}
+	return pos.x - start;
+}
+
 static int luaVoxel_volumewrapper_text(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const voxel::Region &region = volume->region();
-	const char *ttffont = lua_tostring(s, 2);
-	const char *text = lua_tostring(s, 3);
+	const char *ttffont = luaL_checkstring(s, 2);
+	const char *text = luaL_checkstring(s, 3);
 	int x = (int)luaL_optinteger(s, 4, region.getLowerX());
 	const int y = (int)luaL_optinteger(s, 5, region.getLowerY());
 	const int z = (int)luaL_optinteger(s, 6, region.getLowerZ());
-	const int size = (int)luaL_optinteger(s, 7, 16);
+	const uint8_t size = fontSize(s, 7);
 	const int thickness = (int)luaL_optinteger(s, 8, 1);
 	const int spacing = (int)luaL_optinteger(s, 9, 0);
 	voxelfont::VoxelFont font;
 	if (!font.init(ttffont)) {
-		clua_error(s, "Could not initialize font %s", ttffont);
+		return clua_error(s, "Could not initialize font %s", ttffont);
 	}
-	const char **str = &text;
-	math::Vec3i pos(x, y, z);
-	const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, 0);
-	for (int c = core::unicode::next(str); c != -1; c = core::unicode::next(str)) {
-		pos.x += font.renderCharacter(c, size, thickness, pos, *volume, voxel);
-		pos.x += spacing;
-	}
+	renderText(font, *volume, text, math::Vec3i(x, y, z), size, thickness, spacing, 0);
 	font.shutdown();
 	return 0;
 }
@@ -1051,7 +1062,7 @@ static int luaVoxel_voxelfont_tostring(lua_State *s) {
 static int luaVoxel_voxelfont_dimensions(lua_State *s) {
 	voxelfont::VoxelFont *font = luaVoxel_toVoxelFont(s, 1);
 	const char *text = luaL_checkstring(s, 2);
-	const uint8_t size = (uint8_t)luaL_optinteger(s, 3, 16);
+	const uint8_t size = fontSize(s, 3);
 	int w = 0, h = 0;
 	font->dimensions(text, size, w, h);
 	lua_pushinteger(s, w);
@@ -1066,18 +1077,11 @@ static int luaVoxel_voxelfont_render(lua_State *s) {
 	const int x = (int)luaL_checkinteger(s, 4);
 	const int y = (int)luaL_checkinteger(s, 5);
 	const int z = (int)luaL_checkinteger(s, 6);
-	const int size = (int)luaL_optinteger(s, 7, 16);
+	const uint8_t size = fontSize(s, 7);
 	const int thickness = (int)luaL_optinteger(s, 8, 1);
 	const int color = lua_isnoneornil(s, 9) ? 0 : luaVoxel_checkColor(s, 9);
 	const int spacing = (int)luaL_optinteger(s, 10, 0);
-	const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
-	math::Vec3i pos(x, y, z);
-	const char **str = &text;
-	for (int c = core::unicode::next(str); c != -1; c = core::unicode::next(str)) {
-		pos.x += font->renderCharacter(c, size, thickness, pos, *volume, voxel);
-		pos.x += spacing;
-	}
-	lua_pushinteger(s, pos.x - x);
+	lua_pushinteger(s, renderText(*font, *volume, text, math::Vec3i(x, y, z), size, thickness, spacing, color));
 	return 1;
 }
 

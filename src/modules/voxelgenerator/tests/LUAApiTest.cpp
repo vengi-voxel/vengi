@@ -361,6 +361,28 @@ TEST_F(LUAApiTest, testRequiredStrings) {
 	)");
 }
 
+TEST_F(LUAApiTest, testTextRendering) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local v = node:volume()
+			assert(not pcall(v.text, v, nil, "A"))
+			assert(not pcall(v.text, v, "font.ttf", {}))
+			local font = g_font.new("font.ttf")
+			assert(not pcall(font.dimensions, font, "A", 256))
+			local r = g_region.new(0,0,0,63,31,1)
+			local a = g_scenegraph.new("a", r):volume()
+			local b = g_scenegraph.new("b", r):volume()
+			a:text("font.ttf", "AB", 0, 0, 0, 16, 1, 2)
+			local advance = font:render(b, "AB", 0, 0, 0, 16, 1, 0, 2)
+			assert(advance > 4)
+			assert(advance == font:render(v, "AB", 0, 0, 0, 16, 1, 0, 0) + 4)
+			local count = a:visitSurface(function(x,y,z) assert(a:voxel(x,y,z) == b:voxel(x,y,z)) end)
+			assert(count > 0 and count == b:visitSurface(function() end))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

@@ -103,6 +103,7 @@ set(TEST_SRCS
 )
 
 set(TEST_FILES
+	shared/font.ttf
 	testvoxelgenerator/cone.qb
 	testvoxelgenerator/cube.qb
 	testvoxelgenerator/cylinder.qb
