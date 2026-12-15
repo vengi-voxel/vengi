@@ -284,6 +284,8 @@ TEST_F(LUAApiTest, testParameterValidation) {
 	EXPECT_TRUE(api.error().contains("Argument 1 ('k')"));
 	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() return {{name='k',type='int',min=5,max=4}} end"));
 	EXPECT_TRUE(api.error().contains("min/max"));
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() return {{name='k',type='int',max=1e20}} end"));
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() return {{name='k',type='int',default=1.5}} end"));
 	api.shutdown();
 	scenegraph::SceneGraph graph;
 	run(graph, R"(
@@ -625,6 +627,22 @@ TEST_F(LUAApiTest, testArgumentsEnumMulti) {
 	run(sceneGraph, script, args);
 }
 
+TEST_F(LUAApiTest, testInvalidScalarArguments) {
+	lua::LUA state;
+	palette::Palette palette;
+	core::DynamicArray<LUAParameterDescription> params;
+	params.emplace_back("count", "", "2", "", 0, 10, LUAParameterType::Integer);
+	params.emplace_back("ratio", "", "0.5", "", 0, 1, LUAParameterType::Float);
+	params.emplace_back("flag", "", "false", "", 0, 1, LUAParameterType::Boolean);
+	const int base = lua_gettop(state);
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"param1"}, params, palette));
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"0.5"}, params, palette));
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"2147483648"}, params, palette));
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"1", "param2"}, params, palette));
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"1", "0.2", "maybe"}, params, palette));
+	EXPECT_EQ(base, lua_gettop(state));
+}
+
 TEST_F(LUAApiTest, testArguments) {
 	const core::String script = R"(
 		function arguments()
@@ -635,18 +653,14 @@ TEST_F(LUAApiTest, testArguments) {
 		end
 
 		function main(node, region, color, name, name2)
-			if name == 'param1' then
-				error('Expected to get the value param1')
-			end
-			if name2 == 'param2' then
-				error('Expected to get the value param2')
-			end
+			assert(name == 12 and math.type(name) == "integer")
+			assert(name2 == 3.5)
 		end
 	)";
 
 	core::DynamicArray<core::String> args;
-	args.push_back("param1");
-	args.push_back("param2");
+	args.push_back("12");
+	args.push_back("3.5");
 	scenegraph::SceneGraph sceneGraph;
 	run(sceneGraph, script, args);
 }

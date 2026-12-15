@@ -123,7 +123,11 @@ Supported `type`s are:
 
 * `hexcolor`: a hex RGBA color string (e.g. `#8B4513` or `#8B4513FF`) that is automatically matched to the closest color in the node's palette
 
-* `bool`:
+* `bool` accepts `true`, `false`, `1` or `0`.
+
+Integer arguments and their bounds must fit a signed 32-bit integer. Floating-point
+arguments must be finite. Numeric values are clamped to the declared range.
+Each enum selection must match a listed option.
 
 The `desc`ription field is just for the user interface of the script parameter list.
 

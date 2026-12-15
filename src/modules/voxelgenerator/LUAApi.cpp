@@ -35,6 +35,8 @@
 #include "voxelutil/VoxelUtil.h"
 #include "json/JSON.h"
 
+#include <limits.h>
+
 #define GENERATOR_LUA_SANTITY 1
 
 namespace voxelgenerator {
@@ -1951,6 +1953,28 @@ bool LUAApi::argumentInfo(const core::String& luaScript, core::DynamicArray<LUAP
 	return ok;
 }
 
+static bool fitsInteger(double value) {
+	return value >= INT_MIN && value <= INT_MAX && value == (int)value;
+}
+
+static bool validScalar(LUAParameterType type, const core::String &value) {
+	// Omitted defaults use zero or false.
+	if (value.empty()) {
+		return true;
+	}
+	switch (type) {
+	case LUAParameterType::Integer:
+	case LUAParameterType::ColorIndex:
+		return core::string::isNumber(value) && fitsInteger(core::string::toDouble(value));
+	case LUAParameterType::Float:
+		return core::string::isNumber(value);
+	case LUAParameterType::Boolean:
+		return value == "true" || value == "false" || value == "1" || value == "0";
+	default:
+		return true;
+	}
+}
+
 static bool invalidParameter(lua::LUA &lua, int top, int index, const core::String &name, const char *field) {
 	lua.setError(core::String::format("Argument %d ('%s') has invalid %s", index, name.c_str(), field));
 	Log::error("%s", lua.error().c_str());
@@ -2113,6 +2137,13 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 		if (type == LUAParameterType::Max) {
 			return invalidParameter(lua, preTop, i + 1, name, "type");
 		}
+		if (!validScalar(type, defaultValue)) {
+			return invalidParameter(lua, preTop, i + 1, name, "default");
+		}
+		if ((type == LUAParameterType::Integer || type == LUAParameterType::ColorIndex) &&
+			(!fitsInteger(minValue) || !fitsInteger(maxValue))) {
+			return invalidParameter(lua, preTop, i + 1, name, "integer bounds");
+		}
 		if (type == LUAParameterType::ColorIndex && (minValue < -1 || maxValue >= palette::PaletteMaxColors)) {
 			return invalidParameter(lua, preTop, i + 1, name, "color index range");
 		}
@@ -2142,7 +2173,9 @@ static bool invalidValue(lua_State *s, int base, size_t index, const LUAParamete
 	return false;
 }
 
-bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& args, const core::DynamicArray<LUAParameterDescription>& argsInfo, const palette::Palette &palette, core::String *error) {
+bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &args,
+					   const core::DynamicArray<LUAParameterDescription> &argsInfo, const palette::Palette &palette,
+					   core::String *error) {
 	const int base = lua_gettop(s);
 	if (!lua_checkstack(s, (int)argsInfo.size())) {
 		if (error) {
@@ -2154,6 +2187,9 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 	for (size_t i = 0u; i < argsInfo.size(); ++i) {
 		const LUAParameterDescription &d = argsInfo[i];
 		const core::String &arg = args.size() > i ? args[i] : d.defaultValue;
+		if (!validScalar(d.type, arg)) {
+			return invalidValue(s, base, i, d, arg, error);
+		}
 		switch (d.type) {
 		case LUAParameterType::String:
 		case LUAParameterType::File:
@@ -2192,7 +2228,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 		}
 		case LUAParameterType::ColorIndex:
 		case LUAParameterType::Integer:
-			lua_pushinteger(s, math::clamp(core::string::toInt(arg), (int)d.minValue, (int)d.maxValue));
+			lua_pushinteger(s, math::clamp((int)core::string::toDouble(arg), (int)d.minValue, (int)d.maxValue));
 			break;
 		case LUAParameterType::Float:
 			lua_pushnumber(s, math::clamp(core::string::toDouble(arg), d.minValue, d.maxValue));
@@ -2434,7 +2470,7 @@ static json::Json parameterToJson(const LUAParameterDescription &param) {
 	json.set("type", luaParameterTypeName(param.type));
 	json.set("description", param.description);
 	if (param.type == LUAParameterType::Integer || param.type == LUAParameterType::ColorIndex) {
-		json.set("default", core::String::format("%i", (int)core::string::toFloat(param.defaultValue)));
+		json.set("default", core::String::format("%i", (int)core::string::toDouble(param.defaultValue)));
 	} else {
 		json.set("default", param.defaultValue);
 	}
