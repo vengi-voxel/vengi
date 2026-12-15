@@ -24,7 +24,9 @@
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsColliderShape(shape)` | Get or set the shape of the model's kinematic collider. |
-| `physicsCollisionGroup(group)` | Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide. |
+| `physicsCollisionGroup(group)` | Get or set a collision exclusion group. Bodies with the same nonzero group do not collide. |
+| `physicsCollisionLayers(layers)` | Get or set which of the 16 collision layers this body belongs to. |
+| `physicsCollisionMask(mask)` | Get or set which layers this body accepts. Each body's mask must include a layer of the other body. |
 | `physicsContacts()` | Read the body's contacts from the last simulation step. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
@@ -229,7 +231,7 @@ Get or set the body type on a model or model reference. Changes take effect at t
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `type` | `string` | none, static or kinematic. |
+| `type` | `string` | none, static, kinematic or trigger. Triggers detect kinematic bodies without blocking them, even when hidden. |
 
 **Returns:**
 
@@ -271,19 +273,51 @@ Get or set the shape of the model's kinematic collider.
 
 ### physicsCollisionGroup
 
-Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide.
+Get or set a collision exclusion group. Bodies with the same nonzero group do not collide.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `group` | `integer` | Optional group ID in [0, 65535]. Zero allows collisions with all groups. |
+| `group` | `integer` | Optional group ID in [0, 65535]. Zero applies no group exclusion. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Current collision group. |
+
+### physicsCollisionLayers
+
+Get or set which of the 16 collision layers this body belongs to.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `layers` | `integer` | Layer bits in [0, 65535]. Defaults to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Current layer bits. |
+
+### physicsCollisionMask
+
+Get or set which layers this body accepts. Each body's mask must include a layer of the other body.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `mask` | `integer` | Accepted layer bits in [0, 65535]. Defaults to 65535. Zero disables contacts. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Current mask bits. |
 
 ### physicsContacts
 

@@ -655,17 +655,28 @@ void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
 		return;
 	}
 
-	const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic")};
+	const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic"), _("Trigger")};
 	int bodyType = (int)node.physicsBodyType();
 	if (ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
 		_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBodyType, scenegraph::PhysicsBodyTypeNames[bodyType]);
 	}
+	ImGui::TooltipTextUnformatted(_("Trigger volumes detect overlaps without blocking bodies, even when hidden."));
 	if (bodyType != (int)scenegraph::PhysicsBodyType::None) {
 		int group = node.physicsCollisionGroup();
 		if (ImGui::DragInt(_("Collision group"), &group, 1.0f, 0, UINT16_MAX, "%d", ImGuiSliderFlags_AlwaysClamp)) {
 			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsCollisionGroup, core::string::toString(group));
 		}
-		ImGui::TooltipTextUnformatted(_("Bodies in the same nonzero group pass through each other. Zero allows all contacts."));
+		ImGui::TooltipTextUnformatted(_("Bodies in the same nonzero group pass through each other."));
+		int layers = node.physicsCollisionLayers();
+		if (ImGui::DragInt(_("Collision layers"), &layers, 1.0f, 0, UINT16_MAX, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsCollisionLayers, core::string::toString(layers));
+		}
+		ImGui::TooltipTextUnformatted(_("Bit mask of the layers this body belongs to."));
+		int mask = node.physicsCollisionMask();
+		if (ImGui::DragInt(_("Collision mask"), &mask, 1.0f, 0, UINT16_MAX, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsCollisionMask, core::string::toString(mask));
+		}
+		ImGui::TooltipTextUnformatted(_("Bit mask of the layers this body accepts. Both bodies must accept each other."));
 	}
 	if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
 		const char *shapes[] = {_("Box"), _("Sphere"), _("Capsule")};

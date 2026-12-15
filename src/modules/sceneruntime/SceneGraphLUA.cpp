@@ -6109,6 +6109,29 @@ int simulationEnabled(lua_State *s) {
 	return 1;
 }
 
+int physicsTriggerEvents(lua_State *s) {
+	const ScriptContext *ctx = activeSceneScript(s);
+	if (!ctx || !ctx->fixed) {
+		lua_newtable(s);
+		return 1;
+	}
+	const core::DynamicArray<PhysicsTriggerEvent> &events = ctx->graph.physics().triggerEvents();
+	spendSceneScriptWork(s, events.size());
+	lua_createtable(s, (int)events.size(), 0);
+	for (size_t i = 0; i < events.size(); ++i) {
+		const PhysicsTriggerEvent &event = events[i];
+		lua_createtable(s, 0, 3);
+		lua_pushstring(s, event.entered ? "begin" : "end");
+		lua_setfield(s, -2, "type");
+		lua_pushinteger(s, event.triggerId);
+		lua_setfield(s, -2, "trigger");
+		lua_pushinteger(s, event.bodyId);
+		lua_setfield(s, -2, "body");
+		lua_rawseti(s, -2, (lua_Integer)i + 1);
+	}
+	return 1;
+}
+
 int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min, double max) {
 	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
@@ -6167,16 +6190,28 @@ int physicsStepUp(lua_State *s) {
 	return 1;
 }
 
-int physicsCollisionGroup(lua_State *s) {
+int physicsBitSetting(lua_State *s, const char *key, uint16_t (SceneGraphNode::*read)() const) {
 	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
-		const int group = checkedInt(s, 2, 0, UINT16_MAX);
-		if (group != node.physicsCollisionGroup()) {
-			setNodePropertyValue(s, node, PropPhysicsCollisionGroup, core::string::toString(group));
+		const int value = checkedInt(s, 2, 0, UINT16_MAX);
+		if (value != (node.*read)()) {
+			setNodePropertyValue(s, node, key, core::string::toString(value));
 		}
 	}
-	lua_pushinteger(s, node.physicsCollisionGroup());
+	lua_pushinteger(s, (node.*read)());
 	return 1;
+}
+
+int physicsCollisionGroup(lua_State *s) {
+	return physicsBitSetting(s, PropPhysicsCollisionGroup, &SceneGraphNode::physicsCollisionGroup);
+}
+
+int physicsCollisionLayers(lua_State *s) {
+	return physicsBitSetting(s, PropPhysicsCollisionLayers, &SceneGraphNode::physicsCollisionLayers);
+}
+
+int physicsCollisionMask(lua_State *s) {
+	return physicsBitSetting(s, PropPhysicsCollisionMask, &SceneGraphNode::physicsCollisionMask);
 }
 
 int applyImpulse(lua_State *s) {
@@ -6828,12 +6863,38 @@ int physicsColliderShape_jsonhelp(lua_State *s) {
 int physicsCollisionGroup_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsCollisionGroup",
-		"summary": "Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide.",
+		"summary": "Get or set a collision exclusion group. Bodies with the same nonzero group do not collide.",
 		"parameters": [
-			{"name": "group", "type": "integer", "description": "Optional group ID in [0, 65535]. Zero allows collisions with all groups."}
+			{"name": "group", "type": "integer", "description": "Optional group ID in [0, 65535]. Zero applies no group exclusion.", "optional": true}
 		],
 		"returns": [
 			{"type": "integer", "description": "Current collision group."}
+		]})");
+	return 1;
+}
+
+int physicsCollisionLayers_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsCollisionLayers",
+		"summary": "Get or set which of the 16 collision layers this body belongs to.",
+		"parameters": [
+			{"name": "layers", "type": "integer", "description": "Layer bits in [0, 65535]. Defaults to 1.", "optional": true}
+		],
+		"returns": [
+			{"type": "integer", "description": "Current layer bits."}
+		]})");
+	return 1;
+}
+
+int physicsCollisionMask_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsCollisionMask",
+		"summary": "Get or set which layers this body accepts. Each body's mask must include a layer of the other body.",
+		"parameters": [
+			{"name": "mask", "type": "integer", "description": "Accepted layer bits in [0, 65535]. Defaults to 65535. Zero disables contacts.", "optional": true}
+		],
+		"returns": [
+			{"type": "integer", "description": "Current mask bits."}
 		]})");
 	return 1;
 }
@@ -6932,12 +6993,22 @@ int nodeProperty_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsTriggerEvents_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsTriggerEvents",
+		"summary": "Read the trigger events from the preceding physics step. The list is empty outside fixedTick.",
+		"returns": [
+			{"type": "table", "description": "Events with type (begin or end), trigger (node ID) and body (node ID). A removed node may appear in an end event."}
+		]})");
+	return 1;
+}
+
 int physicsBodyType_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsBodyType",
 		"summary": "Get or set the body type on a model or model reference. Changes take effect at the next physics step.",
 		"parameters": [
-			{"name": "type", "type": "string", "description": "none, static or kinematic.", "optional": true}
+			{"name": "type", "type": "string", "description": "none, static, kinematic or trigger. Triggers detect kinematic bodies without blocking them, even when hidden.", "optional": true}
 		],
 		"returns": [
 			{"type": "string", "description": "Current body type."}
@@ -7564,6 +7635,7 @@ void registerSceneGraphGlobals(lua_State *s) {
 		{"data", embeddedData, embeddedData_jsonhelp},
 		{"module", embeddedModule, embeddedModule_jsonhelp},
 		{"simulationEnabled", simulationEnabled, simulationEnabled_jsonhelp},
+		{"physicsTriggerEvents", physicsTriggerEvents, physicsTriggerEvents_jsonhelp},
 		{"raycast", raycast, raycast_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
@@ -7613,6 +7685,8 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
 		{"physicsStepUp", physicsStepUp, physicsStepUp_jsonhelp},
 		{"physicsCollisionGroup", physicsCollisionGroup, physicsCollisionGroup_jsonhelp},
+		{"physicsCollisionLayers", physicsCollisionLayers, physicsCollisionLayers_jsonhelp},
+		{"physicsCollisionMask", physicsCollisionMask, physicsCollisionMask_jsonhelp},
 		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};

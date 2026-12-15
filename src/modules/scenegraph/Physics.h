@@ -200,6 +200,9 @@ public:
 	 */
 	void update(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body, float gravity) const;
 	void rotate(double deltaSeconds, const CollisionNodes &nodes, KinematicBody &body) const;
+	bool overlaps(const CollisionNodes &nodes, const KinematicBody &body) const {
+		return checkCollision(nodes, body.position, body);
+	}
 };
 
 } // namespace scenegraph

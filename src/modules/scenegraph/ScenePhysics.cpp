@@ -5,6 +5,7 @@
 #include "ScenePhysics.h"
 #include "SceneGraph.h"
 #include "SceneUtil.h"
+#include "core/Function.h"
 #include "math/Mat3f.h"
 #include "math/Mat4Ops.h"
 #include "math/QuatOps.h"
@@ -26,16 +27,26 @@ constexpr float SleepAngularSpeed = 0.1f;
 constexpr float MaxStartCoordinate = 1048576.0f;
 constexpr size_t MaxPhysicsWork = 65536;
 
+struct CollisionFilter {
+	uint16_t group;
+	uint16_t layers;
+	uint16_t mask;
+
+	explicit CollisionFilter(const SceneGraphNode &node)
+		: group(node.physicsCollisionGroup()), layers(node.physicsCollisionLayers()), mask(node.physicsCollisionMask()) {
+	}
+
+	bool canCollide(const CollisionFilter &other) const {
+		return (group == 0 || group != other.group) && (mask & other.layers) != 0 && (other.mask & layers) != 0;
+	}
+};
+
 struct StaticCollider {
 	CollisionNode collision;
 	math::AABB<float> bounds;
 	int ownerId;
-	uint16_t group;
+	CollisionFilter filter;
 };
-
-bool groupsCanCollide(uint16_t first, uint16_t second) {
-	return first == 0 || first != second;
-}
 
 math::AABB<float> worldBounds(const voxel::Region &region, const math::Mat4f &matrix) {
 	const math::AABB<float> local = toAABB(region);
@@ -117,15 +128,100 @@ void updateSleeping(KinematicBody &body, float seconds) {
 	}
 }
 
+class TriggerStep {
+private:
+	size_t _work = MaxPhysicsWork;
+	PhysicsTriggerPairs _active;
+	PhysicsTriggerPairs _seen;
+	core::DynamicArray<PhysicsTriggerEvent> _events;
+	CollisionNodes _query;
+
+	void end(uint64_t pair) {
+		if (_active.remove(pair)) {
+			_events.push_back({(int)(pair >> 32), (int)(uint32_t)pair, false});
+		}
+	}
+
+public:
+	explicit TriggerStep(const PhysicsTriggerPairs &active) : _active(active) {}
+
+	bool observe(const core::DynamicArray<StaticCollider> &triggers, int id, const CollisionFilter &filter,
+				 const math::Vec3f &from, const KinematicBody &body) {
+		const math::Vec3f travel = body.position - from;
+		math::AABB<float> sweep = body.bounds();
+		sweep.accumulate(math::AABB<float>(sweep.mins() - travel, sweep.maxs() - travel));
+		for (const StaticCollider &trigger : triggers) {
+			if (_work == 0) {
+				return false;
+			}
+			--_work;
+			if (trigger.ownerId == id || !filter.canCollide(trigger.filter)) {
+				continue;
+			}
+			const int triggerId = trigger.collision.physicsNodeId;
+			const uint64_t pair = ((uint64_t)(uint32_t)triggerId << 32) | (uint32_t)id;
+			if (!math::intersects(trigger.bounds, sweep)) {
+				end(pair);
+				continue;
+			}
+			const math::Vec3f localTravel = math::abs(math::Mat3f(trigger.collision.worldToModel) * travel);
+			const float distance = core_max(localTravel.x, core_max(localTravel.y, localTravel.z));
+			// shortcut: sample solved motion in voxel units until grazing contacts need exact sweeps.
+			const double samples = core_max(1.0, math::ceil(distance / 0.25));
+			if (!(samples <= (double)_work)) {
+				return false;
+			}
+			_query.clear();
+			_query.push_back(trigger.collision);
+			KinematicBody sample = body;
+			for (int i = 1; i <= (int)samples; ++i) {
+				if (_work == 0) {
+					return false;
+				}
+				--_work;
+				sample.position = from + travel * ((float)i / (float)samples);
+				const Physics physics(_work);
+				const bool touching = physics.overlaps(_query, sample);
+				if (physics.exhausted()) {
+					return false;
+				}
+				_work -= physics.work();
+				if (touching) {
+					_seen.insert(pair);
+					if (_active.insert(pair)) {
+						_events.push_back({triggerId, id, true});
+					}
+				} else {
+					end(pair);
+				}
+			}
+		}
+		return true;
+	}
+
+	void finish(PhysicsTriggerPairs &previous, core::DynamicArray<PhysicsTriggerEvent> &events) {
+		for (const auto *pair : previous) {
+			if (!_seen.has(pair->key)) {
+				end(pair->key);
+			}
+		}
+		previous = core::move(_active);
+		events = core::move(_events);
+	}
+};
+
+using MotionProbe = core::Function<bool(const math::Vec3f &, const KinematicBody &)>;
+
 bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::DynamicArray<KinematicBody *> &bodyColliders,
-			  double seconds, size_t &remainingWork, bool *impact = nullptr) {
+			  double seconds, size_t &remainingWork, bool *impact = nullptr, const MotionProbe &observe = {}) {
 	if (colliders.empty() && bodyColliders.empty()) {
+		const math::Vec3f from = body.position;
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y - Gravity * (float)seconds);
 		body.position += body.velocity * (float)seconds;
 		body.collidedX = body.collidedY = body.collidedZ = false;
 		body.supportId = InvalidNodeId;
 		Physics(remainingWork, &bodyColliders).rotate(seconds, colliders, body);
-		return true;
+		return !observe || observe(from, body);
 	}
 
 	const math::Vec3f gravityTravel(0.0f, Gravity * (float)seconds, 0.0f);
@@ -167,6 +263,7 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 				contacts.push_back(other);
 			}
 		}
+		const math::Vec3f from = body.position;
 		const bool wasGrounded = impact && body.isGrounded();
 		const bool falling = body.velocity.y - Gravity * (float)dt < 0.0f;
 		physics.update(dt, colliders, body, Gravity);
@@ -175,6 +272,9 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 		body.collidedY = falling && body.collidedY;
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y);
 		if (physics.exhausted() || physics.work() > remainingWork - filterWork) {
+			return false;
+		}
+		if (observe && !observe(from, body)) {
 			return false;
 		}
 		if (hit) {
@@ -189,7 +289,7 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 		const Physics angularPhysics(remainingWork, &bodyColliders);
 		angularPhysics.rotate(seconds, colliders, body);
 		remainingWork -= angularPhysics.work();
-		return !angularPhysics.exhausted();
+		return !angularPhysics.exhausted() && (!observe || observe(body.position, body));
 	}
 	return true;
 }
@@ -260,6 +360,8 @@ bool ScenePhysics::resetBody(int nodeId, const math::Vec3f &worldOrigin) {
 
 void ScenePhysics::reset() {
 	_staticPhysicsTransforms.clear();
+	_triggerPairs.clear();
+	_triggerEvents.clear();
 	if (!_simulationBodies.empty()) {
 		_simulationBodies.clear();
 		++_simulationTransformRevision;
@@ -344,7 +446,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 	predicted.velocity = math::clamp(predicted.velocity, -speedLimit, speedLimit);
 	points.push_back(predicted.modelOrigin());
 
-	const uint16_t group = node.physicsCollisionGroup();
+	const CollisionFilter filter(node);
 	core::DynamicArray<StaticCollider> statics;
 	for (const auto *entry : _graph.nodes()) {
 		if (remainingWork == 0) {
@@ -352,8 +454,11 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		}
 		--remainingWork;
 		const SceneGraphNode &model = entry->value;
-		if (model.id() == nodeId || model.physicsBodyType() != PhysicsBodyType::Static ||
-			!groupsCanCollide(group, model.physicsCollisionGroup())) {
+		if (model.id() == nodeId || model.physicsBodyType() != PhysicsBodyType::Static) {
+			continue;
+		}
+		const CollisionFilter otherFilter(model);
+		if (!filter.canCollide(otherFilter)) {
 			continue;
 		}
 		const SceneGraphNode *owner = _graph.parentNode(model);
@@ -375,7 +480,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		if (cached != _staticPhysicsTransforms.end() && cached->value.modelToWorld == modelToWorld) {
 			collider.physicsRevision = cached->value.revision;
 		}
-		statics.push_back({collider, worldBounds(volume->region(), modelToWorld), InvalidNodeId, 0});
+		statics.push_back({collider, worldBounds(volume->region(), modelToWorld), InvalidNodeId, otherFilter});
 	}
 	core::DynamicArray<KinematicBody> bodies;
 	for (const auto *entry : _simulationBodies) {
@@ -384,7 +489,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		}
 		--remainingWork;
 		const SceneGraphNode &other = _graph.node(entry->key);
-		if (entry->key != nodeId && groupsCanCollide(group, other.physicsCollisionGroup()) &&
+		if (entry->key != nodeId && filter.canCollide(CollisionFilter(other)) &&
 			_graph.solidQueryVolume(other, frame)) {
 			bodies.push_back(entry->value);
 		}
@@ -432,18 +537,24 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 }
 
 bool ScenePhysics::step(FrameIndex frame, double dt) {
+	TriggerStep triggerStep(_triggerPairs);
 	if (_simulationBodies.empty()) {
+		triggerStep.finish(_triggerPairs, _triggerEvents);
 		return true;
 	}
 	core::DynamicArray<StaticCollider> staticColliders;
+	core::DynamicArray<StaticCollider> triggers;
 	core::DynamicMap<int, size_t> staticIndex;
 	for (const auto *entry : _graph.nodes()) {
 		const SceneGraphNode &model = entry->value;
-		if (model.physicsBodyType() != PhysicsBodyType::Static) {
-			continue;
+		const PhysicsBodyType type = model.physicsBodyType();
+		const voxel::RawVolume *volume = nullptr;
+		if (type == PhysicsBodyType::Static) {
+			volume = _graph.solidQueryVolume(model, frame);
+		} else if (type == PhysicsBodyType::Trigger && model.isAnyModelNode() && model.property("collision") != "false") {
+			volume = _graph.resolveVolume(model);
 		}
-		const voxel::RawVolume *volume = _graph.solidQueryVolume(model, frame);
-		if (!volume) {
+		if (!volume || !volume->valid()) {
 			continue;
 		}
 		const math::Mat4f modelToWorld = _graph.worldMatrix(model, frame);
@@ -464,16 +575,21 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		CollisionNode collider(volume, cached->value.worldToModel);
 		collider.physicsNodeId = model.id();
 		collider.physicsRevision = cached->value.revision;
-		staticIndex.put(model.id(), staticColliders.size());
-		staticColliders.push_back({collider, worldBounds(volume->region(), modelToWorld),
-								   owner ? owner->id() : InvalidNodeId, model.physicsCollisionGroup()});
+		const StaticCollider entryCollider{collider, worldBounds(volume->region(), modelToWorld),
+										   owner ? owner->id() : InvalidNodeId, CollisionFilter(model)};
+		if (type == PhysicsBodyType::Trigger) {
+			triggers.push_back(entryCollider);
+		} else {
+			staticIndex.put(model.id(), staticColliders.size());
+			staticColliders.push_back(entryCollider);
+		}
 	}
 
 	struct PendingBody {
 		int id;
 		KinematicBody body;
 		float radius;
-		uint16_t group;
+		CollisionFilter filter;
 	};
 	using Cell = core::DynamicArray<size_t, 4>;
 	core::DynamicArray<PendingBody> next;
@@ -483,8 +599,8 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		const SceneGraphNode &model = _graph.node(entry->key);
 		const size_t index = next.size();
 		const float radius = math::length(entry->value.halfExtents);
-		const uint16_t group = model.physicsCollisionGroup();
-		next.push_back({entry->key, entry->value, radius, group});
+		const CollisionFilter filter(model);
+		next.push_back({entry->key, entry->value, radius, filter});
 		KinematicBody &body = next.back().body;
 		body.exchangedImpulse = false;
 		updateBodySettings(body, model);
@@ -495,7 +611,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 			} else {
 				const StaticCollider &supportCollider = staticColliders[support->value];
 				const CollisionNode &collider = supportCollider.collision;
-				if (!groupsCanCollide(group, supportCollider.group) || collider.physicsRevision != body.supportRevision ||
+				if (!filter.canCollide(supportCollider.filter) || collider.physicsRevision != body.supportRevision ||
 					!collider.containsPoint(body.supportVoxel) ||
 					!voxel::isBlocked(collider.volume->voxel(body.supportVoxel).getMaterial())) {
 					body.wake();
@@ -521,6 +637,15 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 	core::DynamicArray<KinematicBody *> nearbyBodies;
 	for (PendingBody &pending : next) {
 		KinematicBody &body = pending.body;
+		MotionProbe observe;
+		if (!triggers.empty() && _graph.solidQueryVolume(_graph.node(pending.id), frame)) {
+			observe = MotionProbe([&](const math::Vec3f &from, const KinematicBody &current) {
+				return triggerStep.observe(triggers, pending.id, pending.filter, from, current);
+			});
+			if (!observe(body.position, body)) {
+				return false;
+			}
+		}
 		if (body.sleeping) {
 			continue;
 		}
@@ -538,7 +663,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		}
 		remainingWork -= visits;
 		for (const StaticCollider &collider : staticColliders) {
-			if (collider.ownerId != pending.id && groupsCanCollide(pending.group, collider.group) &&
+			if (collider.ownerId != pending.id && pending.filter.canCollide(collider.filter) &&
 				overlapsHorizontally(collider.bounds, mins, maxs)) {
 				nearbyStatic.push_back(collider.collision);
 			}
@@ -556,7 +681,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 			remainingWork -= cell.size();
 			for (size_t idx : cell) {
 				PendingBody &other = next[idx];
-				if (&pending != &other && groupsCanCollide(pending.group, other.group) &&
+				if (&pending != &other && pending.filter.canCollide(other.filter) &&
 					overlapsHorizontally(other.body.bounds(), mins, maxs)) {
 					nearbyBodies.push_back(&other.body);
 				}
@@ -580,11 +705,12 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 				}
 			}
 		}
-		if (!stepBody(body, nearbyStatic, nearbyBodies, dt, remainingWork)) {
+		if (!stepBody(body, nearbyStatic, nearbyBodies, dt, remainingWork, nullptr, observe)) {
 			return false;
 		}
 		updateSleeping(body, (float)dt);
 	}
+	triggerStep.finish(_triggerPairs, _triggerEvents);
 	size_t index = 0;
 	bool moved = false;
 	for (auto *entry : _simulationBodies) {

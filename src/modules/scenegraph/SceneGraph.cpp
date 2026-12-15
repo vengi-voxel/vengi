@@ -572,7 +572,7 @@ void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, con
 		out.reserve(nodes().size());
 		for (const auto &e : nodes()) {
 			const scenegraph::SceneGraphNode &node = e->second;
-			if (!node.visible() || !node.isAnyModelNode()) {
+			if (!node.visible() || !node.isAnyModelNode() || node.physicsBodyType() == PhysicsBodyType::Trigger) {
 				continue;
 			}
 			const voxel::RawVolume *volume = resolveVolume(node);
@@ -592,7 +592,7 @@ void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, con
 	cnodes.reserve(nodes().size());
 	for (const auto &e : nodes()) {
 		const scenegraph::SceneGraphNode &node = e->second;
-		if (!node.visible() || !node.isAnyModelNode()) {
+		if (!node.visible() || !node.isAnyModelNode() || node.physicsBodyType() == PhysicsBodyType::Trigger) {
 			continue;
 		}
 		const voxel::RawVolume *volume = resolveVolume(node);

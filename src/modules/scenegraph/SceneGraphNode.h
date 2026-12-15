@@ -65,6 +65,7 @@ protected:
 	static constexpr uint16_t Locked = 1 << 2;
 	static constexpr uint16_t PhysicsStatic = 1 << 3;
 	static constexpr uint16_t PhysicsKinematic = 1 << 4;
+	static constexpr uint16_t PhysicsTrigger = 1 << 5;
 
 	// local or internal ids - if you need to identify a node e.g. across the network, or in the memento state, use the uuid instead
 	int _id = InvalidNodeId;
@@ -261,6 +262,8 @@ public:
 	float physicsBounciness() const;
 	bool physicsStepUp() const;
 	uint16_t physicsCollisionGroup() const;
+	uint16_t physicsCollisionLayers() const;
+	uint16_t physicsCollisionMask() const;
 	/**
 	 * @brief Per-node render opacity multiplier in 0..1.
 	 * Values below 1 fade the whole node (see-through) without changing voxels.
@@ -488,7 +491,10 @@ inline PhysicsBodyType SceneGraphNode::physicsBodyType() const {
 	if (_flags & PhysicsKinematic) {
 		return PhysicsBodyType::Kinematic;
 	}
-	return (_flags & PhysicsStatic) ? PhysicsBodyType::Static : PhysicsBodyType::None;
+	if (_flags & PhysicsStatic) {
+		return PhysicsBodyType::Static;
+	}
+	return (_flags & PhysicsTrigger) ? PhysicsBodyType::Trigger : PhysicsBodyType::None;
 }
 
 inline float SceneGraphNode::opacity() const {

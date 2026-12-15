@@ -605,17 +605,19 @@ void SceneGraphNode::setProperties(const SceneGraphNodeProperties &properties) {
 
 bool SceneGraphNode::removeProperty(const core::String &key) {
 	if (key == PropPhysicsBodyType) {
-		_flags &= ~(PhysicsStatic | PhysicsKinematic);
+		_flags &= ~(PhysicsStatic | PhysicsKinematic | PhysicsTrigger);
 	}
 	return _properties.remove(key);
 }
 
 void SceneGraphNode::updatePhysicsBodyFlags(const core::String &value) {
-	_flags &= ~(PhysicsStatic | PhysicsKinematic);
+	_flags &= ~(PhysicsStatic | PhysicsKinematic | PhysicsTrigger);
 	if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Static]) {
 		_flags |= PhysicsStatic;
 	} else if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Kinematic]) {
 		_flags |= PhysicsKinematic;
+	} else if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Trigger]) {
+		_flags |= PhysicsTrigger;
 	}
 }
 
@@ -657,15 +659,27 @@ bool SceneGraphNode::physicsStepUp() const {
 	return property(PropPhysicsStepUp) != "false";
 }
 
-uint16_t SceneGraphNode::physicsCollisionGroup() const {
+static uint16_t physicsBits(const SceneGraphNode &node, const char *key, uint16_t fallback) {
 	double value;
-	if (core::string::parseDouble(property(PropPhysicsCollisionGroup), value) && value >= 0.0 && value <= UINT16_MAX) {
-		const uint16_t group = (uint16_t)value;
-		if (group == value) {
-			return group;
+	if (core::string::parseDouble(node.property(key), value) && value >= 0.0 && value <= UINT16_MAX) {
+		const uint16_t bits = (uint16_t)value;
+		if (bits == value) {
+			return bits;
 		}
 	}
-	return 0;
+	return fallback;
+}
+
+uint16_t SceneGraphNode::physicsCollisionGroup() const {
+	return physicsBits(*this, PropPhysicsCollisionGroup, 0);
+}
+
+uint16_t SceneGraphNode::physicsCollisionLayers() const {
+	return physicsBits(*this, PropPhysicsCollisionLayers, 1);
+}
+
+uint16_t SceneGraphNode::physicsCollisionMask() const {
+	return physicsBits(*this, PropPhysicsCollisionMask, UINT16_MAX);
 }
 
 core::String SceneGraphNode::property(const core::String &key) const {

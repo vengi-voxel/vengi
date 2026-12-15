@@ -24,6 +24,7 @@ Global: `g_scenegraph`
 | `module(name)` | Load a uniquely named embedded Lua module. |
 | `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
 | `nodeIds()` | List scene nodes excluding the root and embedded data. |
+| `physicsTriggerEvents()` | Read the trigger events from the preceding physics step. The list is empty outside fixedTick. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
 | `setAnimation(name)` | Set the active animation. |
@@ -297,6 +298,16 @@ List scene nodes excluding the root and embedded data.
 | Type | Description |
 | ---- | ----------- |
 | `table` | Array of numeric node IDs. |
+
+### physicsTriggerEvents
+
+Read the trigger events from the preceding physics step. The list is empty outside fixedTick.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Events with type (begin or end), trigger (node ID) and body (node ID). A removed node may appear in an end event. |
 
 ### raycast
 

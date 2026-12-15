@@ -7,11 +7,20 @@
 #include "SceneGraphAnimation.h"
 #include "core/NonCopyable.h"
 #include "core/collection/DynamicMap.h"
+#include "core/collection/DynamicSet.h"
 #include "math/Mat4f.h"
 
 namespace scenegraph {
 
 class SceneGraph;
+
+struct PhysicsTriggerEvent {
+	int triggerId;
+	int bodyId;
+	bool entered;
+};
+
+using PhysicsTriggerPairs = core::DynamicSet<uint64_t, 251>;
 
 /** Physics state used by both the runtime and scene transform queries. */
 class ScenePhysics : public core::NonCopyable {
@@ -27,6 +36,8 @@ private:
 		uint64_t revision;
 	};
 	core::DynamicMap<int, StaticPhysicsTransform> _staticPhysicsTransforms;
+	PhysicsTriggerPairs _triggerPairs;
+	core::DynamicArray<PhysicsTriggerEvent> _triggerEvents;
 
 public:
 	explicit ScenePhysics(SceneGraph &graph) : _graph(graph) {}
@@ -40,6 +51,7 @@ public:
 	void syncBodies(FrameIndex frame);
 	bool step(FrameIndex frame, double dt);
 	const KinematicBody *body(int nodeId) const;
+	const core::DynamicArray<PhysicsTriggerEvent> &triggerEvents() const { return _triggerEvents; }
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
 	bool resetBody(int nodeId, const math::Vec3f &worldOrigin);
 	bool traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f &impulse, int steps,

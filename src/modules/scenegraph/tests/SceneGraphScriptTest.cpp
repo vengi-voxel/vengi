@@ -418,6 +418,8 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(body:physicsColliderShape("box") == "box")
 			assert(body:physicsCollisionGroup(65535) == 65535)
 			assert(body:physicsCollisionGroup() == 65535)
+			assert(body:physicsCollisionLayers(3) == 3 and body:physicsCollisionLayers() == 3)
+			assert(body:physicsCollisionMask(1) == 1 and body:physicsCollisionMask() == 1)
 			body:applyImpulse(24, 0, 0)
 		end
 		local elapsed = 0
@@ -593,6 +595,85 @@ TEST_F(SceneGraphScriptTest, testPhysicsTrajectoryAccountsForSphereRadius) {
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.0)) << runtime.error().c_str();
 	EXPECT_EQ(start, graph.physics().body(ballId)->modelOrigin());
+}
+
+TEST_F(SceneGraphScriptTest, testPhysicsTriggerEvents) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode trigger(SceneGraphNodeType::Model);
+	trigger.setName("sensor");
+	trigger.createVolume(voxel::Region(0, 0));
+	trigger.volume()->setVoxel(0, 0, 0, solid);
+	trigger.setPhysicsBodyType(PhysicsBodyType::Trigger);
+	trigger.transform().setLocalScale(math::Vec3f(0.125f, 1.0f, 1.0f));
+	trigger.setTranslation(math::Vec3f(1.5f, 0.0f, 0.0f));
+	const int triggerId = graph.emplace(core::move(trigger));
+	ASSERT_NE(InvalidNodeId, triggerId);
+	CollisionNodes clipping;
+	graph.getCollisionNodes(clipping, 0, math::AABB<float>(math::Vec3f(-1.0f), math::Vec3f(4.0f)));
+	EXPECT_TRUE(clipping.empty());
+	graph.node(triggerId).setVisible(false);
+
+	SceneGraphNode actor(SceneGraphNodeType::Model);
+	actor.setName("actor");
+	actor.createVolume(voxel::Region(0, 0));
+	actor.volume()->setVoxel(0, 0, 0, solid);
+	actor.setPivot(math::Vec3f(0.5f));
+	actor.setTranslation(math::Vec3f(0.5f));
+	actor.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(actor)));
+	graph.updateTransforms();
+	graph.physics().setEnabled(true);
+
+	ASSERT_TRUE(graph.setScript(R"(
+		local step, sensor, actor = 0
+		function init()
+			sensor = g_scenegraph.getByName("sensor")
+			actor = g_scenegraph.getByName("actor")
+			assert(sensor:physicsBodyType() == "trigger")
+			assert(#g_scenegraph.physicsTriggerEvents() == 0)
+		end
+		function tick()
+			assert(#g_scenegraph.physicsTriggerEvents() == 0)
+		end
+		local function check(event, kind)
+			assert(event and event.type == kind)
+			assert(event.trigger == sensor:id() and event.body == actor:id())
+		end
+		function fixedTick()
+			step = step + 1
+			local events = g_scenegraph.physicsTriggerEvents()
+			if step == 1 then
+				assert(#events == 0)
+				actor:applyImpulse(120, 0, 0)
+			elseif step == 2 then
+				assert(#events == 2)
+				check(events[1], "begin")
+				check(events[2], "end")
+				assert(actor:worldPosition().x > 2.4)
+				assert(actor:resetPhysicsBody(g_vec3.new(1.55, 0.5, 0.5)))
+			elseif step == 3 or step == 7 then
+				assert(#events == 1)
+				check(events[1], "begin")
+				if step == 7 then
+					sensor:physicsBodyType("none")
+				end
+			elseif step == 4 or step == 6 then
+				assert(#events == 0)
+				sensor:physicsCollisionMask(step == 4 and 0 or 65535)
+			elseif step == 5 or step == 8 then
+				assert(#events == 1)
+				check(events[1], "end")
+			else
+				assert(#events == 0)
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	for (int step = 0; step < 9; ++step) {
+		ASSERT_TRUE(runtime.tick(graph, 1.0 / 60.0)) << runtime.error().c_str();
+	}
 }
 
 TEST_F(SceneGraphScriptTest, testInputWithoutPhysics) {

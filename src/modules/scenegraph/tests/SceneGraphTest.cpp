@@ -179,6 +179,60 @@ TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
 	EXPECT_FLOAT_EQ(0.0f, graph.transformForFrame(collider, 0).worldMatrix()[0].z);
 }
 
+TEST(SceneGraphSimulationTest, testCollisionMasksRequireBothBodiesToOptIn) {
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode mover(SceneGraphNodeType::Model);
+	mover.createVolume(voxel::Region(0, 0));
+	mover.volume()->setVoxel(0, 0, 0, solid);
+	mover.setPivot(math::Vec3f(0.5f));
+	const math::Vec3f start(0.5f);
+	mover.setTranslation(start);
+	mover.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	mover.setProperty(PropPhysicsCollisionLayers, "4");
+	mover.setProperty(PropPhysicsCollisionMask, "2");
+	const int moverId = graph.emplace(core::move(mover));
+	ASSERT_NE(InvalidNodeId, moverId);
+
+	SceneGraphNode target(SceneGraphNodeType::Model);
+	target.createVolume(voxel::Region(0, 0));
+	target.volume()->setVoxel(0, 0, 0, solid);
+	target.setTranslation(math::Vec3f(2.0f, 0.0f, 0.0f));
+	target.setPhysicsBodyType(PhysicsBodyType::Static);
+	target.setProperty(PropPhysicsCollisionLayers, "2");
+	target.setProperty(PropPhysicsCollisionMask, "1");
+	const int targetId = graph.emplace(core::move(target));
+	ASSERT_NE(InvalidNodeId, targetId);
+	graph.updateTransforms();
+	graph.physics().setEnabled(true);
+	graph.physics().syncBodies(0);
+
+	constexpr double Step = 1.0 / 60.0;
+	const math::Vec3f impulse(120.0f, 0.0f, 0.0f);
+	core::DynamicArray<math::Vec3f> path;
+	size_t work = 65536;
+	ASSERT_TRUE(graph.physics().traceImpulse(moverId, 0, impulse, 1, path, work));
+	EXPECT_GT(path.back().x, 2.0f);
+	ASSERT_TRUE(graph.physics().applyImpulse(moverId, impulse));
+	ASSERT_TRUE(graph.physics().step(0, Step));
+	EXPECT_GT(graph.physics().body(moverId)->modelOrigin().x, 2.0f);
+
+	for (const PhysicsBodyType type : {PhysicsBodyType::Static, PhysicsBodyType::Kinematic}) {
+		graph.node(targetId).setPhysicsBodyType(type);
+		graph.node(targetId).setProperty(PropPhysicsCollisionMask, "4");
+		graph.physics().syncBodies(0);
+		ASSERT_TRUE(graph.physics().resetBody(moverId, start));
+		path.clear();
+		work = 65536;
+		ASSERT_TRUE(graph.physics().traceImpulse(moverId, 0, impulse, 1, path, work));
+		ASSERT_GT(path.size(), 1u);
+		EXPECT_LT(path.back().x, 2.0f);
+		ASSERT_TRUE(graph.physics().applyImpulse(moverId, impulse));
+		ASSERT_TRUE(graph.physics().step(0, Step));
+		EXPECT_LT(graph.physics().body(moverId)->modelOrigin().x, 2.0f);
+	}
+}
+
 TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
@@ -227,6 +281,17 @@ TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 	EXPECT_LT(body->position.y, resting.y);
 
 	graph.node(floorId).setProperty(PropPhysicsCollisionGroup, "0");
+	ASSERT_TRUE(graph.physics().resetBody(id, math::Vec3f(0.5f, 1.02f, 0.5f)));
+	for (int step = 0; step < 60; ++step) {
+		ASSERT_TRUE(runtime.tick(graph, Step));
+	}
+	ASSERT_TRUE(body->sleeping);
+	graph.node(floorId).setProperty(PropPhysicsCollisionMask, "0");
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	EXPECT_FALSE(body->sleeping);
+	EXPECT_LT(body->position.y, resting.y);
+
+	graph.node(floorId).removeProperty(PropPhysicsCollisionMask);
 	ASSERT_TRUE(graph.physics().resetBody(id, math::Vec3f(0.5f, 1.02f, 0.5f)));
 	for (int step = 0; step < 60; ++step) {
 		ASSERT_TRUE(runtime.tick(graph, Step));
