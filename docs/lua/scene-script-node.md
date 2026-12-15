@@ -16,6 +16,7 @@
 | `palette()` | Get the editable palette of a model. |
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
@@ -167,6 +168,22 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 | Type | Description |
 | ---- | ----------- |
 | `number` | Current bounciness. |
+
+### physicsFriction
+
+Get or set how quickly the body slows down on the ground.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Ground friction from 0 to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Current ground friction. |
 
 ### physicsMass
 

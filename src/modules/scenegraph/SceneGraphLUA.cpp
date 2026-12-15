@@ -5860,8 +5860,12 @@ bool setNodePropertyValue(lua_State *s, SceneGraphNode &node, const core::String
 	}
 	const bool changed = !exists || node.property(key) != value;
 	if (changed) {
-		SceneScriptNodeChanges &changes = changesFor(s, node.id());
-		changes.properties |= node.setProperty(key, value);
+		if (activeSceneScript(s)) {
+			SceneScriptNodeChanges &changes = changesFor(s, node.id());
+			changes.properties |= node.setProperty(key, value);
+		} else if (node.setProperty(key, value)) {
+			bindingGraph(s).markDirty();
+		}
 	}
 	return changed;
 }
@@ -6159,6 +6163,10 @@ int physicsMass(lua_State *s) {
 
 int physicsBounciness(lua_State *s) {
 	return physicsSetting(s, PropPhysicsBounciness, &SceneGraphNode::physicsBounciness, 0.0, 1.0);
+}
+
+int physicsFriction(lua_State *s) {
+	return physicsSetting(s, PropPhysicsFriction, &SceneGraphNode::physicsFriction, 0.0, 1.0);
 }
 
 int applyImpulse(lua_State *s) {
@@ -6699,6 +6707,19 @@ int physicsState_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsFriction_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsFriction",
+		"summary": "Get or set how quickly the body slows down on the ground.",
+		"parameters": [
+			{"name": "value", "type": "number", "description": "Ground friction from 0 to 1.", "optional": true}
+		],
+		"returns": [
+			{"type": "number", "description": "Current ground friction."}
+		]})");
+	return 1;
+}
+
 int resetPhysicsBody_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "resetPhysicsBody",
@@ -7094,6 +7115,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
+		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
 		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};

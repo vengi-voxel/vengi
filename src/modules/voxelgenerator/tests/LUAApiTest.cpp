@@ -126,6 +126,7 @@ TEST_F(LUAApiTest, testPhysicsBodyProperties) {
 			assert(node:physicsBodyType("kinematic") == "kinematic")
 			assert(node:physicsMass(2.5) == 2.5)
 			assert(node:physicsBounciness(0.75) == 0.75)
+			assert(node:physicsFriction(0.625) == 0.625)
 		end
 	)");
 	const scenegraph::SceneGraphNode *node = graph.firstModelNode();
@@ -133,6 +134,7 @@ TEST_F(LUAApiTest, testPhysicsBodyProperties) {
 	EXPECT_EQ(scenegraph::PhysicsBodyType::Kinematic, node->physicsBodyType());
 	EXPECT_FLOAT_EQ(2.5f, node->physicsMass());
 	EXPECT_FLOAT_EQ(0.75f, node->physicsBounciness());
+	EXPECT_FLOAT_EQ(0.625f, node->physicsFriction());
 }
 
 TEST_F(LUAApiTest, testExecute) {

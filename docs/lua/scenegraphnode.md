@@ -37,6 +37,7 @@
 | `parent()` | Get the parent node UUID. |
 | `physicsBodyType(type)` | Get or set the model's physics body type. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `pivot()` | Get the normalized pivot point of the node. |
@@ -434,6 +435,22 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 | Type | Description |
 | ---- | ----------- |
 | `number` | The node's bounciness. |
+
+### physicsFriction
+
+Get or set how quickly the body slows down on the ground.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `value` | `number` | Ground friction from 0 to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Current ground friction. |
 
 ### physicsMass
 
