@@ -992,7 +992,7 @@ TEST_F(LUAApiTest, testSceneImportPreservesHierarchyWithParent) {
 	scenegraph::SceneGraph graph;
 	run(graph, R"(
 		function main()
-			local holder = g_scenegraph.new('asset-anchor', true, 'Group')
+			local holder = g_scenegraph.new('asset-anchor', 'Group', true)
 			local before = {}
 			for _, id in ipairs(g_scenegraph.nodeIds()) do
 				before[id] = true
@@ -2248,7 +2248,7 @@ TEST_F(LUAApiTest, testParticleEmitterNode) {
 	scenegraph::SceneGraph graph;
 	run(graph, R"(
 		function main()
-			local emitter = g_scenegraph.new('fx', true, 'ParticleEmitter')
+			local emitter = g_scenegraph.new('fx', 'ParticleEmitter', true)
 			assert(emitter:isParticleEmitter(), 'expected particle emitter node')
 			local found = false
 			for _, id in ipairs(g_scenegraph.nodeIds()) do
@@ -2266,11 +2266,14 @@ TEST_F(LUAApiTest, testCreateNodeWithExplicitParent) {
 	scenegraph::SceneGraph sceneGraph;
 	run(sceneGraph, R"(
 		function main(node)
-			local root = g_scenegraph.new("Lua group", false, "Group", node:id())
+			local root = g_scenegraph.new("Lua group", "Group", false, node:id())
 			assert(root:parentId() == node:id() and not root:isVisible())
 			local child = g_scenegraph.new("Lua child", g_region.new(0, 0, 0, 1, 1, 1), true, root:id())
 			assert(child:parentId() == root:id())
-			local ok = pcall(g_scenegraph.new, "Invalid child", true, "Group", -999)
+			assert(not pcall(g_scenegraph.new, "bad", true, "Group"))
+			assert(not pcall(g_scenegraph.new, "bad", "All"))
+			assert(not pcall(g_scenegraph.new, "bad", "Group", 1))
+			local ok = pcall(g_scenegraph.new, "Invalid child", "Group", true, -999)
 			assert(not ok)
 		end
 	)");

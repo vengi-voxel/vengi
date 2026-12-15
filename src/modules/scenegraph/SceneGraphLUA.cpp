@@ -2083,7 +2083,7 @@ static int luaVoxel_scenegraph_identifybodypartskipmessage(lua_State *s) {
 }
 
 static scenegraph::SceneGraphNodeType toNodeType(const char *type) {
-	for (int i = 0; i < lengthof(scenegraph::SceneGraphNodeTypeStr); ++i) {
+	for (int i = 0; i < (int)SceneGraphNodeType::Max; ++i) {
 		if (core::string::iequals(type, scenegraph::SceneGraphNodeTypeStr[i])) {
 			return (scenegraph::SceneGraphNodeType)i;
 		}
@@ -2094,27 +2094,21 @@ static scenegraph::SceneGraphNodeType toNodeType(const char *type) {
 static int luaVoxel_scenegraph_new_node(lua_State *s) {
 	const char *name = luaL_checkstring(s, 1);
 	SceneGraph &graph = bindingGraph(s);
-	lua_getglobal(s, luaVoxel_globalnodeid());
-	const int currentNodeId = lua_isinteger(s, -1) ? (int)lua_tointeger(s, -1) : graph.activeNode();
-	lua_pop(s, 1);
-	const int parentId = (int)luaL_optinteger(s, 4, currentNodeId);
+	const bool visible = lua_isnoneornil(s, 3) || clua_checkboolean(s, 3);
+	const int parentId = lua_isnoneornil(s, 4) ? graph.activeNode() : checkedInt(s, 4, 0, INT_MAX);
 	if (!graph.hasNode(parentId)) {
 		return clua_error(s, "Invalid parent node %d", parentId);
 	}
 	const voxel::Region *region = nullptr;
-	bool visible = true;
 	scenegraph::SceneGraphNodeType type;
 	if (luaVoxel_isregion(s, 2)) {
 		region = luaVoxel_toregion(s, 2);
-		visible = clua_optboolean(s, 3, true);
 		type = scenegraph::SceneGraphNodeType::Model;
 	} else {
-		visible = clua_optboolean(s, 2, true);
-		const char *nodeTypeStr =
-			luaL_optstring(s, 3, scenegraph::SceneGraphNodeTypeStr[(int)scenegraph::SceneGraphNodeType::Group]);
+		const char *nodeTypeStr = luaL_optstring(s, 2, "Group");
 		type = toNodeType(nodeTypeStr);
-		if (type == scenegraph::SceneGraphNodeType::Root) {
-			return clua_error(s, "Root node can not be created");
+		if (type == SceneGraphNodeType::Root || type == SceneGraphNodeType::Data) {
+			return clua_error(s, "Cannot create a %s node with new()", nodeTypeStr);
 		}
 		if (type == scenegraph::SceneGraphNodeType::Model) {
 			return clua_error(s, "No region defined for model node");
@@ -4418,12 +4412,12 @@ static int luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp(lua_State *s
 static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
-		"summary": "Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference.",
+		"summary": "Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators.",
 		"parameters": [
-			{"name": "name", "type": "string", "description": "The node name."},
-			{"name": "regionOrVisible", "type": "region or boolean", "description": "Model bounds or visibility for other node types (default true)."},
-			{"name": "visibleOrType", "type": "boolean or string", "description": "Model visibility (default true) or a non-model type name (default Group)."},
-			{"name": "parentId", "type": "integer", "description": "Optional parent ID. Defaults to the script node in generators or the active node in SceneScript."}
+			{"name": "name", "type": "string", "description": "Node name."},
+			{"name": "regionOrType", "type": "region or string", "description": "Model bounds or a node type such as Group (default), Camera, Point, Light or ParticleEmitter."},
+			{"name": "visible", "type": "boolean", "description": "Whether the node is visible (default true).", "optional": true},
+			{"name": "parentId", "type": "integer", "description": "Numeric parent ID (default active node).", "optional": true}
 		],
 		"returns": [
 			{"type": "node", "description": "The newly created node."}

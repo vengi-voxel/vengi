@@ -812,7 +812,7 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 				and (pcall == nil)
 				and (g_scenegraph.get():palette().save == nil)
 			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
-			local child = g_scenegraph.new("child", true, "Point", node:id())
+			local child = g_scenegraph.new("child", "Point", true, node:id())
 			assert(g_scenegraph.getByName("child"):id() == child:id())
 			node:setProperty("sandboxed", blocked and "true" or "false")
 		end

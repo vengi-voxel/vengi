@@ -357,7 +357,7 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 			node:palette():setColor(1, 23, 45, 67, 255)
 			node:volume():setVoxel(0, 0, 0, 1)
 			node:setProperty("init", "ran")
-			g_scenegraph.new("script point", true, "Point", node:id())
+			g_scenegraph.new("script point", "Point", true, node:id())
 			error("stop after edits")
 		end
 	)"));

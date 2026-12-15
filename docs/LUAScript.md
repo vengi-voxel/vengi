@@ -211,6 +211,18 @@ for _, id in ipairs(node:childIds()) do
 end
 ```
 
+### Creating nodes
+
+Use `g_scenegraph.new(name, regionOrType, visible, parentId)`. The second
+argument specifies either the model bounds or the node type. Visibility and
+parent ID always occupy the third and fourth positions. The defaults are
+visible and parented to the active node.
+
+```lua
+local group = g_scenegraph.new("Parts", "Group", true, node:id())
+local child = g_scenegraph.new("Part", region, true, group:id())
+```
+
 ### Generator example
 
 ```lua

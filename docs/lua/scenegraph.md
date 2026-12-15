@@ -22,7 +22,7 @@ Global: `g_scenegraph`
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
 | `modelIds(includeReferences)` | List models, optionally including model references. |
 | `module(name)` | Load a uniquely named embedded Lua module. |
-| `new(name, regionOrVisible, visibleOrType, parentId)` | Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference. |
+| `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
 | `nodeIds()` | List scene nodes excluding the root and embedded data. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
@@ -271,16 +271,16 @@ Load a uniquely named embedded Lua module.
 
 ### new
 
-Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference.
+Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `name` | `string` | The node name. |
-| `regionOrVisible` | `region or boolean` | Model bounds or visibility for other node types (default true). |
-| `visibleOrType` | `boolean or string` | Model visibility (default true) or a non-model type name (default Group). |
-| `parentId` | `integer` | Optional parent ID. Defaults to the script node in generators or the active node in SceneScript. |
+| `name` | `string` | Node name. |
+| `regionOrType` | `region or string` | Model bounds or a node type such as Group (default), Camera, Point, Light or ParticleEmitter. |
+| `visible` | `boolean` | Whether the node is visible (default true). |
+| `parentId` | `integer` | Numeric parent ID (default active node). |
 
 **Returns:**
 
