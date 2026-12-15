@@ -136,6 +136,26 @@ TEST_F(LUAApiTest, testKeyFrameHandle) {
 	)");
 }
 
+TEST_F(LUAApiTest, testVisitorError) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local v = node:volume()
+			local calls = 0
+			local marker = {}
+			local function fail()
+				calls = calls + 1
+				error(marker)
+			end
+			local ok, err = pcall(v.visitSurface, v, fail)
+			assert(not ok and err == marker and calls == 1)
+			assert(v:visitSurface(function() end) > 1)
+			ok, err = pcall(v.lineMarkSolid, v, 0, 0, 0, 0, 2, 0, 1, fail)
+			assert(not ok and err == marker and calls == 2)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

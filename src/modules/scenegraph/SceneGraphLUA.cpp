@@ -635,6 +635,24 @@ static int luaVoxel_volumewrapper_setselected(lua_State *s) {
 	return 1;
 }
 
+struct VolumeVisitor {
+	lua_State *s;
+	int callback;
+	bool &failed;
+
+	void operator()(int x, int y, int z, const voxel::Voxel &) const {
+		// Leave just the first error on the stack until the native traversal returns.
+		if (failed) {
+			return;
+		}
+		lua_pushvalue(s, callback);
+		lua_pushinteger(s, x);
+		lua_pushinteger(s, y);
+		lua_pushinteger(s, z);
+		failed = lua_pcall(s, 3, 0, 0) != LUA_OK;
+	}
+};
+
 static int luaVoxel_volumewrapper_visitslopesurface(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const int x = (int)luaL_checkinteger(s, 2);
@@ -644,16 +662,14 @@ static int luaVoxel_volumewrapper_visitslopesurface(lua_State *s) {
 	const int maxDeviation = (int)luaL_checkinteger(s, 6);
 	const int sampleDistance = (int)luaL_checkinteger(s, 7);
 	luaL_checktype(s, 8, LUA_TFUNCTION);
+	bool failed = false;
+	const VolumeVisitor visitor{s, 8, failed};
 	const math::Vec3i position(x, y, z);
 	const voxel::RawVolumeWrapper &wrapper = static_cast<const voxel::RawVolumeWrapper &>(*volume);
-	int cnt = voxelutil::visitSlopeSurface(wrapper, position, face, maxDeviation, sampleDistance,
-										   [s](int vx, int vy, int vz, const voxel::Voxel &) {
-											   lua_pushvalue(s, 8);
-											   lua_pushinteger(s, vx);
-											   lua_pushinteger(s, vy);
-											   lua_pushinteger(s, vz);
-											   lua_pcall(s, 3, 0, 0);
-										   });
+	int cnt = voxelutil::visitSlopeSurface(wrapper, position, face, maxDeviation, sampleDistance, visitor);
+	if (failed) {
+		return lua_error(s);
+	}
 	lua_pushinteger(s, cnt);
 	return 1;
 }
@@ -701,6 +717,8 @@ static int luaVoxel_volumewrapper_linedrapesurface(lua_State *s) {
 	const voxel::FaceNames face = luaVoxel_getFace(s, 8);
 	const int width = (int)luaL_checkinteger(s, 9);
 	luaL_checktype(s, 10, LUA_TFUNCTION);
+	bool failed = false;
+	const VolumeVisitor visitor{s, 10, failed};
 	int uAxis;
 	int vAxis;
 	int wAxis;
@@ -708,14 +726,10 @@ static int luaVoxel_volumewrapper_linedrapesurface(lua_State *s) {
 	luaVoxel_facePlaneAxes(face, uAxis, vAxis, wAxis, positiveNormal);
 	const voxel::Region &region = volume->region();
 	const voxel::RawVolumeWrapper &wrapper = static_cast<const voxel::RawVolumeWrapper &>(*volume);
-	voxelutil::lineDrapeSurface(wrapper, a, b, uAxis, vAxis, wAxis, positiveNormal, width, region,
-								[s](int vx, int vy, int vz, const voxel::Voxel &) {
-									lua_pushvalue(s, 10);
-									lua_pushinteger(s, vx);
-									lua_pushinteger(s, vy);
-									lua_pushinteger(s, vz);
-									lua_pcall(s, 3, 0, 0);
-								});
+	voxelutil::lineDrapeSurface(wrapper, a, b, uAxis, vAxis, wAxis, positiveNormal, width, region, visitor);
+	if (failed) {
+		return lua_error(s);
+	}
 	return 0;
 }
 
@@ -725,15 +739,14 @@ static int luaVoxel_volumewrapper_linemarksolid(lua_State *s) {
 	const math::Vec3i b((int)luaL_checkinteger(s, 5), (int)luaL_checkinteger(s, 6), (int)luaL_checkinteger(s, 7));
 	const int width = (int)luaL_checkinteger(s, 8);
 	luaL_checktype(s, 9, LUA_TFUNCTION);
+	bool failed = false;
+	const VolumeVisitor visitor{s, 9, failed};
 	const voxel::Region &region = volume->region();
 	const voxel::RawVolumeWrapper &wrapper = static_cast<const voxel::RawVolumeWrapper &>(*volume);
-	voxelutil::lineMarkSolid(wrapper, a, b, width, region, [s](int vx, int vy, int vz, const voxel::Voxel &) {
-		lua_pushvalue(s, 9);
-		lua_pushinteger(s, vx);
-		lua_pushinteger(s, vy);
-		lua_pushinteger(s, vz);
-		lua_pcall(s, 3, 0, 0);
-	});
+	voxelutil::lineMarkSolid(wrapper, a, b, width, region, visitor);
+	if (failed) {
+		return lua_error(s);
+	}
 	return 0;
 }
 
@@ -811,14 +824,13 @@ static int luaVoxel_volumewrapper_istouching(lua_State *s) {
 static int luaVoxel_volumewrapper_visitsurface(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	luaL_checktype(s, 2, LUA_TFUNCTION);
+	bool failed = false;
+	const VolumeVisitor visitor{s, 2, failed};
 	const voxel::RawVolumeWrapper &wrapper = (const voxel::RawVolumeWrapper &)*volume;
-	int cnt = voxelutil::visitSurfaceVolume(wrapper, [s](int vx, int vy, int vz, const voxel::Voxel &) {
-		lua_pushvalue(s, 2);
-		lua_pushinteger(s, vx);
-		lua_pushinteger(s, vy);
-		lua_pushinteger(s, vz);
-		lua_pcall(s, 3, 0, 0);
-	});
+	int cnt = voxelutil::visitSurfaceVolume(wrapper, visitor);
+	if (failed) {
+		return lua_error(s);
+	}
 	lua_pushinteger(s, cnt);
 	return 1;
 }
