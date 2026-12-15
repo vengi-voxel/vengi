@@ -523,7 +523,7 @@ static int luaVoxel_volumewrapper_importimageasvolume(lua_State *s) {
 
 static int luaVoxel_volumewrapper_importheightmap(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const core::String imageName = lua_tostring(s, 2);
+	const core::String imageName = luaL_checkstring(s, 2);
 	const image::ImagePtr &image = image::loadImage(imageName);
 	if (!image || !image->isLoaded()) {
 		return clua_error(s, "Image %s could not get loaded", imageName.c_str());
@@ -538,7 +538,7 @@ static int luaVoxel_volumewrapper_importheightmap(lua_State *s) {
 
 static int luaVoxel_volumewrapper_importcoloredheightmap(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const core::String imageName = lua_tostring(s, 2);
+	const core::String imageName = luaL_checkstring(s, 2);
 	const image::ImagePtr &image = image::loadImage(imageName);
 	if (!image || !image->isLoaded()) {
 		return clua_error(s, "Image %s could not get loaded", imageName.c_str());
@@ -2323,7 +2323,7 @@ static int luaVoxel_scenegraphnode_parent(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_setname(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	const char *newName = lua_tostring(s, 2);
+	const char *newName = luaL_checkstring(s, 2);
 	node->node->setName(newName);
 	return 0;
 }

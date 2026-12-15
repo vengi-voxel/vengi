@@ -348,6 +348,19 @@ TEST_F(LUAApiTest, testColorBounds) {
 	)");
 }
 
+TEST_F(LUAApiTest, testRequiredStrings) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local v = node:volume()
+			assert(not pcall(node.setName, node, nil))
+			assert(node:name() == "belt")
+			assert(not pcall(v.importHeightmap, v, {}))
+			assert(not pcall(v.importColoredHeightmap, v, nil))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
