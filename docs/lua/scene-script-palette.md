@@ -5,7 +5,7 @@
 | Method | Description |
 | ------ | ----------- |
 | `rgba(index)` | Read the color at a palette index. |
-| `setColor(index, r, g, b, a)` | Set the color at a palette index. |
+| `setColor(index, r, g, b, a)` | Set a color in the palette. |
 
 ## Detailed Documentation
 
@@ -30,15 +30,21 @@ Read the color at a palette index.
 
 ### setColor
 
-Set the color at a palette index.
+Set a color in the palette.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `index` | `integer` | Palette index. |
-| `r` | `integer` | Red component. |
-| `g` | `integer` | Green component. |
-| `b` | `integer` | Blue component. |
-| `a` | `integer` | Alpha component. Defaults to 255. |
+| `index` | `integer` | The color index (0-255). |
+| `r` | `integer` | Red component (0-255). |
+| `g` | `integer` | Green component (0-255). |
+| `b` | `integer` | Blue component (0-255). |
+| `a` | `integer` | Alpha component (0-255, default 255). |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the palette changed. |
 

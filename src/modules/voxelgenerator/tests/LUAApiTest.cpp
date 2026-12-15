@@ -553,6 +553,18 @@ TEST_F(LUAApiTest, testVoxelWriteResult) {
 	)");
 }
 
+TEST_F(LUAApiTest, testPaletteWriteResult) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local p = node:palette()
+			assert(p:setColor(1, 10, 20, 30))
+			assert(not p:setColor(1, 10, 20, 30, 255))
+			assert(p:setColor(1, 10, 20, 30, 0))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

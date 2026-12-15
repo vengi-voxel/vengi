@@ -168,7 +168,8 @@ TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
 	const core::String script = R"(
 		function tick(dt, now, frame)
 			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
-			node:palette():setColor(1, 10, 20, 30, 255)
+			assert(node:palette():setColor(1, 10, 20, 30, 255))
+			assert(not node:palette():setColor(1, 10, 20, 30))
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));

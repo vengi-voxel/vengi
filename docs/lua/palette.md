@@ -446,7 +446,13 @@ Set a color in the palette.
 | `r` | `integer` | Red component (0-255). |
 | `g` | `integer` | Green component (0-255). |
 | `b` | `integer` | Blue component (0-255). |
-| `a` | `integer` | Alpha component (0-255, optional, default 255). |
+| `a` | `integer` | Alpha component (0-255, default 255). |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the palette changed. |
 
 ### setColorName
 

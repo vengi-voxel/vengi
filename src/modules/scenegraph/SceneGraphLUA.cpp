@@ -1460,15 +1460,28 @@ static int luaVoxel_palette_color(lua_State *s) {
 	return clua_push(s, rgba);
 }
 
-static int luaVoxel_palette_setcolor(lua_State *s) {
-	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const int color = luaVoxel_checkColor(s, 2);
+static color::RGBA checkedPaletteColor(lua_State *s) {
 	const int r = checkedInt(s, 3, 0, UINT8_MAX);
 	const int g = checkedInt(s, 4, 0, UINT8_MAX);
 	const int b = checkedInt(s, 5, 0, UINT8_MAX);
 	const int a = lua_isnoneornil(s, 6) ? 255 : checkedInt(s, 6, 0, UINT8_MAX);
-	palette->setColor(color, color::RGBA(r, g, b, a));
-	return 0;
+	return color::RGBA(r, g, b, a);
+}
+
+static bool paletteColorChanged(const palette::Palette &palette, int index, color::RGBA color) {
+	return palette.color(index) != color || (color.a != 0 && index >= palette.size());
+}
+
+static int luaVoxel_palette_setcolor(lua_State *s) {
+	palette::Palette *palette = luaVoxel_toPalette(s, 1);
+	const int index = luaVoxel_checkColor(s, 2);
+	const color::RGBA color = checkedPaletteColor(s);
+	const bool changed = paletteColorChanged(*palette, index, color);
+	if (changed) {
+		palette->setColor(index, color);
+	}
+	lua_pushboolean(s, changed);
+	return 1;
 }
 
 static int luaVoxel_palette_setmaterialproperty(lua_State *s) {
@@ -3688,9 +3701,11 @@ static int luaVoxel_palette_setcolor_jsonhelp(lua_State *s) {
 			{"name": "r", "type": "integer", "description": "Red component (0-255)."},
 			{"name": "g", "type": "integer", "description": "Green component (0-255)."},
 			{"name": "b", "type": "integer", "description": "Blue component (0-255)."},
-			{"name": "a", "type": "integer", "description": "Alpha component (0-255, optional, default 255)."}
+			{"name": "a", "type": "integer", "description": "Alpha component (0-255, default 255).", "optional": true}
 		],
-		"returns": []})";
+		"returns": [
+			{"type": "boolean", "description": "True if the palette changed."}
+		]})";
 	lua_pushstring(s, json);
 	return 1;
 }
@@ -6283,19 +6298,17 @@ int paletteRGBA(lua_State *s) {
 int setPaletteColor(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s, luaVoxel_metascenescriptpalette());
 	const int index = luaVoxel_checkColor(s, 2);
-	const int r = checkedInt(s, 3, 0, 255);
-	const int g = checkedInt(s, 4, 0, 255);
-	const int b = checkedInt(s, 5, 0, 255);
-	const int a = lua_isnoneornil(s, 6) ? 255 : checkedInt(s, 6, 0, 255);
-	const color::RGBA color(r, g, b, a);
-	if (node.palette().color(index) != color) {
+	const color::RGBA color = checkedPaletteColor(s);
+	const bool changed = paletteColorChanged(node.palette(), index, color);
+	if (changed) {
 		changesFor(s, node.id()).palette = true;
 		if (node.palette().isBuiltIn()) {
 			node.palette().setName(node.palette().name() + " (edited)");
 		}
 		node.palette().setColor(index, color);
 	}
-	return 0;
+	lua_pushboolean(s, changed);
+	return 1;
 }
 
 const char *dataName(lua_State *s) {
@@ -6919,21 +6932,6 @@ int paletteRGBA_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-int setPaletteColor_jsonhelp(lua_State *s) {
-	lua_pushstring(s, R"({
-		"name": "setColor",
-		"summary": "Set the color at a palette index.",
-		"parameters": [
-			{"name": "index", "type": "integer", "description": "Palette index."},
-			{"name": "r", "type": "integer", "description": "Red component."},
-			{"name": "g", "type": "integer", "description": "Green component."},
-			{"name": "b", "type": "integer", "description": "Blue component."},
-			{"name": "a", "type": "integer", "description": "Alpha component. Defaults to 255.", "optional": true}
-		],
-		"returns": []})");
-	return 1;
-}
-
 void registerInput(lua_State *s) {
 	struct Constant {
 		const char *name;
@@ -7251,7 +7249,7 @@ void registerEnvironment(lua_State *s) {
 	// clang-format off
 	static const clua_Reg paletteFuncs[] = {
 		{"rgba", paletteRGBA, paletteRGBA_jsonhelp},
-		{"setColor", setPaletteColor, setPaletteColor_jsonhelp},
+		{"setColor", setPaletteColor, luaVoxel_palette_setcolor_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on
