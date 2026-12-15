@@ -189,6 +189,37 @@ bool SceneGraph::applyImpulse(int nodeId, const math::Vec3f &impulse) {
 	return true;
 }
 
+bool SceneGraph::resetPhysicsBody(int nodeId, const math::Vec3f &worldOrigin) {
+	const decltype(_simulationBodies)::iterator bodyIter = _simulationBodies.find(nodeId);
+	const math::Vec3f limit(MaxStartCoordinate);
+	if (bodyIter == _simulationBodies.end() || !hasNode(nodeId) ||
+		node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
+		!math::all(math::lessThanEqual(math::abs(worldOrigin), limit))) {
+		return false;
+	}
+	KinematicBody &body = bodyIter->value;
+	const math::Vec3f position =
+		worldOrigin + body.rotation * body.originToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
+	if (!math::all(math::lessThanEqual(math::abs(position), limit))) {
+		return false;
+	}
+	const bool moved = body.position != position;
+	body.position = position;
+	body.velocity = math::Vec3f(0.0f);
+	body.angularVelocity = math::Vec3f(0.0f);
+	body.contactPoint = math::Vec3f(0.0f);
+	body.collidedX = body.collidedY = body.collidedZ = false;
+	body.supportId = InvalidNodeId;
+	body.supportVoxel = math::Vec3i(0);
+	body.supportRevision = 0;
+	body.wake();
+	if (moved) {
+		++_simulationTransformRevision;
+		invalidateFrameTransformCache(nodeId);
+	}
+	return true;
+}
+
 void SceneGraph::resetSimulation() {
 	_staticPhysicsTransforms.clear();
 	if (!_simulationBodies.empty()) {

@@ -46,6 +46,7 @@
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
 | `removeUnusedColors(reindex)` | Remove unused colors from the node's palette. |
+| `resetPhysicsBody(position)` | Move an active body to a free world-space position, keep its orientation and clear its motion and contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setName(name)` | Set the name of the node. |
@@ -547,6 +548,22 @@ Remove unused colors from the node's palette.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if unused colors were removed. |
+
+### resetPhysicsBody
+
+Move an active body to a free world-space position, keep its orientation and clear its motion and contacts.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `position` | [`g_vec3`](vector.md) | World position of the model origin, as returned by worldPosition(). The destination must be clear of obstacles. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether an active body was reset to a valid position. |
 
 ### setLocalOrientation
 

@@ -458,6 +458,8 @@ public:
 	uint64_t simulationTransformRevision() const { return _simulationTransformRevision; }
 	const KinematicBody *physicsBody(int nodeId) const;
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
+	/** Move an active body to a free world-space model origin and reset its motion and contacts. */
+	bool resetPhysicsBody(int nodeId, const math::Vec3f &worldOrigin);
 	const core::String &scriptError() const;
 	const SceneScriptChanges &scriptChanges() const;
 	const SceneScriptEvents &scriptEvents() const;

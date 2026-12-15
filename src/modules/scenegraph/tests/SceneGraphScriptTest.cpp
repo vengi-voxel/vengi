@@ -281,6 +281,88 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 	EXPECT_NEAR(2.2f, x(), 0.00001f);
 }
 
+TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode floor(SceneGraphNodeType::Model);
+	floor.setName("floor");
+	floor.createVolume(voxel::Region(0, 0));
+	floor.volume()->setVoxel(0, 0, 0, solid);
+	floor.setPhysicsBodyType(PhysicsBodyType::Static);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(floor)));
+
+	SceneGraphNode ball(SceneGraphNodeType::Model);
+	ball.setName("ball");
+	ball.createVolume(voxel::Region(0, 0));
+	ball.volume()->setVoxel(0, 0, 0, solid);
+	ball.setPivot(math::Vec3f(0.25f, 0.0f, 0.5f));
+	const math::Vec3f spawn(0.25f, 1.02f, 0.5f);
+	ball.setTranslation(spawn);
+	ball.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	const int ballId = graph.emplace(core::move(ball));
+	ASSERT_NE(InvalidNodeId, ballId);
+
+	SceneGraphNode marker(SceneGraphNodeType::Point);
+	marker.setName("marker");
+	marker.setTranslation(math::Vec3f(0.0f, 2.0f, 0.0f));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(marker), ballId));
+
+	const int otherId = addModelNode(graph, "other");
+	ASSERT_NE(InvalidNodeId, otherId);
+	SceneGraphNode &other = graph.node(otherId);
+	other.setTranslation(math::Vec3f(30.0f, 20.0f, 0.0f));
+	other.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	graph.updateTransforms();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		function init()
+			local ball = g_scenegraph.getByName("ball")
+			local marker = g_scenegraph.getByName("marker")
+			local destination = g_vec3.new(4, 8, 6)
+			assert(not g_scenegraph.getByName("floor"):resetPhysicsBody(destination))
+			local original = ball:worldPosition()
+			assert(not ball:resetPhysicsBody(g_vec3.new(math.huge, 8, 6)))
+			assert(ball:worldPosition() == original)
+			assert(ball:resetPhysicsBody(destination))
+			assert(ball:worldPosition() == destination)
+			assert(marker:worldPosition() == destination + g_vec3.new(0, 2, 0))
+			ball:applyImpulse(2, 3, 4)
+			assert(ball:resetPhysicsBody(destination))
+			local x, y, z, vx, vy, vz, grounded = ball:physicsState()
+			assert(x == 4 and y == 8 and z == 6 and vx == 0 and vy == 0 and vz == 0 and not grounded)
+		end
+	)"));
+
+	graph.setSimulationEnabled(true);
+	constexpr double Step = 1.0 / 60.0;
+	for (int step = 0; step < 60; ++step) {
+		ASSERT_TRUE(graph.tick(Step));
+	}
+	const KinematicBody *body = graph.physicsBody(ballId);
+	ASSERT_NE(nullptr, body);
+	ASSERT_TRUE(body->sleeping);
+	const math::Quatf orientation = body->rotation;
+	const KinematicBody *otherBody = graph.physicsBody(otherId);
+	ASSERT_NE(nullptr, otherBody);
+	const float otherSpeed = otherBody->velocity.y;
+	ASSERT_LT(otherSpeed, 0.0f);
+
+	graph.buildFrameTransforms(0);
+	graph.setScriptEnabled(true);
+	graph.markClean();
+	ASSERT_TRUE(graph.tick(Step)) << graph.scriptError().c_str();
+	EXPECT_FALSE(body->sleeping);
+	EXPECT_EQ(InvalidNodeId, body->supportId);
+	EXPECT_EQ(orientation, body->rotation);
+	EXPECT_LT(body->modelOrigin().y, 8.0f);
+	EXPECT_LT(otherBody->velocity.y, otherSpeed);
+	EXPECT_TRUE(graph.scriptChanges().empty());
+	EXPECT_FALSE(graph.dirty());
+	EXPECT_EQ(spawn, graph.node(ballId).transform().localTranslation());
+	graph.setSimulationEnabled(false);
+	EXPECT_EQ(spawn, graph.transformForFrame(graph.node(ballId), 0).worldTranslation());
+}
+
 TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	SceneGraph graph;
 	const int id = addModelNode(graph);

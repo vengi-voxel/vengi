@@ -6165,6 +6165,13 @@ int applyImpulse(lua_State *s) {
 	return 0;
 }
 
+int resetPhysicsBody(lua_State *s) {
+	const SceneGraphNode &node = getModelNode(s);
+	const math::Vec3f position = clua_tovec<math::Vec3f>(s, 2);
+	lua_pushboolean(s, bindingGraph(s).resetPhysicsBody(node.id(), position));
+	return 1;
+}
+
 int physicsState(lua_State *s) {
 	const SceneGraphNode &node = getModelNode(s);
 	const KinematicBody *body = bindingGraph(s).physicsBody(node.id());
@@ -6684,6 +6691,19 @@ int physicsState_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int resetPhysicsBody_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "resetPhysicsBody",
+		"summary": "Move an active body to a free world-space position, keep its orientation and clear its motion and contacts.",
+		"parameters": [
+			{"name": "position", "type": "g_vec3", "description": "World position of the model origin, as returned by worldPosition(). The destination must be clear of obstacles."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "Whether an active body was reset to a valid position."}
+		]})");
+	return 1;
+}
+
 int nodeId_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "id",
@@ -6996,6 +7016,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
+		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	static const clua_Reg sceneScriptNodeFuncs[] = {
