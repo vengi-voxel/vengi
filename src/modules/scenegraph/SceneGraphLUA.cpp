@@ -432,7 +432,7 @@ static int luaVoxel_volumewrapper_resize(lua_State *s) {
 	const int w = (int)luaL_checkinteger(s, 2);
 	const int h = (int)luaL_optinteger(s, 3, 0);
 	const int d = (int)luaL_optinteger(s, 4, 0);
-	const bool extendMins = (int)clua_optboolean(s, 5, false);
+	const bool extendMins = clua_optboolean(s, 5, false);
 	voxel::RawVolume *v = voxelutil::resize(volume->volume(), math::Vec3i(w, h, d), extendMins);
 	if (v == nullptr) {
 		return clua_error(s, "Failed to resize the volume");
@@ -526,7 +526,7 @@ static int luaVoxel_volumewrapper_importimageasvolume(lua_State *s) {
 	const bool hasPalette = luaVoxel_ispalette(s, idx);
 	const palette::Palette *palette = hasPalette ? luaVoxel_toPalette(s, idx++) : &voxel::getPalette();
 	const uint8_t thickness = (int)luaL_optinteger(s, idx++, 8);
-	const bool bothSides = (int)clua_optboolean(s, idx++, false);
+	const bool bothSides = clua_optboolean(s, idx++, false);
 	voxel::RawVolume *v = voxelutil::importAsVolume(imageTexture, imageDepthMap, *palette, thickness, bothSides);
 	if (v == nullptr) {
 		return clua_error(s, "Failed to import image as volume from image %s", nameTexture.c_str());
@@ -2075,7 +2075,7 @@ static scenegraph::SceneGraphNodeType toNodeType(const char *type) {
 static int luaVoxel_scenegraph_new_node(lua_State *s) {
 	const char *name = luaL_checkstring(s, 1);
 	SceneGraph &graph = bindingGraph(s);
-	const bool visible = lua_isnoneornil(s, 3) || clua_checkboolean(s, 3);
+	const bool visible = clua_optboolean(s, 3, true);
 	const int parentId = lua_isnoneornil(s, 4) ? graph.activeNode() : checkedInt(s, 4, 0, INT_MAX);
 	if (!graph.hasNode(parentId)) {
 		return clua_error(s, "Invalid parent node %d", parentId);
@@ -5654,10 +5654,7 @@ int nodeIds(lua_State *s) {
 }
 
 int modelIds(lua_State *s) {
-	if (!lua_isnoneornil(s, 1)) {
-		luaL_checktype(s, 1, LUA_TBOOLEAN);
-	}
-	return listNodeIds(s, lua_toboolean(s, 1) ? SceneGraphNodeType::AllModels : SceneGraphNodeType::Model);
+	return listNodeIds(s, clua_optboolean(s, 1, false) ? SceneGraphNodeType::AllModels : SceneGraphNodeType::Model);
 }
 
 int nodeName(lua_State *s) {
@@ -5749,10 +5746,7 @@ int nodeChildIds(lua_State *s) {
 	size_t roleLength;
 	const char *role = luaL_optlstring(s, 2, "", &roleLength);
 	luaL_argcheck(s, core::string::len(role) == roleLength, 2, "invalid node role");
-	if (!lua_isnoneornil(s, 3)) {
-		luaL_checktype(s, 3, LUA_TBOOLEAN);
-	}
-	const bool recursive = lua_toboolean(s, 3);
+	const bool recursive = clua_optboolean(s, 3, false);
 	const SceneGraph &graph = bindingGraph(s);
 
 	lua_newtable(s);

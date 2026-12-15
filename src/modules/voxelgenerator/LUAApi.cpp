@@ -188,7 +188,7 @@ static int luaVoxel_shape_dome(lua_State* s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const math::Vec3i& centerBottom = clua_tovec<math::Vec3i>(s, 2);
 	const math::Axis axis = luaVoxel_getAxis(s, 3);
-	const bool negative = (int)clua_optboolean(s, 4, false);
+	const bool negative = clua_optboolean(s, 4, false);
 	const int width = (int)luaL_checkinteger(s, 5);
 	const int height = (int)luaL_checkinteger(s, 6);
 	const int depth = (int)luaL_checkinteger(s, 7);
@@ -212,7 +212,7 @@ static int luaVoxel_shape_cone(lua_State* s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const math::Vec3i& centerBottom = clua_tovec<math::Vec3i>(s, 2);
 	const math::Axis axis = luaVoxel_getAxis(s, 3);
-	const bool negative = (int)clua_optboolean(s, 4, false);
+	const bool negative = clua_optboolean(s, 4, false);
 	const int width = (int)luaL_checkinteger(s, 5);
 	const int height = (int)luaL_checkinteger(s, 6);
 	const int depth = (int)luaL_checkinteger(s, 7);
@@ -259,7 +259,7 @@ static int luaVoxel_shape_stippledline(lua_State* s) {
 	const math::Vec3i& end = clua_tovec<math::Vec3i>(s, 3);
 	const voxel::Voxel voxel = luaVoxel_getVoxel(s, 4);
 	const char *pattern = luaL_optstring(s, 5, "1");
-	const bool skipFirst = (int)clua_optboolean(s, 6, false);
+	const bool skipFirst = clua_optboolean(s, 6, false);
 	const LuaStipplePattern stipplePattern(pattern);
 	int stippleState = 0;
 	shape::drawStippledLine(*volume, start, end, voxel, stipplePattern, stippleState, skipFirst);
@@ -810,7 +810,7 @@ static int luaVoxel_sculpt_smootherode(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const voxel::FaceNames face = luaVoxel_getFace(s, 2);
 	const int iterations = (int)luaL_optinteger(s, 3, 1);
-	const bool preserveTopHeight = lua_toboolean(s, 4) != 0;
+	const bool preserveTopHeight = clua_optboolean(s, 4, false);
 	const int trimPerStep = (int)luaL_optinteger(s, 5, 1);
 	const int changed = voxelutil::sculptSmoothErode(*volume->volume(), volume->volume()->region(), face, iterations, preserveTopHeight, trimPerStep);
 	lua_pushinteger(s, changed);
@@ -1006,7 +1006,7 @@ static int luaVoxel_sculpt_smoothwall(lua_State *s) {
 	const int removeAboveDepth = (int)luaL_optinteger(s, 5, 0);
 	const char *interpStr = luaL_optstring(s, 6, "inversedistance");
 	const voxelutil::SmoothWallInterp interp = luaVoxel_parseSmoothWallInterp(interpStr);
-	const bool fillHoles = lua_toboolean(s, 7) != 0 || lua_isnoneornil(s, 7);
+	const bool fillHoles = clua_optboolean(s, 7, true);
 	const voxel::Voxel fillVoxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	const int changed = voxelutil::sculptSmoothWall(*volume->volume(), volume->volume()->region(), face,
 													iterations, fillVoxel, removeAboveDepth, interp, fillHoles);

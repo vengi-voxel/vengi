@@ -190,6 +190,8 @@ The detailed documentation for each API is auto-generated and can be found in th
 Use a dot for global functions such as `g_scenegraph.get(id)` and a colon for
 methods such as `node:volume()`. Lua lists start at 1. Palette indices and
 keyframe indices start at 0. A voxel color of -1 means air.
+Pass `true` or `false` for boolean options. Omitting an option or passing `nil`
+uses its default. Strings and numbers raise an argument error.
 
 ### Editing values
 

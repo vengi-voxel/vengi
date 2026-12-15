@@ -369,10 +369,10 @@ int clua_error(lua_State *s, const char *fmt, ...) {
 }
 
 bool clua_optboolean(lua_State* s, int index, bool defaultVal) {
-	if (lua_isboolean(s, index)) {
-		return lua_toboolean(s, index);
+	if (lua_isnoneornil(s, index)) {
+		return defaultVal;
 	}
-	return defaultVal;
+	return clua_checkboolean(s, index) != 0;
 }
 
 int clua_typerror(lua_State *s, int narg, const char *tname) {

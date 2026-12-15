@@ -582,6 +582,21 @@ TEST_F(LUAApiTest, testPivotTranslationOption) {
 	)");
 }
 
+TEST_F(LUAApiTest, testOptionalBooleanArguments) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local v = node:volume()
+			assert(not pcall(v.setSelected, v, 0, 0, 0, "false"))
+			assert(not pcall(node.setPivot, node, 0, 0, 0, 1))
+			assert(not pcall(g_noise.voronoi, 0, 0, 0, 1, 0, "true"))
+			assert(g_noise.voronoi(0, 0, 0, 1, 0, nil) == g_noise.voronoi(0, 0, 0, 1, 0, true))
+			assert(v:setSelected(0, 0, 0, nil))
+			assert(v:setSelected(0, 0, 0, false))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
