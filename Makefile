@@ -271,7 +271,7 @@ release-%:
 shelltests: all
 	$(Q)cd $(BUILDDIR) && ctest -V -C $(BUILDTYPE) -R shelltests-
 
-formatprinter thumbnailer voxedit voxconvert palconvert update-videobindings engine_codegen: $(BUILDDIR)/CMakeCache.txt
+formatprinter thumbnailer voxedit scenegame voxconvert palconvert update-videobindings engine_codegen: $(BUILDDIR)/CMakeCache.txt
 	$(Q)$(CMAKE) --build $(BUILDDIR) --target $@
 	$(Q)$(CMAKE) --install $(BUILDDIR) --component $@ --prefix $(INSTALL_DIR)/install-$@/usr
 ifneq ($(OS),Windows_NT)

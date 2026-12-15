@@ -1,0 +1,327 @@
+/**
+ * @file
+ */
+
+#include "color/ColorUtil.h"
+#include "core/ConfigVar.h"
+#include "core/Log.h"
+#include "core/StringUtil.h"
+#include "core/TimeProvider.h"
+#include "io/Filesystem.h"
+#include "io/FilesystemArchive.h"
+#include "particle/ParticleRenderer.h"
+#include "particle/ParticleSystem.h"
+#include "scenegraph/SceneGraphNodeData.h"
+#include "sceneruntime/SceneRuntime.h"
+#include "sceneruntime/SceneScriptHud.h"
+#include "sound/SoundManager.h"
+#include "ui/IMGUIApp.h"
+#include "ui/ScopedStyle.h"
+#include "video/ScopedState.h"
+#include "voxelformat/FormatConfig.h"
+#include "voxelformat/VolumeFormat.h"
+#include "voxelrender/RenderContext.h"
+#include "voxelrender/RenderUtil.h"
+#include "voxelrender/SceneGraphRenderer.h"
+
+#undef SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
+
+/**
+ * @brief Standalone vengi scene launcher
+ */
+class SceneGame : public ui::IMGUIApp {
+private:
+	using Super = ui::IMGUIApp;
+	scenegraph::SceneGraph _scene;
+	scenegraph::SceneRuntime _runtime;
+	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
+	voxelrender::SceneGraphRenderer _renderer;
+	voxelrender::RenderContext _target;
+	video::Camera _camera;
+	sound::SoundManager _sound;
+	core::DynamicArray<sound::SoundHandle> _voices;
+	particle::ParticleSystem _particles;
+	particle::ParticleRenderer _particleRenderer;
+	bool _cameraReady = false;
+	bool _rendererReady = false;
+
+	void updateCamera(const math::Vec2i &size) {
+		const scenegraph::SceneGraph::iterator cameraNode = _scene.begin(scenegraph::SceneGraphNodeType::Camera);
+		if (cameraNode != _scene.end()) {
+			_camera = voxelrender::toCamera(size, _scene, scenegraph::toCameraNode(*cameraNode), 0);
+		} else if (!_cameraReady || _camera.size() != size) {
+			_camera.setSize(size);
+			const voxel::Region region = _scene.sceneRegion(0, true);
+			voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
+										 voxelrender::SceneCameraMode::Top, 1024.0f);
+			_cameraReady = true;
+		}
+		_camera.update(0.0);
+	}
+
+	void collectMouse(const math::Vec4f &canvas) {
+		scenegraph::SceneScriptInput &input = _runtime.input();
+		const ImGuiIO &io = ImGui::GetIO();
+		if (io.AppFocusLost || io.MouseSource != ImGuiMouseSource_Mouse) {
+			input.clearMouse();
+			return;
+		}
+		const ImVec2 min(canvas.x, canvas.y);
+		const ImVec2 max(canvas.x + canvas.z, canvas.y + canvas.w);
+		input.mouseInViewport = ImGui::IsMouseHoveringRect(min, max);
+		input.hasViewportRay =
+			input.mouseInViewport && _camera.mouseRay(canvas, {io.MousePos.x, io.MousePos.y}, input.viewportRay);
+		input.mousePosition = {io.MousePos.x - canvas.x, io.MousePos.y - canvas.y};
+
+		constexpr uint8_t mouseButtons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1,
+											SDL_BUTTON_X2};
+		for (int i = 0; i < lengthof(mouseButtons); ++i) {
+			const uint32_t mask = SDL_BUTTON_MASK(mouseButtons[i]);
+			if (input.mouseInViewport && ImGui::IsMouseClicked(i)) {
+				input.mousePressed |= mask;
+				input.mouseButtons |= mask;
+			}
+			if ((input.mouseButtons & mask) && !ImGui::IsMouseDown(i)) {
+				input.mouseButtons &= ~mask;
+				if (ImGui::IsMouseReleased(i)) {
+					input.mouseReleased |= mask;
+				}
+			}
+		}
+	}
+
+	void updateEffects() {
+		_sound.update(nowSeconds());
+		for (size_t i = _voices.size(); i > 0; --i) {
+			const sound::SoundHandle voice = _voices[i - 1];
+			if (!_sound.isSoundPlaying(voice)) {
+				_sound.freeSound(voice);
+				_voices.erase(i - 1);
+			}
+		}
+		for (const scenegraph::SceneScriptEvent &event : _runtime.events()) {
+			if (!_scene.hasNode(event.nodeId)) {
+				continue;
+			}
+			if (event.type == scenegraph::SceneScriptEvent::Type::EmitParticles) {
+				if (!_particles.running()) {
+					_particles.start(_scene);
+				}
+				_particles.emit(event.nodeId);
+			} else if (_voices.size() < 32) {
+				const scenegraph::SceneGraphNodeData *audio = scenegraph::toDataNode(&_scene.node(event.nodeId));
+				if (!audio || !audio->blobData()) {
+					continue;
+				}
+				const scenegraph::SceneGraphNodeBlobData &blob = audio->blobData();
+				const sound::SoundHandle voice = _sound.loadSound(blob->data(), blob->size(), true);
+				if (_sound.playSound(voice, audio->audioVolume(), audio->audioPitch())) {
+					_voices.push_back(voice);
+				} else {
+					_sound.freeSound(voice);
+				}
+			}
+		}
+		if (_particles.running()) {
+			_particles.update(deltaFrameSeconds(), false);
+		}
+	}
+
+	void drawHud(const math::Vec4f &canvas) const {
+		const scenegraph::SceneScriptHud &hud = _runtime.hud();
+		const math::Vec2f origin(canvas.x, canvas.y);
+		const math::Vec2f scale = math::Vec2f(canvas.z, canvas.w) / math::Vec2f(_camera.size());
+		ImDrawList *drawList = ImGui::GetWindowDrawList();
+		const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+		const ImU32 contrast = ImGui::GetColorU32(ImGuiCol_WindowBg);
+		drawList->PushClipRect({canvas.x, canvas.y}, {canvas.x + canvas.z, canvas.y + canvas.w}, true);
+		for (const scenegraph::SceneScriptHud::WorldLine &line : hud.worldLines) {
+			math::Vec2i from, to;
+			if (_camera.worldSegmentToScreen(line.from, line.to, from, to)) {
+				const math::Vec2f a = origin + math::Vec2f(from) * scale;
+				const math::Vec2f b = origin + math::Vec2f(to) * scale;
+				drawList->AddLine({a.x, a.y}, {b.x, b.y}, contrast, 4.0f);
+				drawList->AddLine({a.x, a.y}, {b.x, b.y}, color, 2.0f);
+			}
+		}
+		for (const scenegraph::SceneScriptHud::Text &label : hud.texts) {
+			const math::Vec2f position = origin + label.position;
+			drawList->AddText({position.x + 1.0f, position.y + 1.0f}, contrast, label.text.c_str());
+			drawList->AddText({position.x, position.y}, color, label.text.c_str());
+		}
+		drawList->PopClipRect();
+	}
+
+	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
+		if (_target.frameBuffer.dimension() != size && !_target.resize(size)) {
+			return false;
+		}
+		updateCamera(size);
+		collectMouse(canvas);
+		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
+			return false;
+		}
+		for (const auto *change : _runtime.changes()) {
+			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
+				_renderer.scheduleRegionExtraction(_mesh, _scene.node(change->key).uuid(), change->value.volume);
+			}
+		}
+		_scene.updateTransforms();
+		updateEffects();
+
+		video::ScopedState depth(video::State::DepthTest, true);
+		video::clearColor(color::Clear());
+		_target.enableBloom = core::getVar(cfg::ClientBloom)->boolVal();
+		_target.beginFrame();
+		_renderer.update(_mesh);
+		_renderer.render(_mesh, _target, _camera);
+		_target.resolveMultisampling();
+		if (!_particles.particles().empty() && _particleRenderer.init() &&
+			_particleRenderer.render(_particles.particles(), _camera, _target.displayFrameBuffer())) {
+			_target.sceneHasGlow |= _particleRenderer.stats().visible > 0;
+		}
+		_target.applyBloom();
+		_target.beginOverlays();
+		_target.endFrame();
+
+		const video::FrameBuffer &display = _target.displayFrameBuffer();
+		const video::TexturePtr &texture = display.texture(video::FrameBufferAttachment::Color0);
+		const math::Vec4f &uv = display.uv();
+		ImGui::Image(texture->handle(), {canvas.z, canvas.w}, {uv.x, uv.y}, {uv.z, uv.w});
+		drawHud(canvas);
+		return true;
+	}
+
+public:
+	SceneGame(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
+		: Super(filesystem, timeProvider), _renderer(timeProvider) {
+		init(ORGANISATION, "scenegame");
+		_showConsole = false;
+		_showTestEngine = false;
+		_persistUISettings = false;
+	}
+
+	app::AppState onConstruct() override {
+		const app::AppState state = Super::onConstruct();
+		registerArg("--scene")
+			.setDescription("VENGI scene to run, including its embedded Lua script")
+			.addFlag(ARGUMENT_FLAG_FILE);
+		voxelformat::FormatConfig::init();
+		_renderer.construct();
+		_mesh->construct();
+		_sound.construct();
+		return state;
+	}
+
+	app::AppState onInit() override {
+		const app::AppState state = Super::onInit();
+		if (state != app::AppState::Running) {
+			return state;
+		}
+		core::String path = getArgVal("--scene");
+		if (path.empty() && _argc == 2 && _argv[1][0] != '-') {
+			path = _argv[1];
+		}
+		if (!core::string::endsWith(path, ".vengi", true)) {
+			Log::error("Expected a VENGI scene. Use vengi-scenegame --scene path/to/scene.vengi");
+			return app::AppState::InitFailure;
+		}
+		io::FileDescription file;
+		file.set(path);
+		voxelformat::LoadContext loadContext;
+		if (!voxelformat::loadFormat(file, io::openFilesystemArchive(filesystem()), _scene, loadContext)) {
+			Log::error("Could not load scene '%s'", path.c_str());
+			return app::AppState::InitFailure;
+		}
+		if (!_mesh->init()) {
+			return app::AppState::InitFailure;
+		}
+		_rendererReady = true;
+		if (!_renderer.init(_mesh->hasNormals()) || !_target.init(frameBufferDimension())) {
+			return app::AppState::InitFailure;
+		}
+		_sound.init();
+		_target.sceneGraph = &_scene;
+		_target.renderMode = voxelrender::RenderMode::Scene;
+		_target.onlyModels = true;
+		_target.gameView = true;
+		_target.markLocked = false;
+		_target.shadowSceneLight = true;
+		const scenegraph::SceneGraphNode &root = _scene.root();
+		const core::String ambient = root.property(scenegraph::PropAmbientColor);
+		const math::Vec3f rgb(
+			color::fromRGBA(color::fromHex(ambient.empty() ? scenegraph::DefaultAmbientColor : ambient.c_str())));
+		const core::String intensity = root.property(scenegraph::PropAmbientIntensity);
+		const float strength = intensity.empty() ? 1.0f : intensity.toFloat();
+		_renderer.setAmbientColor(color::linearToSrgb(
+			color::srgbToLinear(rgb) * (math::isfinite(strength) ? math::clamp(strength, 0.0f, 1.0f) : 1.0f)));
+		_scene.physics().setEnabled(true);
+		_runtime.setScriptEnabled(_scene, true);
+		setRelativeMouseMode(false);
+		return state;
+	}
+
+	bool handleSDLEvent(SDL_Event &event) override {
+		scenegraph::SceneScriptInput &input = _runtime.input();
+		if (event.type == SDL_EVENT_KEY_DOWN) {
+			if (event.key.key == SDLK_ESCAPE) {
+				requestQuit();
+				return false;
+			}
+			input.keys.insert(event.key.key);
+			input.modifiers = event.key.mod;
+		} else if (event.type == SDL_EVENT_KEY_UP) {
+			input.keys.remove(event.key.key);
+			input.modifiers = event.key.mod;
+		} else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_HIDDEN) {
+			input.clear();
+		}
+		return Super::handleSDLEvent(event);
+	}
+
+	void onRenderUI() override {
+		const ImGuiViewport &viewport = *ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport.WorkPos);
+		ImGui::SetNextWindowSize(viewport.WorkSize);
+		ui::ScopedStyle style;
+		style.setWindowPadding(ImVec2());
+		style.setWindowBorderSize(0.0f);
+		const ImGuiWindowFlags flags =
+			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
+		if (ImGui::Begin("Scene Player###app", nullptr, flags)) {
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const ImVec2 available = ImGui::GetContentRegionAvail();
+			const math::Vec2i size = frameBufferDimension();
+			if (size.x > 0 && size.y > 0 && available.x > 0 && available.y > 0) {
+				const math::Vec4f canvas(origin.x, origin.y, available.x, available.y);
+				if (!drawScene(size, canvas)) {
+					_exitCode = 1;
+					requestQuit();
+				}
+			}
+		}
+		ImGui::End();
+	}
+
+	app::AppState onCleanup() override {
+		_runtime.reset();
+		_particles.stop();
+		_particleRenderer.shutdown();
+		_sound.shutdown();
+		if (_rendererReady) {
+			_renderer.clear(_mesh);
+			_renderer.shutdown();
+		}
+		(void)_mesh->shutdown();
+		_target.shutdown();
+		return Super::onCleanup();
+	}
+};
+
+int main(int argc, char *argv[]) {
+	const io::FilesystemPtr filesystem = core::make_shared<io::Filesystem>();
+	const core::TimeProviderPtr timeProvider = core::make_shared<core::TimeProvider>();
+	SceneGame app(filesystem, timeProvider);
+	return app.startMainLoop(argc, argv);
+}

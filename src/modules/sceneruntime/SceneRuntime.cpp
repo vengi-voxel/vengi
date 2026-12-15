@@ -134,8 +134,13 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 		_scriptRuntime->beginUpdate();
 	}
 	if (!physics.enabled()) {
-		return _approvedScript &&
-			   _scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, nullptr, _channel.get());
+		if (!_approvedScript) {
+			return false;
+		}
+		const bool result =
+			_scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input, _channel.get());
+		_input.clearMouseEdges();
+		return result;
 	}
 	if (_simulationFailed) {
 		return false;

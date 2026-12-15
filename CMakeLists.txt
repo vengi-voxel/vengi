@@ -13,6 +13,7 @@ option(UNITTESTS "Builds with unittests" ON)
 option(VISUALTESTS "Builds with visual tests (src/tests)" ON)
 
 option(VOXEDIT "Builds voxedit" ON)
+option(SCENEGAME "Builds the standalone scene player" ON)
 option(THUMBNAILER "Builds thumbnailer" ON)
 option(VOXCONVERT "Builds voxconvert" ON)
 option(PALCONVERT "Builds palconvert" ON)

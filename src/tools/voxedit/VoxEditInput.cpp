@@ -80,7 +80,7 @@ const voxedit::Viewport *VoxEdit::sceneScriptViewport() const {
 	if (_mainWindow && _sceneMgr->playScene()) {
 		return _mainWindow->focusedSceneViewport();
 	}
-	if (!_mainWindow || !_sceneMgr->sceneGraph().physics().enabled() || !_sceneMgr->sceneScriptEnabled()) {
+	if (!_mainWindow || !_sceneMgr->sceneScriptEnabled()) {
 		return nullptr;
 	}
 	return _mainWindow->focusedSceneViewport();

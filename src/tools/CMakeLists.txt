@@ -1,6 +1,10 @@
 add_subdirectory(shadertool)
 add_subdirectory(formatprinter)
 
+if (SCENEGAME AND NOT EMSCRIPTEN AND NOT ANDROID)
+	add_subdirectory(scenegame)
+endif()
+
 if (VOXEDIT)
 	add_subdirectory(voxedit)
 else()

@@ -532,6 +532,29 @@ TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
 	EXPECT_EQ(spawn, graph.transformForFrame(graph.node(ballId), 0).worldTranslation());
 }
 
+TEST_F(SceneGraphScriptTest, testInputWithoutPhysics) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_FALSE(graph.physics().enabled());
+	ASSERT_TRUE(graph.setScript(R"(
+		local first = true
+		function tick()
+			assert(g_input.down(g_input.KEY.SPACE))
+			assert(g_input.mouseDown(g_input.MOUSE.LEFT))
+			assert(g_input.mousePressed(g_input.MOUSE.LEFT) == first)
+			assert(g_input.mouseReleased(g_input.MOUSE.RIGHT) == first)
+			first = false
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	SceneScriptInput &input = runtime.input();
+	input.keys.insert(SDLK_SPACE);
+	input.mouseButtons = input.mousePressed = SDL_BUTTON_LMASK;
+	input.mouseReleased = SDL_BUTTON_RMASK;
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
@@ -548,7 +571,7 @@ TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 			assert(not input.down(0))
 			local shift = (input.modifiers() & input.MOD.SHIFT) ~= 0
 			assert(shift == input.down(input.KEY.SPACE))
-			if input.down(input.KEY.SPACE) then
+			if input.down(input.KEY.SPACE) and g_scenegraph.simulationEnabled() then
 				g_scenegraph.get():applyImpulse(2, 0, 0)
 			end
 		end
