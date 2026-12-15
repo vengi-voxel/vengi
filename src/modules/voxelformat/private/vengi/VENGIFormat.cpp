@@ -19,6 +19,7 @@
 #include "palette/PaletteView.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -81,7 +82,7 @@ bool VENGIFormat::saveNodeBlob(const scenegraph::SceneGraphNode &node, io::Write
 		return true;
 	}
 	const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
-	if (!node.isDataNode() || blob->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+	if (!node.isDataNode() || blob->size() > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 		Log::error("Invalid attachment on node %i", node.id());
 		return false;
 	}
@@ -412,7 +413,7 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraphNode &node, uint32_t versio
 	uint32_t size = 0;
 	wrap(stream.readUInt32(size))
 	if (subType == FourCC('D', 'A', 'T', 'A')) {
-		if (!node.isDataNode() || node.hasBlobData() || size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		if (!node.isDataNode() || node.hasBlobData() || size == 0 || size > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 			Log::error("Invalid BLOB subtype 0x%08x or size %u on node %i", subType, size, node.id());
 			return false;
 		}
@@ -426,7 +427,7 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraphNode &node, uint32_t versio
 			}
 			offset += (size_t)read;
 		}
-		node.setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
+		scenegraph::toDataNode(node).setBlobData(core::make_shared<scenegraph::BlobData>(core::move(bytes)));
 		return true;
 	}
 	constexpr uint32_t MaxUnknownBlobBytes = 64u * 1024u * 1024u;

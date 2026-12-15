@@ -17,6 +17,7 @@
 #include "io/FormatDescription.h"
 #include "io/MemoryReadStream.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphNodeType.h"
 #include "voxel/RawVolume.h"
@@ -50,7 +51,7 @@ bool imageDataCombo(const scenegraph::SceneGraph &graph, const char *label, cons
 		changed = true;
 	}
 	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Data); it != graph.end(); ++it) {
-		const scenegraph::SceneGraphNode &node = *it;
+		const scenegraph::SceneGraphNodeData &node = scenegraph::toDataNode(*it);
 		if (!node.imageDataFormat() || !node.hasBlobData() || node.uuid() == exclude) {
 			continue;
 		}
@@ -176,7 +177,7 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 		}
 		commandNodeMenu(ICON_LC_LIGHTBULB, _("Add new light"), "lightadd point", nodeId, true, &listener);
 		if (ImGui::IconMenuItem(ICON_LC_FILE_BOX, _("Add new Data node"), nullptr, false, !_sceneMgr->isLocked())) {
-			scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+			scenegraph::SceneGraphNodeData data;
 			const char *baseName = _("Data");
 			core::String name = baseName;
 			for (int suffix = 2; sceneGraph.findNodeByName(name); ++suffix) {
@@ -207,7 +208,7 @@ void SceneGraphPanel::importData() {
 		}
 		const io::FilePtr file = _app->filesystem()->open(path, io::FileMode::SysRead);
 		const long length = file->length();
-		if (length <= 0 || (size_t)length > scenegraph::SceneGraphNode::MaxBlobBytes) {
+		if (length <= 0 || (size_t)length > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 			_dataImportError = _("Choose a readable, non-empty file up to 1 MiB.");
 			return;
 		}
@@ -250,7 +251,7 @@ void SceneGraphPanel::importData() {
 			_dataImportError = _("Data nodes at the scene root need a unique name.");
 			return;
 		}
-		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData node;
 		node.setName(name);
 		node.setProperty(scenegraph::PropMimetype, format ? format->mimeType() : "application/octet-stream");
 		if (lua) {
@@ -266,7 +267,7 @@ void SceneGraphPanel::importData() {
 	}, {});
 }
 
-bool SceneGraphPanel::loadLuaSource(const scenegraph::SceneGraphNode &node) {
+bool SceneGraphPanel::loadLuaSource(const scenegraph::SceneGraphNodeData &node) {
 	const auto &blob = node.blobData();
 	const core::String source = blob ? core::String((const char *)blob->data(), blob->size()) : core::String::Empty;
 	if (blob && source.size() != blob->size()) {
@@ -279,7 +280,7 @@ bool SceneGraphPanel::loadLuaSource(const scenegraph::SceneGraphNode &node) {
 	return true;
 }
 
-void SceneGraphPanel::openLuaEditor(const scenegraph::SceneGraphNode &node) {
+void SceneGraphPanel::openLuaEditor(const scenegraph::SceneGraphNodeData &node) {
 	if (_luaEditor.isOpen()) {
 		_focusLuaEditor = true;
 		if (_luaNode == node.uuid()) {
@@ -305,7 +306,7 @@ void SceneGraphPanel::updateLuaEditor() {
 		_savedLuaText.clear();
 		return;
 	}
-	const scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphNodeByUUID(_luaNode);
+	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(_sceneMgr->sceneGraphNodeByUUID(_luaNode));
 	if (node && !node->isLuaDataNode()) {
 		node = nullptr;
 	}
@@ -341,7 +342,8 @@ void SceneGraphPanel::updateLuaEditor() {
 }
 
 void SceneGraphPanel::updateImagePreview() {
-	const scenegraph::SceneGraphNode *node = _imagePreviewOpen ? _sceneMgr->sceneGraphNodeByUUID(_imageNode) : nullptr;
+	const scenegraph::SceneGraphNodeData *node =
+		_imagePreviewOpen ? scenegraph::toDataNode(_sceneMgr->sceneGraphNodeByUUID(_imageNode)) : nullptr;
 	const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
 	if (!format) {
 		_imagePreviewOpen = false;
@@ -355,7 +357,7 @@ void SceneGraphPanel::updateImagePreview() {
 		_imageTexture.release();
 		_imageFormat = format;
 		_imageBlob = blob;
-		if (blob && blob->size() <= scenegraph::SceneGraphNode::MaxBlobBytes) {
+		if (blob && blob->size() <= scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 			const core::String filename = "preview" + format->mainExtension(true);
 			const image::ImagePtr image =
 				image::loadImageLimited(filename, blob->data(), (int)blob->size(), image::MaxEmbeddedImageDimension);
@@ -376,7 +378,7 @@ void SceneGraphPanel::updateImagePreview() {
 		const auto &graph = _sceneMgr->sceneGraph();
 		ImGui::BeginDisabled(node->locked() || _sceneMgr->isLocked());
 		if (imageDataCombo(graph, _("Copy image from"), _("Select an image"), sourceUUID, false, _imageNode)) {
-			const scenegraph::SceneGraphNode &source = graph.node(sourceUUID);
+			const scenegraph::SceneGraphNodeData &source = scenegraph::toDataNode(graph.node(sourceUUID));
 			_imageEditError = _sceneMgr->nodeSetImageData(_imageNode, *source.imageDataFormat(), source.blobData())
 								  ? "" : _("Could not replace the image.");
 		}
@@ -501,9 +503,10 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 	{ // column 4
 		ImGui::TableNextColumn();
 
-		const bool luaData = node.isLuaDataNode();
-		const bool imageData = node.imageDataFormat() != nullptr;
-		const bool audioData = node.audioDataFormat() != nullptr;
+		const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(&node);
+		const bool luaData = data && data->isLuaDataNode();
+		const bool imageData = data && data->imageDataFormat();
+		const bool audioData = data && data->audioDataFormat();
 		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE :
 						   audioData ? ICON_LC_FILE_AUDIO : nodeIcon(node.type());
 		char name[256];
@@ -554,7 +557,7 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 			if (_sceneMgr->nodeActivate(node.uuid())) {
 				_lastActivedNodeUUID = node.uuid();
 				if (luaData) {
-					openLuaEditor(node);
+					openLuaEditor(*data);
 				} else if (audioData) {
 					_audioEditor.open(*_sceneMgr.get(), node.uuid());
 				} else {
@@ -586,13 +589,13 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 				_dragDropTargetNodeUUID = node.uuid();
 				_popupDragAndDrop = true;
 			}
-			if (node.isDataNode() && !node.locked() && !_sceneMgr->isLocked() &&
+			if (data && !node.locked() && !_sceneMgr->isLocked() &&
 				(imageData || (!node.hasBlobData() && !luaData))) {
 				if (const image::ImagePtr image = voxelui::dragdrop::acceptImagePayload()) {
 					io::BufferedReadWriteStream png;
 					const bool encoded = image->width() <= image::MaxEmbeddedImageDimension &&
 										 image->height() <= image::MaxEmbeddedImageDimension && image->writePNG(png);
-					if (encoded && png.size() > 0 && png.size() <= (int64_t)scenegraph::SceneGraphNode::MaxBlobBytes) {
+					if (encoded && png.size() > 0 && png.size() <= (int64_t)scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 						auto bytes = core::make_shared<scenegraph::BlobData>((size_t)png.size());
 						core_memcpy(bytes->data(), png.getBuffer(), bytes->size());
 						_dataImportError.clear();

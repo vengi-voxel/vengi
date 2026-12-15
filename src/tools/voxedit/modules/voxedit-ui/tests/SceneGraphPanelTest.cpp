@@ -13,6 +13,7 @@
 #include "util/VarUtil.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeType.h"
 #include "voxel/RawVolume.h"
 #include "voxedit-util/Config.h"
@@ -42,14 +43,14 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		io::BufferedReadWriteStream png;
 		IM_CHECK(image::Image::writePNG(png, pixels, 2, 1, 4));
 		IM_CHECK(!image::loadImageLimited("preview.png", png.getBuffer(), (int)png.size(), 1));
-		scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData sprite;
 		sprite.setName("test sprite");
 		sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		IM_CHECK(sprite.setBlobData(png.getBuffer(), png.size()));
 		const int nodeId = _sceneMgr->moveNodeToSceneGraph(sprite, 0);
 		IM_CHECK_NE(nodeId, InvalidNodeId);
 		const core::UUID uuid = _sceneMgr->sceneGraph().uuid(nodeId);
-		scenegraph::SceneGraphNode copySource(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData copySource;
 		copySource.setName("copy source");
 		copySource.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		io::BufferedReadWriteStream square;
@@ -92,7 +93,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		auto blob = core::make_shared<scenegraph::BlobData>((size_t)length);
 		IM_CHECK_EQ(wav->read(blob->data(), (int)length), length);
 
-		scenegraph::SceneGraphNode clip(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData clip;
 		clip.setName("test audio");
 		clip.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 		clip.setBlobData(blob);
@@ -105,7 +106,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK_EQ(_sceneMgr->activeNodeUUID(), uuid);
 		IM_CHECK(focusWindow(ctx, "###dataAudioEditor"));
 		ctx->ItemClick("Loop");
-		IM_CHECK(_sceneMgr->sceneGraph().node(uuid).audioLoop());
+		IM_CHECK(scenegraph::toDataNode(_sceneMgr->sceneGraph().node(uuid)).audioLoop());
 		ctx->ComboClick("Falloff/Quadratic");
 		IM_CHECK_EQ(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioFalloff), "quadratic");
 		IM_CHECK(_sceneMgr->undo());
@@ -134,19 +135,22 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK_EQ(graph.size(scenegraph::SceneGraphNodeType::Data), (size_t)0);
 		IM_CHECK(focusWindow(ctx, id));
 		const io::FilesystemPtr &fs = _app->filesystem();
-		const core::String name = "data-import-" + core::UUID::generate().str();
+		// Keep the test file visible even when the file dialog clips a long directory listing.
+		const core::String directory = "data-import-" + core::UUID::generate().str();
+		const core::String name = "rules";
 		const core::String fileName = name + ".lua";
 		const core::String source = "return { 42 }";
-		IM_CHECK(fs->homeWrite(fileName, source));
-		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homePath().str());
+		IM_CHECK(fs->homeWrite(directory + "/" + fileName, source));
+		util::ScopedVarChange restoreDir(cfg::UILastDirectory, fs->homeWritePath(directory));
 		contextMenuForNode(_sceneMgr, ctx, model, "Import Data from file");
 		IM_CHECK(focusWindow(ctx, "Select a file"));
 		const core::String row = "**/" + fileName;
 		ctx->ItemClick(row.c_str());
 		ctx->ItemClick("Open");
 		ctx->Yield(2);
-		IM_CHECK(io::Filesystem::sysRemoveFile(fs->homeWritePath(fileName)));
-		const scenegraph::SceneGraphNode *node = graph.rootDataNode(name);
+		IM_CHECK(io::Filesystem::sysRemoveFile(fs->homeWritePath(directory + "/" + fileName)));
+		IM_CHECK(io::Filesystem::sysRemoveDir(fs->homeWritePath(directory)));
+		const scenegraph::SceneGraphNodeData *node = graph.rootDataNode(name);
 		IM_CHECK(node != nullptr);
 		IM_CHECK(node->isSceneScriptModule());
 		IM_CHECK_EQ(node->uuid(), graph.activeNodeUUID());
@@ -160,7 +164,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));
 		IM_CHECK(_sceneMgr->setSceneScript("function tick() end"));
-		scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData module;
 		module.setName("test module");
 		module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
 		module.setProperty(scenegraph::PropRole, "scene-module");

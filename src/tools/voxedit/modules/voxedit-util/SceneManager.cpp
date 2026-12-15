@@ -58,6 +58,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
@@ -2114,8 +2115,8 @@ bool SceneManager::mementoStateToNode(const memento::MementoState &s) {
 	newNode.setPalette(s.palette);
 	_sceneGraph.setAllKeyFramesForNode(newNode, s.keyFrames);
 	newNode.setProperties(s.properties);
-	if (s.blobData) {
-		newNode.setBlobData(s.blobData);
+	if (s.blobData && newNode.isDataNode()) {
+		scenegraph::toDataNode(newNode).setBlobData(s.blobData);
 	}
 	newNode.setPivot(s.pivot);
 	newNode.setName(s.name);
@@ -4452,9 +4453,9 @@ void SceneManager::construct() {
 			const core::String &path = args.str("file");
 			const io::FilePtr file = _filesystem->open(path, io::FileMode::SysRead);
 			const long length = file->length();
-			if (length <= 0 || (size_t)length > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			if (length <= 0 || (size_t)length > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 				Log::error("Scene script file must be readable, non-empty and at most %zu bytes: %s",
-						   scenegraph::SceneGraphNode::MaxBlobBytes, path.c_str());
+						   scenegraph::SceneGraphNodeData::MaxBlobBytes, path.c_str());
 				return;
 			}
 			core::Buffer<char> bytes(length + 1);
@@ -7963,7 +7964,9 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 										 const scenegraph::SceneGraphNodeProperties &properties,
 										 const scenegraph::SceneGraphNodeBlobData &blobData) {
 	node.setProperties(properties);
-	node.setBlobData(blobData);
+	if (node.isDataNode()) {
+		scenegraph::toDataNode(node).setBlobData(blobData);
+	}
 	_runtime->invalidateScriptApproval(_sceneGraph);
 	if (node.isParticleEmitterNode() || node.isDataNode()) {
 		_particlePreview.stop();
@@ -7979,7 +7982,7 @@ bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core:
 		return false;
 	}
 	if (spriteUUID.isValid()) {
-		const scenegraph::SceneGraphNode *image = sceneGraphNodeByUUID(spriteUUID);
+		const scenegraph::SceneGraphNodeData *image = scenegraph::toDataNode(sceneGraphNodeByUUID(spriteUUID));
 		if (!image || !image->imageDataFormat() || !image->hasBlobData()) {
 			return false;
 		}
@@ -7995,12 +7998,12 @@ bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core:
 
 bool SceneManager::nodeSetImageData(const core::UUID &nodeUUID, const io::FormatDescription &format,
 								   const scenegraph::SceneGraphNodeBlobData &blobData) {
-	if (!blobData || blobData->empty() || blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+	if (!blobData || blobData->empty() || blobData->size() > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 		return false;
 	}
 	beforeSceneMutation(true);
-	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
-	if (!node || !node->isDataNode() || node->locked() || isLocked()) {
+	scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(sceneGraphNodeByUUID(nodeUUID));
+	if (!node || node->locked() || isLocked()) {
 		return false;
 	}
 	const auto *currentFormat = node->imageDataFormat();
@@ -8056,7 +8059,7 @@ bool SceneManager::setSceneScript(const core::String &script) {
 		return false;
 	}
 	bool ambiguous;
-	const scenegraph::SceneGraphNode *previous = _sceneGraph.scriptNode(&ambiguous);
+	const scenegraph::SceneGraphNodeData *previous = _sceneGraph.scriptNode(&ambiguous);
 	if (ambiguous) {
 		return false;
 	}
@@ -8071,7 +8074,7 @@ bool SceneManager::setSceneScript(const core::String &script) {
 		return false;
 	}
 	_runtime->invalidateScriptApproval(_sceneGraph);
-	const scenegraph::SceneGraphNode &node = *_sceneGraph.scriptNode();
+	const scenegraph::SceneGraphNodeData &node = *_sceneGraph.scriptNode();
 	if (adding) {
 		onNewNodeAdded(node.id(), false);
 	} else {
@@ -8082,11 +8085,11 @@ bool SceneManager::setSceneScript(const core::String &script) {
 }
 
 bool SceneManager::nodeSetLuaData(const core::UUID &nodeUUID, const core::String &source) {
-	if (source.size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+	if (source.size() > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 		return false;
 	}
 	beforeSceneMutation();
-	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(sceneGraphNodeByUUID(nodeUUID));
 	if (isLocked() || !node || !node->isLuaDataNode() || node->locked()) {
 		return false;
 	}
@@ -9448,7 +9451,7 @@ voxelrender::CameraMovement &SceneManager::cameraMovement() {
 }
 
 bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
-	const scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(sceneGraphNodeByUUID(nodeUUID));
 	if (!node || !node->audioDataFormat() || !node->hasBlobData()) {
 		return false;
 	}
@@ -9461,7 +9464,7 @@ bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
 	return false;
 }
 
-sound::SoundHandle SceneManager::playNodeSound(const scenegraph::SceneGraphNode &node, bool loop) {
+sound::SoundHandle SceneManager::playNodeSound(const scenegraph::SceneGraphNodeData &node, bool loop) {
 	const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
 	if (!blob) {
 		return nullptr;
@@ -9498,13 +9501,15 @@ void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, 
 			continue;
 		}
 		switch (event.type) {
-		case scenegraph::SceneScriptEvent::Type::PlaySound:
-			if (_sceneScriptSounds.size() < MaxSceneScriptSounds) {
-				if (sound::SoundHandle handle = playNodeSound(graph.node(event.nodeId), false)) {
+		case scenegraph::SceneScriptEvent::Type::PlaySound: {
+			const scenegraph::SceneGraphNodeData *audio = scenegraph::toDataNode(&graph.node(event.nodeId));
+			if (audio && _sceneScriptSounds.size() < MaxSceneScriptSounds) {
+				if (sound::SoundHandle handle = playNodeSound(*audio, false)) {
 					_sceneScriptSounds.push_back(handle);
 				}
 			}
 			break;
+		}
 		case scenegraph::SceneScriptEvent::Type::EmitParticles:
 			if (!_sceneScriptParticles.running()) {
 				_sceneScriptParticles.start(graph);

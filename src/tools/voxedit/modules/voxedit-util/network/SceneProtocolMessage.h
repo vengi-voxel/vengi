@@ -8,6 +8,7 @@
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "voxel/Region.h"
 #include "math/Mat4f.h"
 #include "math/Vec3i.h"
@@ -435,7 +436,7 @@ protected:
 				Log::error("Unexpected attachment on node type %i", (int)type);
 				return false;
 			}
-			if (blobData->size() > scenegraph::SceneGraphNode::MaxBlobBytes) {
+			if (blobData->size() > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
 				Log::error("Node blob exceeds max byte limit (%u)", (uint32_t)blobData->size());
 				return false;
 			}
@@ -469,7 +470,8 @@ protected:
 				return false;
 			}
 			if (subType == FourCC('D', 'A', 'T', 'A')) {
-				if (type != scenegraph::SceneGraphNodeType::Data || blobData || size == 0 || size > scenegraph::SceneGraphNode::MaxBlobBytes || size > in.remaining()) {
+				if (type != scenegraph::SceneGraphNodeType::Data || blobData || size == 0 ||
+					size > scenegraph::SceneGraphNodeData::MaxBlobBytes || size > in.remaining()) {
 					Log::error("Invalid network blob subtype 0x%08x or size %u for node type %i", subType, size, (int)type);
 					return false;
 				}

@@ -12,6 +12,7 @@
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "voxel/RawVolume.h"
@@ -947,11 +948,11 @@ TEST_F(MementoHandlerTest, testAllAnimations) {
 }
 
 TEST_F(MementoHandlerTest, testImageDataUndoRedo) {
-	scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData data;
 	data.setName("Sprite image");
 	const int dataId = _sceneGraph.emplace(core::move(data));
 	ASSERT_NE(InvalidNodeId, dataId);
-	scenegraph::SceneGraphNode &node = _sceneGraph.node(dataId);
+	scenegraph::SceneGraphNodeData &node = scenegraph::toDataNode(_sceneGraph.node(dataId));
 
 	_mementoHandler.markInitialNodeState(_sceneGraph, node);
 	EXPECT_EQ(1, (int)_mementoHandler.stateSize());

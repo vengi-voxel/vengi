@@ -5,6 +5,7 @@
 #include "app/tests/AbstractTest.h"
 #include "io/FormatDescription.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphUtil.h"
 
@@ -72,7 +73,7 @@ TEST_F(SceneGraphNodeParticleEmitterTest, testSettingsAccessorsAndPresets) {
 
 TEST_F(SceneGraphNodeParticleEmitterTest, testSpriteReferencesFollowSceneCopies) {
 	SceneGraph source;
-	SceneGraphNode data(SceneGraphNodeType::Data);
+	SceneGraphNodeData data;
 	data.setName("sprite");
 	data.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(data.setBlobData("abc", 3));
@@ -93,13 +94,13 @@ TEST_F(SceneGraphNodeParticleEmitterTest, testSpriteReferencesFollowSceneCopies)
 	const auto *copied = copy.findNodeByName("emitter");
 	ASSERT_NE(nullptr, copied);
 	EXPECT_NE(dataUUID, toParticleEmitterNode(*copied).spriteUUID());
-	const auto *copiedSprite = toParticleEmitterNode(*copied).spriteSource(copy);
+	const SceneGraphNodeData *copiedSprite = toParticleEmitterNode(*copied).spriteSource(copy);
 	ASSERT_NE(nullptr, copiedSprite);
 	EXPECT_EQ(copy.findNodeByName("sprite"), copiedSprite);
 	EXPECT_EQ(source.node(dataUUID).blobData().get(), copiedSprite->blobData().get());
 
 	SceneGraph imported;
-	SceneGraphNode other(SceneGraphNodeType::Data, dataUUID);
+	SceneGraphNodeData other(dataUUID);
 	other.setName("existing node");
 	ASSERT_NE(InvalidNodeId, imported.emplace(core::move(other)));
 	addSceneGraphNodes(imported, source, 0, [&](int id) {

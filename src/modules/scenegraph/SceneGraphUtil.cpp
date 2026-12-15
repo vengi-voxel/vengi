@@ -10,6 +10,7 @@
 #include "math/Easing.h"
 #include "voxel/RawVolume.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "voxelutil/VolumeCropper.h"
 #include "voxelutil/VolumeSplitter.h"
@@ -56,8 +57,8 @@ static void copy(const SceneGraphNode &node, SceneGraphNode &target, bool copyKe
 	if (node.hasNormalPalette()) {
 		target.setNormalPalette(node.normalPalette());
 	}
-	if (node.hasBlobData()) {
-		target.setBlobData(node.blobData());
+	if (target.isDataNode() && node.hasBlobData()) {
+		toDataNode(target).setBlobData(node.blobData());
 	}
 	if (node.type() == SceneGraphNodeType::Model) {
 		core_assert(node.volume() != nullptr);

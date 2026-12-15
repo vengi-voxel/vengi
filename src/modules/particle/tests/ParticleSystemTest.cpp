@@ -3,6 +3,7 @@
  */
 
 #include "app/tests/AbstractTest.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/FileStream.h"
@@ -27,12 +28,12 @@ TEST_F(ParticleSystemTest, testEmitterLayersUseSceneImagesAndSeeReplacement) {
 	io::BufferedReadWriteStream redPNG, bluePNG;
 	ASSERT_TRUE(image::Image::writePNG(redPNG, red, 1, 1, 4));
 	ASSERT_TRUE(image::Image::writePNG(bluePNG, blue, 1, 1, 4));
-	scenegraph::SceneGraphNode redImage(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData redImage;
 	redImage.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(redImage.setBlobData(redPNG.getBuffer(), redPNG.size()));
 	const int redId = scene.emplace(core::move(redImage));
 	ASSERT_NE(InvalidNodeId, redId);
-	scenegraph::SceneGraphNode blueImage(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData blueImage;
 	blueImage.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(blueImage.setBlobData(bluePNG.getBuffer(), bluePNG.size()));
 	const int blueId = scene.emplace(core::move(blueImage));
@@ -56,7 +57,7 @@ TEST_F(ParticleSystemTest, testEmitterLayersUseSceneImagesAndSeeReplacement) {
 	ASSERT_EQ(2u, particles.particles().size());
 	EXPECT_NE(particles.particles()[0].sprite->colorAt(0, 0), particles.particles()[1].sprite->colorAt(0, 0));
 	EXPECT_FALSE(particles.spriteResourcesChanged());
-	scene.node(redId).setBlobData(scene.node(blueId).blobData());
+	scenegraph::toDataNode(scene.node(redId)).setBlobData(scene.node(blueId).blobData());
 	EXPECT_TRUE(particles.spriteResourcesChanged());
 	ASSERT_TRUE(particles.emit(parent));
 	ASSERT_TRUE(particles.update(ParticleSystem::FixedTimeStep));
@@ -88,7 +89,7 @@ TEST_F(ParticleSystemTest, testPreviewsWithWorldTransformsAndRestartsDeterminist
 	ASSERT_TRUE(png.valid());
 	scenegraph::BlobData bytes(png.size());
 	ASSERT_EQ((int)bytes.size(), png.read(bytes.data(), bytes.size()));
-	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData sprite;
 	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData(bytes.data(), bytes.size()));
 	const int spriteId = scene.emplace(core::move(sprite));

@@ -13,6 +13,10 @@
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 
+namespace io {
+struct FormatDescription;
+}
+
 namespace particle {
 
 class ParticleSystem {

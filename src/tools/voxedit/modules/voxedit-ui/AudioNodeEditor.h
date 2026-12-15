@@ -8,14 +8,14 @@
 #include "sound/SoundManager.h"
 
 namespace scenegraph {
-class SceneGraphNode;
+class SceneGraphNodeData;
 }
 
 namespace voxedit {
 
 class SceneManager;
 
-void audioNodeControls(SceneManager &sceneMgr, const scenegraph::SceneGraphNode &node);
+void audioNodeControls(SceneManager &sceneMgr, const scenegraph::SceneGraphNodeData &node);
 
 class AudioNodeEditor {
 private:

@@ -25,6 +25,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "math/OBB.h"
 #include "math/QuatOps.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -46,6 +47,11 @@
 #include "math/Mat4Ops.h"
 
 namespace scenegraph {
+
+static bool affectsSceneScript(const SceneGraphNode &node) {
+	const SceneGraphNodeData *data = toDataNode(&node);
+	return data && (data->isSceneScript() || data->isSceneScriptModule());
+}
 
 SceneGraph::MergeResult::MergeResult(voxel::RawVolume *volume, const palette::Palette &palette,
 									 const palette::NormalPalette &normalPalette)
@@ -1180,7 +1186,7 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 	}
 	node.setAnimation(_activeAnimation);
 	Log::debug("Adding scene graph node of type %i with id %i", (int)type, node.id());
-	if (parent == 0 && (node.isSceneScript() || node.isSceneScriptModule())) {
+	if (parent == 0 && affectsSceneScript(node)) {
 		++_scriptRevision;
 	}
 	const core::UUID nodeUUID = node.uuid();
@@ -1264,7 +1270,7 @@ bool SceneGraph::changeParent(int nodeId, int newParentId, NodeMoveFlag flag) {
 		oldParent->addChild(n.uuid());
 		return false;
 	}
-	if ((oldParent->id() == 0 || newParentId == 0) && (n.isSceneScript() || n.isSceneScriptModule())) {
+	if ((oldParent->id() == 0 || newParentId == 0) && affectsSceneScript(n)) {
 		++_scriptRevision;
 	}
 	n.setParent(newParent.uuid());
@@ -1388,7 +1394,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	bool state = true;
 	SceneGraphNode *parent = parentNode(iter->value);
 	core_assert(parent != nullptr);
-	if (parent->id() == 0 && (iter->value.isSceneScript() || iter->value.isSceneScriptModule())) {
+	if (parent->id() == 0 && affectsSceneScript(iter->value)) {
 		++_scriptRevision;
 	}
 	const core::UUID removedUUID = iter->value.uuid();
@@ -1513,17 +1519,17 @@ void SceneGraph::clear() {
 	_region = voxel::Region::InvalidRegion;
 }
 
-const SceneGraphNode *SceneGraph::rootDataNode(const core::String &name, bool *ambiguous) const {
+const SceneGraphNodeData *SceneGraph::rootDataNode(const core::String &name, bool *ambiguous) const {
 	if (ambiguous) {
 		*ambiguous = false;
 	}
 	if (!hasNode(0)) {
 		return nullptr;
 	}
-	const SceneGraphNode *data = nullptr;
+	const SceneGraphNodeData *data = nullptr;
 	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNode *node = findNodeByUUID(uuid);
-		if (!node || !node->isDataNode() || node->name() != name) {
+		const SceneGraphNodeData *node = toDataNode(findNodeByUUID(uuid));
+		if (!node || node->name() != name) {
 			continue;
 		}
 		if (data) {
@@ -1537,16 +1543,16 @@ const SceneGraphNode *SceneGraph::rootDataNode(const core::String &name, bool *a
 	return data;
 }
 
-const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
+const SceneGraphNodeData *SceneGraph::scriptNode(bool *ambiguous) const {
 	if (ambiguous) {
 		*ambiguous = false;
 	}
 	if (!hasNode(0)) {
 		return nullptr;
 	}
-	const SceneGraphNode *script = nullptr;
+	const SceneGraphNodeData *script = nullptr;
 	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNode *child = findNodeByUUID(uuid);
+		const SceneGraphNodeData *child = toDataNode(findNodeByUUID(uuid));
 		if (child && child->isSceneScript()) {
 			if (script != nullptr) {
 				if (ambiguous) {
@@ -1561,7 +1567,7 @@ const SceneGraphNode *SceneGraph::scriptNode(bool *ambiguous) const {
 }
 
 core::String SceneGraph::script() const {
-	const SceneGraphNode *script = scriptNode();
+	const SceneGraphNodeData *script = scriptNode();
 	if (!script || !script->hasBlobData()) {
 		return core::String::Empty;
 	}
@@ -1570,12 +1576,12 @@ core::String SceneGraph::script() const {
 }
 
 bool SceneGraph::hasScript() const {
-	const SceneGraphNode *script = scriptNode();
+	const SceneGraphNodeData *script = scriptNode();
 	return script && script->hasBlobData();
 }
 
 bool SceneGraph::setScript(const core::String &script) {
-	if (!hasNode(0) || script.size() > SceneGraphNode::MaxBlobBytes) {
+	if (!hasNode(0) || script.size() > SceneGraphNodeData::MaxBlobBytes) {
 		return false;
 	}
 	if (script.empty()) {
@@ -1583,7 +1589,7 @@ bool SceneGraph::setScript(const core::String &script) {
 		return true;
 	}
 	bool ambiguous;
-	const SceneGraphNode *existing = scriptNode(&ambiguous);
+	const SceneGraphNodeData *existing = scriptNode(&ambiguous);
 	if (ambiguous) {
 		return false;
 	}
@@ -1591,13 +1597,13 @@ bool SceneGraph::setScript(const core::String &script) {
 		if (this->script() == script) {
 			return true;
 		}
-		if (!node(existing->id()).setBlobData(script.c_str(), script.size())) {
+		if (!toDataNode(node(existing->id())).setBlobData(script.c_str(), script.size())) {
 			return false;
 		}
 		++_scriptRevision;
 		return true;
 	}
-	SceneGraphNode data(SceneGraphNodeType::Data);
+	SceneGraphNodeData data;
 	data.setName("Scene Script");
 	data.setProperty(scenegraph::PropRole, "scene-script");
 	data.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
@@ -1605,7 +1611,7 @@ bool SceneGraph::setScript(const core::String &script) {
 }
 
 void SceneGraph::clearScript() {
-	if (const SceneGraphNode *script = scriptNode()) {
+	if (const SceneGraphNodeData *script = scriptNode()) {
 		removeNode(script->id(), false);
 	}
 	++_scriptRevision;

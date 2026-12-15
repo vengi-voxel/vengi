@@ -22,6 +22,7 @@
 #include "math/Vec4f.h"
 #include "memento/MementoHandler.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
@@ -358,7 +359,7 @@ void ParticlePanel::spriteFiles() {
 	if (!node) {
 		return;
 	}
-	const auto *source = node->spriteSource(graph);
+	const scenegraph::SceneGraphNodeData *source = node->spriteSource(graph);
 	const core::String preview = source ? source->name() :
 								 _settings.spriteUUID.isValid() ? _("Missing sprite image") : _("None");
 	const auto selectSprite = [this, emitter](const core::UUID &uuid) {
@@ -408,7 +409,7 @@ void ParticlePanel::spriteFiles() {
 					_message = _("Could not load the PNG sprite.");
 					return;
 				}
-				scenegraph::SceneGraphNode image(scenegraph::SceneGraphNodeType::Data);
+				scenegraph::SceneGraphNodeData image;
 				const core::String basename = core::string::extractFilename(path);
 				core::String name = basename + ".png";
 				for (int suffix = 2; scene.findNodeByName(name); ++suffix) {

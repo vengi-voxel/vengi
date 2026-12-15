@@ -19,6 +19,7 @@
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "util/VarUtil.h"
@@ -91,7 +92,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 
 TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
 	scenegraph::SceneGraph scene;
-	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData sprite;
 	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData("image data", 10));
 	const int spriteId = scene.emplace(core::move(sprite));
@@ -111,7 +112,8 @@ TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
 	const auto *loadedEmitter = loaded.findNodeByUUID(emitterUUID);
 	ASSERT_NE(nullptr, loadedEmitter);
 	EXPECT_FALSE(loadedEmitter->hasBlobData());
-	const auto *loadedSprite = scenegraph::toParticleEmitterNode(*loadedEmitter).spriteSource(loaded);
+	const scenegraph::SceneGraphNodeData *loadedSprite =
+		scenegraph::toParticleEmitterNode(*loadedEmitter).spriteSource(loaded);
 	ASSERT_NE(nullptr, loadedSprite);
 	EXPECT_EQ(spriteUUID, loadedSprite->uuid());
 	EXPECT_EQ(10u, loadedSprite->blobData()->size());
@@ -119,7 +121,7 @@ TEST_F(VENGIFormatTest, testParticleSpriteDataReferenceRoundTrip) {
 
 TEST_F(VENGIFormatTest, testUnknownNodeBlobSubTypeIsSkipped) {
 	scenegraph::SceneGraph scene;
-	scenegraph::SceneGraphNode data(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData data;
 	data.setName("BlobData");
 	const uint8_t dataBytes[] = {9, 8, 7};
 	ASSERT_TRUE(data.setBlobData(dataBytes, sizeof(dataBytes)));
@@ -481,7 +483,7 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 		node.setName("scripted");
 		ASSERT_NE(InvalidNodeId, sceneGraphSave.emplace(core::move(node)));
 	}
-	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData module;
 	module.setName("colors");
 	module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
 	module.setProperty(scenegraph::PropRole, "scene-module");
@@ -517,7 +519,7 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 
 TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	scenegraph::SceneGraph graph;
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData node;
 	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setProperty(scenegraph::PropAudioRange, 128.0f);
 	node.setProperty(scenegraph::PropAudioVolume, 0.5f);
@@ -554,7 +556,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 		io::FileDescription description;
 		description.set(filename);
 		ASSERT_TRUE(loadFormat(description, archive, loaded, testLoadCtx));
-		const auto *data = loaded.findNodeByUUID(uuid);
+		const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(loaded.findNodeByUUID(uuid));
 		ASSERT_TRUE(data && data->isDataNode());
 		EXPECT_EQ(io::format::audio(), data->audioDataFormat());
 		EXPECT_FLOAT_EQ(128.0f, data->audioRange());

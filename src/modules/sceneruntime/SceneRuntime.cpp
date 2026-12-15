@@ -2,6 +2,7 @@
  * @file
  */
 #include "SceneRuntime.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "SceneGraphLUA.h"
 #include "core/Log.h"
 
@@ -32,13 +33,13 @@ bool SceneRuntime::scriptEnabled(const SceneGraph &graph) const {
 	if (!_approvedScript || _graph != &graph || _scriptRevision != graph.scriptRevision()) {
 		return false;
 	}
-	const SceneGraphNode *script = graph.scriptNode();
+	const SceneGraphNodeData *script = graph.scriptNode();
 	if (!script || script->blobData() != _approvedScript) {
 		return false;
 	}
 	size_t i = 0;
 	for (const core::UUID &uuid : graph.root().children()) {
-		const SceneGraphNode *module = graph.findNodeByUUID(uuid);
+		const SceneGraphNodeData *module = toDataNode(graph.findNodeByUUID(uuid));
 		if (!module || !module->isSceneScriptModule()) {
 			continue;
 		}
@@ -63,7 +64,7 @@ void SceneRuntime::setScriptEnabled(const SceneGraph &graph, bool enabled) {
 	_approvedModules.clear();
 	_approvedScript.release();
 	resetScript();
-	const SceneGraphNode *script = enabled ? graph.scriptNode() : nullptr;
+	const SceneGraphNodeData *script = enabled ? graph.scriptNode() : nullptr;
 	if (!script || !script->hasBlobData()) {
 		return;
 	}
@@ -71,7 +72,7 @@ void SceneRuntime::setScriptEnabled(const SceneGraph &graph, bool enabled) {
 	_scriptRevision = graph.scriptRevision();
 	_approvedScript = script->blobData();
 	for (const core::UUID &uuid : graph.root().children()) {
-		const SceneGraphNode *module = graph.findNodeByUUID(uuid);
+		const SceneGraphNodeData *module = toDataNode(graph.findNodeByUUID(uuid));
 		if (module && module->isSceneScriptModule()) {
 			_approvedModules.push_back({uuid, module->name(), module->blobData()});
 		}

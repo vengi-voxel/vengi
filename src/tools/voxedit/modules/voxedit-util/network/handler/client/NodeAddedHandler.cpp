@@ -4,6 +4,7 @@
 
 #include "NodeAddedHandler.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxel/RawVolume.h"
 #include "math/Vec3f.h"
@@ -65,8 +66,8 @@ void NodeAddedHandler::execute(const network::ClientId &, NodeAddedMessage *mess
 	}
 	core::String animation = _sceneMgr->sceneGraph().activeAnimation();
 	newNode.setAllKeyFrames(message->keyFrames(), animation);
-	if (message->blobData()) {
-		newNode.setBlobData(message->blobData());
+	if (message->blobData() && newNode.isDataNode()) {
+		scenegraph::toDataNode(newNode).setBlobData(message->blobData());
 	}
 	Client &client = _sceneMgr->client();
 	client.lockListener();

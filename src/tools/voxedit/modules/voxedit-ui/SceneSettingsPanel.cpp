@@ -3,6 +3,7 @@
  */
 
 #include "SceneSettingsPanel.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "color/ColorUtil.h"
 #include "math/Vec3f.h"
 #include "math/Vec4f.h"
@@ -111,7 +112,7 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 
 		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 		for (const core::UUID &uuid : graph.root().children()) {
-			const scenegraph::SceneGraphNode *module = graph.findNodeByUUID(uuid);
+			const scenegraph::SceneGraphNodeData *module = scenegraph::toDataNode(graph.findNodeByUUID(uuid));
 			if (!module || !module->isSceneScriptModule()) {
 				continue;
 			}

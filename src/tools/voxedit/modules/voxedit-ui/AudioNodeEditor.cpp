@@ -3,14 +3,14 @@
  */
 
 #include "AudioNodeEditor.h"
-#include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "voxedit-util/SceneManager.h"
 
 namespace voxedit {
 
-void audioNodeControls(SceneManager &sceneMgr, const scenegraph::SceneGraphNode &node) {
+void audioNodeControls(SceneManager &sceneMgr, const scenegraph::SceneGraphNodeData &node) {
 	const core::UUID &uuid = node.uuid();
 	if (ImGui::Button(_("Play sound")) && !sceneMgr.playAudioPreview(uuid)) {
 		ImGui::OpenPopup(_("Sound preview"));
@@ -109,7 +109,7 @@ void AudioNodeEditor::update(SceneManager &sceneMgr) {
 	if (!_node.isValid()) {
 		return;
 	}
-	const auto *node = sceneMgr.sceneGraphNodeByUUID(_node);
+	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(sceneMgr.sceneGraphNodeByUUID(_node));
 	if (!node || !node->audioDataFormat()) {
 		close(sceneMgr);
 		return;

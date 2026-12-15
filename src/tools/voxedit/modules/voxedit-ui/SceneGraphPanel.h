@@ -26,6 +26,7 @@ namespace scenegraph {
 class SceneGraph;
 class SceneGraphNode;
 class SceneGraphNodeCamera;
+class SceneGraphNodeData;
 }
 
 namespace voxedit {
@@ -82,8 +83,8 @@ private:
 	bool isFiltered(const scenegraph::SceneGraphNode &node) const;
 
 	void registerPopups();
-	bool loadLuaSource(const scenegraph::SceneGraphNode &node);
-	void openLuaEditor(const scenegraph::SceneGraphNode &node);
+	bool loadLuaSource(const scenegraph::SceneGraphNodeData &node);
+	void openLuaEditor(const scenegraph::SceneGraphNodeData &node);
 	void updateLuaEditor();
 	void importData();
 	void updateImagePreview();

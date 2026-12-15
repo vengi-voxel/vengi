@@ -8,7 +8,6 @@
 #include "core/UUID.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
-#include "io/FormatDescription.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
@@ -21,7 +20,6 @@
 #include "voxelutil/VoxelUtil.h"
 #include "math/Quatf.h"
 #include "math/Scalar.h"
-#include <SDL3/SDL_stdinc.h>
 #include "math/Vec3f.h"
 
 namespace scenegraph {
@@ -1039,91 +1037,6 @@ core::DynamicArray<ColorHistogramEntry> SceneGraphNode::colorHistogram(bool incl
 		result.emplace_back(core::move(entry));
 	}
 	return result;
-}
-
-bool SceneGraphNode::isSceneScript() const {
-	if (!isLuaDataNode()) {
-		return false;
-	}
-	return property(scenegraph::PropRole) == "scene-script";
-}
-
-bool SceneGraphNode::isLuaDataNode() const {
-	if (!isDataNode()) {
-		return false;
-	}
-	const auto iter = _properties.find(scenegraph::PropMimetype);
-	return iter != _properties.end() && iter->value == io::format::lua()->mimeType();
-}
-
-const io::FormatDescription *SceneGraphNode::imageDataFormat() const {
-	if (!isDataNode()) {
-		return nullptr;
-	}
-	const core::String &mime = property(scenegraph::PropMimetype);
-	for (const io::FormatDescription *format = io::format::images(); format->valid(); ++format) {
-		if (mime == format->mimetype) {
-			return format;
-		}
-	}
-	return nullptr;
-}
-
-const io::FormatDescription *SceneGraphNode::audioDataFormat() const {
-	if (!isDataNode()) {
-		return nullptr;
-	}
-	const core::String &mime = property(scenegraph::PropMimetype);
-	for (const io::FormatDescription *format = io::format::audio(); format->valid(); ++format) {
-		if (mime == format->mimetype) {
-			return format;
-		}
-	}
-	return nullptr;
-}
-
-static float audioProperty(const SceneGraphNode &node, const char *key, float fallback, float min, float max) {
-	const core::String value = node.property(key);
-	char *end;
-	const float parsed = (float)SDL_strtod(value.c_str(), &end);
-	if (end == value.c_str() || *end != '\0' || !math::isfinite(parsed)) {
-		return fallback;
-	}
-	return math::clamp(parsed, min, max);
-}
-
-float SceneGraphNode::audioRange() const {
-	return audioProperty(*this, PropAudioRange, 32.0f, 0.0f, 1000000.0f);
-}
-
-float SceneGraphNode::audioVolume() const {
-	return audioProperty(*this, PropAudioVolume, 1.0f, 0.0f, 1.0f);
-}
-
-float SceneGraphNode::audioPitch() const {
-	return audioProperty(*this, PropAudioPitch, 1.0f, 0.125f, 8.0f);
-}
-
-bool SceneGraphNode::audioLoop() const {
-	return core::string::toBool(property(PropAudioLoop));
-}
-
-bool SceneGraphNode::isSceneScriptModule() const {
-	return hasBlobData() && isLuaDataNode() && property(scenegraph::PropRole) == "scene-module";
-}
-
-bool SceneGraphNode::setBlobData(const void *bytes, size_t size) {
-	if (size == 0) {
-		clearBlobData();
-		return true;
-	}
-	if (bytes == nullptr || size > MaxBlobBytes) {
-		return false;
-	}
-	BlobData buf(size);
-	core_memcpy(buf.data(), bytes, size);
-	_blobData = core::make_shared<BlobData>(core::move(buf));
-	return true;
 }
 
 } // namespace scenegraph

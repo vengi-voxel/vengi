@@ -21,9 +21,6 @@
 #include "math/Quatf.h"
 #include "math/Vec3f.h"
 
-namespace io {
-struct FormatDescription;
-}
 namespace voxel {
 class RawVolume;
 }
@@ -119,23 +116,12 @@ public:
 	bool isReferenceable() const;
 	bool isAnyModelNode() const;
 	bool isCameraNode() const;
-	bool isLightNode() const {
-		return _type == SceneGraphNodeType::Light;
-	}
+	bool isLightNode() const;
 	bool isModelNode() const;
 	bool isGroupNode() const;
 	bool isRootNode() const;
 	bool isPointNode() const;
 	bool isDataNode() const;
-	bool isLuaDataNode() const;
-	bool isSceneScript() const;
-	const io::FormatDescription *imageDataFormat() const;
-	const io::FormatDescription *audioDataFormat() const;
-	float audioRange() const;
-	float audioVolume() const;
-	float audioPitch() const;
-	bool audioLoop() const;
-	bool isSceneScriptModule() const;
 	bool isParticleEmitterNode() const;
 
 	void fixErrors();
@@ -312,12 +298,8 @@ public:
 	void setIkConstraint(const IKConstraint &constraint);
 	void removeIkConstraint();
 
-	static constexpr size_t MaxBlobBytes = 1024 * 1024;
 	const SceneGraphNodeBlobData &blobData() const;
 	bool hasBlobData() const;
-	void setBlobData(const SceneGraphNodeBlobData &data);
-	bool setBlobData(const void *bytes, size_t size);
-	void clearBlobData();
 	FrameIndex maxFrame() const;
 	KeyFrameIndex addKeyFrame(FrameIndex frameIdx);
 	bool hasKeyFrame(FrameIndex frameIdx) const;
@@ -404,20 +386,16 @@ inline const SceneGraphNodeBlobData &SceneGraphNode::blobData() const {
 	return _blobData;
 }
 
+inline bool SceneGraphNode::isLightNode() const {
+	return _type == SceneGraphNodeType::Light;
+}
+
 inline bool SceneGraphNode::isDataNode() const {
 	return _type == SceneGraphNodeType::Data;
 }
 
 inline bool SceneGraphNode::hasBlobData() const {
 	return _blobData && !_blobData->empty();
-}
-
-inline void SceneGraphNode::setBlobData(const SceneGraphNodeBlobData &data) {
-	_blobData = data;
-}
-
-inline void SceneGraphNode::clearBlobData() {
-	_blobData.release();
 }
 
 inline bool SceneGraphNode::owns() const {

@@ -11,6 +11,8 @@
 
 namespace scenegraph {
 
+class SceneGraphNodeData;
+
 class SceneGraphNodeParticleEmitter : public SceneGraphNode {
 public:
 	SceneGraphNodeParticleEmitter(const core::UUID &uuid = {});
@@ -84,7 +86,7 @@ public:
 	void setParameter(Parameter parameter, float value);
 	core::UUID spriteUUID() const;
 	bool setSpriteUUID(const core::UUID &uuid);
-	const SceneGraphNode *spriteSource(const SceneGraph &scene) const;
+	const SceneGraphNodeData *spriteSource(const SceneGraph &scene) const;
 	bool hasSeed() const;
 	int seed(int defaultValue = 1) const;
 	void setSeed(int seed);

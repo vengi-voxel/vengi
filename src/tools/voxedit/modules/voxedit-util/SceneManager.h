@@ -1072,7 +1072,7 @@ public:
 	void nodeRemoveUnusedColors(const core::UUID &nodeUUID, bool reindexPalette = false);
 	/** Resolve captured brush edits before a conflicting editor mutation. */
 	void beforeSceneMutation(bool keepParticlePreview = false);
-	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNode &node, bool loop);
+	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNodeData &node, bool loop);
 	void updateSceneScriptSounds();
 	void stopSceneScriptSounds();
 	void handleSceneScriptEvents(const scenegraph::SceneGraph &graph, const scenegraph::ISceneRuntime &runtime,

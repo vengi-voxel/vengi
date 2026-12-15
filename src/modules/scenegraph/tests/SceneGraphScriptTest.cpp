@@ -16,6 +16,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "sceneruntime/SceneScriptInput.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -41,7 +42,7 @@ protected:
 	}
 	int addData(SceneGraph &graph, const char *name, const core::String &mime, const core::String &bytes,
 				const char *role) {
-		SceneGraphNode node(SceneGraphNodeType::Data);
+		SceneGraphNodeData node;
 		node.setName(name);
 		node.setProperty(scenegraph::PropMimetype, mime);
 		node.setProperty(scenegraph::PropRole, role);
@@ -1056,7 +1057,7 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	const int module = addData(graph, "rules", luaMime, "return { step = 2 }", "scene-module");
 	ASSERT_NE(InvalidNodeId, module);
 	const char config[] = {'a', '\0', 'b'};
-	SceneGraphNode settings(SceneGraphNodeType::Data);
+	SceneGraphNodeData settings;
 	settings.setName("settings");
 	settings.setProperty(scenegraph::PropMimetype, "application/octet-stream");
 	ASSERT_TRUE(settings.setBlobData(config, sizeof(config)));
@@ -1088,7 +1089,7 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	EXPECT_EQ("2", graph.node(model).property("step"));
 
 	const core::String replacement = "return { step = 4 }";
-	ASSERT_TRUE(graph.node(module).setBlobData(replacement.c_str(), replacement.size()));
+	ASSERT_TRUE(toDataNode(graph.node(module)).setBlobData(replacement.c_str(), replacement.size()));
 	EXPECT_FALSE(runtime.scriptEnabled(graph));
 	EXPECT_FALSE(runtime.tick(graph, 0.1));
 	EXPECT_EQ("2", graph.node(model).property("step"));

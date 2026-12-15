@@ -12,6 +12,7 @@
 #include "core/collection/DynamicSet.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneUtil.h"
@@ -636,7 +637,7 @@ void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const
 void SceneRenderer::renderDataMarkers(const voxelrender::RenderContext &renderContext, const video::Camera &camera) {
 	const scenegraph::SceneGraph &graph = *renderContext.sceneGraph;
 	for (auto it = graph.begin(scenegraph::SceneGraphNodeType::Data); it != graph.end(); ++it) {
-		const auto &node = *it;
+		const scenegraph::SceneGraphNodeData &node = scenegraph::toDataNode(*it);
 		const bool active = node.id() == graph.activeNode();
 		if ((!active && renderContext.hideInactive) || !graph.visibleForFrame(node, renderContext.frame)) {
 			continue;

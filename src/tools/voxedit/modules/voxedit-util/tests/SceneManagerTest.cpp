@@ -27,6 +27,7 @@
 #include "math/OBB.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphTransform.h"
@@ -263,7 +264,7 @@ TEST_F(SceneManagerTest, testSceneSetScriptCommand) {
 	ASSERT_TRUE(filesystem->homeWrite(filename, binary, sizeof(binary)));
 	command::executeCommands(commandLine);
 	EXPECT_EQ(original, _sceneMgr->sceneScript());
-	const core::Buffer<uint8_t> oversized(scenegraph::SceneGraphNode::MaxBlobBytes + 1, 'a');
+	const core::Buffer<uint8_t> oversized(scenegraph::SceneGraphNodeData::MaxBlobBytes + 1, 'a');
 	ASSERT_TRUE(filesystem->homeWrite(filename, oversized.data(), oversized.size()));
 	command::executeCommands(commandLine);
 	EXPECT_EQ(original, _sceneMgr->sceneScript());
@@ -280,7 +281,7 @@ TEST_F(SceneManagerTest, testSceneSetScriptCommand) {
 
 TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
 	ASSERT_TRUE(_sceneMgr->setSceneScript("-- original"));
-	const auto *script = _sceneMgr->sceneGraph().scriptNode();
+	const scenegraph::SceneGraphNodeData *script = _sceneMgr->sceneGraph().scriptNode();
 	ASSERT_NE(nullptr, script);
 	const core::UUID uuid = script->uuid();
 	_sceneMgr->setSceneScriptEnabled(true);
@@ -4140,7 +4141,7 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	auto blob = core::make_shared<scenegraph::BlobData>((size_t)length);
 	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
 
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData node;
 	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setBlobData(blob);
 	const core::UUID uuid = node.uuid();
@@ -4163,7 +4164,7 @@ TEST_F(SceneManagerTest, testSceneScriptPlaySound) {
 	const core::SharedPtr<scenegraph::BlobData> blob = core::make_shared<scenegraph::BlobData>((size_t)length);
 	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
 
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData node;
 	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setBlobData(blob);
 	node.setVisible(false);
@@ -4234,7 +4235,7 @@ TEST_F(SceneManagerTest, testSceneScriptEmitParticles) {
 
 TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {
 	scenegraph::SceneGraph scene;
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData node;
 	const core::UUID uuid = node.uuid();
 	const uint8_t bytes[] = {42, 0, 17};
 	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));

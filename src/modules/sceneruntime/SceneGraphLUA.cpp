@@ -32,6 +32,7 @@
 #include "scenegraph/SceneGraphBodyPart.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "scenegraph/SceneGraphUtil.h"
@@ -2126,7 +2127,7 @@ static int luaVoxel_scenegraph_add_data(lua_State *s) {
 	const char *role = luaL_optlstring(s, 4, "", &roleSize);
 	luaL_argcheck(s, nameSize > 0 && nameSize <= 255 && core::string::len(name) == nameSize, 1, "invalid Data node name");
 	luaL_argcheck(s, mimeSize > 0 && mimeSize <= 128 && core::string::len(mime) == mimeSize, 2, "invalid MIME type");
-	luaL_argcheck(s, size <= SceneGraphNode::MaxBlobBytes, 3, "Data node exceeds the blob size limit");
+	luaL_argcheck(s, size <= SceneGraphNodeData::MaxBlobBytes, 3, "Data node exceeds the blob size limit");
 	luaL_argcheck(s, roleSize <= 128 && core::string::len(role) == roleSize, 4, "invalid Data node role");
 
 	SceneGraph &graph = bindingGraph(s);
@@ -2138,7 +2139,7 @@ static int luaVoxel_scenegraph_add_data(lua_State *s) {
 	prepareSceneScriptNodeCreation(s, 0, nullptr);
 	int id = InvalidNodeId;
 	{
-		SceneGraphNode node(SceneGraphNodeType::Data);
+		SceneGraphNodeData node;
 		node.setName(name);
 		node.setProperty(scenegraph::PropMimetype, mime);
 		if (*role) {
@@ -5902,7 +5903,8 @@ static int luaVoxel_scenegraphnode_playsound_jsonhelp(lua_State *s) {
 
 int nodePlaySound(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
-	const bool queued = node.audioDataFormat() && node.hasBlobData() &&
+	const SceneGraphNodeData *data = toDataNode(&node);
+	const bool queued = data && data->audioDataFormat() && data->hasBlobData() &&
 						queueSceneScriptEvent(s, SceneScriptEvent::Type::PlaySound, node.id());
 	lua_pushboolean(s, queued);
 	return 1;
@@ -6247,14 +6249,14 @@ const char *dataName(lua_State *s) {
 	return name;
 }
 
-const SceneGraphNode *namedData(lua_State *s, const char *name) {
+const SceneGraphNodeData *namedData(lua_State *s, const char *name) {
 	const SceneGraph &graph = bindingGraph(s);
 	spendSceneScriptWork(s, graph.root().children().size());
 	return graph.rootDataNode(name);
 }
 
 int embeddedData(lua_State *s) {
-	const SceneGraphNode *node = namedData(s, dataName(s));
+	const SceneGraphNodeData *node = namedData(s, dataName(s));
 	if (!node) {
 		lua_pushnil(s);
 		return 1;
@@ -6282,7 +6284,7 @@ int embeddedModule(lua_State *s) {
 		return luaL_error(s, "Cyclic scene module dependency: %s", name);
 	}
 	lua_pop(s, 1);
-	const SceneGraphNode *node = namedData(s, name);
+	const SceneGraphNodeData *node = namedData(s, name);
 	if (!node || !node->isSceneScriptModule()) {
 		return luaL_error(s, "No unique Lua scene module named '%s'", name);
 	}

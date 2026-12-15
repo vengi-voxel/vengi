@@ -15,6 +15,7 @@
 #include "voxel/Voxel.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "voxelformat/FormatConfig.h"
 #include "math/Quatf.h"
 #include "math/Vec3i.h"
@@ -614,12 +615,12 @@ TEST_F(LUAApiTest, testAddDataEmbedsSceneModule) {
 			assert(asset:name() == "asset")
 		end
 	)", luaMime.c_str()));
-	const auto *module = graph.rootDataNode("rules");
+	const scenegraph::SceneGraphNodeData *module = graph.rootDataNode("rules");
 	ASSERT_NE(nullptr, module);
 	EXPECT_TRUE(module->isDataNode());
 	EXPECT_EQ("scene-module", module->property(scenegraph::PropRole));
 	EXPECT_EQ(luaMime, module->property(scenegraph::PropMimetype));
-	const auto *asset = graph.rootDataNode("asset");
+	const scenegraph::SceneGraphNodeData *asset = graph.rootDataNode("asset");
 	ASSERT_NE(nullptr, asset);
 	ASSERT_TRUE(asset->hasBlobData());
 	ASSERT_EQ(3u, asset->blobData()->size());

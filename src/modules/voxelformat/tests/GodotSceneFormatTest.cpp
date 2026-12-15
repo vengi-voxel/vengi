@@ -15,6 +15,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "util/VarUtil.h"
 #include "voxelutil/VolumeVisitor.h"
@@ -555,7 +556,7 @@ TEST_F(GodotSceneFormatTest, testParticleEmitterExportAndRoundTrip) {
 	io::BufferedReadWriteStream png;
 	ASSERT_TRUE(image::Image::writePNG(png, pixel, 1, 1, 4));
 
-	scenegraph::SceneGraphNode sprite(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData sprite;
 	sprite.setName("spark");
 	sprite.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(sprite.setBlobData(png.getBuffer(), png.size()));

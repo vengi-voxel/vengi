@@ -3,6 +3,7 @@
  */
 #include "SceneGraphNodeParticleEmitter.h"
 #include "SceneGraph.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "core/Algorithm.h"
 
 namespace scenegraph {
@@ -225,9 +226,9 @@ bool SceneGraphNodeParticleEmitter::setSpriteUUID(const core::UUID &uuid) {
 	return setProperty(SpriteUUIDProperty, uuid.str());
 }
 
-const SceneGraphNode *SceneGraphNodeParticleEmitter::spriteSource(const SceneGraph &scene) const {
+const SceneGraphNodeData *SceneGraphNodeParticleEmitter::spriteSource(const SceneGraph &scene) const {
 	const core::UUID uuid = spriteUUID();
-	const SceneGraphNode *node = scene.findNodeByUUID(uuid);
+	const SceneGraphNodeData *node = toDataNode(scene.findNodeByUUID(uuid));
 	return node && node->imageDataFormat() && node->hasBlobData() ? node : nullptr;
 }
 

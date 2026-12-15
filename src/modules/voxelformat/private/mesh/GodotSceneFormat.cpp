@@ -22,6 +22,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/SceneGraphTransform.h"
@@ -2081,7 +2082,7 @@ bool GodotSceneFormat::saveMeshes(const core::Map<int, int> &meshIdxNodeMap, con
 	}
 	for (const auto &entry : particleSprites) {
 		const auto &emitter = scenegraph::toParticleEmitterNode(sceneGraph.node(entry->key));
-		const scenegraph::SceneGraphNode *source = emitter.spriteSource(sceneGraph);
+		const scenegraph::SceneGraphNodeData *source = emitter.spriteSource(sceneGraph);
 		if (!source) {
 			return false;
 		}

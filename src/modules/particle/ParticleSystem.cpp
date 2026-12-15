@@ -3,6 +3,7 @@
  */
 
 #include "ParticleSystem.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "io/FormatDescription.h"
 #include "math/Scalar.h"
 #include "app/I18N.h"
@@ -49,7 +50,7 @@ image::ImagePtr ParticleSystem::loadSprite(const core::String &name, const scene
 bool ParticleSystem::spriteResourcesChanged() const {
 	for (const auto *entry : _sprites) {
 		const SpriteResource &cached = entry->value;
-		const scenegraph::SceneGraphNode *node = _resources->findNodeByUUID(entry->key);
+		const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(_resources->findNodeByUUID(entry->key));
 		const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
 		if (cached.format != format || (format && cached.blob != node->blobData())) {
 			return true;
@@ -62,7 +63,7 @@ image::ImagePtr ParticleSystem::sprite(const core::UUID &dataUUID) {
 	if (!dataUUID.isValid()) {
 		return {};
 	}
-	const scenegraph::SceneGraphNode *node = _resources->findNodeByUUID(dataUUID);
+	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(_resources->findNodeByUUID(dataUUID));
 	const io::FormatDescription *format = node ? node->imageDataFormat() : nullptr;
 	const scenegraph::SceneGraphNodeBlobData data = format ? node->blobData() : nullptr;
 	const auto entry = _sprites.find(dataUUID);

@@ -3,6 +3,7 @@
  */
 
 #include "AbstractSceneManagerTest.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "core/String.h"
 #include "io/FormatDescription.h"
 #include "network/ProtocolHandler.h"
@@ -125,7 +126,7 @@ TEST_F(ClientTest, testSceneScriptSyncsHostEditsAndUndo) {
 			  core::make_shared<IModifierRenderer>());
 	peer.construct();
 	ASSERT_TRUE(peer.init());
-	scenegraph::SceneGraphNode module(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData module;
 	module.setName("colors");
 	module.setProperty(scenegraph::PropMimetype, io::format::lua()->mimeType());
 	module.setProperty(scenegraph::PropRole, "scene-module");
@@ -184,7 +185,7 @@ TEST_F(ClientTest, testSharedParticleSpriteSyncsWithUndo) {
 	ASSERT_TRUE(peer.connectToServer("127.0.0.1", TestPort));
 	ASSERT_TRUE(waitFor(peer, [&] { return peer.sceneGraph().root().uuid() == _sceneMgr->sceneGraph().root().uuid(); }));
 
-	scenegraph::SceneGraphNode image(scenegraph::SceneGraphNodeType::Data);
+	scenegraph::SceneGraphNodeData image;
 	image.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 	ASSERT_TRUE(image.setBlobData("old", 3));
 	const core::UUID imageUUID = image.uuid();
@@ -198,7 +199,8 @@ TEST_F(ClientTest, testSharedParticleSpriteSyncsWithUndo) {
 		if (!node || !node->isParticleEmitterNode()) {
 			return false;
 		}
-		const auto *sprite = scenegraph::toParticleEmitterNode(*node).spriteSource(peer.sceneGraph());
+		const scenegraph::SceneGraphNodeData *sprite =
+			scenegraph::toParticleEmitterNode(*node).spriteSource(peer.sceneGraph());
 		if (!sprite || sprite->uuid() != imageUUID) {
 			return false;
 		}

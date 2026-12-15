@@ -3,6 +3,7 @@
  */
 
 #include "../ModelAssetPanel.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "../WindowTitles.h"
 #include "TestUtil.h"
 #include "core/ScopedValue.h"
@@ -31,7 +32,7 @@ void ModelAssetPanel::registerImageUITests(ImGuiTestEngine *engine, const char *
 	IM_REGISTER_TEST(engine, "imageasset", "drop image onto data node")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		util::ScopedVarChange showAssets(cfg::VoxEditShowAssets, "true");
-		scenegraph::SceneGraphNode target(scenegraph::SceneGraphNodeType::Data);
+		scenegraph::SceneGraphNodeData target;
 		target.setName("image drop target");
 		target.setProperty(scenegraph::PropMimetype, io::format::png().mimeType());
 		const uint8_t originalPixel[] = {200, 21, 33, 255};
@@ -57,7 +58,7 @@ void ModelAssetPanel::registerImageUITests(ImGuiTestEngine *engine, const char *
 		ctx->Yield();
 		IM_CHECK(_dragImage);
 		IM_CHECK_EQ(_dragImage->width(), 256);
-		const auto &node = _sceneMgr->sceneGraph().node(uuid);
+		const scenegraph::SceneGraphNodeData &node = scenegraph::toDataNode(_sceneMgr->sceneGraph().node(uuid));
 		IM_CHECK(node.imageDataFormat());
 		const auto &blob = node.blobData();
 		IM_CHECK(blob);

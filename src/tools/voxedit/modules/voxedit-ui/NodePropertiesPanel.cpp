@@ -9,6 +9,7 @@
 #include "command/CommandHandler.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
 #include "ui/ScopedPanel.h"
@@ -76,8 +77,8 @@ void NodePropertiesPanel::update(const char *id, command::CommandExecutionListen
 		const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 		scenegraph::SceneGraphNode &node = sceneGraph.node(sceneGraph.activeNodeUUID());
 
-		if (node.audioDataFormat()) {
-			audioNodeControls(*_sceneMgr.get(), node);
+		if (const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(&node); data && data->audioDataFormat()) {
+			audioNodeControls(*_sceneMgr.get(), *data);
 		}
 
 		core::String deleteKey;
