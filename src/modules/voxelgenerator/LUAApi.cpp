@@ -1995,6 +1995,13 @@ bool LUAApi::argumentInfo(const core::String& luaScript, core::DynamicArray<LUAP
 	return ok;
 }
 
+static bool invalidParameter(lua::LUA &lua, int top, int index, const core::String &name, const char *field) {
+	lua.setError(core::String::format("Argument %d ('%s') has invalid %s", index, name.c_str(), field));
+	Log::error("%s", lua.error().c_str());
+	lua_settop(lua, top);
+	return false;
+}
+
 bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescription>& params) {
 	lua::StackChecker stackCheck(lua);
 	const int preTop = lua_gettop(lua);
@@ -2039,17 +2046,22 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 	const int args = (int)lua_rawlen(lua, -1);
 
 	for (int i = 0; i < args; ++i) {
-		lua_pushinteger(lua, i + 1); // lua starts at 1
-		lua_gettable(lua, -2);
+		lua_rawgeti(lua, -1, i + 1);
 		if (!lua_istable(lua, -1)) {
-			const core::String &errorMsg = core::String::format("Expected to return tables of { name = 'name', desc = 'description', type = 'int' } at %i", i);
+			const core::String &errorMsg = core::String::format("Expected to return tables of { name = 'name', desc = 'description', type = 'int' } at %i", i + 1);
 			Log::error("%s", errorMsg.c_str());
 			lua.setError(errorMsg);
 			lua_settop(lua, preTop);
 			return false;
 		}
 
-		core::String name = "";
+		lua_pushliteral(lua, "name");
+		lua_rawget(lua, -2);
+		const core::String name = lua_type(lua, -1) == LUA_TSTRING ? lua_tostring(lua, -1) : "";
+		lua_pop(lua, 1);
+		if (name.empty()) {
+			return invalidParameter(lua, preTop, i + 1, name, "name");
+		}
 		core::String description = "";
 		core::String defaultValue = "";
 		bool defaultSet = false;
@@ -2068,41 +2080,42 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 			if (lua_type(lua, -2) == LUA_TSTRING) {
 				key = lua_tostring(lua, -2);
 			} else {
-				Log::error("Invalid key found in argument list");
-				lua_pop(lua, 1); // pop value
-				continue;        // skip unsupported keys
+				return invalidParameter(lua, preTop, i + 1, name, "key");
+			}
+			if (key == "name") {
+				lua_pop(lua, 1);
+				continue;
 			}
 			core::String value;
-
 			const int luaType = lua_type(lua, -1);
-			if (luaType == LUA_TSTRING) {
+			if (luaType == LUA_TSTRING || luaType == LUA_TNUMBER) {
 				value = lua_tostring(lua, -1);
-			} else if (luaType == LUA_TNUMBER) {
-				value = core::String::format("%f", (float)lua_tonumber(lua, -1));
 			} else if (luaType == LUA_TBOOLEAN) {
 				value = lua_toboolean(lua, -1) ? "true" : "false";
 			} else {
-				Log::warn("Unsupported value type for key '%s' in argument '%s'", key.c_str(), name.c_str());
-				lua_pop(lua, 1); // pop value
-				continue;        // skip unsupported values
+				return invalidParameter(lua, preTop, i + 1, name, key.c_str());
 			}
-			if (key == "name") {
-				name = value;
-			} else if (core::string::startsWith(key, "desc")) {
+			if (key == "desc" || key == "description") {
 				description = value;
-			} else if (core::string::startsWith(key, "enum")) {
+			} else if (key == "enum" || key == "enumValues") {
 				enumValues = value;
 			} else if (key == "default") {
 				defaultValue = value;
 				defaultSet = true;
-			} else if (core::string::startsWith(key, "min")) {
-				minValue = value.toFloat();
+			} else if (key == "min" || key == "minimum") {
+				if (!core::string::isNumber(value)) {
+					return invalidParameter(lua, preTop, i + 1, name, key.c_str());
+				}
+				minValue = core::string::toDouble(value);
 				minSet = true;
-			} else if (core::string::startsWith(key, "max")) {
-				maxValue = value.toFloat();
+			} else if (key == "max" || key == "maximum") {
+				if (!core::string::isNumber(value)) {
+					return invalidParameter(lua, preTop, i + 1, name, key.c_str());
+				}
+				maxValue = core::string::toDouble(value);
 				maxSet = true;
 			} else if (key == "type") {
-				if (core::string::startsWith(value, "int")) {
+				if (value == "int" || value == "integer") {
 					type = LUAParameterType::Integer;
 				} else if (value == "float") {
 					type = LUAParameterType::Float;
@@ -2122,22 +2135,18 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 					if (!defaultSet) {
 						defaultValue = "#FF00FF";
 					}
-				} else if (core::string::startsWith(value, "str")) {
+				} else if (value == "str" || value == "string") {
 					type = LUAParameterType::String;
 				} else if (value == "file") {
 					type = LUAParameterType::File;
 				} else if (value == "enummulti") {
 					type = LUAParameterType::EnumMulti;
-				} else if (core::string::startsWith(value, "enum")) {
+				} else if (value == "enum") {
 					type = LUAParameterType::Enum;
-				} else if (core::string::startsWith(value, "bool")) {
+				} else if (value == "bool" || value == "boolean") {
 					type = LUAParameterType::Boolean;
 				} else {
-					const core::String &errorMsg = core::String::format("Invalid type found: %s", value.c_str());
-					Log::error("%s", errorMsg.c_str());
-					lua.setError(errorMsg);
-					lua_settop(lua, preTop);
-					return false;
+					return invalidParameter(lua, preTop, i + 1, name, "type");
 				}
 			} else {
 				Log::warn("Invalid key found: %s", key.c_str());
@@ -2145,29 +2154,14 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 			lua_pop(lua, 1); // remove value, keep key for lua_next
 		}
 
-		if (name.empty()) {
-			const core::String &errorMsg = "No name = 'myname' key given";
-			Log::error("%s", errorMsg.c_str());
-			lua.setError(errorMsg);
-			lua_settop(lua, preTop);
-			return false;
-		}
-
 		if (type == LUAParameterType::Max) {
-			const core::String &errorMsg = core::String::format("No type = 'int', 'float', 'str', 'bool', 'enum', 'enummulti', 'colorindex' or 'hexcolor' key given for '%s'", name.c_str());
-			Log::error("%s", errorMsg.c_str());
-			lua.setError(errorMsg);
-			lua_settop(lua, preTop);
-			return false;
+			return invalidParameter(lua, preTop, i + 1, name, "type");
 		}
-
+		if (minValue > maxValue) {
+			return invalidParameter(lua, preTop, i + 1, name, "min/max range");
+		}
 		if ((type == LUAParameterType::Enum || type == LUAParameterType::EnumMulti) && enumValues.empty()) {
-			const core::String &errorMsg = core::String::format("No enum property given for argument '%s', but type is '%s'", name.c_str(),
-																 type == LUAParameterType::EnumMulti ? "enummulti" : "enum");
-			Log::error("%s", errorMsg.c_str());
-			lua.setError(errorMsg);
-			lua_settop(lua, preTop);
-			return false;
+			return invalidParameter(lua, preTop, i + 1, name, "enum");
 		}
 
 		params.emplace_back(name, description, defaultValue, enumValues, minValue, maxValue, type);
@@ -2212,7 +2206,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 			lua_pushinteger(s, math::clamp(core::string::toInt(arg), (int)d.minValue, (int)d.maxValue));
 			break;
 		case LUAParameterType::Float:
-			lua_pushnumber(s, math::clamp(core::string::toFloat(arg), (float)d.minValue, (float)d.maxValue));
+			lua_pushnumber(s, math::clamp(core::string::toDouble(arg), d.minValue, d.maxValue));
 			break;
 		case LUAParameterType::HexColor: {
 			uint8_t r, g, b, a;

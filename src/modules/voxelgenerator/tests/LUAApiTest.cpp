@@ -275,6 +275,22 @@ TEST_F(LUAApiTest, testGeneratorDiagnostics) {
 	api.shutdown();
 }
 
+TEST_F(LUAApiTest, testParameterValidation) {
+	LUAApi api(_testApp->filesystem());
+	ASSERT_TRUE(api.init());
+	LUAScript script;
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() return {{name='k', type='interval'}} end"));
+	EXPECT_TRUE(api.error().contains("Argument 1 ('k')"));
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() return {{name='k',type='int',min=5,max=4}} end"));
+	EXPECT_TRUE(api.error().contains("min/max"));
+	api.shutdown();
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function arguments() return {{name='k',type='float',default=0.0000001}} end
+		function main(node, region, color, k) assert(math.abs(k - 1e-7) < 1e-14) end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
