@@ -1560,14 +1560,10 @@ static int luaVoxel_palette_new(lua_State *s) {
 
 static int luaVoxel_palette_similar(lua_State *s) {
 	const palette::Palette *pal = luaVoxel_toPalette(s, 1);
+	const int paletteIndex = checkedInt(s, 2, 0, pal->colorCount() - 1);
+	const int colorCount = checkedInt(s, 3, 0, pal->colorCount() - 1);
 	palette::Palette palette = *pal;
-	const int paletteIndex = lua_tointeger(s, 2);
-	const int colorCount = lua_tointeger(s, 3);
-	if (paletteIndex < 0 || paletteIndex >= palette.colorCount()) {
-		return clua_error(s, "Palette index out of bounds");
-	}
-	core::Buffer<uint8_t> newColorIndices;
-	newColorIndices.resize(colorCount);
+	uint8_t newColorIndices[palette::PaletteMaxColors];
 	int maxColorIndices = 0;
 	for (; maxColorIndices < colorCount; ++maxColorIndices) {
 		const int materialIndex = palette.getClosestMatch(palette.color(paletteIndex), paletteIndex);
@@ -1582,8 +1578,8 @@ static int luaVoxel_palette_similar(lua_State *s) {
 		return 1;
 	}
 
-	lua_createtable(s, (int)newColorIndices.size(), 0);
-	for (size_t i = 0; i < newColorIndices.size(); ++i) {
+	lua_createtable(s, maxColorIndices, 0);
+	for (int i = 0; i < maxColorIndices; ++i) {
 		lua_pushinteger(s, (int)i + 1);
 		lua_pushinteger(s, newColorIndices[i]);
 		lua_settable(s, -3);

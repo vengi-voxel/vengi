@@ -172,6 +172,19 @@ TEST_F(LUAApiTest, testOwnedUserdata) {
 	)");
 }
 
+TEST_F(LUAApiTest, testSimilarBounds) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local p = node:palette()
+			assert(not pcall(p.similar, p, 0, -1))
+			assert(not pcall(p.similar, p, 0, p:size()))
+			assert(not pcall(p.similar, p, nil, 1))
+			assert(p:similar(0, 0) == nil)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
