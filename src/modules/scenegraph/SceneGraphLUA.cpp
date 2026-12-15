@@ -2297,10 +2297,11 @@ static int luaVoxel_scenegraphnode_setname(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_keyframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::KeyFrameIndex keyFrameIdx = (scenegraph::KeyFrameIndex)luaL_checkinteger(s, 2);
+	const int keyFrameIdx = checkedInt(s, 2, INT_MIN, INT_MAX);
 	scenegraph::SceneGraphKeyFrames *keyFrames = node->node->keyFrames();
-	if ((int)keyFrameIdx < 0 || (int)keyFrameIdx >= (int)keyFrames->size()) {
-		return clua_error(s, "Keyframe index out of bounds: %i/%i", keyFrameIdx, (int)keyFrames->size());
+	if (keyFrameIdx < 0 || keyFrameIdx >= (int)keyFrames->size()) {
+		lua_pushnil(s);
+		return 1;
 	}
 	luaVoxel_pushkeyframe(s, *node->node, keyFrameIdx);
 	return 1;
@@ -2308,10 +2309,11 @@ static int luaVoxel_scenegraphnode_keyframe(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_keyframeforframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
-	scenegraph::KeyFrameIndex keyFrameIdx = node->node->keyFrameForFrame(frame);
-	if (keyFrameIdx == InvalidKeyFrame) {
-		return clua_error(s, "No keyframe for frame %d", frame);
+	const int frame = checkedInt(s, 2, INT_MIN, INT_MAX);
+	scenegraph::KeyFrameIndex keyFrameIdx = InvalidKeyFrame;
+	if (!node->node->hasKeyFrameForFrame(frame, &keyFrameIdx)) {
+		lua_pushnil(s);
+		return 1;
 	}
 	luaVoxel_pushkeyframe(s, *node->node, keyFrameIdx);
 	return 1;
@@ -2319,7 +2321,7 @@ static int luaVoxel_scenegraphnode_keyframeforframe(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_hasframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	scenegraph::FrameIndex frame = (scenegraph::FrameIndex)luaL_checkinteger(s, 2);
+	const int frame = checkedInt(s, 2, INT_MIN, INT_MAX);
 	lua_pushboolean(s, node->node->hasKeyFrameForFrame(frame));
 	return 1;
 }
@@ -4782,7 +4784,7 @@ static int luaVoxel_scenegraphnode_keyframe_jsonhelp(lua_State *s) {
 			{"name": "index", "type": "integer", "description": "The keyframe index."}
 		],
 		"returns": [
-			{"type": "keyframe", "description": "The keyframe."}
+			{"type": "keyframe", "description": "The keyframe or nil if no exact match exists."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -4796,7 +4798,7 @@ static int luaVoxel_scenegraphnode_keyframeforframe_jsonhelp(lua_State *s) {
 			{"name": "frame", "type": "integer", "description": "The frame number."}
 		],
 		"returns": [
-			{"type": "keyframe", "description": "The keyframe."}
+			{"type": "keyframe", "description": "The keyframe or nil if no exact match exists."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;

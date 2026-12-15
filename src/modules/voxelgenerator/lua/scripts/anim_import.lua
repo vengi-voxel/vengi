@@ -99,17 +99,9 @@ function main(_, _, _, filename, animFilter, replace)
 			end
 
 			-- Apply keyframes
-			for kfIdx, kfData in ipairs(nodeEntry.keyframes) do
+			for _, kfData in ipairs(nodeEntry.keyframes) do
 				local frame = kfData.frame
-				local kf
-				if kfIdx == 1 and targetNode:hasKeyFrameForFrame(frame) then
-					-- Reuse the existing first keyframe (frame 0 default)
-					kf = targetNode:keyFrameForFrame(frame)
-				elseif targetNode:hasKeyFrameForFrame(frame) then
-					kf = targetNode:keyFrameForFrame(frame)
-				else
-					kf = targetNode:addKeyFrame(frame)
-				end
+				local kf = targetNode:keyFrameForFrame(frame) or targetNode:addKeyFrame(frame)
 
 				-- Set interpolation type
 				if kfData.interpolation ~= nil then

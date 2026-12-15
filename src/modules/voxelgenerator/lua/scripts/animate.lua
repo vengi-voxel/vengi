@@ -47,10 +47,7 @@ end
 ---------------------------------------------------------------------------
 
 local function addOrGetKeyFrame(node, frame)
-	if node:hasKeyFrameForFrame(frame) then
-		return node:keyFrameForFrame(frame)
-	end
-	return node:addKeyFrame(frame)
+	return node:keyFrameForFrame(frame) or node:addKeyFrame(frame)
 end
 
 ---------------------------------------------------------------------------

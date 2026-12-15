@@ -506,6 +506,18 @@ TEST_F(LUAApiTest, testMissingLookups) {
 	)");
 }
 
+TEST_F(LUAApiTest, testExactKeyFrameLookup) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			node:addKeyFrame(10)
+			assert(node:keyFrame(-1) == nil and node:keyFrame(2) == nil)
+			assert(node:keyFrameForFrame(5) == nil and not node:hasKeyFrameForFrame(5))
+			assert(node:keyFrameForFrame(10):index() == 1)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

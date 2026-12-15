@@ -304,7 +304,7 @@ Get a keyframe by index.
 
 | Type | Description |
 | ---- | ----------- |
-| [`keyframe`](keyframe.md) | The keyframe. |
+| [`keyframe`](keyframe.md) | The keyframe or nil if no exact match exists. |
 
 ### keyFrameForFrame
 
@@ -320,7 +320,7 @@ Get the keyframe for a specific frame number.
 
 | Type | Description |
 | ---- | ----------- |
-| [`keyframe`](keyframe.md) | The keyframe. |
+| [`keyframe`](keyframe.md) | The keyframe or nil if no exact match exists. |
 
 ### localOrientation
 

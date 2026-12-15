@@ -196,7 +196,7 @@ keyframe indices start at 0. A voxel color of -1 means air.
 Use numeric IDs to traverse a scene. `node:parentId()` and `node:childIds()`
 replace `parent()` and `children()`. A reference has a `referenceId()` pointing to
 its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
-Missing nodes, properties and model resources return `nil`.
+Missing nodes, properties, exact keyframes and model resources return `nil`.
 
 In both environments, `g_scenegraph.nodeIds()` lists scene nodes except the
 root and embedded data. Use `g_scenegraph.modelIds()` for editable models and
