@@ -19,6 +19,12 @@ Some of these dependencies might not be available as packages in your toolchain 
 of them are also bundled with the application. But local installed headers always have
 the higher priority. Usually you don't have to install anything of these.
 
+## OpenUSD
+
+To enable USD and USDZ mesh import and export, install an OpenUSD C++ SDK and build with
+`-DUSE_OPENUSD=ON`. Point `CMAKE_PREFIX_PATH` at the SDK prefix if CMake cannot find its
+`pxrConfig.cmake`. With the top-level Makefile, pass both settings in `CMAKE_OPTIONS`.
+
 ## Debian
 
 ```bash

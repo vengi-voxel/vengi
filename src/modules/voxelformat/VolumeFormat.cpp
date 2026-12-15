@@ -48,6 +48,9 @@
 #include "voxelformat/private/mesh/CrocotileFormat.h"
 #include "voxelformat/private/mesh/FBXFormat.h"
 #include "voxelformat/private/mesh/GLTFFormat.h"
+#ifdef VOXFORMAT_OPENUSD
+#include "voxelformat/private/mesh/USDFormat.h"
+#endif
 #include "voxelformat/private/mesh/GodotSceneFormat.h"
 #include "voxelformat/private/mesh/OBJFormat.h"
 #include "voxelformat/private/mesh/PLYFormat.h"
@@ -150,6 +153,10 @@ const io::FormatDescription *voxelFormats() {
 												 LuantiWorldEditFormat::format(),
 												 OBJFormat::format(),
 												 GLTFFormat::format(),
+#ifdef VOXFORMAT_OPENUSD
+												 USDFormat::format(),
+												 USDFormat::packageFormat(),
+#endif
 												 STLFormat::format(),
 												 ThreeMFFormat::format(),
 												 LDrawFormat::format(),
@@ -358,6 +365,11 @@ static core::SharedPtr<Format> getFormat(const io::FormatDescription &desc, uint
 			return core::make_shared<KenShapeFormat>();
 		} else if (io::isA(GLTFFormat::format(), desc, ext, magic)) {
 			return core::make_shared<GLTFFormat>();
+#ifdef VOXFORMAT_OPENUSD
+		} else if (io::isA(USDFormat::format(), desc, ext, magic) ||
+				   io::isA(USDFormat::packageFormat(), desc, ext, magic)) {
+			return core::make_shared<USDFormat>();
+#endif
 		} else if (io::isA(SpriteStackFormat::format(), desc, ext, magic)) {
 			return core::make_shared<SpriteStackFormat>();
 		} else if (io::isA(BenVoxelFormat::format(), desc, ext, magic)) {

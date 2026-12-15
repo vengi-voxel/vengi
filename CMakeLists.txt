@@ -33,6 +33,7 @@ option(USE_GLSLANG_VALIDATOR "Enable the use of the standalone glslang validator
 option(USE_SPIRV "Enable SPIR-V shader compilation (requires glslangValidator; forced ON for Vulkan)" OFF)
 option(USE_LIBS_FORCE_LOCAL "Don't use systemwide installations" OFF)
 option(USE_LIBDEFLATE "Enable libdeflate support" ON)
+option(USE_OPENUSD "Enable USD mesh import and export with OpenUSD" OFF)
 option(USE_BENCHMARKS "Build benchmarks" ON)
 option(USE_COVERAGE "Build with coverage" OFF)
 option(USE_IMPLOT_DEMO "Enable the implot demo" OFF)

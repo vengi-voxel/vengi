@@ -1,0 +1,17 @@
+#usda 1.0
+
+def Xform "Source"
+{
+    def Mesh "Panel" (
+        displayName = "Reference panel"
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (3, 0, 0), (0, 2, 0)]
+        color3f[] primvars:displayColor = [(1, 0, 0)] (
+            interpolation = "uniform"
+        )
+        uniform token subdivisionScheme = "none"
+    }
+}

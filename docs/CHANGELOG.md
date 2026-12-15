@@ -26,6 +26,7 @@ General:
    - Improved `qbcl` support
    - Improved sandbox `vxm` support
    - Added data node support to embed e.g. sound, lua or image files in the scene
+   - Added support for Universal Scene Description `usd`
 
 VoxEdit:
 

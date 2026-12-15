@@ -187,8 +187,26 @@ set(SRCS
 	private/voxelmax/VMaxFormat.h            private/voxelmax/VMaxFormat.cpp
 	private/voxelmax/VMaxCompact.h           private/voxelmax/VMaxCompact.cpp
 )
+if (USE_OPENUSD)
+	find_package(pxr CONFIG REQUIRED)
+	set(USD_SOURCES private/mesh/USDArchiveResolver.cpp private/mesh/USDFormat.cpp private/mesh/USDMaterial.cpp)
+	list(APPEND SRCS ${USD_SOURCES} private/mesh/USDArchiveResolver.h private/mesh/USDFormat.h private/mesh/USDMaterial.h)
+	set_source_files_properties(${USD_SOURCES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
+	if (NOT MSVC)
+		# The OpenUSD headers require RTTI and exceptions.
+		set_source_files_properties(${USD_SOURCES} PROPERTIES COMPILE_OPTIONS "-frtti;-fexceptions")
+	endif()
+endif()
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES scenegraph metric tinyxml2 json gis ${LIB}-external)
 engine_target_link_libraries(TARGET ${LIB} DEPENDENCIES commonlua)
+if (USE_OPENUSD)
+	target_compile_definitions(${LIB} PRIVATE VOXFORMAT_OPENUSD)
+	if (TARGET usd_m)
+		target_link_libraries(${LIB} PRIVATE usd_m)
+	else()
+		target_link_libraries(${LIB} PRIVATE usdGeom usdShade usdSkel usdUtils)
+	endif()
+endif()
 
 set(TEST_SRCS
 	tests/AbstractFormatTest.h tests/AbstractFormatTest.cpp
@@ -487,6 +505,10 @@ set(TEST_FILES
 )
 
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
+if (USE_OPENUSD)
+	list(APPEND TEST_SRCS tests/USDFormatTest.cpp)
+	list(APPEND TEST_FILES tests/usd-reference.usda tests/usd-mesh.usda tests/usd-materials.usda tests/usd-skin.usda)
+endif()
 gtest_suite_sources(tests-${LIB} ${TEST_SRCS})
 gtest_suite_files(tests-${LIB} ${TEST_FILES})
 gtest_suite_deps(tests-${LIB} ${LIB} test-app video)

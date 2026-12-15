@@ -1,0 +1,76 @@
+#usda 1.0
+(
+    defaultPrim = "Scene"
+    upAxis = "Y"
+    metersPerUnit = 0.01
+)
+
+def Xform "Scene"
+{
+    def Mesh "Surfaces" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4]
+        int[] faceVertexIndices = [0, 3, 2, 1, 4, 7, 6, 5]
+        point3f[] points = [(0, 0, 0), (3, 0, 0), (3, 0, 3), (0, 0, 3),
+                            (5, 0, 0), (8, 0, 0), (8, 0, 3), (5, 0, 3)]
+        texCoord2f[] primvars:colorUV = [(0.125, 0.5)] (
+            interpolation = "faceVarying"
+        )
+        int[] primvars:colorUV:indices = [0, 0, 0, 0, 0, 0, 0, 0]
+        rel material:binding = </Scene/Coated>
+        uniform token subdivisionScheme = "none"
+        uniform token subsetFamily:materialBind:familyType = "nonOverlapping"
+
+        def GeomSubset "Red" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token elementType = "face"
+            uniform token familyName = "materialBind"
+            int[] indices = [1]
+            rel material:binding = </Scene/Red>
+        }
+    }
+
+    def Material "Coated"
+    {
+        token outputs:surface.connect = </Scene/Coated/Surface.outputs:surface>
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </Scene/Coated/Texture.outputs:rgb>
+            float inputs:metallic = 0.8
+            float inputs:roughness = 0.375
+            float inputs:ior = 1.6
+            token outputs:surface
+        }
+        def Shader "Texture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./palette-nippon.png@
+            token inputs:sourceColorSpace = "sRGB"
+            float2 inputs:st.connect = </Scene/Coated/Reader.outputs:result>
+            float3 outputs:rgb
+        }
+        def Shader "Reader"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "colorUV"
+            float2 outputs:result
+        }
+    }
+
+    def Material "Red"
+    {
+        token outputs:mtlx:surface.connect = </Scene/Red/Surface.outputs:out>
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (1, 0, 0)
+            float inputs:specular_roughness = 0.75
+            token outputs:out
+        }
+    }
+}
