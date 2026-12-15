@@ -6138,6 +6138,18 @@ int physicsFriction(lua_State *s) {
 	return physicsSetting(s, PropPhysicsFriction, &SceneGraphNode::physicsFriction, 0.0, 1.0);
 }
 
+int physicsCollisionGroup(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s);
+	if (!lua_isnoneornil(s, 2)) {
+		const int group = checkedInt(s, 2, 0, UINT16_MAX);
+		if (group != node.physicsCollisionGroup()) {
+			setNodePropertyValue(s, node, PropPhysicsCollisionGroup, core::string::toString(group));
+		}
+	}
+	lua_pushinteger(s, node.physicsCollisionGroup());
+	return 1;
+}
+
 int applyImpulse(lua_State *s) {
 	const SceneGraphNode &node = getModelNode(s);
 	math::Vec3f impulse;
@@ -6704,6 +6716,19 @@ int physicsFriction_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsCollisionGroup_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsCollisionGroup",
+		"summary": "Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide.",
+		"parameters": [
+			{"name": "group", "type": "integer", "description": "Optional group ID in [0, 65535]. Zero allows collisions with all groups."}
+		],
+		"returns": [
+			{"type": "integer", "description": "Current collision group."}
+		]})");
+	return 1;
+}
+
 int resetPhysicsBody_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "resetPhysicsBody",
@@ -7072,6 +7097,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"physicsMass", physicsMass, physicsMass_jsonhelp},
 		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},
 		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
+		{"physicsCollisionGroup", physicsCollisionGroup, physicsCollisionGroup_jsonhelp},
 		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};

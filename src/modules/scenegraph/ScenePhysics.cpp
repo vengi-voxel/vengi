@@ -30,7 +30,12 @@ struct StaticCollider {
 	CollisionNode collision;
 	math::AABB<float> bounds;
 	int ownerId;
+	uint16_t group;
 };
+
+bool groupsCanCollide(uint16_t first, uint16_t second) {
+	return first == 0 || first != second;
+}
 
 math::AABB<float> worldBounds(const voxel::Region &region, const math::Mat4f &matrix) {
 	const math::AABB<float> local = toAABB(region);
@@ -311,13 +316,14 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		collider.physicsRevision = cached->value.revision;
 		staticIndex.put(model.id(), staticColliders.size());
 		staticColliders.push_back({collider, worldBounds(volume->region(), modelToWorld),
-								   owner ? owner->id() : InvalidNodeId});
+								   owner ? owner->id() : InvalidNodeId, model.physicsCollisionGroup()});
 	}
 
 	struct PendingBody {
 		int id;
 		KinematicBody body;
 		float radius;
+		uint16_t group;
 	};
 	using Cell = core::DynamicArray<size_t, 4>;
 	core::DynamicArray<PendingBody> next;
@@ -327,15 +333,17 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		const SceneGraphNode &model = _graph.node(entry->key);
 		const size_t index = next.size();
 		const float radius = math::length(entry->value.halfExtents);
-		next.push_back({entry->key, entry->value, radius});
+		const uint16_t group = model.physicsCollisionGroup();
+		next.push_back({entry->key, entry->value, radius, group});
 		KinematicBody &body = next.back().body;
 		if (body.sleeping) {
 			const auto support = staticIndex.find(body.supportId);
 			if (support == staticIndex.end()) {
 				body.wake();
 			} else {
-				const CollisionNode &collider = staticColliders[support->value].collision;
-				if (collider.physicsRevision != body.supportRevision ||
+				const StaticCollider &supportCollider = staticColliders[support->value];
+				const CollisionNode &collider = supportCollider.collision;
+				if (!groupsCanCollide(group, supportCollider.group) || collider.physicsRevision != body.supportRevision ||
 					!collider.containsPoint(body.supportVoxel) ||
 					!voxel::isBlocked(collider.volume->voxel(body.supportVoxel).getMaterial())) {
 					body.wake();
@@ -380,7 +388,8 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		}
 		remainingWork -= visits;
 		for (const StaticCollider &collider : staticColliders) {
-			if (collider.ownerId != pending.id && overlapsHorizontally(collider.bounds, mins, maxs)) {
+			if (collider.ownerId != pending.id && groupsCanCollide(pending.group, collider.group) &&
+				overlapsHorizontally(collider.bounds, mins, maxs)) {
 				nearbyStatic.push_back(collider.collision);
 			}
 		}
@@ -396,9 +405,10 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 			}
 			remainingWork -= cell.size();
 			for (size_t idx : cell) {
-				KinematicBody &other = next[idx].body;
-				if (&body != &other && overlapsHorizontally(other.bounds(), mins, maxs)) {
-					nearbyBodies.push_back(&other);
+				PendingBody &other = next[idx];
+				if (&pending != &other && groupsCanCollide(pending.group, other.group) &&
+					overlapsHorizontally(other.body.bounds(), mins, maxs)) {
+					nearbyBodies.push_back(&other.body);
 				}
 			}
 			return true;

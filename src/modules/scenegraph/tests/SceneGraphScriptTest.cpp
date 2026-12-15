@@ -410,6 +410,8 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(body:physicsBodyType() == "kinematic")
 			assert(body:physicsMass(2) == 2)
 			assert(body:physicsMass() == 2)
+			assert(body:physicsCollisionGroup(65535) == 65535)
+			assert(body:physicsCollisionGroup() == 65535)
 			body:applyImpulse(24, 0, 0)
 		end
 		function tick(dt, now)

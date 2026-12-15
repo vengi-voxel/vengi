@@ -141,6 +141,26 @@ TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
 	EXPECT_NEAR(0.0f, second->velocity.x, 0.01f);
 
 	graph.physics().setEnabled(false);
+	graph.node(moverId).setProperty(PropPhysicsCollisionGroup, "11");
+	collider.setProperty(PropPhysicsCollisionGroup, "11");
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	ASSERT_TRUE(graph.physics().applyImpulse(moverId, impulse));
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	EXPECT_GT(graph.physics().body(moverId)->position.x, 2.0f);
+	EXPECT_FLOAT_EQ(0.0f, graph.physics().body(obstacleId)->velocity.x);
+
+	graph.physics().setEnabled(false);
+	collider.setPhysicsBodyType(PhysicsBodyType::Static);
+	collider.setProperty(PropPhysicsCollisionGroup, "0");
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	ASSERT_TRUE(graph.physics().applyImpulse(moverId, impulse));
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	EXPECT_LT(graph.physics().body(moverId)->position.x, 2.0f);
+
+	graph.physics().setEnabled(false);
+	collider.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	collider.transform().setLocalTranslation(math::Vec3f(2.0f, 0.1f, 0.65f));
 	collider.setProperty(PropPhysicsBounciness, 1.0f);
 	graph.node(moverId).setProperty(PropPhysicsBounciness, 1.0f);
@@ -196,6 +216,18 @@ TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 	EXPECT_FALSE(body->sleeping);
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	EXPECT_GT(body->position.y, resting.y);
+	for (int step = 0; step < 60; ++step) {
+		ASSERT_TRUE(runtime.tick(graph, Step));
+	}
+	ASSERT_TRUE(body->sleeping);
+	graph.node(id).setProperty(PropPhysicsCollisionGroup, "3");
+	graph.node(floorId).setProperty(PropPhysicsCollisionGroup, "3");
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	EXPECT_FALSE(body->sleeping);
+	EXPECT_LT(body->position.y, resting.y);
+
+	graph.node(floorId).setProperty(PropPhysicsCollisionGroup, "0");
+	ASSERT_TRUE(graph.physics().resetBody(id, math::Vec3f(0.5f, 1.02f, 0.5f)));
 	for (int step = 0; step < 60; ++step) {
 		ASSERT_TRUE(runtime.tick(graph, Step));
 	}

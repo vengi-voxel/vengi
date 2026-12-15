@@ -258,6 +258,7 @@ public:
 	float physicsFriction() const;
 	float physicsMass() const;
 	float physicsBounciness() const;
+	uint16_t physicsCollisionGroup() const;
 	/**
 	 * @brief Per-node render opacity multiplier in 0..1.
 	 * Values below 1 fade the whole node (see-through) without changing voxels.

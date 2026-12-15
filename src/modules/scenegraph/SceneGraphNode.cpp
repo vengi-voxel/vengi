@@ -643,6 +643,17 @@ float SceneGraphNode::physicsBounciness() const {
 	return physicsProperty(*this, PropPhysicsBounciness, 0.0, 1.0, 0.0f);
 }
 
+uint16_t SceneGraphNode::physicsCollisionGroup() const {
+	double value;
+	if (core::string::parseDouble(property(PropPhysicsCollisionGroup), value) && value >= 0.0 && value <= UINT16_MAX) {
+		const uint16_t group = (uint16_t)value;
+		if (group == value) {
+			return group;
+		}
+	}
+	return 0;
+}
+
 core::String SceneGraphNode::property(const core::String &key) const {
 	core::String value;
 	_properties.get(key, value);

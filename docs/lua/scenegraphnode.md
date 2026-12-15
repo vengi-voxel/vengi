@@ -36,6 +36,7 @@
 | `parentId()` | Get the numeric ID of the parent node. |
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsCollisionGroup(group)` | Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
@@ -427,6 +428,22 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 | Type | Description |
 | ---- | ----------- |
 | `number` | Current bounciness. |
+
+### physicsCollisionGroup
+
+Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `group` | `integer` | Optional group ID in [0, 65535]. Zero allows collisions with all groups. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Current collision group. |
 
 ### physicsFriction
 
