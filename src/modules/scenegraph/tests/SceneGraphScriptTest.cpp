@@ -86,6 +86,15 @@ TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	EXPECT_TRUE(sceneGraph.script().empty());
 }
 
+TEST_F(SceneGraphScriptTest, testColorBounds) {
+	SceneGraph graph;
+	addModelNode(graph);
+	ASSERT_TRUE(graph.setScript("function tick() g_scenegraph.get():palette():setColor(256,0,0,0) end"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
+	EXPECT_TRUE(graph.scriptError().contains("out of range"));
+}
+
 TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);

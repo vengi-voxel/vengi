@@ -644,17 +644,17 @@ static int luaVoxel_genland(lua_State *s) {
 
 	const palette::Palette &palette = currentNode.palette();
 	if (lua_gettop(s) >= 23) {
-		if (lua_isnumber(s, 23)) {
-			settings.ground = palette.color((int)luaL_checkinteger(s, 23));
+		if (!lua_isnoneornil(s, 23)) {
+			settings.ground = palette.color(luaVoxel_checkColor(s, 23));
 		}
-		if (lua_isnumber(s, 24)) {
-			settings.grass = palette.color((int)luaL_checkinteger(s, 24));
+		if (!lua_isnoneornil(s, 24)) {
+			settings.grass = palette.color(luaVoxel_checkColor(s, 24));
 		}
-		if (lua_isnumber(s, 25)) {
-			settings.grass2 = palette.color((int)luaL_checkinteger(s, 25));
+		if (!lua_isnoneornil(s, 25)) {
+			settings.grass2 = palette.color(luaVoxel_checkColor(s, 25));
 		}
-		if (lua_isnumber(s, 26)) {
-			settings.water = palette.color((int)luaL_checkinteger(s, 26));
+		if (!lua_isnoneornil(s, 26)) {
+			settings.water = palette.color(luaVoxel_checkColor(s, 26));
 		}
 	}
 
@@ -712,7 +712,7 @@ static int luaVoxel_sculpt_grow(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const float strength = (float)luaL_optnumber(s, 2, 0.5);
 	const int iterations = (int)luaL_optinteger(s, 3, 1);
-	const int color = (int)luaL_optinteger(s, 4, 1);
+	const int color = lua_isnoneornil(s, 4) ? 1 : luaVoxel_checkColor(s, 4);
 	const voxel::Voxel fillVoxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	const int changed =
 		voxelutil::sculptGrow(*volume->volume(), volume->volume()->region(), strength, iterations, fillVoxel);
@@ -767,7 +767,7 @@ static int luaVoxel_sculpt_smoothadditive(lua_State *s) {
 	const voxel::FaceNames face = luaVoxel_getFace(s, 2);
 	const int heightThreshold = (int)luaL_optinteger(s, 3, 1);
 	const int iterations = (int)luaL_optinteger(s, 4, 1);
-	const int color = (int)luaL_optinteger(s, 5, 1);
+	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5);
 	const voxel::Voxel fillVoxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	const int changed = voxelutil::sculptSmoothAdditive(*volume->volume(), volume->volume()->region(), face,
 														heightThreshold, iterations, fillVoxel);
@@ -824,7 +824,7 @@ static int luaVoxel_sculpt_smootherode_jsonhelp(lua_State *s) {
 
 static int luaVoxel_sculpt_bridgegap(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int color = (int)luaL_optinteger(s, 2, 1);
+	const int color = lua_isnoneornil(s, 2) ? 1 : luaVoxel_checkColor(s, 2);
 	const voxel::Voxel fillVoxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	const int changed = voxelutil::sculptBridgeGap(*volume->volume(), volume->volume()->region(), fillVoxel);
 	lua_pushinteger(s, changed);
@@ -948,7 +948,7 @@ static int luaVoxel_sculpt_smoothgaussian(lua_State *s) {
 	const int kernelSize = (int)luaL_optinteger(s, 3, 1);
 	const float sigma = (float)luaL_optnumber(s, 4, 1.0);
 	const int iterations = (int)luaL_optinteger(s, 5, 1);
-	const int color = (int)luaL_optinteger(s, 6, 1);
+	const int color = lua_isnoneornil(s, 6) ? 1 : luaVoxel_checkColor(s, 6);
 	const voxel::Voxel fillVoxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	const int changed = voxelutil::sculptSmoothGaussian(*volume->volume(), volume->volume()->region(), face,
 														kernelSize, sigma, iterations, fillVoxel);
@@ -989,7 +989,7 @@ static int luaVoxel_sculpt_smoothwall(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
 	const voxel::FaceNames face = luaVoxel_getFace(s, 2);
 	const int iterations = (int)luaL_optinteger(s, 3, 1);
-	const int color = (int)luaL_optinteger(s, 4, 1);
+	const int color = lua_isnoneornil(s, 4) ? 1 : luaVoxel_checkColor(s, 4);
 	const int removeAboveDepth = (int)luaL_optinteger(s, 5, 0);
 	const char *interpStr = luaL_optstring(s, 6, "inversedistance");
 	const voxelutil::SmoothWallInterp interp = luaVoxel_parseSmoothWallInterp(interpStr);
@@ -1068,7 +1068,7 @@ static int luaVoxel_voxelfont_render(lua_State *s) {
 	const int z = (int)luaL_checkinteger(s, 6);
 	const int size = (int)luaL_optinteger(s, 7, 16);
 	const int thickness = (int)luaL_optinteger(s, 8, 1);
-	const int color = (int)luaL_optinteger(s, 9, 0);
+	const int color = lua_isnoneornil(s, 9) ? 0 : luaVoxel_checkColor(s, 9);
 	const int spacing = (int)luaL_optinteger(s, 10, 0);
 	const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 	math::Vec3i pos(x, y, z);
@@ -2077,7 +2077,7 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 						minValue = -1; // empty voxel is lua bindings
 					}
 					if (!maxSet) {
-						maxValue = palette::PaletteMaxColors;
+						maxValue = palette::PaletteMaxColors - 1;
 					}
 					if (!defaultSet) {
 						defaultValue = "1";
@@ -2108,6 +2108,9 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 
 		if (type == LUAParameterType::Max) {
 			return invalidParameter(lua, preTop, i + 1, name, "type");
+		}
+		if (type == LUAParameterType::ColorIndex && (minValue < -1 || maxValue >= palette::PaletteMaxColors)) {
+			return invalidParameter(lua, preTop, i + 1, name, "color index range");
 		}
 		if (minValue > maxValue) {
 			return invalidParameter(lua, preTop, i + 1, name, "min/max range");

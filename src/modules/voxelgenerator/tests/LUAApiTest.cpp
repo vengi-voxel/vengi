@@ -327,6 +327,27 @@ TEST_F(LUAApiTest, testNoiseCoordinates) {
 	)", expected));
 }
 
+TEST_F(LUAApiTest, testColorBounds) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local p, v = node:palette(), node:volume()
+			p:setColor(255, 255, 0, 0, 255)
+			v:setVoxel(0, 0, 0, 255)
+			assert(v:voxel(0, 0, 0) == 255)
+			assert(not pcall(v.setVoxel, v, 0, 0, 0, 256))
+			assert(not pcall(v.setVoxel, v, 0, 0, 0, -2))
+			assert(not pcall(p.setColor, p, 0, -1, 0, 0))
+			assert(not pcall(p.setColor, p, 0, 0, 0, 0, 256))
+			assert(not pcall(p.rgba, p, 256))
+			v:setVoxel(0, 0, 0, -1)
+			assert(v:voxel(0, 0, 0) == -1)
+			local args = {[23]=256}
+			assert(not pcall(g_algorithm.genland, table.unpack(args, 1, 23)))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

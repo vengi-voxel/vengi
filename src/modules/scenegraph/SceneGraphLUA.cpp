@@ -453,8 +453,12 @@ voxel::Voxel luaVoxel_createVoxel(const LuaRawVolumeWrapper *volume, int color, 
 	return voxel::createVoxel(voxel::VoxelType::Generic, (uint8_t)color, (uint8_t)normalIdx);
 }
 
+int luaVoxel_checkColor(lua_State *s, int index, int minimum) {
+	return checkedInt(s, index, minimum, palette::PaletteMaxColors - 1);
+}
+
 voxel::Voxel luaVoxel_getVoxel(lua_State *s, int index, int defaultColor) {
-	const int color = (int)luaL_optinteger(s, index, defaultColor);
+	const int color = lua_isnoneornil(s, index) ? defaultColor : luaVoxel_checkColor(s, index, -1);
 	return luaVoxel_createVoxel(nullptr, color);
 }
 
@@ -560,8 +564,8 @@ static int luaVoxel_volumewrapper_setvoxel(lua_State *s) {
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const int color = (int)luaL_optinteger(s, 5, 1);
-	const int normalIdx = (int)luaL_optinteger(s, 6, NO_NORMAL);
+	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5, -1);
+	const int normalIdx = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
 	const voxel::Voxel voxel = luaVoxel_createVoxel(volume, color, normalIdx);
 	const bool insideRegion = volume->setVoxel(x, y, z, voxel);
 	lua_pushboolean(s, insideRegion ? 1 : 0);
@@ -573,7 +577,7 @@ static int luaVoxel_volumewrapper_setnormal(lua_State *s) {
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const int normalIdx = (int)luaL_checkinteger(s, 5);
+	const int normalIdx = checkedInt(s, 5, 0, UINT8_MAX);
 	voxel::Voxel voxel = volume->voxel(x, y, z);
 	if (voxel::isAir(voxel.getMaterial())) {
 		lua_pushboolean(s, 0);
@@ -1252,7 +1256,7 @@ static int luaVoxel_sparsevolume_setvoxel(lua_State *s) {
 	const int x = (int)luaL_checkinteger(s, 2);
 	const int y = (int)luaL_checkinteger(s, 3);
 	const int z = (int)luaL_checkinteger(s, 4);
-	const int color = (int)luaL_optinteger(s, 5, 1);
+	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5, -1);
 	voxel::Voxel v;
 	if (color == -1) {
 		v = voxel::createVoxel(voxel::VoxelType::Air, 0);
@@ -1456,7 +1460,7 @@ static int luaVoxel_palette_load(lua_State *s) {
 
 static int luaVoxel_palette_rgba(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t color = luaL_checkinteger(s, 2);
+	const int color = luaVoxel_checkColor(s, 2);
 	const color::RGBA rgba = palette->color(color);
 	lua_pushinteger(s, rgba.r);
 	lua_pushinteger(s, rgba.g);
@@ -1467,25 +1471,25 @@ static int luaVoxel_palette_rgba(lua_State *s) {
 
 static int luaVoxel_palette_color(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t color = luaL_checkinteger(s, 2);
+	const int color = luaVoxel_checkColor(s, 2);
 	const math::Vec4f &rgba = color::fromRGBA(palette->color(color));
 	return clua_push(s, rgba);
 }
 
 static int luaVoxel_palette_setcolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t color = luaL_checkinteger(s, 2);
-	const uint8_t r = luaL_checkinteger(s, 3);
-	const uint8_t g = luaL_checkinteger(s, 4);
-	const uint8_t b = luaL_checkinteger(s, 5);
-	const uint8_t a = luaL_optinteger(s, 6, 255);
+	const int color = luaVoxel_checkColor(s, 2);
+	const int r = checkedInt(s, 3, 0, UINT8_MAX);
+	const int g = checkedInt(s, 4, 0, UINT8_MAX);
+	const int b = checkedInt(s, 5, 0, UINT8_MAX);
+	const int a = lua_isnoneornil(s, 6) ? 255 : checkedInt(s, 6, 0, UINT8_MAX);
 	palette->setColor(color, color::RGBA(r, g, b, a));
 	return 0;
 }
 
 static int luaVoxel_palette_setmaterialproperty(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	const char *name = luaL_checkstring(s, 3);
 	const float value = (float)luaL_checknumber(s, 4);
 	palette->setMaterialProperty(idx, name, value);
@@ -1494,7 +1498,7 @@ static int luaVoxel_palette_setmaterialproperty(lua_State *s) {
 
 static int luaVoxel_palette_setmaterialtype(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	palette::MaterialType type = palette::MaterialType::Diffuse;
 	if (lua_type(s, 3) == LUA_TNUMBER) {
 		const int v = (int)luaL_checkinteger(s, 3);
@@ -1514,14 +1518,14 @@ static int luaVoxel_palette_setmaterialtype(lua_State *s) {
 
 static int luaVoxel_palette_materialtype(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	lua_pushstring(s, palette::MaterialTypeName(palette->material(idx).type));
 	return 1;
 }
 
 static int luaVoxel_palette_materialproperty(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	const char *name = luaL_checkstring(s, 3);
 	const float value = palette->materialProperty(idx, name);
 	lua_pushnumber(s, value);
@@ -1530,8 +1534,8 @@ static int luaVoxel_palette_materialproperty(lua_State *s) {
 
 static int luaVoxel_palette_delta_e(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
-	const uint8_t idx2 = luaL_checkinteger(s, 3);
+	const int idx = luaVoxel_checkColor(s, 2);
+	const int idx2 = luaVoxel_checkColor(s, 3);
 	float distance = 0.0f;
 	if (idx != idx2) {
 		const color::RGBA c1 = palette->color(idx);
@@ -1544,7 +1548,7 @@ static int luaVoxel_palette_delta_e(lua_State *s) {
 
 static int luaVoxel_palette_color_to_string(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	const core::String c = color::print(palette->color(idx));
 	lua_pushstring(s, c.c_str());
 	return 1;
@@ -1608,19 +1612,19 @@ static int luaVoxel_palette_similar(lua_State *s) {
 
 static int luaVoxel_palette_hascolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t r = luaL_checkinteger(s, 2);
-	const uint8_t g = luaL_checkinteger(s, 3);
-	const uint8_t b = luaL_checkinteger(s, 4);
+	const int r = checkedInt(s, 2, 0, UINT8_MAX);
+	const int g = checkedInt(s, 3, 0, UINT8_MAX);
+	const int b = checkedInt(s, 4, 0, UINT8_MAX);
 	lua_pushboolean(s, palette->hasColor(color::RGBA(r, g, b, 255)));
 	return 1;
 }
 
 static int luaVoxel_palette_tryadd(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t r = luaL_checkinteger(s, 2);
-	const uint8_t g = luaL_checkinteger(s, 3);
-	const uint8_t b = luaL_checkinteger(s, 4);
-	const uint8_t a = luaL_optinteger(s, 5, 255);
+	const int r = checkedInt(s, 2, 0, UINT8_MAX);
+	const int g = checkedInt(s, 3, 0, UINT8_MAX);
+	const int b = checkedInt(s, 4, 0, UINT8_MAX);
+	const int a = lua_isnoneornil(s, 5) ? 255 : checkedInt(s, 5, 0, UINT8_MAX);
 	const bool skipSimilar = clua_optboolean(s, 6, true);
 	uint8_t index = 0;
 	const bool added = palette->tryAdd(color::RGBA(r, g, b, a), skipSimilar, &index);
@@ -1631,14 +1635,14 @@ static int luaVoxel_palette_tryadd(lua_State *s) {
 
 static int luaVoxel_palette_removecolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	lua_pushboolean(s, palette->removeColor(idx));
 	return 1;
 }
 
 static int luaVoxel_palette_duplicatecolor(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	lua_pushinteger(s, palette->duplicateColor(idx));
 	return 1;
 }
@@ -1651,14 +1655,14 @@ static int luaVoxel_palette_hasfreeslot(lua_State *s) {
 
 static int luaVoxel_palette_hasalpha(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	lua_pushboolean(s, palette->hasAlpha(idx));
 	return 1;
 }
 
 static int luaVoxel_palette_hasemit(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	lua_pushboolean(s, palette->hasEmit(idx));
 	return 1;
 }
@@ -1692,28 +1696,28 @@ static int luaVoxel_palette_changedarker(lua_State *s) {
 
 static int luaVoxel_palette_changewarmer(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t value = luaL_optinteger(s, 2, 10);
+	const int value = lua_isnoneornil(s, 2) ? 10 : checkedInt(s, 2, 0, UINT8_MAX);
 	palette->changeWarmer(value);
 	return 0;
 }
 
 static int luaVoxel_palette_changecolder(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t value = luaL_optinteger(s, 2, 10);
+	const int value = lua_isnoneornil(s, 2) ? 10 : checkedInt(s, 2, 0, UINT8_MAX);
 	palette->changeColder(value);
 	return 0;
 }
 
 static int luaVoxel_palette_reduce(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t targetColors = luaL_checkinteger(s, 2);
+	const int targetColors = checkedInt(s, 2, 0, UINT8_MAX);
 	palette->reduce(targetColors);
 	return 0;
 }
 
 static int luaVoxel_palette_colorname(lua_State *s) {
 	const palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	const core::String &name = palette->colorName(idx);
 	lua_pushstring(s, name.c_str());
 	return 1;
@@ -1721,7 +1725,7 @@ static int luaVoxel_palette_colorname(lua_State *s) {
 
 static int luaVoxel_palette_setcolorname(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = luaVoxel_checkColor(s, 2);
 	const char *name = luaL_checkstring(s, 3);
 	palette->setColorName(idx, name);
 	return 0;
@@ -1762,16 +1766,16 @@ static int luaVoxel_palette_save(lua_State *s) {
 
 static int luaVoxel_palette_exchange(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t idx1 = luaL_checkinteger(s, 2);
-	const uint8_t idx2 = luaL_checkinteger(s, 3);
+	const int idx1 = luaVoxel_checkColor(s, 2);
+	const int idx2 = luaVoxel_checkColor(s, 3);
 	palette->exchange(idx1, idx2);
 	return 0;
 }
 
 static int luaVoxel_palette_copy(lua_State *s) {
 	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	const uint8_t from = luaL_checkinteger(s, 2);
-	const uint8_t to = luaL_checkinteger(s, 3);
+	const int from = luaVoxel_checkColor(s, 2);
+	const int to = luaVoxel_checkColor(s, 3);
 	palette->copy(from, to);
 	return 0;
 }
@@ -1816,14 +1820,14 @@ static int luaVoxel_normalpalette_size(lua_State *s) {
 
 static int luaVoxel_normalpalette_normal(lua_State *s) {
 	const palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = checkedInt(s, 2, 0, palette::NormalPaletteMaxNormals - 1);
 	const math::Vec3f n = pal->normal3f(idx);
 	return clua_push(s, n);
 }
 
 static int luaVoxel_normalpalette_setnormal(lua_State *s) {
 	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
-	const uint8_t idx = luaL_checkinteger(s, 2);
+	const int idx = checkedInt(s, 2, 0, palette::NormalPaletteMaxNormals - 1);
 	const math::Vec3f &n = luaVoxel_getvec<math::Vec3f>(s, 3);
 	pal->setNormal(idx, n);
 	return 0;
@@ -6243,7 +6247,7 @@ int volumeVoxel(lua_State *s) {
 int setVolumeVoxel(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s, luaVoxel_metascenescriptvolume());
 	const math::Vec3i pos = position(s);
-	const int color = lua_isnoneornil(s, 5) ? 1 : checkedInt(s, 5, -1, palette::PaletteMaxColors - 1);
+	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5, -1);
 	const int normal = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
 	voxel::RawVolume &volume = *node.volume();
 	const voxel::Voxel voxel = color < 0 ? voxel::Voxel() : voxel::createVoxel(node.palette(), color, normal);
@@ -6271,7 +6275,7 @@ int setVolumeVoxel(lua_State *s) {
 
 int paletteRGBA(lua_State *s) {
 	const auto &palette = getModelNode(s, luaVoxel_metascenescriptpalette()).palette();
-	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
+	const int index = luaVoxel_checkColor(s, 2);
 	const color::RGBA color = palette.color(index);
 	lua_pushinteger(s, color.r);
 	lua_pushinteger(s, color.g);
@@ -6282,7 +6286,7 @@ int paletteRGBA(lua_State *s) {
 
 int setPaletteColor(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s, luaVoxel_metascenescriptpalette());
-	const int index = checkedInt(s, 2, 0, palette::PaletteMaxColors - 1);
+	const int index = luaVoxel_checkColor(s, 2);
 	const int r = checkedInt(s, 3, 0, 255);
 	const int g = checkedInt(s, 4, 0, 255);
 	const int b = checkedInt(s, 5, 0, 255);

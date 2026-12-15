@@ -165,6 +165,7 @@ int luaVoxel_pushnormalpalette(lua_State *s, palette::NormalPalette *palette);
 voxel::FaceNames luaVoxel_getFace(lua_State *s, int index);
 math::Axis luaVoxel_getAxis(lua_State *s, int index);
 voxel::Voxel luaVoxel_createVoxel(const LuaRawVolumeWrapper *volume, int color, int normalIdx = NO_NORMAL);
+int luaVoxel_checkColor(lua_State *s, int index, int minimum = 0);
 voxel::Voxel luaVoxel_getVoxel(lua_State *s, int index, int defaultColor = 1);
 
 int luaVoxel_pushkeyframe(lua_State *s, SceneGraphNode &node, KeyFrameIndex keyFrameIdx);
