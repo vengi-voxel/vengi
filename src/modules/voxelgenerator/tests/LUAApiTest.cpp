@@ -234,6 +234,22 @@ TEST_F(LUAApiTest, testSingleScriptLoad) {
 	)");
 }
 
+TEST_F(LUAApiTest, testArgumentStackRollback) {
+	lua::LUA state;
+	palette::Palette palette;
+	core::DynamicArray<LUAParameterDescription> params;
+	params.emplace_back("count", "", "2", "", 0, 10, LUAParameterType::Integer);
+	params.emplace_back("color", "", "invalid", "", 0, 0, LUAParameterType::HexColor);
+	lua_pushinteger(state, 42);
+	const int base = lua_gettop(state);
+	for (int i = 0; i < 3; ++i) {
+		EXPECT_FALSE(luaVoxel_pushargs(state, {}, params, palette));
+		ASSERT_EQ(base, lua_gettop(state));
+		EXPECT_EQ(42, lua_tointeger(state, -1));
+	}
+	lua_pop(state, 1);
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
@@ -322,9 +338,11 @@ TEST_F(LUAApiTest, testYield) {
 		function main(node, region, color)
 			for i = 1, 5 do
 				g_log.debug("Lua: Running step " .. i)
-				coroutine.yield()
+				assert(select("#", coroutine.yield(i, "ignored")) == 0)
 			end
+			return 1, 2
 		end
+		return "chunk result"
 	)";
 
 	scenegraph::SceneGraph sceneGraph;

@@ -1912,6 +1912,9 @@ ScriptState LUAApi::update(double nowSeconds) {
 		int nres = 0;
 		const int error = lua_resume(_lua, nullptr, _nargs, &nres);
 		_nargs = 0;
+		if (error == LUA_YIELD || error == LUA_OK) {
+			lua_pop(_lua, nres);
+		}
 		if (error == LUA_OK) {
 			return resetScript() ? ScriptState::Finished : ScriptState::Error;
 		} else if (error != LUA_YIELD) {
@@ -2173,6 +2176,7 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 }
 
 bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& args, const core::DynamicArray<LUAParameterDescription>& argsInfo, const palette::Palette &palette) {
+	const int base = lua_gettop(s);
 	if (!lua_checkstack(s, (int)argsInfo.size())) {
 		Log::error("Failed to grow lua stack for %i arguments", (int)argsInfo.size());
 		return false;
@@ -2211,6 +2215,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 		case LUAParameterType::HexColor: {
 			uint8_t r, g, b, a;
 			if (core::string::parseHex(arg.c_str(), r, g, b, a) < 0) {
+				lua_settop(s, base);
 				Log::error("Invalid hex color value: %s", arg.c_str());
 				return false;
 			}
@@ -2220,6 +2225,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 			break;
 		}
 		case LUAParameterType::Max:
+			lua_settop(s, base);
 			Log::error("Invalid argument type");
 			return false;
 		}
