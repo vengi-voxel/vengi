@@ -95,6 +95,7 @@ private:
 
 	core::String _currentNodeName;
 	core::String _imguiWindowTitle;
+	ImGuiID _editorDockSpace = 0;
 	core::String _cachedLastOpenedForTitle;
 
 	ModelNodeSettings _modelNodeSettings;
@@ -223,7 +224,7 @@ public:
 	void update(double nowSeconds);
 	bool startPlay(bool approveScript = false);
 	void stopPlay();
-	bool updateGameView();
+	bool updateGameView(bool stopRequested);
 	QuitDisallowReason allowToQuit();
 	Viewport *hoveredViewport();
 	Viewport *viewportAt(const math::Vec2f &position);

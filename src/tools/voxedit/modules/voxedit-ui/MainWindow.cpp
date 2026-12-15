@@ -1222,7 +1222,13 @@ void MainWindow::stopPlay() {
 	_sceneMgr->stopPlay();
 }
 
-bool MainWindow::updateGameView() {
+bool MainWindow::updateGameView(bool stopRequested) {
+	if (_editorDockSpace != 0) {
+		ImGui::DockSpace(_editorDockSpace, ImVec2(), ImGuiDockNodeFlags_KeepAliveOnly);
+	}
+	if (stopRequested) {
+		return true;
+	}
 	return _gameViewport && _gameViewport->updateGame([this]() {
 		ImGui::TextUnformatted(_("Game View"));
 		const bool stop = ImGui::Button(_("Stop"));
@@ -1289,7 +1295,8 @@ void MainWindow::update(double nowSeconds) {
 		}
 	}
 
-	ImGuiID dockIdMain = ImGui::GetID("DockSpace");
+	_editorDockSpace = ImGui::GetID("DockSpace");
+	ImGuiID dockIdMain = _editorDockSpace;
 
 	command::CommandExecutionListener &listener = _app->commandListener();
 	const bool resetDockLayout = _menuBar.update(_app, listener, _scriptPanel) || _requestResetDockLayout;
