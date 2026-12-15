@@ -361,78 +361,50 @@ static int luaVoxel_import_scene(lua_State *s) {
 	return 0;
 }
 
-static math::Vec2f to_vec2(lua_State*s, int &n) {
-	if (clua_isvec<math::Vec2f>(s, n)) {
-		return clua_tovec<math::Vec2f>(s, n);
+template<class V>
+static V noisePosition(lua_State *s, int &n) {
+	if (clua_isvec<V>(s, n)) {
+		return clua_tovec<V>(s, n++);
 	}
-	const float x = (float)lua_tonumber(s, n++);
-	const float y = (float)luaL_optnumber(s, n++, x);
-	return math::Vec2f(x, y);
+	V pos((float)luaL_checknumber(s, n++));
+	for (int axis = 1; axis < V::length(); ++axis) {
+		pos[axis] = (float)luaL_optnumber(s, n++, pos[axis - 1]);
+	}
+	return pos;
 }
 
-static math::Vec3f to_vec3(lua_State*s, int &n) {
-	if (clua_isvec<math::Vec3f>(s, n)) {
-		return clua_tovec<math::Vec3f>(s, n);
-	}
-	const float x = (float)lua_tonumber(s, n++);
-	const float y = (float)luaL_optnumber(s, n++, x);
-	const float z = (float)luaL_optnumber(s, n++, y);
-	return math::Vec3f(x, y, z);
-}
-
-static math::Vec4f to_vec4(lua_State*s, int &n) {
-	if (clua_isvec<math::Vec4f>(s, n)) {
-		return clua_tovec<math::Vec4f>(s, n);
-	}
-	const float x = (float)lua_tonumber(s, n++);
-	const float y = (float)luaL_optnumber(s, n++, x);
-	const float z = (float)luaL_optnumber(s, n++, y);
-	const float w = (float)luaL_optnumber(s, n++, z);
-	return math::Vec4f(x, y, z, w);
+static uint8_t noiseOctaves(lua_State *s, int index) {
+	const lua_Integer octaves = luaL_optinteger(s, index, 4);
+	luaL_argcheck(s, octaves >= 0 && octaves <= UINT8_MAX, index, "invalid octave count");
+	return (uint8_t)octaves;
 }
 
 static int luaVoxel_noise_simplex2(lua_State* s) {
 	int n = 1;
-	lua_pushnumber(s, noise::noise(to_vec2(s, n)));
+	lua_pushnumber(s, noise::noise(noisePosition<math::Vec2f>(s, n)));
 	return 1;
 }
 
 static int luaVoxel_noise_simplex3(lua_State* s) {
 	int n = 1;
-	lua_pushnumber(s, noise::noise(to_vec3(s, n)));
+	lua_pushnumber(s, noise::noise(noisePosition<math::Vec3f>(s, n)));
 	return 1;
 }
 
 static int luaVoxel_noise_simplex4(lua_State* s) {
 	int n = 1;
-	lua_pushnumber(s, noise::noise(to_vec4(s, n)));
+	lua_pushnumber(s, noise::noise(noisePosition<math::Vec4f>(s, n)));
 	return 1;
 }
 
-static int luaVoxel_noise_fBm2(lua_State* s) {
+template<class V>
+static int luaVoxel_noise_fBm(lua_State *s) {
 	int n = 1;
-	const uint8_t octaves = luaL_optinteger(s, n + 1, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 2, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 3, 0.5f);
-	lua_pushnumber(s, noise::fBm(to_vec2(s, n), octaves, lacunarity, gain));
-	return 1;
-}
-
-static int luaVoxel_noise_fBm3(lua_State* s) {
-	int n = 1;
-	const uint8_t octaves = luaL_optinteger(s, n + 1, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 2, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 3, 0.5f);
-	lua_pushnumber(s, noise::fBm(to_vec3(s, n), octaves, lacunarity, gain));
-	return 1;
-}
-
-static int luaVoxel_noise_fBm4(lua_State* s) {
-	int n = 1;
-	const uint8_t octaves = luaL_optinteger(s, n + 1, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 2, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 3, 0.5f);
-	lua_pushnumber(s, noise::fBm(to_vec4(s, n), octaves, lacunarity, gain));
+	const V pos = noisePosition<V>(s, n);
+	const uint8_t octaves = noiseOctaves(s, n++);
+	const float lacunarity = (float)luaL_optnumber(s, n++, 2.0f);
+	const float gain = (float)luaL_optnumber(s, n, 0.5f);
+	lua_pushnumber(s, noise::fBm(pos, octaves, lacunarity, gain));
 	return 1;
 }
 
@@ -443,10 +415,10 @@ static noise::Noise *luaVoxel_globalnoise(lua_State* s) {
 static int luaVoxel_noise_voronoi(lua_State* s) {
 	noise::Noise* noise = luaVoxel_globalnoise(s);
 	int n = 1;
-	const math::Vec3f v = to_vec3(s, n);
-	const float frequency = (float)luaL_optnumber(s, n + 1, 1.0f);
-	const int seed = (int)luaL_optinteger(s, n + 2, 0);
-	bool enableDistance = clua_optboolean(s, n + 3, true);
+	const math::Vec3f v = noisePosition<math::Vec3f>(s, n);
+	const float frequency = (float)luaL_optnumber(s, n++, 1.0f);
+	const int seed = (int)luaL_optinteger(s, n++, 0);
+	bool enableDistance = clua_optboolean(s, n, true);
 	lua_pushnumber(s, noise->voronoi(v, enableDistance, frequency, seed));
 	return 1;
 }
@@ -454,58 +426,37 @@ static int luaVoxel_noise_voronoi(lua_State* s) {
 static int luaVoxel_noise_swissturbulence(lua_State* s) {
 	noise::Noise* noise = luaVoxel_globalnoise(s);
 	int n = 1;
-	const math::Vec2f v = to_vec2(s, n);
-	const float offset = (float)luaL_optnumber(s, n + 1, 1.0f);
-	const uint8_t octaves = luaL_optinteger(s, n + 2, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 3, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 4, 0.6f);
-	const float warp = (float)luaL_optnumber(s, n + 5, 0.15f);
+	const math::Vec2f v = noisePosition<math::Vec2f>(s, n);
+	const float offset = (float)luaL_optnumber(s, n++, 1.0f);
+	const uint8_t octaves = noiseOctaves(s, n++);
+	const float lacunarity = (float)luaL_optnumber(s, n++, 2.0f);
+	const float gain = (float)luaL_optnumber(s, n++, 0.6f);
+	const float warp = (float)luaL_optnumber(s, n, 0.15f);
 	lua_pushnumber(s, noise->swissTurbulence(v, offset, octaves, lacunarity, gain, warp));
 	return 1;
 }
 
-static int luaVoxel_noise_ridgedMF2(lua_State* s) {
+template<class V>
+static int luaVoxel_noise_ridgedMF(lua_State *s) {
 	int n = 1;
-	const math::Vec2f v = to_vec2(s, n);
-	const float ridgeOffset = (float)luaL_optnumber(s, n + 1, 1.0f);
-	const uint8_t octaves = luaL_optinteger(s, n + 2, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 3, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 4, 0.5f);
-	lua_pushnumber(s, noise::ridgedMF(v, ridgeOffset, octaves, lacunarity, gain));
-	return 1;
-}
-
-static int luaVoxel_noise_ridgedMF3(lua_State* s) {
-	int n = 1;
-	const math::Vec3f v = to_vec3(s, n);
-	const float ridgeOffset = (float)luaL_optnumber(s, n + 1, 1.0f);
-	const uint8_t octaves = luaL_optinteger(s, n + 2, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 3, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 4, 0.5f);
-	lua_pushnumber(s, noise::ridgedMF(v, ridgeOffset, octaves, lacunarity, gain));
-	return 1;
-}
-
-static int luaVoxel_noise_ridgedMF4(lua_State* s) {
-	int n = 1;
-	const math::Vec4f v = to_vec4(s, n);
-	const float ridgeOffset = (float)luaL_optnumber(s, n + 1, 1.0f);
-	const uint8_t octaves = luaL_optinteger(s, n + 2, 4);
-	const float lacunarity = (float)luaL_optnumber(s, n + 3, 2.0f);
-	const float gain = (float)luaL_optnumber(s, n + 4, 0.5f);
-	lua_pushnumber(s, noise::ridgedMF(v, ridgeOffset, octaves, lacunarity, gain));
+	const V pos = noisePosition<V>(s, n);
+	const float ridgeOffset = (float)luaL_optnumber(s, n++, 1.0f);
+	const uint8_t octaves = noiseOctaves(s, n++);
+	const float lacunarity = (float)luaL_optnumber(s, n++, 2.0f);
+	const float gain = (float)luaL_optnumber(s, n, 0.5f);
+	lua_pushnumber(s, noise::ridgedMF(pos, ridgeOffset, octaves, lacunarity, gain));
 	return 1;
 }
 
 static int luaVoxel_noise_worley2(lua_State* s) {
 	int n = 1;
-	lua_pushnumber(s, noise::worleyNoise(to_vec2(s, n)));
+	lua_pushnumber(s, noise::worleyNoise(noisePosition<math::Vec2f>(s, n)));
 	return 1;
 }
 
 static int luaVoxel_noise_worley3(lua_State* s) {
 	int n = 1;
-	lua_pushnumber(s, noise::worleyNoise(to_vec3(s, n)));
+	lua_pushnumber(s, noise::worleyNoise(noisePosition<math::Vec3f>(s, n)));
 	return 1;
 }
 
@@ -1453,7 +1404,7 @@ static int luaVoxel_noise_fBm2_jsonhelp(lua_State* s) {
 		"name": "fBm2",
 		"summary": "Generate 2D fractal Brownian motion noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec2", "description": "The 2D position."},
+			{"name": "pos", "type": "vec2", "description": "Position as a vector or 2 separate coordinates."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
 			{"name": "gain", "type": "number", "description": "Gain (optional, default 0.5)."}
@@ -1470,7 +1421,7 @@ static int luaVoxel_noise_fBm3_jsonhelp(lua_State* s) {
 		"name": "fBm3",
 		"summary": "Generate 3D fractal Brownian motion noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec3", "description": "The 3D position."},
+			{"name": "pos", "type": "vec3", "description": "Position as a vector or 3 separate coordinates."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
 			{"name": "gain", "type": "number", "description": "Gain (optional, default 0.5)."}
@@ -1487,7 +1438,7 @@ static int luaVoxel_noise_fBm4_jsonhelp(lua_State* s) {
 		"name": "fBm4",
 		"summary": "Generate 4D fractal Brownian motion noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec4", "description": "The 4D position."},
+			{"name": "pos", "type": "vec4", "description": "Position as a vector or 4 separate coordinates."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
 			{"name": "gain", "type": "number", "description": "Gain (optional, default 0.5)."}
@@ -1504,7 +1455,7 @@ static int luaVoxel_noise_voronoi_jsonhelp(lua_State* s) {
 		"name": "voronoi",
 		"summary": "Generate Voronoi noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec3", "description": "The 3D position."},
+			{"name": "pos", "type": "vec3", "description": "Position as a vector or 3 separate coordinates."},
 			{"name": "frequency", "type": "number", "description": "Frequency (optional, default 1.0)."},
 			{"name": "seed", "type": "integer", "description": "Random seed (optional, default 0)."},
 			{"name": "enableDistance", "type": "boolean", "description": "Enable distance output (optional, default true)."}
@@ -1521,7 +1472,7 @@ static int luaVoxel_noise_swissturbulence_jsonhelp(lua_State* s) {
 		"name": "swissTurbulence",
 		"summary": "Generate Swiss turbulence noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec2", "description": "The 2D position."},
+			{"name": "pos", "type": "vec2", "description": "Position as a vector or 2 separate coordinates."},
 			{"name": "offset", "type": "number", "description": "Offset (optional, default 1.0)."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
@@ -1540,7 +1491,7 @@ static int luaVoxel_noise_ridgedMF2_jsonhelp(lua_State* s) {
 		"name": "ridgedMF2",
 		"summary": "Generate 2D ridged multi-fractal noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec2", "description": "The 2D position."},
+			{"name": "pos", "type": "vec2", "description": "Position as a vector or 2 separate coordinates."},
 			{"name": "ridgeOffset", "type": "number", "description": "Ridge offset (optional, default 1.0)."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
@@ -1558,7 +1509,7 @@ static int luaVoxel_noise_ridgedMF3_jsonhelp(lua_State* s) {
 		"name": "ridgedMF3",
 		"summary": "Generate 3D ridged multi-fractal noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec3", "description": "The 3D position."},
+			{"name": "pos", "type": "vec3", "description": "Position as a vector or 3 separate coordinates."},
 			{"name": "ridgeOffset", "type": "number", "description": "Ridge offset (optional, default 1.0)."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
@@ -1576,7 +1527,7 @@ static int luaVoxel_noise_ridgedMF4_jsonhelp(lua_State* s) {
 		"name": "ridgedMF4",
 		"summary": "Generate 4D ridged multi-fractal noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec4", "description": "The 4D position."},
+			{"name": "pos", "type": "vec4", "description": "Position as a vector or 4 separate coordinates."},
 			{"name": "ridgeOffset", "type": "number", "description": "Ridge offset (optional, default 1.0)."},
 			{"name": "octaves", "type": "integer", "description": "Number of octaves (optional, default 4)."},
 			{"name": "lacunarity", "type": "number", "description": "Lacunarity (optional, default 2.0)."},
@@ -1594,7 +1545,7 @@ static int luaVoxel_noise_worley2_jsonhelp(lua_State* s) {
 		"name": "worley2",
 		"summary": "Generate 2D Worley (cellular) noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec2", "description": "The 2D position."}
+			{"name": "pos", "type": "vec2", "description": "Position as a vector or 2 separate coordinates."}
 		],
 		"returns": [
 			{"type": "number", "description": "Worley noise value."}
@@ -1608,7 +1559,7 @@ static int luaVoxel_noise_worley3_jsonhelp(lua_State* s) {
 		"name": "worley3",
 		"summary": "Generate 3D Worley (cellular) noise.",
 		"parameters": [
-			{"name": "pos", "type": "vec3", "description": "The 3D position."}
+			{"name": "pos", "type": "vec3", "description": "Position as a vector or 3 separate coordinates."}
 		],
 		"returns": [
 			{"type": "number", "description": "Worley noise value."}
@@ -1806,14 +1757,14 @@ void luaVoxel_prepareState(lua_State* s) {
 		{"noise2", luaVoxel_noise_simplex2, luaVoxel_noise_simplex2_jsonhelp},
 		{"noise3", luaVoxel_noise_simplex3, luaVoxel_noise_simplex3_jsonhelp},
 		{"noise4", luaVoxel_noise_simplex4, luaVoxel_noise_simplex4_jsonhelp},
-		{"fBm2", luaVoxel_noise_fBm2, luaVoxel_noise_fBm2_jsonhelp},
-		{"fBm3", luaVoxel_noise_fBm3, luaVoxel_noise_fBm3_jsonhelp},
-		{"fBm4", luaVoxel_noise_fBm4, luaVoxel_noise_fBm4_jsonhelp},
+		{"fBm2", luaVoxel_noise_fBm<math::Vec2f>, luaVoxel_noise_fBm2_jsonhelp},
+		{"fBm3", luaVoxel_noise_fBm<math::Vec3f>, luaVoxel_noise_fBm3_jsonhelp},
+		{"fBm4", luaVoxel_noise_fBm<math::Vec4f>, luaVoxel_noise_fBm4_jsonhelp},
 		{"swissTurbulence", luaVoxel_noise_swissturbulence, luaVoxel_noise_swissturbulence_jsonhelp},
 		{"voronoi", luaVoxel_noise_voronoi, luaVoxel_noise_voronoi_jsonhelp},
-		{"ridgedMF2", luaVoxel_noise_ridgedMF2, luaVoxel_noise_ridgedMF2_jsonhelp},
-		{"ridgedMF3", luaVoxel_noise_ridgedMF3, luaVoxel_noise_ridgedMF3_jsonhelp},
-		{"ridgedMF4", luaVoxel_noise_ridgedMF4, luaVoxel_noise_ridgedMF4_jsonhelp},
+		{"ridgedMF2", luaVoxel_noise_ridgedMF<math::Vec2f>, luaVoxel_noise_ridgedMF2_jsonhelp},
+		{"ridgedMF3", luaVoxel_noise_ridgedMF<math::Vec3f>, luaVoxel_noise_ridgedMF3_jsonhelp},
+		{"ridgedMF4", luaVoxel_noise_ridgedMF<math::Vec4f>, luaVoxel_noise_ridgedMF4_jsonhelp},
 		{"worley2", luaVoxel_noise_worley2, luaVoxel_noise_worley2_jsonhelp},
 		{"worley3", luaVoxel_noise_worley3, luaVoxel_noise_worley3_jsonhelp},
 		{nullptr, nullptr, nullptr}

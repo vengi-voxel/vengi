@@ -191,6 +191,8 @@ pal:load("built-in:minecraft")
 
 -- Generate noise
 local value = g_noise.noise3(g_vec3.new(x, y, z))
+-- Options follow the vector or the complete list of coordinates.
+local detail = g_noise.fBm3(x, y, z, 3, 1.5, 0.25)
 
 -- Create shapes
 g_shape.cube(pos, width, height, depth, color)

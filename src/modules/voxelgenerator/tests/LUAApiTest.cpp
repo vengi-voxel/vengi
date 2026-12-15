@@ -9,6 +9,7 @@
 #include "io/FormatDescription.h"
 #include "json/JSON.h"
 #include "math/Bezier.h"
+#include "noise/Simplex.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -305,6 +306,25 @@ TEST_F(LUAApiTest, testEnumSelectionValidation) {
 	EXPECT_TRUE(error.contains("Argument 2 ('tags')"));
 	EXPECT_TRUE(error.contains("'z'"));
 	EXPECT_EQ(base, lua_gettop(state));
+}
+
+TEST_F(LUAApiTest, testNoiseCoordinates) {
+	scenegraph::SceneGraph graph;
+	const float expected = noise::fBm(math::Vec3f(0.25f, 0.5f, 0.75f), 3, 1.5f, 0.25f);
+	run(graph, core::String::format(R"(
+		function main()
+			local n = g_noise
+			local p = g_vec3.new(0.25, 0.5, 0.75)
+			local f = n.fBm3(p, 3, 1.5, 0.25)
+			assert(math.abs(f - (%.9f)) < 0.000001)
+			assert(f == n.fBm3(0.25, 0.5, 0.75, 3, 1.5, 0.25))
+			assert(n.voronoi(p, 1.5, 7, false) == n.voronoi(0.25, 0.5, 0.75, 1.5, 7, false))
+			assert(n.ridgedMF3(p, 0.75, 3) == n.ridgedMF3(0.25, 0.5, 0.75, 0.75, 3))
+			assert(n.swissTurbulence(g_vec2.new(0.25, 0.5), 0.8, 2) == n.swissTurbulence(0.25, 0.5, 0.8, 2))
+			assert(not pcall(n.noise2, {}))
+			assert(not pcall(n.fBm3, p, -1))
+		end
+	)", expected));
 }
 
 TEST_F(LUAApiTest, testInit) {
