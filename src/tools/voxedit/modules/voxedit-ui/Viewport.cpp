@@ -346,34 +346,8 @@ void Viewport::renderSceneScriptHud() const {
 	if (!isSceneMode()) {
 		return;
 	}
-	const scenegraph::SceneScriptHud &hud = _sceneMgr->sceneRuntime().hud();
-	if (hud.texts.empty() && hud.worldLines.empty()) {
-		return;
-	}
-	const math::Vec2i &pixelSize = camera().size();
-	if (pixelSize.x <= 0 || pixelSize.y <= 0) {
-		return;
-	}
-	const math::Vec2f scale = (_canvasMax - _canvasMin) / math::Vec2f(pixelSize);
-	ImDrawList *drawList = ImGui::GetWindowDrawList();
-	drawList->PushClipRect({_canvasMin.x, _canvasMin.y}, {_canvasMax.x, _canvasMax.y}, true);
-	const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
-	const ImU32 contrast = ImGui::GetColorU32(ImGuiCol_WindowBg);
-	for (const scenegraph::SceneScriptHud::WorldLine &line : hud.worldLines) {
-		math::Vec2i from, to;
-		if (camera().worldSegmentToScreen(line.from, line.to, from, to)) {
-			const math::Vec2f a = _canvasMin + math::Vec2f(from) * scale;
-			const math::Vec2f b = _canvasMin + math::Vec2f(to) * scale;
-			drawList->AddLine({a.x, a.y}, {b.x, b.y}, contrast, 4.0f);
-			drawList->AddLine({a.x, a.y}, {b.x, b.y}, color, 2.0f);
-		}
-	}
-	for (const scenegraph::SceneScriptHud::Text &label : hud.texts) {
-		const math::Vec2f position = _canvasMin + label.position;
-		drawList->AddText({position.x + 1.0f, position.y + 1.0f}, contrast, label.text.c_str());
-		drawList->AddText({position.x, position.y}, color, label.text.c_str());
-	}
-	drawList->PopClipRect();
+	const math::Vec2f size = _canvasMax - _canvasMin;
+	sceneui::renderHud(_sceneMgr->sceneRuntime().hud(), camera(), {_canvasMin.x, _canvasMin.y, size.x, size.y});
 }
 
 void Viewport::renderCursorDetails() const {

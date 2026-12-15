@@ -7254,7 +7254,7 @@ int hudWorldLine(lua_State *s) {
 	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(from), limit)), 1, "line endpoint is out of range");
 	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(to), limit)), 2, "line endpoint is out of range");
 	SceneScriptHud &hud = context(s).hud;
-	const bool accepted = hud.worldLines.size() < MaxHudWorldLines;
+	const bool accepted = hud.worldLines.size() + hud.worldArrows.size() < MaxHudWorldLines;
 	if (accepted) {
 		hud.worldLines.push_back({from, to});
 	}
@@ -7276,11 +7276,53 @@ int hudWorldLine_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int hudWorldArrow(lua_State *s) {
+	const math::Vec3f from = clua_tovec<math::Vec3f>(s, 1);
+	const math::Vec3f to = clua_tovec<math::Vec3f>(s, 2);
+	const math::Vec3f limit(CoordinateLimit);
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(from), limit)), 1, "arrow endpoint is out of range");
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(to), limit)), 2, "arrow endpoint is out of range");
+	const float length = (float)luaL_checknumber(s, 3);
+	luaL_argcheck(s, length > 0.0f && length <= 16384.0f, 3, "arrow length is out of range");
+	if (!lua_isnoneornil(s, 4)) {
+		luaL_checktype(s, 4, LUA_TBOOLEAN);
+	}
+	const bool anchorTip = lua_toboolean(s, 4);
+	using Style = SceneScriptHud::WorldArrow::Style;
+	static const char *styles[] = {"arrow", "band", "marker", nullptr};
+	const Style style = static_cast<Style>(luaL_checkoption(s, 5, "arrow", styles));
+	SceneScriptHud &hud = context(s).hud;
+	const bool accepted = hud.worldLines.size() + hud.worldArrows.size() < MaxHudWorldLines;
+	if (accepted) {
+		hud.worldArrows.push_back({from, to, length, anchorTip, style});
+	}
+	lua_pushboolean(s, accepted);
+	return 1;
+}
+
+int hudWorldArrow_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "worldArrow",
+		"summary": "Draw an arrow anchored in the scene with a fixed screen length.",
+		"parameters": [
+			{"name": "from", "type": "g_vec3", "description": "World-space anchor."},
+			{"name": "to", "type": "g_vec3", "description": "A world-space point indicating the direction."},
+			{"name": "length", "type": "number", "description": "Arrow length in UI pixels."},
+			{"name": "anchorTip", "type": "boolean", "description": "Place the tip at the anchor instead of the tail.", "optional": true},
+			{"name": "style", "type": "string", "description": "arrow, band or marker. A band has no head and a marker draws only the head.", "optional": true}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True if the arrow fits in the HUD's 256-line and arrow budget."}
+		]})");
+	return 1;
+}
+
 void registerHud(lua_State *s) {
 	// clang-format off
 	static const clua_Reg hudFuncs[] = {
 		{"text", hudText, hudText_jsonhelp},
 		{"worldLine", hudWorldLine, hudWorldLine_jsonhelp},
+		{"worldArrow", hudWorldArrow, hudWorldArrow_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on

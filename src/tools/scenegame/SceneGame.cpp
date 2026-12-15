@@ -162,31 +162,6 @@ private:
 		}
 	}
 
-	void drawHud(const math::Vec4f &canvas) const {
-		const scenegraph::SceneScriptHud &hud = _runtime.hud();
-		const math::Vec2f origin(canvas.x, canvas.y);
-		const math::Vec2f scale = math::Vec2f(canvas.z, canvas.w) / math::Vec2f(_camera.size());
-		ImDrawList *drawList = ImGui::GetWindowDrawList();
-		const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
-		const ImU32 contrast = ImGui::GetColorU32(ImGuiCol_WindowBg);
-		drawList->PushClipRect({canvas.x, canvas.y}, {canvas.x + canvas.z, canvas.y + canvas.w}, true);
-		for (const scenegraph::SceneScriptHud::WorldLine &line : hud.worldLines) {
-			math::Vec2i from, to;
-			if (_camera.worldSegmentToScreen(line.from, line.to, from, to)) {
-				const math::Vec2f a = origin + math::Vec2f(from) * scale;
-				const math::Vec2f b = origin + math::Vec2f(to) * scale;
-				drawList->AddLine({a.x, a.y}, {b.x, b.y}, contrast, 4.0f);
-				drawList->AddLine({a.x, a.y}, {b.x, b.y}, color, 2.0f);
-			}
-		}
-		for (const scenegraph::SceneScriptHud::Text &label : hud.texts) {
-			const math::Vec2f position = origin + label.position;
-			drawList->AddText({position.x + 1.0f, position.y + 1.0f}, contrast, label.text.c_str());
-			drawList->AddText({position.x, position.y}, color, label.text.c_str());
-		}
-		drawList->PopClipRect();
-	}
-
 	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
 		_runtime.input().uiSize = {canvas.z, canvas.w};
 		const math::Vec2f scale = math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
@@ -256,7 +231,7 @@ private:
 		const math::Vec4f &uv = display.uv();
 		ImGui::SetCursorScreenPos({view.x, view.y});
 		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
-		drawHud(view);
+		sceneui::renderHud(_runtime.hud(), _camera, view);
 		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu);
 		return true;
 	}

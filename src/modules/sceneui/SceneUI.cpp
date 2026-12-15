@@ -18,6 +18,87 @@ namespace sceneui {
 static_assert(lengthof(scenegraph::SceneStyleVars) == ImGuiStyleVar_COUNT);
 static_assert(lengthof(scenegraph::SceneStyleColors) == ImGuiCol_COUNT + 1);
 
+void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas) {
+	if ((hud.texts.empty() && hud.worldLines.empty() && hud.worldArrows.empty()) ||
+		camera.size().x <= 0 || camera.size().y <= 0) {
+		return;
+	}
+	const math::Vec2f origin(canvas.x, canvas.y);
+	const math::Vec2f scale = math::Vec2f(canvas.z, canvas.w) / math::Vec2f(camera.size());
+	const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+	const ImU32 contrast = ImGui::GetColorU32(ImGuiCol_WindowBg);
+	ImDrawList *drawList = ImGui::GetWindowDrawList();
+	drawList->PushClipRect({canvas.x, canvas.y}, {canvas.x + canvas.z, canvas.y + canvas.w}, true);
+	const auto strokeLines = [&](ImU32 stroke, float width) {
+		math::Vec2i previous;
+		bool connected = false;
+		for (const scenegraph::SceneScriptHud::WorldLine &line : hud.worldLines) {
+			math::Vec2i from, to;
+			if (!camera.worldSegmentToScreen(line.from, line.to, from, to)) {
+				drawList->PathStroke(stroke, width);
+				connected = false;
+				continue;
+			}
+			if (from == to) {
+				continue;
+			}
+			if (!connected || previous != from) {
+				drawList->PathStroke(stroke, width);
+				const math::Vec2f a = origin + math::Vec2f(from) * scale;
+				drawList->PathLineTo({a.x, a.y});
+			}
+			const math::Vec2f b = origin + math::Vec2f(to) * scale;
+			drawList->PathLineTo({b.x, b.y});
+			previous = to;
+			connected = true;
+		}
+		drawList->PathStroke(stroke, width);
+	};
+	strokeLines(contrast, 4.0f);
+	strokeLines(color, 2.0f);
+	for (const scenegraph::SceneScriptHud::WorldArrow &arrow : hud.worldArrows) {
+		math::Vec2i from, to;
+		if (!camera.worldSegmentToScreen(arrow.from, arrow.to, from, to) || from == to) {
+			continue;
+		}
+		const math::Vec2f anchor = origin + math::Vec2f(from) * scale;
+		const math::Vec2f direction = math::normalize(math::Vec2f(to - from) * scale);
+		const math::Vec2f tail = arrow.anchorTip ? anchor - direction * arrow.length : anchor;
+		const math::Vec2f tip = arrow.anchorTip ? anchor : anchor + direction * arrow.length;
+		const float headLength = math::min(9.0f, arrow.length * 0.4f);
+		const math::Vec2f base = tip - direction * headLength;
+		const math::Vec2f perpendicular(-direction.y, direction.x);
+		using Style = scenegraph::SceneScriptHud::WorldArrow::Style;
+		if (arrow.style == Style::Band) {
+			const math::Vec2f tailEdge = perpendicular * 4.0f;
+			const math::Vec2f tipEdge = perpendicular * 1.25f;
+			drawList->AddQuadFilled({tail.x - tailEdge.x, tail.y - tailEdge.y},
+									{tip.x - tipEdge.x, tip.y - tipEdge.y},
+									{tip.x + tipEdge.x, tip.y + tipEdge.y},
+									{tail.x + tailEdge.x, tail.y + tailEdge.y}, IM_COL32(89, 210, 177, 255));
+			continue;
+		}
+		const auto stroke = [&](ImU32 strokeColor, float width, float headInset) {
+			const math::Vec2f headBase = base + direction * headInset;
+			const float headWidth = arrow.style == Style::Marker ? 0.4f : 0.6f;
+			const math::Vec2f side = perpendicular * ((headLength - headInset) * headWidth);
+			if (arrow.style == Style::Arrow) {
+				drawList->AddLine({tail.x, tail.y}, {headBase.x, headBase.y}, strokeColor, width);
+			}
+			drawList->AddTriangleFilled({tip.x, tip.y}, {headBase.x + side.x, headBase.y + side.y},
+										{headBase.x - side.x, headBase.y - side.y}, strokeColor);
+		};
+		stroke(contrast, 4.0f, 0.0f);
+		stroke(color, 2.0f, 1.0f);
+	}
+	for (const scenegraph::SceneScriptHud::Text &label : hud.texts) {
+		const math::Vec2f position = origin + label.position;
+		drawList->AddText({position.x + 1.0f, position.y + 1.0f}, contrast, label.text.c_str());
+		drawList->AddText({position.x, position.y}, color, label.text.c_str());
+	}
+	drawList->PopClipRect();
+}
+
 static void orbitGameCamera(video::Camera &camera, float yaw, float pitch) {
 	const math::Vec3f target = camera.target();
 	const math::Vec3f offset(math::sin(yaw) * math::cos(pitch), math::sin(pitch), math::cos(yaw) * math::cos(pitch));

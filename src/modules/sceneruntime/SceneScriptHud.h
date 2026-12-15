@@ -24,9 +24,18 @@ struct SceneScriptHud {
 		math::Vec3f from;
 		math::Vec3f to;
 	};
+	struct WorldArrow {
+		enum class Style { Arrow, Band, Marker };
+		math::Vec3f from;
+		math::Vec3f to;
+		float length;
+		bool anchorTip;
+		Style style;
+	};
 
 	core::DynamicArray<Text> texts;
 	core::DynamicArray<WorldLine> worldLines;
+	core::DynamicArray<WorldArrow> worldArrows;
 
 	core::DynamicArray<SceneUICommand> ui;
 	math::Vec4f viewport{0.0f};
@@ -43,6 +52,7 @@ struct SceneScriptHud {
 		ui.clear();
 		texts.clear();
 		worldLines.clear();
+		worldArrows.clear();
 	}
 };
 

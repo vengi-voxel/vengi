@@ -1089,9 +1089,12 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 			if step == 1 then
 				assert(g_hud.text(position, 'first step'))
 				assert(g_hud.worldLine(from, to))
+				assert(g_hud.worldArrow(from, to, 48))
 			elseif step == 2 then
 				assert(g_hud.text(position, 'second step'))
 				assert(g_hud.worldLine(from, to))
+				assert(g_hud.worldArrow(from, to, 48, true, "band"))
+				assert(g_hud.worldArrow(from, to, 26, false, "marker"))
 			elseif step == 4 then
 				assert(g_hud.text(position, 'discarded'))
 				g_hud.worldLine(from, g_vec3.new(math.huge, 1, 0))
@@ -1109,18 +1112,28 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 	EXPECT_EQ("first step", hud.texts.front().text);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(1.0f, 1.0f, 0.0f), hud.worldLines.front().to);
+	ASSERT_EQ(1u, hud.worldArrows.size());
+	EXPECT_EQ(48.0f, hud.worldArrows.front().length);
+	EXPECT_FALSE(hud.worldArrows.front().anchorTip);
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("second step", hud.texts.front().text);
 	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
+	ASSERT_EQ(2u, hud.worldArrows.size());
+	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldArrows.front().to);
+	EXPECT_EQ(48.0f, hud.worldArrows.front().length);
+	EXPECT_TRUE(hud.worldArrows.front().anchorTip);
+	EXPECT_EQ(SceneScriptHud::WorldArrow::Style::Band, hud.worldArrows.front().style);
+	EXPECT_EQ(SceneScriptHud::WorldArrow::Style::Marker, hud.worldArrows.back().style);
 	EXPECT_FALSE(graph.dirty());
 	EXPECT_TRUE(runtime.changes().empty());
 
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_TRUE(hud.worldLines.empty());
+	EXPECT_TRUE(hud.worldArrows.empty());
 	EXPECT_FALSE(runtime.tick(graph, Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_NE(core::String::npos, runtime.error().find("line endpoint is out of range"));
