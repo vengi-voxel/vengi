@@ -195,6 +195,7 @@ bool ScenePhysics::resetBody(int nodeId, const math::Vec3f &worldOrigin) {
 	body.angularVelocity = math::Vec3f(0.0f);
 	body.contactPoint = math::Vec3f(0.0f);
 	body.collidedX = body.collidedY = body.collidedZ = false;
+	body.exchangedImpulse = false;
 	body.supportId = InvalidNodeId;
 	body.supportVoxel = math::Vec3i(0);
 	body.supportRevision = 0;
@@ -336,6 +337,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		const uint16_t group = model.physicsCollisionGroup();
 		next.push_back({entry->key, entry->value, radius, group});
 		KinematicBody &body = next.back().body;
+		body.exchangedImpulse = false;
 		if (body.sleeping) {
 			const auto support = staticIndex.find(body.supportId);
 			if (support == staticIndex.end()) {
@@ -353,6 +355,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		body.mass = model.physicsMass();
 		body.frictionDecay = 1.0f - model.physicsFriction();
 		body.restitution = model.physicsBounciness();
+		body.stepUp = model.physicsStepUp();
 		if (_graph.solidQueryVolume(model, frame)) {
 			largestRadius = core_max(largestRadius, radius);
 			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));

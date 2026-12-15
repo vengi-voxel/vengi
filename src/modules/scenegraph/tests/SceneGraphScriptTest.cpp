@@ -411,6 +411,7 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(body:physicsBodyType() == "kinematic")
 			assert(body:physicsMass(2) == 2)
 			assert(body:physicsMass() == 2)
+			assert(body:physicsStepUp(true) and not body:physicsStepUp(false) and not body:physicsStepUp())
 			assert(body:physicsCollisionGroup(65535) == 65535)
 			assert(body:physicsCollisionGroup() == 65535)
 			body:applyImpulse(24, 0, 0)
@@ -431,6 +432,7 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 	)"));
 	runtime.setScriptEnabled(sceneGraph, true);
 	const scenegraph::SceneGraphNode &body = sceneGraph.node(bodyId);
+	EXPECT_TRUE(body.physicsStepUp());
 	const auto x = [&]() { return sceneGraph.transformForFrame(body, 0).worldTranslation().x; };
 	ASSERT_TRUE(runtime.tick(sceneGraph, 1.0, 1.0, 0)) << runtime.error().c_str();
 	EXPECT_FLOAT_EQ(2.0f, x());
@@ -504,6 +506,9 @@ TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
 			assert(ball:resetPhysicsBody(destination))
 			local x, y, z, vx, vy, vz, grounded = ball:physicsState()
 			assert(x == 4 and y == 8 and z == 6 and vx == 0 and vy == 0 and vz == 0 and not grounded)
+			local cx, cy, cz, impact = ball:physicsContacts()
+			assert(cx == false and cy == false and cz == false and impact == false)
+			assert(g_scenegraph.getByName("floor"):physicsContacts() == nil)
 		end
 	)"));
 

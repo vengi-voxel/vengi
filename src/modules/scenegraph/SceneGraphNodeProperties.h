@@ -42,6 +42,7 @@ static constexpr const char *PropPhysicsBodyType = "physics_bodytype";
 static constexpr const char *PropPhysicsFriction = "physics_friction";
 static constexpr const char *PropPhysicsMass = "physics_mass";
 static constexpr const char *PropPhysicsBounciness = "physics_bounciness";
+static constexpr const char *PropPhysicsStepUp = "physics_step_up";
 static constexpr const char *PropPhysicsCollisionGroup = "physics_collision_group";
 static constexpr const char *DefaultAmbientColor = "#4D4D4D";
 static constexpr const char *PropAmbientIntensity = "ambient_intensity";

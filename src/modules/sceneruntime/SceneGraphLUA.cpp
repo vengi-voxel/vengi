@@ -6144,6 +6144,19 @@ int physicsFriction(lua_State *s) {
 	return physicsSetting(s, PropPhysicsFriction, &SceneGraphNode::physicsFriction, 0.0, 1.0);
 }
 
+int physicsStepUp(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s);
+	if (!lua_isnoneornil(s, 2)) {
+		luaL_checktype(s, 2, LUA_TBOOLEAN);
+		const bool enabled = lua_toboolean(s, 2);
+		if (enabled != node.physicsStepUp()) {
+			setNodePropertyValue(s, node, PropPhysicsStepUp, enabled ? "true" : "false");
+		}
+	}
+	lua_pushboolean(s, node.physicsStepUp());
+	return 1;
+}
+
 int physicsCollisionGroup(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
@@ -6191,6 +6204,20 @@ int physicsState(lua_State *s) {
 	lua_pushnumber(s, body->velocity.z);
 	lua_pushboolean(s, body->isGrounded());
 	return 7;
+}
+
+int physicsContacts(lua_State *s) {
+	const SceneGraphNode &node = getModelNode(s);
+	const KinematicBody *body = bindingGraph(s).physics().body(node.id());
+	if (!body) {
+		lua_pushnil(s);
+		return 1;
+	}
+	lua_pushboolean(s, body->collidedX);
+	lua_pushboolean(s, body->collidedY);
+	lua_pushboolean(s, body->collidedZ);
+	lua_pushboolean(s, body->exchangedImpulse);
+	return 4;
 }
 
 math::Vec3i position(lua_State *s) {
@@ -6711,6 +6738,19 @@ int physicsState_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsContacts_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsContacts",
+		"summary": "Read the body's contacts from the last simulation step.",
+		"returns": [
+			{"type": "boolean", "description": "Contact along world X, or nil without an active body."},
+			{"type": "boolean", "description": "Contact along world Y."},
+			{"type": "boolean", "description": "Contact along world Z."},
+			{"type": "boolean", "description": "Whether the body exchanged an impulse with another body during the step."}
+		]})");
+	return 1;
+}
+
 int physicsFriction_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsFriction",
@@ -6733,6 +6773,19 @@ int physicsCollisionGroup_jsonhelp(lua_State *s) {
 		],
 		"returns": [
 			{"type": "integer", "description": "Current collision group."}
+		]})");
+	return 1;
+}
+
+int physicsStepUp_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsStepUp",
+		"summary": "Get or set whether a grounded body can automatically step over low obstacles.",
+		"parameters": [
+			{"name": "enabled", "type": "boolean", "description": "Allow automatic stepping. Enabled by default.", "optional": true}
+		],
+		"returns": [
+			{"type": "boolean", "description": "Current automatic stepping setting."}
 		]})");
 	return 1;
 }
@@ -7490,10 +7543,12 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
+		{"physicsContacts", physicsContacts, physicsContacts_jsonhelp},
 		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},
 		{"physicsMass", physicsMass, physicsMass_jsonhelp},
 		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},
 		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
+		{"physicsStepUp", physicsStepUp, physicsStepUp_jsonhelp},
 		{"physicsCollisionGroup", physicsCollisionGroup, physicsCollisionGroup_jsonhelp},
 		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},

@@ -46,6 +46,8 @@ struct KinematicBody {
 	bool collidedX = false;
 	bool collidedY = false;
 	bool collidedZ = false;
+	bool exchangedImpulse = false;
+	bool stepUp = true;
 	float frictionDecay = DefaultFrictionDecay;
 	float mass = DefaultMass;
 	float restitution = 0.0f;

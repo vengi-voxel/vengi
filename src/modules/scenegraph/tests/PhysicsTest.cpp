@@ -162,6 +162,8 @@ TEST_F(PhysicsTest, testKinematicContactTransfersMomentumAndSpin) {
 	EXPECT_NEAR(-6.0f, body.velocity.x, 0.001f);
 	EXPECT_NEAR(6.0f, other.velocity.x, 0.001f);
 	EXPECT_FALSE(other.sleeping);
+	EXPECT_TRUE(body.exchangedImpulse);
+	EXPECT_TRUE(other.exchangedImpulse);
 	EXPECT_FLOAT_EQ(0.0f, math::length2(body.angularVelocity));
 
 	body.position = math::Vec3f(0.5f, 0.0f, 0.35f);
@@ -175,6 +177,30 @@ TEST_F(PhysicsTest, testKinematicContactTransfersMomentumAndSpin) {
 	physics.rotate(1.0 / 60.0, nodes, body);
 	EXPECT_NE(math::Quatf::identity(), body.rotation);
 	EXPECT_GT(body.extents.x, KinematicBody::DefaultExtents.x);
+}
+
+TEST_F(PhysicsTest, testGroundedBodyDoesNotStepOntoAnotherBody) {
+	voxel::RawVolume floor(voxel::Region(0, 0, 0, 1, 0, 0));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	floor.setVoxel(0, 0, 0, solid);
+	floor.setVoxel(1, 0, 0, solid);
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+
+	KinematicBody body;
+	body.position = {0.5f, 1.001f, 0.5f};
+	body.velocity = {12.0f, 0.0f, 0.0f};
+	body.collidedY = true;
+	KinematicBody other;
+	other.position = {1.0f, 1.001f, 0.5f};
+	core::DynamicArray<KinematicBody *> candidates;
+	candidates.push_back(&other);
+	const Physics physics(2048, &candidates);
+	physics.update(1.0 / 60.0, nodes, body, 9.8f);
+
+	EXPECT_TRUE(body.isGrounded());
+	EXPECT_LT(body.position.y, 1.01f);
+	EXPECT_GT(other.velocity.x, 0.0f);
 }
 
 TEST_F(PhysicsTest, testGravityAndGroundCollision) {
@@ -437,6 +463,8 @@ TEST_F(PhysicsTest, testStairWalking_SingleStep) {
 	// Apply horizontal velocity toward the step and maintain it (simulating continuous input)
 	const float startX = body.position.x;
 	const float targetVelocity = 2.0f;
+	KinematicBody rollingBody = body;
+	rollingBody.stepUp = false;
 
 	// Simulate movement - body should climb the step
 	for (int i = 0; i < 150; ++i) {
@@ -454,6 +482,14 @@ TEST_F(PhysicsTest, testStairWalking_SingleStep) {
 	EXPECT_GT(body.position.x, 16.0f) << "Body should have crossed the step";
 	EXPECT_GT(body.position.y, 2.0f) << "Body should be on the higher platform";
 	EXPECT_LT(body.position.y, 5.0f) << "Body should not be too high";
+
+	for (int i = 0; i < 250; ++i) {
+		rollingBody.velocity.x = targetVelocity;
+		physics.update(deltaTime, nodes, rollingBody, gravity);
+	}
+	EXPECT_TRUE(rollingBody.collidedX);
+	EXPECT_LT(rollingBody.position.x, 16.0f);
+	EXPECT_NEAR(2.0f, rollingBody.position.y, 0.02f);
 }
 
 TEST_F(PhysicsTest, testStairWalking_TwoVoxelStep) {

@@ -258,6 +258,7 @@ public:
 	float physicsFriction() const;
 	float physicsMass() const;
 	float physicsBounciness() const;
+	bool physicsStepUp() const;
 	uint16_t physicsCollisionGroup() const;
 	/**
 	 * @brief Per-node render opacity multiplier in 0..1.

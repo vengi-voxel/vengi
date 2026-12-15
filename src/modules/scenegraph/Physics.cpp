@@ -69,6 +69,8 @@ void exchangeImpulse(KinematicBody &body, KinematicBody &other, const math::Vec3
 	const math::Vec3f impulse = normal * ((1.0f + restitution) * closingSpeed / inverseMass);
 	body.applyImpulse(impulse);
 	other.applyImpulse(-impulse);
+	body.exchangedImpulse = true;
+	other.exchangedImpulse = true;
 	const math::Vec3f speedLimit(KinematicBody::MaxSpeed);
 	body.velocity = math::clamp(body.velocity, -speedLimit, speedLimit);
 	other.velocity = math::clamp(other.velocity, -speedLimit, speedLimit);
@@ -339,7 +341,8 @@ bool Physics::tryStepUp(const CollisionNodes &nodes, KinematicBody &body, const 
 				math::Vec3f groundCheckPos = testPos;
 				groundCheckPos.y -= groundCheckDelta;
 
-				if (checkCollision(nodes, groundCheckPos, body)) {
+				Hit support;
+				if (checkCollision(nodes, groundCheckPos, body, &support) && support.voxelCollider) {
 					foundGround = true;
 					break;
 				}
@@ -380,12 +383,13 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 	bool steppedUp = false;
 	const bool hasHorizontalVelocity = math::abs(body.velocity.x) > math::epsilonf || math::abs(body.velocity.z) > math::epsilonf;
 
-	if (wasGrounded && landed && hasHorizontalVelocity) {
+	if (body.stepUp && wasGrounded && landed && hasHorizontalVelocity) {
 		math::Vec3f testPos = body.position;
 		testPos.x = nextPos.x;
 		testPos.z = nextPos.z;
 
-		if (checkCollision(nodes, testPos, body)) {
+		Hit obstacle;
+		if (checkCollision(nodes, testPos, body, &obstacle) && obstacle.voxelCollider) {
 			steppedUp = tryStepUp(nodes, body, nextPos);
 		}
 	}

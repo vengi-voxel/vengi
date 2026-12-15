@@ -37,9 +37,11 @@
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsCollisionGroup(group)` | Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide. |
+| `physicsContacts()` | Read the body's contacts from the last simulation step. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
+| `physicsStepUp(enabled)` | Get or set whether a grounded body can automatically step over low obstacles. |
 | `pivot()` | Get the normalized pivot point of the node. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
@@ -445,6 +447,19 @@ Get or set which physics bodies this model ignores. Bodies with the same nonzero
 | ---- | ----------- |
 | `integer` | Current collision group. |
 
+### physicsContacts
+
+Read the body's contacts from the last simulation step.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Contact along world X, or nil without an active body. |
+| `boolean` | Contact along world Y. |
+| `boolean` | Contact along world Z. |
+| `boolean` | Whether the body exchanged an impulse with another body during the step. |
+
 ### physicsFriction
 
 Get or set how quickly the body slows down on the ground.
@@ -492,6 +507,22 @@ Read the simulated body state in world space.
 | `number` | Y velocity. |
 | `number` | Z velocity. |
 | `boolean` | Whether the body is grounded. |
+
+### physicsStepUp
+
+Get or set whether a grounded body can automatically step over low obstacles.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `enabled` | `boolean` | Allow automatic stepping. Enabled by default. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Current automatic stepping setting. |
 
 ### pivot
 

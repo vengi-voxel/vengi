@@ -684,6 +684,11 @@ void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
 			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsFriction, core::string::toString(friction));
 		}
 		ImGui::TooltipTextUnformatted(_("Control how quickly this body slows down on the ground"));
+		bool stepUp = node.physicsStepUp();
+		if (ImGui::Checkbox(_("Step up"), &stepUp)) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsStepUp, stepUp ? "true" : "false");
+		}
+		ImGui::TooltipTextUnformatted(_("Allow this body to step over low obstacles while grounded"));
 	}
 }
 
