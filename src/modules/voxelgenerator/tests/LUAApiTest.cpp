@@ -383,6 +383,28 @@ TEST_F(LUAApiTest, testTextRendering) {
 	)");
 }
 
+TEST_F(LUAApiTest, testOwnedAndBorrowedMethods) {
+	lua::LUA state;
+	luaVoxel_prepareState(state);
+	using namespace scenegraph;
+	const struct {
+		const char *borrowed;
+		const char *owned;
+		const char *method;
+	} types[] = {
+		{luaVoxel_metaregion(), luaVoxel_metaregion_gc(), "width"},
+		{luaVoxel_metapalette(), luaVoxel_metapalette_gc(), "setColor"},
+		{luaVoxel_metanormalpalette(), luaVoxel_metanormalpalette_gc(), "normal"}
+	};
+	for (int i = 0; i < lengthof(types); ++i) {
+		const lua_CFunction help = clua_getjsonhelp(state, types[i].borrowed, types[i].method);
+		EXPECT_NE(nullptr, help);
+		EXPECT_EQ(help, clua_getjsonhelp(state, types[i].owned, types[i].method));
+	}
+	EXPECT_EQ(nullptr, clua_getjsonhelp(state, luaVoxel_metaregion(), "setMins"));
+	EXPECT_NE(nullptr, clua_getjsonhelp(state, luaVoxel_metaregion_gc(), "setMins"));
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
