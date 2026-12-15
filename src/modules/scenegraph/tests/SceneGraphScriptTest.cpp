@@ -107,7 +107,7 @@ TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
 		end
 		function tick(dt, now, frame)
 			step = step + 1
-			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			local pal = node:palette()
 			local r0, g0, b0, a0 = pal:rgba(1)
 			for i = 1, 3 do
@@ -142,7 +142,7 @@ TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
 
 	const core::String script = R"(
 		function tick(dt, now, frame)
-			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			local vol = node:volume()
 			vol:setVoxel(1, 2, 1, 3)
 		end
@@ -166,7 +166,7 @@ TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
 
 	const core::String script = R"(
 		function tick(dt, now, frame)
-			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			node:palette():setColor(1, 10, 20, 30, 255)
 		end
 	)";
@@ -234,7 +234,7 @@ TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
 		local step = 0
 		function tick()
 			step = step + 1
-			local volume = g_scenegraph.get(g_scenegraph.nodeIds()[step]):volume()
+			local volume = g_scenegraph.get(g_scenegraph.modelIds()[step]):volume()
 			assert(volume:setVoxel(0, 0, 0, 1))
 			assert(volume:setVoxel(767, 1023, 0, 1))
 		end
@@ -633,7 +633,7 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			local other, _, farX = g_scenegraph.raycast(0, 0.5, 1.5, 20, 0.5, 1.5, id)
 			assert(other and other ~= id and math.abs(farX - 16) < 0.001)
 			assert(g_scenegraph.raycast(0, 4, 1.5, 20, 4, 1.5) == nil)
-			g_scenegraph.get(g_scenegraph.nodeIds()[1]):setProperty('hit', tostring(id))
+			g_scenegraph.get(g_scenegraph.modelIds()[1]):setProperty('hit', tostring(id))
 		end
 	)"));
 	sceneGraph.setScriptEnabled(true);
@@ -690,8 +690,9 @@ TEST_F(SceneGraphScriptTest, testPhysicsBindingsForModelReference) {
 
 	ASSERT_TRUE(graph.setScript(R"(
 		function init()
-			local models = g_scenegraph.nodeIds()
-			local instances = g_scenegraph.nodeIds(true)
+			local models = g_scenegraph.modelIds()
+			assert(#g_scenegraph.nodeIds() == 2)
+			local instances = g_scenegraph.modelIds(true)
 			assert(#models == 1 and #instances == 2 and models[1] == instances[1])
 			local body = g_scenegraph.get(instances[2])
 			assert(body:id() == instances[2] and body:physicsBodyType() == "kinematic")
@@ -779,7 +780,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 
 	ASSERT_TRUE(sceneGraph.setScript(R"(
 		function init()
-			local model = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local model = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			assert(model:physicsBounciness(0.5) == 0.5)
 			assert(model:physicsBounciness() == 0.5)
 			model:applyImpulse(48, 0, 0)
@@ -810,7 +811,7 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 				and (dofile == nil) and (loadfile == nil) and (coroutine == nil)
 				and (pcall == nil)
 				and (g_scenegraph.get():palette().save == nil)
-			local node = g_scenegraph.get(g_scenegraph.nodeIds()[1])
+			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			local child = g_scenegraph.new("child", true, "Point", node:id())
 			assert(g_scenegraph.getByName("child"):id() == child:id())
 			node:setProperty("sandboxed", blocked and "true" or "false")

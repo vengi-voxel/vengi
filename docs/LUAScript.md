@@ -198,6 +198,11 @@ replace `parent()` and `children()`. A reference has a `referenceId()` pointing 
 its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
 Missing nodes, properties and model resources return `nil`.
 
+In both environments, `g_scenegraph.nodeIds()` lists scene nodes except the
+root and embedded data. Use `g_scenegraph.modelIds()` for editable models and
+`g_scenegraph.modelIds(true)` to include model references. These calls replace
+the old boolean argument to `nodeIds`.
+
 ```lua
 for _, id in ipairs(node:childIds()) do
 	local child = g_scenegraph.get(id)

@@ -20,9 +20,10 @@ Global: `g_scenegraph`
 | `hasAnimation(name)` | Check if an animation exists. |
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
+| `modelIds(includeReferences)` | List models, optionally including model references. |
 | `module(name)` | Load a uniquely named embedded Lua module. |
 | `new(name, regionOrVisible, visibleOrType, parentId)` | Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference. |
-| `nodeIds(includeReferences)` | List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters. |
+| `nodeIds()` | List scene nodes excluding the root and embedded data. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
 | `setAnimation(name)` | Set the active animation. |
@@ -236,6 +237,22 @@ Message shown when a node name is not a recognized body part.
 | ---- | ----------- |
 | `string` | The skip/error message. |
 
+### modelIds
+
+List models, optionally including model references.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `includeReferences` | `boolean` | Include references (default false). |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of numeric node IDs. |
+
 ### module
 
 Load a uniquely named embedded Lua module.
@@ -273,19 +290,13 @@ Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId
 
 ### nodeIds
 
-List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters.
-
-**Parameters:**
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| `includeReferences` | `boolean` | If supplied, include model references when true and list only models when false. |
+List scene nodes excluding the root and embedded data.
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `table` | Array of IDs. |
+| `table` | Array of numeric node IDs. |
 
 ### raycast
 

@@ -5724,32 +5724,31 @@ int getByUUID(lua_State *s) {
 	return 1;
 }
 
-int modelIds(lua_State *s) {
+static int listNodeIds(lua_State *s, SceneGraphNodeType filter) {
 	const SceneGraph &graph = bindingGraph(s);
-	const bool useDefault = lua_isnoneornil(s, 1);
-	if (!useDefault) {
-		luaL_checktype(s, 1, LUA_TBOOLEAN);
-	}
-	const SceneGraphNodeType filter = lua_toboolean(s, 1) ? SceneGraphNodeType::AllModels : SceneGraphNodeType::Model;
+	spendSceneScriptWork(s, graph.nodeSize());
 	lua_newtable(s);
 	lua_Integer i = 1;
-	if (useDefault && !activeSceneScript(s)) {
-		for (const auto *entry : graph.nodes()) {
-			const SceneGraphNode &node = entry->value;
-			if (node.isAnyModelNode() || node.isPointNode() || node.isGroupNode() || node.isCameraNode() ||
-				node.isParticleEmitterNode()) {
-				lua_pushinteger(s, node.id());
-				lua_rawseti(s, -2, i++);
-			}
-		}
-		return 1;
-	}
-	spendSceneScriptWork(s, graph.nodeSize());
 	for (SceneGraph::iterator node = graph.begin(filter); node != graph.end(); ++node) {
-		lua_pushinteger(s, (*node).id());
-		lua_rawseti(s, -2, i++);
+		const SceneGraphNodeType type = (*node).type();
+		if (type != SceneGraphNodeType::Root && type != SceneGraphNodeType::Data) {
+			lua_pushinteger(s, (*node).id());
+			lua_rawseti(s, -2, i++);
+		}
 	}
 	return 1;
+}
+
+int nodeIds(lua_State *s) {
+	luaL_argcheck(s, lua_gettop(s) == 0, 1, "use modelIds(includeReferences) to filter models");
+	return listNodeIds(s, SceneGraphNodeType::All);
+}
+
+int modelIds(lua_State *s) {
+	if (!lua_isnoneornil(s, 1)) {
+		luaL_checktype(s, 1, LUA_TBOOLEAN);
+	}
+	return listNodeIds(s, lua_toboolean(s, 1) ? SceneGraphNodeType::AllModels : SceneGraphNodeType::Model);
 }
 
 int nodeName(lua_State *s) {
@@ -6580,15 +6579,26 @@ int getByUUID_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-int modelIds_jsonhelp(lua_State *s) {
-	lua_pushstring(s, R"({
+int nodeIds_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
 		"name": "nodeIds",
-		"summary": "List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters.",
+		"summary": "List scene nodes excluding the root and embedded data.",
+		"parameters": [],
+		"returns": [
+			{"type": "table", "description": "Array of numeric node IDs."}
+		]})");
+	return 1;
+}
+
+int modelIds_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "modelIds",
+		"summary": "List models, optionally including model references.",
 		"parameters": [
-			{"name": "includeReferences", "type": "boolean", "description": "If supplied, include model references when true and list only models when false.", "optional": true}
+			{"name": "includeReferences", "type": "boolean", "description": "Include references (default false).", "optional": true}
 		],
 		"returns": [
-			{"type": "table", "description": "Array of IDs."}
+			{"type": "table", "description": "Array of numeric node IDs."}
 		]})");
 	return 1;
 }
@@ -7147,7 +7157,8 @@ void registerSceneGraphGlobals(lua_State *s) {
 		{"get", getById, getById_jsonhelp},
 		{"getByName", getByName, getByName_jsonhelp},
 		{"getByUUID", getByUUID, getByUUID_jsonhelp},
-		{"nodeIds", modelIds, modelIds_jsonhelp},
+		{"nodeIds", nodeIds, nodeIds_jsonhelp},
+		{"modelIds", modelIds, modelIds_jsonhelp},
 		{"data", embeddedData, embeddedData_jsonhelp},
 		{"module", embeddedModule, embeddedModule_jsonhelp},
 		{"simulationEnabled", simulationEnabled, simulationEnabled_jsonhelp},

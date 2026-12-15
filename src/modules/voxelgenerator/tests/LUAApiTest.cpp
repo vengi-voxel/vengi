@@ -415,6 +415,10 @@ TEST_F(LUAApiTest, testReferenceTarget) {
 			local ref = node:createReference()
 			assert(ref:isReference() and ref:referenceUUID() == node:uuid())
 			assert(ref:referenceId() == node:id())
+			assert(#g_scenegraph.modelIds() == 2)
+			assert(#g_scenegraph.modelIds(true) == 4)
+			assert(#g_scenegraph.nodeIds() == 4)
+			assert(not pcall(g_scenegraph.nodeIds, true))
 			assert(g_scenegraph.getByUUID(ref:referenceUUID()):id() == node:id())
 		end
 	)");
