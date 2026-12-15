@@ -5463,6 +5463,9 @@ constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
 constexpr int64_t MaxEditVoxels = 1024 * 1024;
 constexpr size_t MaxChangedNodes = 32;
 constexpr size_t MaxEvents = 32;
+constexpr size_t MaxHudTexts = 32;
+constexpr size_t MaxHudTextBytes = 256;
+constexpr size_t MaxHudWorldLines = 256;
 constexpr size_t MaxQueryWork = 65536;
 constexpr double CoordinateLimit = 1 << 20;
 constexpr const char *SceneModulesRegistryKey = "vengi.sceneModules";
@@ -5483,20 +5486,25 @@ const char *luaVoxel_metascenescriptinput() {
 	return "__meta_scene_script_input";
 }
 
+const char *luaVoxel_metascenescripthud() {
+	return "__meta_scene_script_hud";
+}
+
 struct ScriptContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
 	SceneScriptEvents &events;
+	SceneScriptHud &hud;
 	const SceneScriptInput *input;
 	const FrameIndex frame;
 	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
 
 	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
-				  SceneScriptEvents &sceneEvents, int64_t editedVoxels, FrameIndex frameIdx,
+				  SceneScriptEvents &sceneEvents, SceneScriptHud &sceneHud, int64_t editedVoxels, FrameIndex frameIdx,
 				  const SceneScriptInput *keyboard)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), input(keyboard),
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), hud(sceneHud), input(keyboard),
 		  frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 	}
@@ -6948,6 +6956,76 @@ void registerInput(lua_State *s) {
 	lua_pop(s, 1);
 }
 
+int hudText(lua_State *s) {
+	const math::Vec2f position = clua_tovec<math::Vec2f>(s, 1);
+	size_t length;
+	const char *text = luaL_checklstring(s, 2, &length);
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(position), math::Vec2f(CoordinateLimit))), 1,
+				  "HUD position is out of range");
+	luaL_argcheck(s, length <= MaxHudTextBytes && core::string::len(text) == length, 2, "invalid HUD text");
+	SceneScriptHud &hud = context(s).hud;
+	const bool accepted = hud.texts.size() < MaxHudTexts;
+	if (accepted) {
+		hud.texts.push_back({position, core::String(text, length)});
+	}
+	lua_pushboolean(s, accepted);
+	return 1;
+}
+
+int hudText_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "text",
+		"summary": "Add a label to the HUD for this scene script step.",
+		"parameters": [
+			{"name": "position", "type": "g_vec2", "description": "UI pixels from the top left of the scene viewport."},
+			{"name": "text", "type": "string", "description": "Label text, up to 256 bytes."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True if the label fits in the HUD's 32-label budget for this step."}
+		]})");
+	return 1;
+}
+
+int hudWorldLine(lua_State *s) {
+	const math::Vec3f from = clua_tovec<math::Vec3f>(s, 1);
+	const math::Vec3f to = clua_tovec<math::Vec3f>(s, 2);
+	const math::Vec3f limit(CoordinateLimit);
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(from), limit)), 1, "line endpoint is out of range");
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(to), limit)), 2, "line endpoint is out of range");
+	SceneScriptHud &hud = context(s).hud;
+	const bool accepted = hud.worldLines.size() < MaxHudWorldLines;
+	if (accepted) {
+		hud.worldLines.push_back({from, to});
+	}
+	lua_pushboolean(s, accepted);
+	return 1;
+}
+
+int hudWorldLine_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "worldLine",
+		"summary": "Add a world-space line segment to the HUD for this scene script step.",
+		"parameters": [
+			{"name": "from", "type": "g_vec3", "description": "Start of the segment in world coordinates."},
+			{"name": "to", "type": "g_vec3", "description": "End of the segment in world coordinates."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True if the segment fits in the HUD's 256-line budget for this step."}
+		]})");
+	return 1;
+}
+
+void registerHud(lua_State *s) {
+	// clang-format off
+	static const clua_Reg hudFuncs[] = {
+		{"text", hudText, hudText_jsonhelp},
+		{"worldLine", hudWorldLine, hudWorldLine_jsonhelp},
+		{nullptr, nullptr, nullptr},
+	};
+	// clang-format on
+	clua_registerfuncsglobal(s, hudFuncs, luaVoxel_metascenescripthud(), "g_hud");
+}
+
 void instructionLimit(lua_State *s, lua_Debug *) {
 	luaL_error(s, "Scene script exceeded instruction limit");
 }
@@ -7113,6 +7191,7 @@ void registerEnvironment(lua_State *s) {
 	clua_mathregister(s);
 	registerRegionBindings(s);
 	registerInput(s);
+	registerHud(s);
 
 	registerSceneGraphGlobals(s);
 	registerSceneGraphNodeBindings(s, true);
@@ -7154,6 +7233,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream) {
 		const char *type;
 	} sections[] = {
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
+		{"scene-script-hud", luaVoxel_metascenescripthud(), "global"},
 		{"scene-script-node", luaVoxel_metascenescriptnode(), "metatable"},
 		{"scene-script-volume", luaVoxel_metascenescriptvolume(), "metatable"},
 		{"scene-script-palette", luaVoxel_metascenescriptpalette(), "metatable"},
@@ -7180,6 +7260,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream) {
 void SceneGraphScript::reset() {
 	_lua.shutdown();
 	beginUpdate();
+	_hud.clear();
 	_error.clear();
 	_loaded = false;
 	_hasTick = true;
@@ -7261,8 +7342,14 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
-	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _events, _editVoxels, frameIdx, input);
+	if (_hasTick) {
+		_hud.clear();
+	}
+	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input);
 	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
+	if (!success) {
+		_hud.clear();
+	}
 	_editVoxels = ctx.editVoxels;
 	return success && _hasTick;
 }

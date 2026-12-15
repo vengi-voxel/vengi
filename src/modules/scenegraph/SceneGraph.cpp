@@ -1656,6 +1656,11 @@ const SceneScriptEvents &SceneGraph::scriptEvents() const {
 	return _scriptRuntime ? _scriptRuntime->events() : empty;
 }
 
+const SceneScriptHud &SceneGraph::scriptHud() const {
+	static const SceneScriptHud empty;
+	return _scriptRuntime && !_simulationFailed ? _scriptRuntime->hud() : empty;
+}
+
 bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, SceneScriptInput *input) {
 	invalidateScriptApproval();
 	if (_approvedScript && _scriptRuntime == nullptr) {

@@ -51,6 +51,7 @@ using CollisionNodes = core::DynamicArray<CollisionNode>;
 
 class SceneGraphNodeCamera;
 class SceneGraphScript;
+struct SceneScriptHud;
 struct SceneScriptInput;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
@@ -463,6 +464,7 @@ public:
 	const core::String &scriptError() const;
 	const SceneScriptChanges &scriptChanges() const;
 	const SceneScriptEvents &scriptEvents() const;
+	const SceneScriptHud &scriptHud() const;
 	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0, SceneScriptInput *input = nullptr);
 
 	class iterator {

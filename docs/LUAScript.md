@@ -213,7 +213,7 @@ from disk or received over the network starts with scripting disabled.
 
 The generated SceneScript reference covers the
 [scene graph](lua/scenegraph.md), [nodes](lua/scene-script-node.md),
-[keyboard input](lua/scene-script-input.md), [volumes](lua/scene-script-volume.md)
+[input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
 ### Scene simulation

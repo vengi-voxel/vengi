@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "SceneScriptHud.h"
+
 #include "commonlua/LUA.h"
 #include "commonlua/LUAFunctions.h"
 #include "core/collection/DynamicMap.h"
@@ -176,6 +178,7 @@ class SceneGraphScript {
 private:
 	SceneScriptChanges _changes;
 	SceneScriptEvents _events;
+	SceneScriptHud _hud;
 	int64_t _editVoxels = 0;
 	lua::LUA _lua{false, lua::Libraries::None};
 	core::String _error;
@@ -206,6 +209,10 @@ public:
 
 	const SceneScriptEvents &events() const {
 		return _events;
+	}
+
+	const SceneScriptHud &hud() const {
+		return _hud;
 	}
 };
 

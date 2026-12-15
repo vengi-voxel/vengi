@@ -162,6 +162,7 @@ private:
 	bool renderGizmo(video::Camera &camera, float headerSize, const ImVec2 &size);
 	void updateViewportInput();
 	void renderViewportImage(const math::Vec2i &contentSize);
+	void renderSceneScriptHud() const;
 	void dragAndDrop();
 	void renderCursor();
 	void renderCursorDetails() const;

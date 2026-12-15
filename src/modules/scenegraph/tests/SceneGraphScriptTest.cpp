@@ -481,6 +481,68 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 	ASSERT_TRUE(graph.tick(Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local step = 0
+		function tick()
+			step = step + 1
+			local position = g_vec2.new(12, 24)
+			local from = g_vec3.new(0, 1, 0)
+			local to = g_vec3.new(step, 1, 0)
+			if step == 1 then
+				for i = 1, 32 do
+					assert(g_hud.text(position, 'first step'))
+				end
+				assert(not g_hud.text(position, 'over budget'))
+				for i = 1, 256 do
+					assert(g_hud.worldLine(from, to))
+				end
+				assert(not g_hud.worldLine(from, to))
+			elseif step == 2 then
+				assert(g_hud.text(position, 'second step'))
+				assert(g_hud.worldLine(from, to))
+			elseif step == 4 then
+				assert(g_hud.text(position, 'discarded'))
+				g_hud.worldLine(from, g_vec3.new(math.huge, 1, 0))
+			end
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	graph.setSimulationEnabled(true);
+	graph.markClean();
+
+	constexpr double Step = 1.0 / 60.0;
+	ASSERT_TRUE(graph.tick(2 * Step)) << graph.scriptError().c_str();
+	const SceneScriptHud &hud = graph.scriptHud();
+	ASSERT_EQ(1u, hud.texts.size());
+	EXPECT_EQ("second step", hud.texts.front().text);
+	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
+	ASSERT_EQ(1u, hud.worldLines.size());
+	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
+	EXPECT_FALSE(graph.dirty());
+	EXPECT_TRUE(graph.scriptChanges().empty());
+
+	ASSERT_TRUE(graph.tick(0.5 * Step));
+	EXPECT_EQ(1u, hud.texts.size());
+	EXPECT_EQ(1u, hud.worldLines.size());
+	ASSERT_TRUE(graph.tick(0.5 * Step));
+	EXPECT_TRUE(hud.texts.empty());
+	EXPECT_TRUE(hud.worldLines.empty());
+	EXPECT_FALSE(graph.tick(Step));
+	EXPECT_TRUE(hud.texts.empty());
+	EXPECT_NE(core::String::npos, graph.scriptError().find("line endpoint is out of range"));
+
+	ASSERT_TRUE(graph.setScript("function init() g_hud.text(g_vec2.new(0, 0), 'ready') end"));
+	graph.setScriptEnabled(true);
+	ASSERT_TRUE(graph.tick(Step));
+	ASSERT_TRUE(graph.tick(Step));
+	ASSERT_EQ(1u, hud.texts.size());
+	EXPECT_EQ("ready", hud.texts.front().text);
+	graph.setScriptEnabled(false);
+	EXPECT_TRUE(hud.texts.empty());
+}
+
 TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
 	SceneGraph sceneGraph;
 	const int id = addModelNode(sceneGraph);
