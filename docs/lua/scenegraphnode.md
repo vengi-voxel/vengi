@@ -43,6 +43,7 @@
 | `pivot()` | Get the normalized pivot point of the node. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
+| `referenceUUID()` | Get the UUID of the model targeted by this reference. |
 | `region()` | Get the region of the model node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
@@ -519,6 +520,16 @@ Read a node property.
 | Type | Description |
 | ---- | ----------- |
 | `string` | Property value. |
+
+### referenceUUID
+
+Get the UUID of the model targeted by this reference.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Target UUID for g_scenegraph.getByUUID, or nil for other node types. |
 
 ### region
 

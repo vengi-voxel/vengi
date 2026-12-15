@@ -405,6 +405,18 @@ TEST_F(LUAApiTest, testOwnedAndBorrowedMethods) {
 	EXPECT_NE(nullptr, clua_getjsonhelp(state, luaVoxel_metaregion_gc(), "setMins"));
 }
 
+TEST_F(LUAApiTest, testReferenceTarget) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			assert(node:referenceUUID() == nil)
+			local ref = node:createReference()
+			assert(ref:isReference() and ref:referenceUUID() == node:uuid())
+			assert(g_scenegraph.getByUUID(ref:referenceUUID()):id() == node:id())
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

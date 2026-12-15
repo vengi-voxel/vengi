@@ -2284,6 +2284,17 @@ static int luaVoxel_scenegraphnode_is_modelref(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_scenegraphnode_referenceuuid(lua_State *s) {
+	const SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	if (!node.isReferenceNode()) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const core::String uuid = node.referenceUUID().str();
+	lua_pushlstring(s, uuid.c_str(), uuid.size());
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_clone(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
@@ -4568,6 +4579,17 @@ static int luaVoxel_scenegraphnode_createreference_jsonhelp(lua_State *s) {
 			{"type": "node", "description": "The new ModelReference node."}
 		]})";
 	lua_pushstring(s, json);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_referenceuuid_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "referenceUUID",
+		"summary": "Get the UUID of the model targeted by this reference.",
+		"parameters": [],
+		"returns": [
+			{"type": "string", "description": "Target UUID for g_scenegraph.getByUUID, or nil for other node types."}
+		]})");
 	return 1;
 }
 
@@ -7098,6 +7120,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 	static const clua_Reg generatorNodeFuncs[] = {
 		{"clone", luaVoxel_scenegraphnode_clone, luaVoxel_scenegraphnode_clone_jsonhelp},
 		{"createReference", luaVoxel_scenegraphnode_createreference, luaVoxel_scenegraphnode_createreference_jsonhelp},
+		{"referenceUUID", luaVoxel_scenegraphnode_referenceuuid, luaVoxel_scenegraphnode_referenceuuid_jsonhelp},
 		{"parent", luaVoxel_scenegraphnode_parent, luaVoxel_scenegraphnode_parent_jsonhelp},
 		{"volume", luaVoxel_scenegraphnode_volume, luaVoxel_scenegraphnode_volume_jsonhelp},
 		{"isModel", luaVoxel_scenegraphnode_is_model, luaVoxel_scenegraphnode_is_model_jsonhelp},
