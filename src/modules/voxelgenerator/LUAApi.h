@@ -189,7 +189,7 @@ using scenegraph::luaVoxel_setGlobalData;
  */
 bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &args,
 					   const core::DynamicArray<LUAParameterDescription> &argsInfo,
-					   const palette::Palette &palette);
+					   const palette::Palette &palette, core::String *error = nullptr);
 
 const char *luaVoxel_globalnoise();
 using scenegraph::luaVoxel_globaldirtyregions;

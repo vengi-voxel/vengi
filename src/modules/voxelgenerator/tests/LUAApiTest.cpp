@@ -291,6 +291,22 @@ TEST_F(LUAApiTest, testParameterValidation) {
 	)");
 }
 
+TEST_F(LUAApiTest, testEnumSelectionValidation) {
+	lua::LUA state;
+	palette::Palette palette;
+	core::DynamicArray<LUAParameterDescription> params;
+	params.emplace_back("mode", "", "a", "a,b", 0, 0, LUAParameterType::Enum);
+	params.emplace_back("tags", "", "", "x;y", 0, 0, LUAParameterType::EnumMulti);
+	core::String error;
+	const int base = lua_gettop(state);
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"ab"}, params, palette, &error));
+	EXPECT_TRUE(error.contains("Argument 1 ('mode')"));
+	EXPECT_FALSE(luaVoxel_pushargs(state, {"b", "x,z"}, params, palette, &error));
+	EXPECT_TRUE(error.contains("Argument 2 ('tags')"));
+	EXPECT_TRUE(error.contains("'z'"));
+	EXPECT_EQ(base, lua_gettop(state));
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

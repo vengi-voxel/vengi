@@ -6,6 +6,7 @@
 #include "app/App.h"
 #include "commonlua/LUA.h"
 #include "commonlua/LUAFunctions.h"
+#include "core/Algorithm.h"
 #include "core/StringUtil.h"
 #include "core/Unicode.h"
 #include "image/Image.h"
@@ -2171,9 +2172,24 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 	return true;
 }
 
-bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& args, const core::DynamicArray<LUAParameterDescription>& argsInfo, const palette::Palette &palette) {
+static bool invalidValue(lua_State *s, int base, size_t index, const LUAParameterDescription &param,
+						 const core::String &value, core::String *error) {
+	lua_settop(s, base);
+	const core::String message = core::String::format("Argument %d ('%s') has invalid %s value '%s'",
+		(int)index + 1, param.name.c_str(), luaParameterTypeName(param.type), value.c_str());
+	if (error) {
+		*error = message;
+	}
+	Log::error("%s", message.c_str());
+	return false;
+}
+
+bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& args, const core::DynamicArray<LUAParameterDescription>& argsInfo, const palette::Palette &palette, core::String *error) {
 	const int base = lua_gettop(s);
 	if (!lua_checkstack(s, (int)argsInfo.size())) {
+		if (error) {
+			*error = "Failed to grow Lua stack for arguments";
+		}
 		Log::error("Failed to grow lua stack for %i arguments", (int)argsInfo.size());
 		return false;
 	}
@@ -2181,14 +2197,29 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 		const LUAParameterDescription &d = argsInfo[i];
 		const core::String &arg = args.size() > i ? args[i] : d.defaultValue;
 		switch (d.type) {
-		case LUAParameterType::Enum:
 		case LUAParameterType::String:
 		case LUAParameterType::File:
 			lua_pushstring(s, arg.c_str());
 			break;
+		case LUAParameterType::Enum:
 		case LUAParameterType::EnumMulti: {
+			core::DynamicArray<core::String> options;
+			luaParameterEnumValues(d.enumValues, options);
 			core::DynamicArray<core::String> selected;
-			core::string::splitString(arg, selected, ",");
+			if (d.type == LUAParameterType::Enum) {
+				selected.push_back(arg);
+			} else {
+				luaParameterEnumValues(arg, selected);
+			}
+			for (const core::String &value : selected) {
+				if (core::find(options.begin(), options.end(), value) == options.end()) {
+					return invalidValue(s, base, i, d, value, error);
+				}
+			}
+			if (d.type == LUAParameterType::Enum) {
+				lua_pushstring(s, arg.c_str());
+				break;
+			}
 			lua_createtable(s, (int)selected.size(), 0);
 			for (int j = 0; j < (int)selected.size(); ++j) {
 				lua_pushstring(s, selected[j].c_str());
@@ -2211,9 +2242,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 		case LUAParameterType::HexColor: {
 			uint8_t r, g, b, a;
 			if (core::string::parseHex(arg.c_str(), r, g, b, a) < 0) {
-				lua_settop(s, base);
-				Log::error("Invalid hex color value: %s", arg.c_str());
-				return false;
+				return invalidValue(s, base, i, d, arg, error);
 			}
 			const color::RGBA rgba(r, g, b, a);
 			const int idx = palette.getClosestMatch(rgba);
@@ -2221,9 +2250,7 @@ bool luaVoxel_pushargs(lua_State* s, const core::DynamicArray<core::String>& arg
 			break;
 		}
 		case LUAParameterType::Max:
-			lua_settop(s, base);
-			Log::error("Invalid argument type");
-			return false;
+			return invalidValue(s, base, i, d, arg, error);
 		}
 	}
 	return true;
@@ -2387,8 +2414,9 @@ bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sce
 	}
 #endif
 
-	if (!luaVoxel_pushargs(s, args, _argsInfo, node.palette())) {
-		Log::error("Failed to execute main() function with the given number of arguments. Try calling with 'help' as parameter");
+	core::String error;
+	if (!luaVoxel_pushargs(s, args, _argsInfo, node.palette(), &error)) {
+		_lua.setError(error);
 		lua_pop(s, 4); // pop the main function, node, region, and color
 		return false;
 	}
