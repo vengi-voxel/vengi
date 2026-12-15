@@ -519,7 +519,7 @@ public:
 	/**
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
-	bool update(double nowSeconds, const scenegraph::SceneScriptInput *input = nullptr);
+	bool update(double nowSeconds, scenegraph::SceneScriptInput *input = nullptr);
 	bool startParticlePreview(const core::UUID &emitter);
 	void stopParticlePreview();
 	bool hasParticlePreview() const {

@@ -16,6 +16,7 @@
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_mouse.h>
 
 namespace scenegraph {
 
@@ -319,6 +320,49 @@ TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
 	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0)) << graph.scriptError().c_str();
 	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
+}
+
+TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local step = 0
+		function tick()
+			local input = g_input
+			local button = input.MOUSE.LEFT
+			assert(math.type(button) == 'integer')
+			assert(not input.mouseDown(input.MOUSE.RIGHT))
+			assert(not input.mouseDown(0) and not input.mouseDown(33))
+			step = step + 1
+			local pos = input.mousePosition()
+			assert(input.mouseDown(button) == (step >= 2 and step <= 3))
+			assert(input.mousePressed(button) == (step == 2))
+			assert(input.mouseReleased(button) == (step == 4))
+			if step >= 2 and step <= 3 then
+				assert(pos.x == 12.5 and pos.y == 23)
+			else
+				assert(pos == nil)
+			end
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	graph.setSimulationEnabled(true);
+	SceneScriptInput input;
+	constexpr double Step = 1.0 / 60;
+	ASSERT_TRUE(graph.tick(Step, Step, 0));
+	input.mousePosition = {12.5f, 23.0f};
+	input.mouseInViewport = true;
+	input.mouseButtons = SDL_BUTTON_LMASK;
+	input.mousePressed = SDL_BUTTON_LMASK;
+	ASSERT_TRUE(graph.tick(Step / 2, 1.5 * Step, 0, &input));
+	EXPECT_EQ(SDL_BUTTON_LMASK, input.mousePressed);
+	ASSERT_TRUE(graph.tick(1.5 * Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	EXPECT_EQ(0u, input.mousePressed);
+	input.mouseInViewport = false;
+	input.mouseButtons = 0;
+	input.mouseReleased = SDL_BUTTON_LMASK;
+	ASSERT_TRUE(graph.tick(Step, 4.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	EXPECT_EQ(0u, input.mouseReleased);
+	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0, &input)) << graph.scriptError().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {

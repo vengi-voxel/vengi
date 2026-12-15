@@ -60,6 +60,7 @@
 #include "voxelutil/VoxelUtil.h"
 
 #include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_mouse.h>
 #include <limits.h>
 
 namespace scenegraph {
@@ -6327,6 +6328,86 @@ int inputModifiers(lua_State *s) {
 	return 1;
 }
 
+int inputMousePosition(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	if (!input || !input->mouseInViewport) {
+		lua_pushnil(s);
+		return 1;
+	}
+	return clua_push(s, input->mousePosition);
+}
+
+int inputMouseButton(lua_State *s, uint32_t SceneScriptInput::*buttons) {
+	luaL_checktype(s, 1, LUA_TNUMBER);
+	const lua_Integer button = luaL_checkinteger(s, 1);
+	const SceneScriptInput *input = context(s).input;
+	const bool active = input && button > 0 && button <= 32 && (input->*buttons & SDL_BUTTON_MASK(button)) != 0;
+	lua_pushboolean(s, active);
+	return 1;
+}
+
+int inputMouseDown(lua_State *s) {
+	return inputMouseButton(s, &SceneScriptInput::mouseButtons);
+}
+
+int inputMousePressed(lua_State *s) {
+	return inputMouseButton(s, &SceneScriptInput::mousePressed);
+}
+
+int inputMouseReleased(lua_State *s) {
+	return inputMouseButton(s, &SceneScriptInput::mouseReleased);
+}
+
+int inputMousePosition_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mousePosition",
+		"summary": "Read the mouse position in viewport coordinates with the origin at the top left.",
+		"parameters": [],
+		"returns": [
+			{"type": "g_vec2", "description": "Mouse position in UI pixels, or nil outside the focused scene viewport."}
+		]})");
+	return 1;
+}
+
+int inputMouseDown_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mouseDown",
+		"summary": "Check whether a mouse button pressed in the scene viewport is still held.",
+		"parameters": [
+			{"name": "button", "type": "integer", "description": "Mouse button ID from g_input.MOUSE."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True while the button is held, including during a drag outside the viewport."}
+		]})");
+	return 1;
+}
+
+int inputMousePressed_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mousePressed",
+		"summary": "Check for a mouse press in the scene viewport since the last simulation step.",
+		"parameters": [
+			{"name": "button", "type": "integer", "description": "Mouse button ID from g_input.MOUSE."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True on the first simulation step that receives the press."}
+		]})");
+	return 1;
+}
+
+int inputMouseReleased_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mouseReleased",
+		"summary": "Check for the release of a mouse button that was pressed in the scene viewport.",
+		"parameters": [
+			{"name": "button", "type": "integer", "description": "Mouse button ID from g_input.MOUSE."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True on the first simulation step that receives the release, even if the pointer left the viewport."}
+		]})");
+	return 1;
+}
+
 int inputDown_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "down",
@@ -6792,9 +6873,17 @@ void registerInput(lua_State *s) {
 	};
 #undef MOD
 	// clang-format off
+	constexpr Constant mouseButtons[] = {
+		{"LEFT", SDL_BUTTON_LEFT}, {"MIDDLE", SDL_BUTTON_MIDDLE}, {"RIGHT", SDL_BUTTON_RIGHT},
+		{"X1", SDL_BUTTON_X1}, {"X2", SDL_BUTTON_X2},
+	};
 	static const clua_Reg inputFuncs[] = {
 		{"down", inputDown, inputDown_jsonhelp},
 		{"modifiers", inputModifiers, inputModifiers_jsonhelp},
+		{"mouseDown", inputMouseDown, inputMouseDown_jsonhelp},
+		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
+		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
+		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on
@@ -6810,6 +6899,7 @@ void registerInput(lua_State *s) {
 	};
 	setConstants("KEY", keys, lengthof(keys));
 	setConstants("MOD", modifiers, lengthof(modifiers));
+	setConstants("MOUSE", mouseButtons, lengthof(mouseButtons));
 	lua_pop(s, 1);
 }
 

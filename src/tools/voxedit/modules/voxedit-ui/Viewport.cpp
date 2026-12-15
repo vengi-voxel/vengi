@@ -273,9 +273,8 @@ bool Viewport::containsCanvas(const char *windowName, const math::Vec2f &positio
 void Viewport::updateCanvasInput(const math::Vec2f &position) {
 	_sceneMgr->modifier().setSliceMode(false);
 	_sceneMgr->modifier().setSliceRegion(voxel::Region::InvalidRegion);
-	const int mouseX = (int)(position.x - _canvasMin.x);
-	const int mouseY = (int)(position.y - _canvasMin.y);
-	_sceneMgr->setMousePos(mouseX, mouseY);
+	const math::Vec2f mouse = canvasPosition(position);
+	_sceneMgr->setMousePos((int)mouse.x, (int)mouse.y);
 	_sceneMgr->setActiveCamera(&camera(), isFixedCamera());
 	const math::Mat4f &worldToModel = math::inverse(_sceneMgr->worldMatrix(_renderContext.frame, _renderContext.applyTransforms()));
 	_sceneMgr->trace(_renderContext.isSceneMode(), false, worldToModel);

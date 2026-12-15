@@ -8,6 +8,10 @@ Global: `g_input`
 | -------- | ----------- |
 | `down(key)` | Check whether a layout-dependent keycode from g_input.KEY is held for this simulation step. Without scene input, all keys read as up. |
 | `modifiers()` | Read the held keyboard modifiers for this simulation step. Without scene input, the mask is zero. |
+| `mouseDown(button)` | Check whether a mouse button pressed in the scene viewport is still held. |
+| `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
+| `mousePressed(button)` | Check for a mouse press in the scene viewport since the last simulation step. |
+| `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
 
 ## Detailed Documentation
 
@@ -36,4 +40,62 @@ Read the held keyboard modifiers for this simulation step. Without scene input, 
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Bitmask to test against g_input.MOD constants, such as SHIFT, CTRL or RSHIFT. |
+
+### mouseDown
+
+Check whether a mouse button pressed in the scene viewport is still held.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `button` | `integer` | Mouse button ID from g_input.MOUSE. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True while the button is held, including during a drag outside the viewport. |
+
+### mousePosition
+
+Read the mouse position in viewport coordinates with the origin at the top left.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec2`](vector.md) | Mouse position in UI pixels, or nil outside the focused scene viewport. |
+
+### mousePressed
+
+Check for a mouse press in the scene viewport since the last simulation step.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `button` | `integer` | Mouse button ID from g_input.MOUSE. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True on the first simulation step that receives the press. |
+
+### mouseReleased
+
+Check for the release of a mouse button that was pressed in the scene viewport.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `button` | `integer` | Mouse button ID from g_input.MOUSE. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True on the first simulation step that receives the release, even if the pointer left the viewport. |
 

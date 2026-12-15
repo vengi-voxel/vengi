@@ -202,6 +202,7 @@ public:
 
 	bool isHovered() const;
 	bool containsCanvas(const char *windowName, const math::Vec2f &position) const;
+	math::Vec2f canvasPosition(const math::Vec2f &position) const;
 	void updateCanvasInput(const math::Vec2f &position);
 	bool isVisible() const;
 	void renderHud();
@@ -247,6 +248,10 @@ inline void Viewport::setEnableBloom(bool enable) {
 
 inline bool Viewport::isVisible() const {
 	return _visible;
+}
+
+inline math::Vec2f Viewport::canvasPosition(const math::Vec2f &position) const {
+	return position - _canvasMin;
 }
 
 inline const math::Vec2i &Viewport::pos() const {

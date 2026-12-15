@@ -6753,7 +6753,7 @@ void SceneManager::updateParticlePreview(double fps) {
 	}
 }
 
-bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput *input) {
+bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
 		stepLSystem();

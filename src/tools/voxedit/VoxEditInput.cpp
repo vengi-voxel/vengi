@@ -9,11 +9,12 @@
 #include "voxedit-ui/Viewport.h"
 #include "voxedit-util/modifier/Modifier.h"
 #include "voxedit-util/modifier/brush/AABBBrush.h"
-#include <cfloat>
 #include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pen.h>
 #include <SDL3/SDL_touch.h>
 #include <SDL3/SDL_video.h>
+#include <cfloat>
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -74,9 +75,46 @@ int VoxEdit::viewportBindingContext(const voxedit::Viewport &viewport) const {
 	return ctx;
 }
 
-bool VoxEdit::sceneScriptHasKeyboardFocus() const {
-	return _mainWindow && _sceneMgr->sceneGraph().simulationEnabled() && _sceneMgr->sceneGraph().scriptEnabled() &&
-		   _mainWindow->sceneViewportHasKeyboardFocus();
+const voxedit::Viewport *VoxEdit::sceneScriptViewport() const {
+	if (!_mainWindow || !_sceneMgr->sceneGraph().simulationEnabled() || !_sceneMgr->sceneGraph().scriptEnabled()) {
+		return nullptr;
+	}
+	return _mainWindow->focusedSceneViewport();
+}
+
+void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
+	const ImGuiIO &io = ImGui::GetIO();
+	const bool mouseAvailable = !isRelativeMouseMode() && !io.AppFocusLost && io.MouseSource == ImGuiMouseSource_Mouse;
+	if (_sceneScriptViewportId != viewport.id() || !mouseAvailable) {
+		_sceneScriptInput.clearMouse();
+	}
+	_sceneScriptViewportId = viewport.id();
+	if (!mouseAvailable) {
+		return;
+	}
+	const math::Vec2f mouse(io.MousePos.x, io.MousePos.y);
+	_sceneScriptInput.mouseInViewport = _mainWindow->viewportAt(mouse) == &viewport;
+	if (_sceneScriptInput.mouseInViewport) {
+		_sceneScriptInput.mousePosition = viewport.canvasPosition(mouse);
+	}
+	constexpr uint8_t buttons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2};
+	static_assert(lengthof(buttons) == ImGuiMouseButton_COUNT);
+	for (int i = 0; i < lengthof(buttons); ++i) {
+		const uint32_t mask = SDL_BUTTON_MASK(buttons[i]);
+		if (ImGui::IsMouseClicked(i)) {
+			const ImVec2 &click = io.MouseClickedPos[i];
+			if (_mainWindow->viewportAt({click.x, click.y}) == &viewport) {
+				_sceneScriptInput.mouseButtons |= mask;
+				_sceneScriptInput.mousePressed |= mask;
+			}
+		}
+		if ((_sceneScriptInput.mouseButtons & mask) && !ImGui::IsMouseDown(i)) {
+			_sceneScriptInput.mouseButtons &= ~mask;
+			if (ImGui::IsMouseReleased(i)) {
+				_sceneScriptInput.mouseReleased |= mask;
+			}
+		}
+	}
 }
 
 bool VoxEdit::handleSDLEvent(SDL_Event &event) {
@@ -91,7 +129,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	switch (event.type) {
 	case SDL_EVENT_KEY_DOWN:
 	case SDL_EVENT_KEY_UP:
-		if (!sceneScriptHasKeyboardFocus()) {
+		if (!sceneScriptViewport()) {
 			_sceneScriptInput.clear();
 			break;
 		}

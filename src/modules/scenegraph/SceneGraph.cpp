@@ -4,6 +4,7 @@
 
 #include "SceneGraph.h"
 #include "SceneGraphLUA.h"
+#include "SceneScriptInput.h"
 #include "core/TraceScoped.h"
 #include "SceneUtil.h"
 #include "app/Async.h"
@@ -1655,7 +1656,7 @@ const SceneScriptEvents &SceneGraph::scriptEvents() const {
 	return _scriptRuntime ? _scriptRuntime->events() : empty;
 }
 
-bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input) {
+bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, SceneScriptInput *input) {
 	invalidateScriptApproval();
 	if (_approvedScript && _scriptRuntime == nullptr) {
 		_scriptRuntime = new SceneGraphScript();
@@ -1680,6 +1681,9 @@ bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameId
 		syncPhysicsBodies(frameIdx);
 		if (_approvedScript) {
 			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx, input);
+			if (input) {
+				input->clearMouseEdges();
+			}
 			for (const auto *change : _scriptRuntime->changes()) {
 				if (change->value.properties) {
 					syncPhysicsBodies(frameIdx);

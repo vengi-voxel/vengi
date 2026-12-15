@@ -823,6 +823,7 @@ bool VoxEdit::allowedToQuit() {
 
 void VoxEdit::onRenderUI() {
 	if (_mainWindow->willRebuildViewports()) {
+		_sceneScriptInput.clearMouse();
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);
@@ -832,11 +833,14 @@ void VoxEdit::onRenderUI() {
 	if (_touchKey != 0) {
 		_sceneMgr->setMouseDelta(0, 0);
 	}
-	const bool sceneInputActive = sceneScriptHasKeyboardFocus();
-	if (!sceneInputActive) {
+	const voxedit::Viewport *sceneInputViewport = sceneScriptViewport();
+	if (sceneInputViewport) {
+		collectSceneScriptMouse(*sceneInputViewport);
+	} else {
 		_sceneScriptInput.clear();
+		_sceneScriptViewportId = -1;
 	}
-	if (_sceneMgr->update(_nowSeconds, sceneInputActive ? &_sceneScriptInput : nullptr)) {
+	if (_sceneMgr->update(_nowSeconds, sceneInputViewport ? &_sceneScriptInput : nullptr)) {
 		_sceneScriptInput.clear();
 		_mainWindow->onNewScene();
 	}

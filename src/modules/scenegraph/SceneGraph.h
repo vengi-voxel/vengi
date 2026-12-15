@@ -461,8 +461,7 @@ public:
 	const core::String &scriptError() const;
 	const SceneScriptChanges &scriptChanges() const;
 	const SceneScriptEvents &scriptEvents() const;
-	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0,
-			  const SceneScriptInput *input = nullptr);
+	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0, SceneScriptInput *input = nullptr);
 
 	class iterator {
 	private:

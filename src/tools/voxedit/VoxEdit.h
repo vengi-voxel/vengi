@@ -35,7 +35,9 @@ class VoxEdit : public ui::IMGUIApp {
 private:
 	using Super = ui::IMGUIApp;
 	scenegraph::SceneScriptInput _sceneScriptInput;
-	bool sceneScriptHasKeyboardFocus() const;
+	int _sceneScriptViewportId = -1;
+	const voxedit::Viewport *sceneScriptViewport() const;
+	void collectSceneScriptMouse(const voxedit::Viewport &viewport);
 
 protected:
 	voxedit::MainWindow *_mainWindow = nullptr;
