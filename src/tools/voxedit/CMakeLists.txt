@@ -49,20 +49,28 @@ set(DOCS
 	3DPrinting.md
 	LUAScript.md
 	lua/algorithm.md
+	lua/brushcontext.md
 	lua/cmd.md
+	lua/font.md
 	lua/http.md
+	lua/httprequest.md
 	lua/image.md
 	lua/import.md
 	lua/io.md
 	lua/keyframe.md
 	lua/log.md
+	lua/lsystem.md
 	lua/noise.md
+	lua/normalpalette.md
 	lua/palette.md
 	lua/quat.md
 	lua/region.md
 	lua/scenegraph.md
 	lua/scenegraphnode.md
+	lua/sculpt.md
+	lua/selectioncontext.md
 	lua/shape.md
+	lua/sparsevolume.md
 	lua/stream.md
 	lua/sys.md
 	lua/var.md
