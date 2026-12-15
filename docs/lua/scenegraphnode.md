@@ -26,6 +26,7 @@
 | `isVisible()` | Check if the node is visible. |
 | `keyFrame(index)` | Get a keyframe by index. |
 | `keyFrameForFrame(frame)` | Get the keyframe for a specific frame number. |
+| `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `lock()` | Lock the node. |
 | `name()` | Get the node name. |
@@ -43,6 +44,7 @@
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
 | `removeUnusedColors(reindex)` | Remove unused colors from the node's palette. |
+| `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setName(name)` | Set the name of the node. |
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
@@ -53,6 +55,7 @@
 | `unlock()` | Unlock the node. |
 | `uuid()` | Get the node UUID. |
 | `volume()` | Get the volume of a model node. |
+| `worldOrientation()` | Get the world orientation for the current animation frame, including any simulated rotation. |
 | `worldPosition()` | Get the world-space position for the current animation frame, including the simulated transform when applicable. |
 
 ## Detailed Documentation
@@ -312,6 +315,16 @@ Get the keyframe for a specific frame number.
 | ---- | ----------- |
 | [`keyframe`](keyframe.md) | The keyframe. |
 
+### localOrientation
+
+Get the sampled orientation relative to the parent for the current animation frame.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_quat`](quat.md) | Local orientation. |
+
 ### localPosition
 
 Get the sampled position relative to the parent for the current animation frame.
@@ -512,6 +525,16 @@ Remove unused colors from the node's palette.
 | ---- | ----------- |
 | `boolean` | True if unused colors were removed. |
 
+### setLocalOrientation
+
+Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `orientation` | [`g_quat`](quat.md) | Finite, nonzero quaternion. It is normalized before use. |
+
 ### setLocalPosition
 
 Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body.
@@ -610,6 +633,16 @@ Get the volume of a model node.
 | Type | Description |
 | ---- | ----------- |
 | [`volume`](volume.md) | The volume. |
+
+### worldOrientation
+
+Get the world orientation for the current animation frame, including any simulated rotation.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_quat`](quat.md) | World orientation. |
 
 ### worldPosition
 

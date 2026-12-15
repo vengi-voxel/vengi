@@ -7,6 +7,7 @@
 | `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
 | `id()` | Get the node ID. |
+| `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `name()` | Get the node name. |
 | `palette()` | Get the editable palette of a model. |
@@ -15,10 +16,12 @@
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `property(key)` | Read a node property. |
+| `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setProperty(key, value)` | Set a property on a model or model reference. |
 | `uuid()` | Get the node UUID. |
 | `volume()` | Get the editable volume of a model. |
+| `worldOrientation()` | Get the world orientation for the current animation frame, including any simulated rotation. |
 | `worldPosition()` | Get the world-space position for the current animation frame, including the simulated transform when applicable. |
 
 ## Detailed Documentation
@@ -61,6 +64,16 @@ Get the node ID.
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Node ID. |
+
+### localOrientation
+
+Get the sampled orientation relative to the parent for the current animation frame.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_quat`](quat.md) | Local orientation. |
 
 ### localPosition
 
@@ -172,6 +185,16 @@ Read a node property.
 | ---- | ----------- |
 | `string` | Property value. |
 
+### setLocalOrientation
+
+Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `orientation` | [`g_quat`](quat.md) | Finite, nonzero quaternion. It is normalized before use. |
+
 ### setLocalPosition
 
 Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body.
@@ -220,6 +243,16 @@ Get the editable volume of a model.
 | Type | Description |
 | ---- | ----------- |
 | [`scene-script-volume`](scene-script-volume.md) | Volume, or nil for other nodes including model references. |
+
+### worldOrientation
+
+Get the world orientation for the current animation frame, including any simulated rotation.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_quat`](quat.md) | World orientation. |
 
 ### worldPosition
 

@@ -355,10 +355,12 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 }
 
-TEST_F(SceneManagerTest, testSceneScriptTranslationAtCurrentFrame) {
+TEST_F(SceneManagerTest, testSceneScriptTransformAtCurrentFrame) {
 	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
 	group.transform().setLocalTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+	const math::Quatf parentOrientation(math::Vec3f(math::radians(90.0f), 0.0f, 0.0f));
+	group.transform().setLocalOrientation(parentOrientation);
 	const int groupId = _sceneMgr->moveNodeToSceneGraph(group, graph.root().id());
 	ASSERT_NE(InvalidNodeId, groupId);
 	scenegraph::SceneGraphNode point(scenegraph::SceneGraphNodeType::Point);
@@ -372,14 +374,25 @@ TEST_F(SceneManagerTest, testSceneScriptTranslationAtCurrentFrame) {
 											  math::Vec3f(10.0f, 0.0f, 0.0f), node.keyFrameForFrame(10), true));
 
 	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		local function sameOrientation(a, b)
+			return math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 0.99999
+		end
+
 		function tick()
 			local node = g_scenegraph.getByName("Switch")
 			local localPos = node:localPosition()
 			assert(localPos == g_vec3.new(5, 0, 0))
 			assert(node:worldPosition() - localPos == g_vec3.new(10, 0, 0))
+			local parentOrientation = g_quat.rotateX(math.pi / 2)
+			assert(sameOrientation(node:localOrientation(), g_quat.new()))
+			assert(sameOrientation(node:worldOrientation(), parentOrientation))
+			local orientation = g_quat.rotateY(math.pi / 4)
+			node:setLocalOrientation(orientation)
+			assert(sameOrientation(node:localOrientation(), orientation))
+			assert(sameOrientation(node:worldOrientation(), parentOrientation * orientation))
 			node:setLocalPosition(7, 2, 1)
 			assert(node:localPosition() == g_vec3.new(7, 2, 1))
-			assert(node:worldPosition() == g_vec3.new(17, 2, 1))
+			assert(node:worldPosition() == g_vec3.new(17, -1, 2))
 		end
 	)"));
 	_sceneMgr->setCurrentFrame(5);
@@ -394,7 +407,10 @@ TEST_F(SceneManagerTest, testSceneScriptTranslationAtCurrentFrame) {
 	EXPECT_FALSE(node.hasKeyFrameForFrame(5));
 	EXPECT_EQ(math::Vec3f(15.0f, 0.0f, 0.0f), graph.transformForFrame(node, 5).worldTranslation());
 	ASSERT_TRUE(_sceneMgr->redo(1));
-	EXPECT_EQ(math::Vec3f(17.0f, 2.0f, 1.0f), graph.transformForFrame(node, 5).worldTranslation());
+	EXPECT_VEC_NEAR(math::Vec3f(17.0f, -1.0f, 2.0f), graph.transformForFrame(node, 5).worldTranslation(), 0.0001f);
+	ASSERT_TRUE(node.hasKeyFrameForFrame(5, &key));
+	const math::Quatf orientation(math::Vec3f(0.0f, math::radians(45.0f), 0.0f));
+	EXPECT_NEAR(1.0f, math::abs(math::dot(orientation, node.transform(key).localOrientation())), 0.0001f);
 }
 
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {

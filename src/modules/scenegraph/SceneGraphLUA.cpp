@@ -5885,10 +5885,10 @@ int nodeWorldPosition(lua_State *s) {
 	return clua_push(s, bindingGraph(s).transformForFrame(node, bindingFrame(s)).worldTranslation());
 }
 
-int nodeSetLocalPosition(lua_State *s) {
-	SceneGraphNode &node = getNode(s);
-	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
-	const math::Vec3f position = checkedPoint(s, 2, "position coordinate is out of range");
+template<class T>
+int setNodeLocalTransform(lua_State *s, SceneGraphNode &node, const T &value,
+						  const T &(SceneGraphTransform::*read)() const,
+						  void (SceneGraphTransform::*write)(const T &)) {
 	SceneGraph &graph = bindingGraph(s);
 	const FrameIndex frame = bindingFrame(s);
 	const SceneGraphKeyFrames *keys = node.keyFrames();
@@ -5896,7 +5896,7 @@ int nodeSetLocalPosition(lua_State *s) {
 		return luaL_error(s, "Expected a valid frame in the active animation");
 	}
 	const SceneGraphTransform pose = sampleLocalTransform(*keys, frame);
-	if (pose.localTranslation() == position) {
+	if ((pose.*read)() == value) {
 		return 0;
 	}
 	spendSceneScriptWork(s, graph.nodeSize() + keys->size());
@@ -5907,7 +5907,7 @@ int nodeSetLocalPosition(lua_State *s) {
 		const SceneGraphKeyFrame previous = node.keyFrame(node.previousKeyFrameForFrame(frame));
 		index = node.addKeyFrame(frame);
 		if (index == InvalidKeyFrame) {
-			return luaL_error(s, "Could not create position keyframe");
+			return luaL_error(s, "Could not create transform keyframe");
 		}
 		SceneGraphKeyFrame &key = node.keyFrame(index);
 		key.setTransform(pose);
@@ -5916,7 +5916,7 @@ int nodeSetLocalPosition(lua_State *s) {
 		key.visibility = previous.visibility;
 		graph.markMaxFramesDirty();
 	}
-	node.transform(index).setLocalTranslation(position);
+	(node.transform(index).*write)(value);
 	graph.updateNodeTransforms(&id, 1, true, false);
 	if (changes) {
 		changes->transform = true;
@@ -5924,6 +5924,45 @@ int nodeSetLocalPosition(lua_State *s) {
 		graph.markDirty();
 	}
 	return 0;
+}
+
+int nodeSetLocalPosition(lua_State *s) {
+	SceneGraphNode &node = getNode(s);
+	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
+	const math::Vec3f position = checkedPoint(s, 2, "position coordinate is out of range");
+	return setNodeLocalTransform(s, node, position, &SceneGraphTransform::localTranslation,
+								 &SceneGraphTransform::setLocalTranslation);
+}
+
+int nodeLocalOrientation(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	const SceneGraphKeyFrames &keys = node.keyFrames();
+	const math::Quatf orientation =
+		keys.empty() ? math::Quatf::identity() : sampleLocalTransform(keys, bindingFrame(s)).localOrientation();
+	return clua_push(s, orientation);
+}
+
+int nodeWorldOrientation(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	const FrameTransform transform = bindingGraph(s).transformForFrame(node, bindingFrame(s));
+	math::Vec3f scale, translation;
+	math::Quatf orientation = math::Quatf::identity();
+	transform.decompose(scale, orientation, translation);
+	return clua_push(s, orientation);
+}
+
+int nodeSetLocalOrientation(lua_State *s) {
+	SceneGraphNode &node = getNode(s);
+	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
+	luaL_argcheck(s, !bindingGraph(s).physicsBody(node.id()), 1, "cannot set orientation on an active physics body");
+	const math::Quatf orientation = clua_toquat(s, 2);
+	const math::Vec4f components(orientation.x, orientation.y, orientation.z, orientation.w);
+	luaL_argcheck(s, math::all(math::isfinite(components)), 2, "expected a finite quaternion");
+	const math::Vec4f magnitude = math::abs(components);
+	const float maxComponent = core_max(core_max(magnitude.x, magnitude.y), core_max(magnitude.z, magnitude.w));
+	luaL_argcheck(s, maxComponent > 0.0f, 2, "expected a nonzero quaternion");
+	return setNodeLocalTransform(s, node, math::normalize(orientation / maxComponent),
+								 &SceneGraphTransform::localOrientation, &SceneGraphTransform::setLocalOrientation);
 }
 
 int raycast(lua_State *s) {
@@ -6402,6 +6441,39 @@ int nodeSetLocalPosition_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int nodeLocalOrientation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "localOrientation",
+		"summary": "Get the sampled orientation relative to the parent for the current animation frame.",
+		"parameters": [],
+		"returns": [
+			{"type": "g_quat", "description": "Local orientation."}
+		]})");
+	return 1;
+}
+
+int nodeWorldOrientation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "worldOrientation",
+		"summary": "Get the world orientation for the current animation frame, including any simulated rotation.",
+		"parameters": [],
+		"returns": [
+			{"type": "g_quat", "description": "World orientation."}
+		]})");
+	return 1;
+}
+
+int nodeSetLocalOrientation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setLocalOrientation",
+		"summary": "Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit.",
+		"parameters": [
+			{"name": "orientation", "type": "g_quat", "description": "Finite, nonzero quaternion. It is normalized before use."}
+		],
+		"returns": []})");
+	return 1;
+}
+
 int applyImpulse_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "applyImpulse",
@@ -6723,6 +6795,9 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"localPosition", nodeLocalPosition, nodeLocalPosition_jsonhelp},
 		{"worldPosition", nodeWorldPosition, nodeWorldPosition_jsonhelp},
 		{"setLocalPosition", nodeSetLocalPosition, nodeSetLocalPosition_jsonhelp},
+		{"localOrientation", nodeLocalOrientation, nodeLocalOrientation_jsonhelp},
+		{"worldOrientation", nodeWorldOrientation, nodeWorldOrientation_jsonhelp},
+		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
 		{nullptr, nullptr, nullptr},
