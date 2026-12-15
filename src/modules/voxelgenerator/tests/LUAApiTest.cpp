@@ -411,9 +411,10 @@ TEST_F(LUAApiTest, testReferenceTarget) {
 	scenegraph::SceneGraph graph;
 	run(graph, R"(
 		function main(node, region, color)
-			assert(node:referenceUUID() == nil)
+			assert(node:referenceUUID() == nil and node:referenceId() == nil)
 			local ref = node:createReference()
 			assert(ref:isReference() and ref:referenceUUID() == node:uuid())
+			assert(ref:referenceId() == node:id())
 			assert(g_scenegraph.getByUUID(ref:referenceUUID()):id() == node:id())
 		end
 	)");
@@ -869,12 +870,13 @@ TEST_F(LUAApiTest, testNodeNumKeyFrames) {
 TEST_F(LUAApiTest, testNodeChildren) {
 	const core::String script = R"(
 		function main(node, region, color)
-			local children = node:children()
+			local children = node:childIds()
 			-- belt node has head as child (see test setup)
 			if #children ~= 1 then error('expected 1 child, got ' .. #children) end
-			local child = g_scenegraph.getByUUID(children[1])
-			if child == nil then error('child UUID did not resolve') end
-			if node:uuid() ~= child:parent() then error('parent UUID mismatch') end
+			local child = g_scenegraph.get(children[1])
+			if child == nil then error('child ID did not resolve') end
+			assert(node:id() == child:parentId())
+			assert(g_scenegraph.get(0):parentId() == nil)
 		end
 	)";
 	scenegraph::SceneGraph sceneGraph;
@@ -997,7 +999,7 @@ TEST_F(LUAApiTest, testSceneImportPreservesHierarchyWithParent) {
 			for _, id in ipairs(g_scenegraph.nodeIds()) do
 				if not before[id] then
 					local child = g_scenegraph.get(id)
-					if child:parent() == holder:uuid() then
+					if child:parentId() == holder:id() then
 						found = true
 					end
 				end
@@ -1007,7 +1009,7 @@ TEST_F(LUAApiTest, testSceneImportPreservesHierarchyWithParent) {
 			g_import.scene('cube.qb')
 			found = false
 			for _,id in ipairs(g_scenegraph.nodeIds()) do
-				if not before[id] and g_scenegraph.get(id):parent() == g_scenegraph.get(0):uuid() then
+				if not before[id] and g_scenegraph.get(id):parentId() == g_scenegraph.get(0):id() then
 					found = true
 				end
 			end
@@ -2261,9 +2263,9 @@ TEST_F(LUAApiTest, testCreateNodeWithExplicitParent) {
 	run(sceneGraph, R"(
 		function main(node)
 			local root = g_scenegraph.new("Lua group", false, "Group", node:id())
-			assert(root:parent() == node:uuid() and not root:isVisible())
+			assert(root:parentId() == node:id() and not root:isVisible())
 			local child = g_scenegraph.new("Lua child", g_region.new(0, 0, 0, 1, 1, 1), true, root:id())
-			assert(child:parent() == root:uuid())
+			assert(child:parentId() == root:id())
 			local ok = pcall(g_scenegraph.new, "Invalid child", true, "Group", -999)
 			assert(not ok)
 		end

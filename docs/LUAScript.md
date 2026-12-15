@@ -191,6 +191,21 @@ Use a dot for global functions such as `g_scenegraph.get(id)` and a colon for
 methods such as `node:volume()`. Lua lists start at 1. Palette indices and
 keyframe indices start at 0. A voxel color of -1 means air.
 
+### Finding nodes
+
+Use numeric IDs to traverse a scene. `node:parentId()` and `node:childIds()`
+replace `parent()` and `children()`. A reference has a `referenceId()` pointing to
+its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
+Missing nodes, properties and model resources return `nil`.
+
+```lua
+for _, id in ipairs(node:childIds()) do
+	local child = g_scenegraph.get(id)
+	assert(child:parentId() == node:id())
+	assert(g_scenegraph.getByUUID(child:uuid()):id() == id)
+end
+```
+
 ### Generator example
 
 ```lua

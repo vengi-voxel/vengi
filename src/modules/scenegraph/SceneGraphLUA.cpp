@@ -2264,53 +2264,6 @@ static int luaVoxel_scenegraph_duplicateanimation(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_is_point(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Point ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_is_camera(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Camera ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_is_particle_emitter(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->isParticleEmitterNode() ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_is_group(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Group ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_is_model(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->isModelNode() ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_is_modelref(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->isReferenceNode() ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_referenceuuid(lua_State *s) {
-	const SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
-	if (!node.isReferenceNode()) {
-		lua_pushnil(s);
-		return 1;
-	}
-	const core::String uuid = node.referenceUUID().str();
-	lua_pushlstring(s, uuid.c_str(), uuid.size());
-	return 1;
-}
-
 static int luaVoxel_scenegraphnode_clone(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
@@ -2340,12 +2293,6 @@ static int luaVoxel_scenegraphnode_createreference(lua_State *s) {
 	return luaVoxel_pushscenegraphnode(s, sceneGraph->node(refId));
 }
 
-static int luaVoxel_scenegraphnode_parent(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	const core::String &parentUUID = node->node->parentUUID().str();
-	lua_pushstring(s, parentUUID.c_str());
-	return 1;
-}
 
 static int luaVoxel_scenegraphnode_setname(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
@@ -2704,20 +2651,6 @@ static int luaVoxel_scenegraphnode_numkeyframes(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_children(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	const auto &children = node->node->children();
-	lua_newtable(s);
-	int outIdx = 1;
-	for (size_t i = 0; i < children.size(); ++i) {
-		if (!children[i].isValid()) {
-			continue;
-		}
-		lua_pushstring(s, children[i].str().c_str());
-		lua_rawseti(s, -2, outIdx++);
-	}
-	return 1;
-}
 
 static int luaVoxel_scenegraphnode_region(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
@@ -4640,15 +4573,25 @@ static int luaVoxel_scenegraphnode_referenceuuid_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_parent_jsonhelp(lua_State *s) {
-	const char *json = R"({
-		"name": "parent",
-		"summary": "Get the parent node UUID.",
+static int nodeParentId_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "parentId",
+		"summary": "Get the numeric ID of the parent node.",
 		"parameters": [],
 		"returns": [
-			{"type": "string", "description": "The parent node UUID, or empty if the node has no parent."}
-		]})";
-	lua_pushstring(s, json);
+			{"type": "integer", "description": "Parent ID, or nil for the root."}
+		]})");
+	return 1;
+}
+
+static int nodeReferenceId_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "referenceId",
+		"summary": "Get the numeric ID of the model targeted by this reference.",
+		"parameters": [],
+		"returns": [
+			{"type": "integer", "description": "Target ID, or nil if no target exists."}
+		]})");
 	return 1;
 }
 
@@ -4824,17 +4767,6 @@ static int luaVoxel_scenegraphnode_numkeyframes_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_children_jsonhelp(lua_State *s) {
-	const char *json = R"({
-		"name": "children",
-		"summary": "Get the child node UUIDs.",
-		"parameters": [],
-		"returns": [
-			{"type": "table", "description": "A table of child node UUID strings."}
-		]})";
-	lua_pushstring(s, json);
-	return 1;
-}
 
 static int luaVoxel_scenegraphnode_region_jsonhelp(lua_State *s) {
 	const char *json = R"({
@@ -5833,6 +5765,74 @@ int nodeId(lua_State *s) {
 int nodeUUID(lua_State *s) {
 	const core::String uuid = getNode(s).uuid().str();
 	lua_pushlstring(s, uuid.c_str(), uuid.size());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_point(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.type() == scenegraph::SceneGraphNodeType::Point);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_camera(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.type() == scenegraph::SceneGraphNodeType::Camera);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_particle_emitter(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.isParticleEmitterNode());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_group(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.type() == scenegraph::SceneGraphNodeType::Group);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_model(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.isModelNode());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_is_modelref(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	lua_pushboolean(s, node.isReferenceNode());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_referenceuuid(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	if (!node.isReferenceNode()) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const core::String uuid = node.referenceUUID().str();
+	lua_pushlstring(s, uuid.c_str(), uuid.size());
+	return 1;
+}
+
+int nodeParentId(lua_State *s) {
+	const int id = bindingGraph(s).parentId(getNode(s));
+	if (id == InvalidNodeId) {
+		lua_pushnil(s);
+	} else {
+		lua_pushinteger(s, id);
+	}
+	return 1;
+}
+
+int nodeReferenceId(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	const SceneGraphNode *target = node.isReferenceNode() ? bindingGraph(s).findNodeByUUID(node.referenceUUID()) : nullptr;
+	if (target) {
+		lua_pushinteger(s, target->id());
+	} else {
+		lua_pushnil(s);
+	}
 	return 1;
 }
 
@@ -7171,7 +7171,17 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"emitParticles", nodeEmitParticles, luaVoxel_scenegraphnode_emitparticles_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},
 		{"property", nodeProperty, nodeProperty_jsonhelp},
+		{"isModel", luaVoxel_scenegraphnode_is_model, luaVoxel_scenegraphnode_is_model_jsonhelp},
+		{"isReference", luaVoxel_scenegraphnode_is_modelref, luaVoxel_scenegraphnode_is_modelref_jsonhelp},
+		{"isPoint", luaVoxel_scenegraphnode_is_point, luaVoxel_scenegraphnode_is_point_jsonhelp},
+		{"isCamera", luaVoxel_scenegraphnode_is_camera, luaVoxel_scenegraphnode_is_camera_jsonhelp},
+		{"isParticleEmitter", luaVoxel_scenegraphnode_is_particle_emitter,
+		 luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp},
+		{"isGroup", luaVoxel_scenegraphnode_is_group, luaVoxel_scenegraphnode_is_group_jsonhelp},
 		{"childIds", nodeChildIds, nodeChildIds_jsonhelp},
+		{"parentId", nodeParentId, nodeParentId_jsonhelp},
+		{"referenceId", nodeReferenceId, nodeReferenceId_jsonhelp},
+		{"referenceUUID", luaVoxel_scenegraphnode_referenceuuid, luaVoxel_scenegraphnode_referenceuuid_jsonhelp},
 		{"localPosition", nodeLocalPosition, nodeLocalPosition_jsonhelp},
 		{"worldPosition", nodeWorldPosition, nodeWorldPosition_jsonhelp},
 		{"setLocalPosition", nodeSetLocalPosition, nodeSetLocalPosition_jsonhelp},
@@ -7196,16 +7206,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 	static const clua_Reg generatorNodeFuncs[] = {
 		{"clone", luaVoxel_scenegraphnode_clone, luaVoxel_scenegraphnode_clone_jsonhelp},
 		{"createReference", luaVoxel_scenegraphnode_createreference, luaVoxel_scenegraphnode_createreference_jsonhelp},
-		{"referenceUUID", luaVoxel_scenegraphnode_referenceuuid, luaVoxel_scenegraphnode_referenceuuid_jsonhelp},
-		{"parent", luaVoxel_scenegraphnode_parent, luaVoxel_scenegraphnode_parent_jsonhelp},
 		{"volume", nodeVolume, luaVoxel_scenegraphnode_volume_jsonhelp},
-		{"isModel", luaVoxel_scenegraphnode_is_model, luaVoxel_scenegraphnode_is_model_jsonhelp},
-		{"isReference", luaVoxel_scenegraphnode_is_modelref, luaVoxel_scenegraphnode_is_modelref_jsonhelp},
-		{"isPoint", luaVoxel_scenegraphnode_is_point, luaVoxel_scenegraphnode_is_point_jsonhelp},
-		{"isCamera", luaVoxel_scenegraphnode_is_camera, luaVoxel_scenegraphnode_is_camera_jsonhelp},
-		{"isParticleEmitter", luaVoxel_scenegraphnode_is_particle_emitter,
-		 luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp},
-		{"isGroup", luaVoxel_scenegraphnode_is_group, luaVoxel_scenegraphnode_is_group_jsonhelp},
 		{"palette", nodePalette, luaVoxel_scenegraphnode_palette_jsonhelp},
 		{"normalPalette", luaVoxel_scenegraphnode_normalpalette, luaVoxel_scenegraphnode_normalpalette_jsonhelp},
 		{"setNormalPalette", luaVoxel_scenegraphnode_setnormalpalette,
@@ -7219,7 +7220,6 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setPivot", luaVoxel_scenegraphnode_setpivot, luaVoxel_scenegraphnode_setpivot_jsonhelp},
 		{"pivot", luaVoxel_scenegraphnode_pivot, luaVoxel_scenegraphnode_pivot_jsonhelp},
 		{"numKeyFrames", luaVoxel_scenegraphnode_numkeyframes, luaVoxel_scenegraphnode_numkeyframes_jsonhelp},
-		{"children", luaVoxel_scenegraphnode_children, luaVoxel_scenegraphnode_children_jsonhelp},
 		{"region", luaVoxel_scenegraphnode_region, luaVoxel_scenegraphnode_region_jsonhelp},
 		{"bounds", luaVoxel_scenegraphnode_bounds, luaVoxel_scenegraphnode_bounds_jsonhelp},
 		{"clearSelection", luaVoxel_scenegraphnode_clearselection, luaVoxel_scenegraphnode_clearselection_jsonhelp},

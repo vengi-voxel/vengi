@@ -8,7 +8,6 @@
 | `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `bounds(frame)` | World bounds of model geometry under this node, including hidden models and excluding points/empty groups. |
 | `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
-| `children()` | Get the child node UUIDs. |
 | `clearSelection()` | Clear all selection flags from the node's volume. |
 | `clone()` | Create a copy of the node. |
 | `createReference(parentId)` | Create a ModelReference node that instances this model. Only Model nodes are referenceable. |
@@ -34,7 +33,7 @@
 | `normalPalette()` | Get the normal palette of the node. |
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
 | `palette()` | Get the palette of the node. |
-| `parent()` | Get the parent node UUID. |
+| `parentId()` | Get the numeric ID of the parent node. |
 | `physicsBodyType(type)` | Get or set the model's physics body type. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
@@ -43,6 +42,7 @@
 | `pivot()` | Get the normalized pivot point of the node. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
+| `referenceId()` | Get the numeric ID of the model targeted by this reference. |
 | `referenceUUID()` | Get the UUID of the model targeted by this reference. |
 | `region()` | Get the region of the model node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
@@ -129,16 +129,6 @@ List direct children in scene order, or traverse descendants level by level.
 | Type | Description |
 | ---- | ----------- |
 | `table` | Array of node IDs. |
-
-### children
-
-Get the child node UUIDs.
-
-**Returns:**
-
-| Type | Description |
-| ---- | ----------- |
-| `table` | A table of child node UUID strings. |
 
 ### clearSelection
 
@@ -396,15 +386,15 @@ Get the palette of the node.
 | ---- | ----------- |
 | [`palette`](palette.md) | Palette, or nil for non-model nodes and references. |
 
-### parent
+### parentId
 
-Get the parent node UUID.
+Get the numeric ID of the parent node.
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | The parent node UUID, or empty if the node has no parent. |
+| `integer` | Parent ID, or nil for the root. |
 
 ### physicsBodyType
 
@@ -521,6 +511,16 @@ Read a node property.
 | Type | Description |
 | ---- | ----------- |
 | `string` | Property value, or nil if absent. |
+
+### referenceId
+
+Get the numeric ID of the model targeted by this reference.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Target ID, or nil if no target exists. |
 
 ### referenceUUID
 

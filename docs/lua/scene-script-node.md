@@ -9,11 +9,18 @@
 | `emitParticles()` | Request one burst using the particle emitter node's settings and world transform. |
 | `hide()` | Hide the node. |
 | `id()` | Get the node ID. |
+| `isCamera()` | Check if the node is a camera node. |
+| `isGroup()` | Check if the node is a group node. |
+| `isModel()` | Check if the node is a model node. |
+| `isParticleEmitter()` | Check if the node is a particle emitter node. |
+| `isPoint()` | Check if the node is a point node. |
+| `isReference()` | Check if the node is a model reference node. |
 | `isVisible()` | Read the node visibility flag. Animation keyframes can override it. |
 | `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `name()` | Get the node name. |
 | `palette()` | Get the editable palette of a model. |
+| `parentId()` | Get the numeric ID of the parent node. |
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
@@ -21,6 +28,8 @@
 | `physicsState()` | Read the simulated body state in world space. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
+| `referenceId()` | Get the numeric ID of the model targeted by this reference. |
+| `referenceUUID()` | Get the UUID of the model targeted by this reference. |
 | `resetPhysicsBody(position)` | Move an active body to a free world-space position, keep its orientation and clear its motion and contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
@@ -87,6 +96,66 @@ Get the node ID.
 | ---- | ----------- |
 | `integer` | Node ID. |
 
+### isCamera
+
+Check if the node is a camera node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a camera node. |
+
+### isGroup
+
+Check if the node is a group node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a group node. |
+
+### isModel
+
+Check if the node is a model node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a model node. |
+
+### isParticleEmitter
+
+Check if the node is a particle emitter node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a particle emitter node. |
+
+### isPoint
+
+Check if the node is a point node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a point node. |
+
+### isReference
+
+Check if the node is a model reference node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if this is a reference node. |
+
 ### isVisible
 
 Read the node visibility flag. Animation keyframes can override it.
@@ -136,6 +205,16 @@ Get the editable palette of a model.
 | Type | Description |
 | ---- | ----------- |
 | [`scene-script-palette`](scene-script-palette.md) | Palette, or nil for other nodes including model references. |
+
+### parentId
+
+Get the numeric ID of the parent node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Parent ID, or nil for the root. |
 
 ### physicsBodyType
 
@@ -242,6 +321,26 @@ Read a node property.
 | Type | Description |
 | ---- | ----------- |
 | `string` | Property value, or nil if absent. |
+
+### referenceId
+
+Get the numeric ID of the model targeted by this reference.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | Target ID, or nil if no target exists. |
+
+### referenceUUID
+
+Get the UUID of the model targeted by this reference.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Target UUID for g_scenegraph.getByUUID, or nil for other node types. |
 
 ### resetPhysicsBody
 
