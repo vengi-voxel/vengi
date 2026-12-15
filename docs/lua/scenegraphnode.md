@@ -12,6 +12,7 @@
 | `clearSelection()` | Clear all selection flags from the node's volume. |
 | `clone()` | Create a copy of the node. |
 | `createReference(parentId)` | Create a ModelReference node that instances this model. Only Model nodes are referenceable. |
+| `emitParticles()` | Request one burst using the particle emitter node's settings and world transform. |
 | `hasKeyFrameForFrame(frame)` | Check if a keyframe exists at the specified frame. |
 | `hasNormalPalette()` | Check if the node has a normal palette. |
 | `hide()` | Hide the node. |
@@ -164,6 +165,16 @@ Create a ModelReference node that instances this model. Only Model nodes are ref
 | Type | Description |
 | ---- | ----------- |
 | `node` | The new ModelReference node. |
+
+### emitParticles
+
+Request one burst using the particle emitter node's settings and world transform.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the request was queued by a running scene script. |
 
 ### hasKeyFrameForFrame
 

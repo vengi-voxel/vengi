@@ -5520,6 +5520,15 @@ ScriptContext *activeSceneScript(lua_State *s) {
 	return *(ScriptContext **)lua_getextraspace(s);
 }
 
+bool queueSceneScriptEvent(lua_State *s, SceneScriptEvent::Type type, int nodeId) {
+	ScriptContext *ctx = activeSceneScript(s);
+	if (!ctx || ctx->events.size() >= MaxEvents) {
+		return false;
+	}
+	ctx->events.push_back({type, nodeId});
+	return true;
+}
+
 SceneGraph &bindingGraph(lua_State *s) {
 	if (ScriptContext *ctx = activeSceneScript(s)) {
 		return ctx->graph;
@@ -5912,12 +5921,28 @@ static int luaVoxel_scenegraphnode_playsound_jsonhelp(lua_State *s) {
 }
 
 int nodePlaySound(lua_State *s) {
-	ScriptContext *ctx = activeSceneScript(s);
 	const SceneGraphNode &node = getNode(s);
-	const bool queued = ctx && ctx->events.size() < MaxEvents && node.audioDataFormat() && node.hasBlobData();
-	if (queued) {
-		ctx->events.push_back({SceneScriptEvent::Type::PlaySound, node.id()});
-	}
+	const bool queued = node.audioDataFormat() && node.hasBlobData() &&
+						queueSceneScriptEvent(s, SceneScriptEvent::Type::PlaySound, node.id());
+	lua_pushboolean(s, queued);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_emitparticles_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "emitParticles",
+		"summary": "Request one burst using the particle emitter node's settings and world transform.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "Whether the request was queued by a running scene script."}
+		]})");
+	return 1;
+}
+
+int nodeEmitParticles(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	const bool queued =
+		node.isParticleEmitterNode() && queueSceneScriptEvent(s, SceneScriptEvent::Type::EmitParticles, node.id());
 	lua_pushboolean(s, queued);
 	return 1;
 }
@@ -6844,6 +6869,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"isVisible", nodeIsVisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"setVisible", nodeSetVisible, luaVoxel_scenegraphnode_setvisible_jsonhelp},
 		{"playSound", nodePlaySound, luaVoxel_scenegraphnode_playsound_jsonhelp},
+		{"emitParticles", nodeEmitParticles, luaVoxel_scenegraphnode_emitparticles_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},
 		{"property", nodeProperty, nodeProperty_jsonhelp},
 		{"childIds", nodeChildIds, nodeChildIds_jsonhelp},

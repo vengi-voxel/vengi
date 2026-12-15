@@ -143,6 +143,7 @@ protected:
 
 	scenegraph::SceneGraph _sceneGraph;
 	particle::ParticleSystem _particlePreview;
+	particle::ParticleSystem _sceneScriptParticles;
 	int _particlePreviewNode = InvalidNodeId;
 	scenegraph::FrameIndex _particlePreviewStart = 0;
 	int _particlePreviewTicks = 0;
@@ -528,6 +529,9 @@ public:
 	void updateParticlePreview(double fps);
 	particle::ParticleSystem &particlePreview() {
 		return _particlePreview;
+	}
+	const core::DynamicArray<particle::Particle> &sceneScriptParticles() const {
+		return _sceneScriptParticles.particles();
 	}
 	void shutdown() override;
 
@@ -1050,6 +1054,7 @@ public:
 	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNode &node, bool loop);
 	void updateSceneScriptSounds();
 	void stopSceneScriptSounds();
+	void handleSceneScriptEvents();
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

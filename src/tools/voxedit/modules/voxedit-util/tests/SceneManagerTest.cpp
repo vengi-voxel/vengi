@@ -4133,6 +4133,48 @@ TEST_F(SceneManagerTest, testSceneScriptPlaySound) {
 	sound.stopSceneCapture();
 }
 
+TEST_F(SceneManagerTest, testSceneScriptEmitParticles) {
+	scenegraph::SceneGraphNode parent(scenegraph::SceneGraphNodeType::Group);
+	parent.setTranslation(math::Vec3f(10.0f, 0.0f, 0.0f));
+	const int parentId = _sceneMgr->moveNodeToSceneGraph(parent, 0);
+	ASSERT_NE(InvalidNodeId, parentId);
+
+	using Parameter = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setName("burst");
+	emitter.setVisible(false);
+	emitter.setTranslation(math::Vec3f(3.0f, 4.0f, 5.0f));
+	emitter.setCount(3.0f);
+	emitter.setLife(0.1f);
+	emitter.setLayers(false);
+	emitter.setAutoEmit(true);
+	emitter.setRate(60.0f);
+	emitter.setParameter(Parameter::Speed, 0.0f);
+	emitter.setParameter(Parameter::Gravity, 0.0f);
+	emitter.setParameter(Parameter::LifeVariation, 0.0f);
+	emitter.setParameter(Parameter::Radius, 0.0f);
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(emitter, parentId));
+
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			assert(not g_scenegraph.get(0):emitParticles())
+			assert(g_scenegraph.getByName("burst"):emitParticles())
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.02);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	const core::DynamicArray<particle::Particle> &particles = _sceneMgr->sceneScriptParticles();
+	ASSERT_EQ(3u, particles.size());
+	EXPECT_VEC_NEAR(math::Vec3f(13.0f, 4.0f, 5.0f), particles.front().position, 0.001f);
+	EXPECT_FALSE(_sceneMgr->dirty());
+	_sceneMgr->update(0.04);
+	EXPECT_EQ(3u, particles.size());
+	_sceneMgr->update(0.16);
+	EXPECT_TRUE(particles.empty());
+}
+
 TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);

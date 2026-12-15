@@ -66,7 +66,7 @@ struct SceneScriptNodeChanges {
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
 
 struct SceneScriptEvent {
-	enum class Type : uint8_t { PlaySound };
+	enum class Type : uint8_t { PlaySound, EmitParticles };
 	Type type;
 	int nodeId;
 };

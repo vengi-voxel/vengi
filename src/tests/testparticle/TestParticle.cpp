@@ -73,6 +73,7 @@ public:
 			scenegraph::SceneGraphNodeParticleEmitter::Settings presetSettings;
 			scenegraph::SceneGraphNodeParticleEmitter::builtinPresetSettings(presets[i], presetSettings);
 			node.applySettings(presetSettings);
+			node.setAutoEmit(true);
 			node.setTranslation(i == 0 ? positions[i] : positions[i] - positions[0]);
 			const int id = _scene.emplace(core::move(node), emitter);
 			if (i == 0) {
@@ -84,7 +85,7 @@ public:
 			return app::AppState::InitFailure;
 		}
 		for (int i = 0; i < 18; ++i) {
-			_runtime.update(particle::ParticleSystem::FixedTimeStep);
+			_runtime.update(particle::ParticleSystem::FixedTimeStep, false);
 		}
 		return state;
 	}

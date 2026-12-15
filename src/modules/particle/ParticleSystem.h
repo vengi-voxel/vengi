@@ -54,6 +54,7 @@ private:
 	bool burst(const scenegraph::SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
 			   const math::Vec3f &direction, bool allowLayers = true, const image::ImagePtr &sprite = {});
 	bool emitNode(int nodeId);
+	bool emitAutomaticBursts();
 	void simulate(float dt);
 
 public:
@@ -65,7 +66,7 @@ public:
 	bool spriteResourcesChanged() const;
 	void stop();
 	bool emit(int nodeId);
-	bool update(double seconds);
+	bool update(double seconds, bool autoEmit = true);
 	void setSceneFrame(scenegraph::FrameIndex frame) {
 		_frame = frame;
 	}

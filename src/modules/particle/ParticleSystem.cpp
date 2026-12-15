@@ -299,37 +299,45 @@ bool ParticleSystem::emit(int nodeId) {
 	return emitNode(nodeId);
 }
 
-bool ParticleSystem::update(double seconds) {
+bool ParticleSystem::emitAutomaticBursts() {
+	core::DynamicMap<int, double> active;
+	for (auto it = _scene->begin(scenegraph::SceneGraphNodeType::ParticleEmitter); it != _scene->end(); ++it) {
+		const SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*it);
+		if (!emitter.autoEmit()) {
+			continue;
+		}
+		const int id = emitter.id();
+		const double period = 1.0 / math::clamp((double)emitter.rate(1.0f), 0.1, 60.0);
+		double age = FixedTimeStep;
+		const auto prev = _automatic.find(id);
+		if (prev != _automatic.end()) {
+			age += prev->value;
+		}
+		int bursts = 0;
+		while (age >= period && bursts < 8) {
+			if (!emitNode(id)) {
+				stop();
+				return false;
+			}
+			age -= period;
+			++bursts;
+		}
+		active.put(id, age);
+	}
+	_automatic = core::move(active);
+	return true;
+}
+
+bool ParticleSystem::update(double seconds, bool autoEmit) {
 	if (!running() || !math::isfinite(seconds) || seconds < 0) {
 		return false;
 	}
 	_accumulator += core_min(seconds, 0.25);
 	while (_accumulator + 1e-9 >= FixedTimeStep) {
 		_accumulator -= FixedTimeStep;
-		core::DynamicMap<int, double> active;
-		for (auto it = _scene->begin(scenegraph::SceneGraphNodeType::ParticleEmitter); it != _scene->end(); ++it) {
-			const SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*it);
-			const int id = emitter.id();
-			if (emitter.autoEmit()) {
-				const double period = 1.0 / math::clamp((double)emitter.rate(1.0f), 0.1, 60.0);
-				double age = FixedTimeStep;
-				const auto prev = _automatic.find(id);
-				if (prev != _automatic.end()) {
-					age += prev->value;
-				}
-				int bursts = 0;
-				while (age >= period && bursts < 8) {
-					if (!emitNode(id)) {
-						stop();
-						return false;
-					}
-					age -= period;
-					++bursts;
-				}
-				active.put(id, age);
-			}
+		if (autoEmit && !emitAutomaticBursts()) {
+			return false;
 		}
-		_automatic = core::move(active);
 		simulate((float)FixedTimeStep);
 	}
 	return true;

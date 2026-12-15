@@ -6,6 +6,7 @@
 | ------ | ----------- |
 | `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
+| `emitParticles()` | Request one burst using the particle emitter node's settings and world transform. |
 | `hide()` | Hide the node. |
 | `id()` | Get the node ID. |
 | `isVisible()` | Read the node visibility flag. Animation keyframes can override it. |
@@ -59,6 +60,16 @@ List direct children in scene order, or traverse descendants level by level.
 | Type | Description |
 | ---- | ----------- |
 | `table` | Array of node IDs. |
+
+### emitParticles
+
+Request one burst using the particle emitter node's settings and world transform.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the request was queued by a running scene script. |
 
 ### hide
 

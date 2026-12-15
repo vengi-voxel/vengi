@@ -3622,6 +3622,7 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 	core_trace_scoped(LoadSceneGraph);
 	stopAudioPreview();
 	stopSceneScriptSounds();
+	_sceneScriptParticles.stop();
 
 	if (disconnect && client().isConnected() && !server().isRunning()) {
 		disconnectFromServer();
@@ -3883,6 +3884,7 @@ bool SceneManager::newScene(bool force, const core::String &name, voxel::RawVolu
 	}
 	beforeSceneMutation();
 	stopSceneScriptSounds();
+	_sceneScriptParticles.stop();
 	_sceneGraph.clear();
 	_sceneRenderer->clear();
 
@@ -4164,7 +4166,19 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		renderContext.resolveMultisampling();
 	}
 	if (renderScene) {
-		_sceneRenderer->renderParticles(renderContext, camera, _particlePreview.particles());
+		const core::DynamicArray<particle::Particle> &preview = _particlePreview.particles();
+		const core::DynamicArray<particle::Particle> &script = sceneScriptParticles();
+		if (script.empty() || !renderContext.isSceneMode()) {
+			_sceneRenderer->renderParticles(renderContext, camera, preview);
+		} else if (preview.empty()) {
+			_sceneRenderer->renderParticles(renderContext, camera, script);
+		} else {
+			core::DynamicArray<particle::Particle> particles;
+			particles.reserve(preview.size() + script.size());
+			particles.append(preview);
+			particles.append(script);
+			_sceneRenderer->renderParticles(renderContext, camera, particles);
+		}
 	}
 	renderContext.applyBloom();
 	renderContext.beginOverlays();
@@ -6776,14 +6790,7 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
 		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
-		for (const scenegraph::SceneScriptEvent &event : _sceneGraph.scriptEvents()) {
-			if (event.type == scenegraph::SceneScriptEvent::Type::PlaySound &&
-				_sceneScriptSounds.size() < MaxSceneScriptSounds && _sceneGraph.hasNode(event.nodeId)) {
-				if (sound::SoundHandle handle = playNodeSound(_sceneGraph.node(event.nodeId), false)) {
-					_sceneScriptSounds.push_back(handle);
-				}
-			}
-		}
+		handleSceneScriptEvents();
 		if (_sceneGraph.dirty()) {
 			markDirty();
 			_sceneGraph.markClean();
@@ -6830,6 +6837,9 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 	_modifier->update(nowSeconds, camera);
 
 	_sceneGraph.updateTransforms();
+	if (_sceneScriptParticles.running()) {
+		_sceneScriptParticles.update(deltaSeconds(), false);
+	}
 	updateDirtyRendererStates();
 
 	// Resolve pending edit-session or draft work before mesh extraction so the
@@ -6929,6 +6939,7 @@ void SceneManager::shutdown() {
 	_client.shutdown();
 	stopAudioPreview();
 	stopSceneScriptSounds();
+	_sceneScriptParticles.stop();
 	_soundManager->freeSound(_chatSound);
 	_chatSound = nullptr;
 	_soundManager->shutdown();
@@ -9400,6 +9411,30 @@ void SceneManager::stopSceneScriptSounds() {
 		_soundManager->freeSound(handle);
 	}
 	_sceneScriptSounds.clear();
+}
+
+void SceneManager::handleSceneScriptEvents() {
+	for (const scenegraph::SceneScriptEvent &event : _sceneGraph.scriptEvents()) {
+		if (!_sceneGraph.hasNode(event.nodeId)) {
+			continue;
+		}
+		switch (event.type) {
+		case scenegraph::SceneScriptEvent::Type::PlaySound:
+			if (_sceneScriptSounds.size() < MaxSceneScriptSounds) {
+				if (sound::SoundHandle handle = playNodeSound(_sceneGraph.node(event.nodeId), false)) {
+					_sceneScriptSounds.push_back(handle);
+				}
+			}
+			break;
+		case scenegraph::SceneScriptEvent::Type::EmitParticles:
+			if (!_sceneScriptParticles.running()) {
+				_sceneScriptParticles.start(_sceneGraph);
+			}
+			_sceneScriptParticles.setSceneFrame(currentFrame());
+			_sceneScriptParticles.emit(event.nodeId);
+			break;
+		}
+	}
 }
 
 void SceneManager::stopAudioPreview() {
