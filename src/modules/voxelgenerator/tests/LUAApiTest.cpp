@@ -570,6 +570,18 @@ TEST_F(LUAApiTest, testPaletteWriteResult) {
 	)");
 }
 
+TEST_F(LUAApiTest, testPivotTranslationOption) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			node:setPivot(0.5, 0.5, 0.5, false)
+			assert(node:pivot().x == 0.5 and node:keyFrame(0):localTranslation().x == 0)
+			node:setPivot(g_vec3.new(0, 0, 0), false)
+			assert(node:pivot().x == 0 and node:keyFrame(0):localTranslation().x == 0)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

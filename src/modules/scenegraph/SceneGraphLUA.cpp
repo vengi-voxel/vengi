@@ -2590,7 +2590,8 @@ static int luaVoxel_scenegraphnode_hasnormalpalette(lua_State *s) {
 static int luaVoxel_scenegraphnode_setpivot(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const math::Vec3f &val = luaVoxel_getvec<math::Vec3f>(s, 2);
-	const bool translate = clua_optboolean(s, 3, true);
+	const int translateArg = clua_isvec<math::Vec3f>(s, 2) ? 3 : 5;
+	const bool translate = clua_optboolean(s, translateArg, true);
 	const math::Vec3f oldPivot = node->node->pivot();
 	if (node->node->setPivot(val)) {
 		if (translate) {
@@ -4670,8 +4671,8 @@ static int luaVoxel_scenegraphnode_setpivot_jsonhelp(lua_State *s) {
 		"name": "setPivot",
 		"summary": "Set the pivot point of the node.",
 		"parameters": [
-			{"name": "pivot", "type": "vec3", "description": "The new pivot point."},
-			{"name": "translate", "type": "boolean", "description": "Whether to compensate the translation when changing the pivot. Default is true."}
+			{"name": "pivot", "type": "vec3", "description": "The new pivot point as a vec3 or three coordinates x, y, z."},
+			{"name": "translate", "type": "boolean", "description": "Whether to compensate the translation when changing the pivot. Default is true.", "optional": true}
 		],
 		"returns": []})";
 	lua_pushstring(s, json);

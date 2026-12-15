@@ -671,7 +671,7 @@ Set the pivot point of the node.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `pivot` | [`vec3`](vector.md) | The new pivot point. |
+| `pivot` | [`vec3`](vector.md) | The new pivot point as a vec3 or three coordinates x, y, z. |
 | `translate` | `boolean` | Whether to compensate the translation when changing the pivot. Default is true. |
 
 ### setProperty
