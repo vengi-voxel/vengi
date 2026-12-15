@@ -734,6 +734,8 @@ TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
 			assert(g_scenegraph.get(group:id()):name() == "Actors")
 			assert(g_scenegraph.getByUUID(group:uuid()):id() == group:id())
 			assert(g_scenegraph.getByName("missing") == nil)
+			assert(g_scenegraph.get(99999) == nil and g_scenegraph.get(-1) == nil)
+			assert(group:property("missing") == nil)
 			assert(g_scenegraph.getByUUID("invalid") == nil)
 			local direct = group:childIds()
 			assert(#direct == 1 and g_scenegraph.get(direct[1]):name() == "Route")

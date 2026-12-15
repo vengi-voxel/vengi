@@ -426,7 +426,7 @@ TEST_F(LUAApiTest, testRemoveNodeProperty) {
 			assert(not node:removeProperty("custom"))
 			assert(node:setProperty("custom", "value"))
 			assert(node:removeProperty("custom"))
-			assert(node:property("custom") == "")
+			assert(node:property("custom") == nil)
 			assert(not node:removeProperty("custom"))
 			assert(not pcall(node.removeProperty, node, ""))
 		end
@@ -481,6 +481,22 @@ TEST_F(LUAApiTest, testGeneratorExample) {
 			local size = detail > 0 and 2 or 1
 			g_shape.cube(node:volume(), p, size, size, size, color)
 			assert(node:volume():voxel(p.x, p.y, p.z) == color)
+		end
+	)");
+}
+
+TEST_F(LUAApiTest, testMissingLookups) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			assert(g_scenegraph.get(-1) == nil and g_scenegraph.get(99999) == nil)
+			assert(g_scenegraph.getByName("missing") == nil)
+			assert(node:property("missing") == nil)
+			node:setProperty("empty", "")
+			assert(node:property("empty") == "")
+			local ref = node:createReference()
+			assert(ref:palette() == nil and ref:volume() == nil and ref:region() == nil)
+			assert(not pcall(g_scenegraph.get, {}))
 		end
 	)");
 }

@@ -374,7 +374,7 @@ Get the normal palette of the node.
 
 | Type | Description |
 | ---- | ----------- |
-| [`normalpalette`](normalpalette.md) | The node's normal palette. |
+| [`normalpalette`](normalpalette.md) | Normal palette, or nil if unavailable. |
 
 ### numKeyFrames
 
@@ -394,7 +394,7 @@ Get the palette of the node.
 
 | Type | Description |
 | ---- | ----------- |
-| [`palette`](palette.md) | The node's palette. |
+| [`palette`](palette.md) | Palette, or nil for non-model nodes and references. |
 
 ### parent
 
@@ -520,7 +520,7 @@ Read a node property.
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | Property value. |
+| `string` | Property value, or nil if absent. |
 
 ### referenceUUID
 
@@ -540,7 +540,7 @@ Get the region of the model node.
 
 | Type | Description |
 | ---- | ----------- |
-| [`region`](region.md) | The node's region. |
+| [`region`](region.md) | Region, or nil for non-model nodes and references. |
 
 ### removeKeyFrame
 
@@ -727,7 +727,7 @@ Get the volume of a model node.
 
 | Type | Description |
 | ---- | ----------- |
-| [`volume`](volume.md) | The volume. |
+| [`volume`](volume.md) | Volume, or nil for non-model nodes and references. |
 
 ### worldOrientation
 

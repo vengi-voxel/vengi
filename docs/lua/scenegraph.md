@@ -160,7 +160,7 @@ Get a scene node by ID, or use the active node when the ID is omitted.
 
 | Type | Description |
 | ---- | ----------- |
-| `node` | Node handle in the calling Lua environment. |
+| `node` | Matching node, or nil. |
 
 ### getByName
 

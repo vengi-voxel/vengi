@@ -2264,20 +2264,6 @@ static int luaVoxel_scenegraph_duplicateanimation(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_volume(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	if (!node->node->isModelNode()) {
-		return clua_error(s, "Node is no model node");
-	}
-	return luaVoxel_pushvolumewrapper(s, node);
-}
-
-static int luaVoxel_scenegraphnode_palette(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	palette::Palette &palette = node->node->palette();
-	return luaVoxel_pushpalette(s, palette);
-}
-
 static int luaVoxel_scenegraphnode_is_point(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushboolean(s, node->node->type() == scenegraph::SceneGraphNodeType::Point ? 1 : 0);
@@ -2657,6 +2643,10 @@ static int luaVoxel_scenegraphnode_removeunusedcolors(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_normalpalette(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
+	if (!node->node->isModelNode() || !node->node->hasNormalPalette()) {
+		lua_pushnil(s);
+		return 1;
+	}
 	palette::NormalPalette &pal = node->node->normalPalette();
 	return luaVoxel_pushnormalpalette(s, pal);
 }
@@ -2731,8 +2721,9 @@ static int luaVoxel_scenegraphnode_children(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_region(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	if (!node->node->isAnyModelNode()) {
-		return clua_error(s, "Node is not a model node");
+	if (!node->node->isModelNode()) {
+		lua_pushnil(s);
+		return 1;
 	}
 	const voxel::Region &region = node->node->region();
 	return luaVoxel_pushregion(s, region);
@@ -4409,7 +4400,7 @@ static int luaVoxel_scenegraphnode_normalpalette_jsonhelp(lua_State *s) {
 		"summary": "Get the normal palette of the node.",
 		"parameters": [],
 		"returns": [
-			{"type": "normalpalette", "description": "The node's normal palette."}
+			{"type": "normalpalette", "description": "Normal palette, or nil if unavailable."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -4667,7 +4658,7 @@ static int luaVoxel_scenegraphnode_volume_jsonhelp(lua_State *s) {
 		"summary": "Get the volume of a model node.",
 		"parameters": [],
 		"returns": [
-			{"type": "volume", "description": "The volume."}
+			{"type": "volume", "description": "Volume, or nil for non-model nodes and references."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -4751,7 +4742,7 @@ static int luaVoxel_scenegraphnode_palette_jsonhelp(lua_State *s) {
 		"summary": "Get the palette of the node.",
 		"parameters": [],
 		"returns": [
-			{"type": "palette", "description": "The node's palette."}
+			{"type": "palette", "description": "Palette, or nil for non-model nodes and references."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -4851,7 +4842,7 @@ static int luaVoxel_scenegraphnode_region_jsonhelp(lua_State *s) {
 		"summary": "Get the region of the model node.",
 		"parameters": [],
 		"returns": [
-			{"type": "region", "description": "The node's region."}
+			{"type": "region", "description": "Region, or nil for non-model nodes and references."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -5770,10 +5761,10 @@ SceneGraphNode &getModelNode(lua_State *s, const char *meta = luaVoxel_metascene
 
 int getById(lua_State *s) {
 	SceneGraph &graph = bindingGraph(s);
-	const int requestedId = lua_isnoneornil(s, 1) ? InvalidNodeId : checkedInt(s, 1, InvalidNodeId, INT_MAX);
-	const int id = requestedId == InvalidNodeId ? graph.activeNode() : requestedId;
+	const int id = lua_isnoneornil(s, 1) ? graph.activeNode() : checkedInt(s, 1, INT_MIN, INT_MAX);
 	if (!graph.hasNode(id)) {
-		return luaL_error(s, "No scene node with id %i", id);
+		lua_pushnil(s);
+		return 1;
 	}
 	return pushBindingNode(s, graph.node(id));
 }
@@ -5894,20 +5885,32 @@ int nodeVolume(lua_State *s) {
 		lua_pushnil(s);
 		return 1;
 	}
+	if (!activeSceneScript(s)) {
+		return luaVoxel_pushvolumewrapper(s, luaVoxel_toscenegraphnode(s, 1));
+	}
 	return pushHandle(s, node.id(), luaVoxel_metascenescriptvolume());
 }
 
 int nodePalette(lua_State *s) {
-	const SceneGraphNode &node = getNode(s);
+	SceneGraphNode &node = getNode(s);
 	if (!node.isModelNode()) {
 		lua_pushnil(s);
 		return 1;
+	}
+	if (!activeSceneScript(s)) {
+		return luaVoxel_pushpalette(s, node.palette());
 	}
 	return pushHandle(s, node.id(), luaVoxel_metascenescriptpalette());
 }
 
 int nodeProperty(lua_State *s) {
-	const auto &value = getNode(s).property(luaL_checkstring(s, 2));
+	const SceneGraphNode &node = getNode(s);
+	const core::String key = luaL_checkstring(s, 2);
+	if (!node.properties().hasKey(key)) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const core::String &value = node.property(key);
 	lua_pushlstring(s, value.c_str(), value.size());
 	return 1;
 }
@@ -6546,7 +6549,7 @@ int getById_jsonhelp(lua_State *s) {
 			{"name": "id", "type": "integer", "description": "Scene node ID.", "optional": true}
 		],
 		"returns": [
-			{"type": "node", "description": "Node handle in the calling Lua environment."}
+			{"type": "node", "description": "Matching node, or nil."}
 		]})");
 	return 1;
 }
@@ -6855,7 +6858,7 @@ int nodeProperty_jsonhelp(lua_State *s) {
 			{"name": "key", "type": "string", "description": "Property name."}
 		],
 		"returns": [
-			{"type": "string", "description": "Property value."}
+			{"type": "string", "description": "Property value, or nil if absent."}
 		]})");
 	return 1;
 }
@@ -7195,7 +7198,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"createReference", luaVoxel_scenegraphnode_createreference, luaVoxel_scenegraphnode_createreference_jsonhelp},
 		{"referenceUUID", luaVoxel_scenegraphnode_referenceuuid, luaVoxel_scenegraphnode_referenceuuid_jsonhelp},
 		{"parent", luaVoxel_scenegraphnode_parent, luaVoxel_scenegraphnode_parent_jsonhelp},
-		{"volume", luaVoxel_scenegraphnode_volume, luaVoxel_scenegraphnode_volume_jsonhelp},
+		{"volume", nodeVolume, luaVoxel_scenegraphnode_volume_jsonhelp},
 		{"isModel", luaVoxel_scenegraphnode_is_model, luaVoxel_scenegraphnode_is_model_jsonhelp},
 		{"isReference", luaVoxel_scenegraphnode_is_modelref, luaVoxel_scenegraphnode_is_modelref_jsonhelp},
 		{"isPoint", luaVoxel_scenegraphnode_is_point, luaVoxel_scenegraphnode_is_point_jsonhelp},
@@ -7203,7 +7206,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"isParticleEmitter", luaVoxel_scenegraphnode_is_particle_emitter,
 		 luaVoxel_scenegraphnode_is_particle_emitter_jsonhelp},
 		{"isGroup", luaVoxel_scenegraphnode_is_group, luaVoxel_scenegraphnode_is_group_jsonhelp},
-		{"palette", luaVoxel_scenegraphnode_palette, luaVoxel_scenegraphnode_palette_jsonhelp},
+		{"palette", nodePalette, luaVoxel_scenegraphnode_palette_jsonhelp},
 		{"normalPalette", luaVoxel_scenegraphnode_normalpalette, luaVoxel_scenegraphnode_normalpalette_jsonhelp},
 		{"setNormalPalette", luaVoxel_scenegraphnode_setnormalpalette,
 		 luaVoxel_scenegraphnode_setnormalpalette_jsonhelp},

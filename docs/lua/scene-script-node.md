@@ -241,7 +241,7 @@ Read a node property.
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | Property value. |
+| `string` | Property value, or nil if absent. |
 
 ### resetPhysicsBody
 
