@@ -201,6 +201,9 @@ Missing nodes, properties, exact keyframes and model resources return `nil`.
 Both `node:addKeyFrame(frame, "Linear")` and `key:setInterpolation("Linear")`
 use interpolation names. Omit the mode when adding a keyframe to use `Linear`.
 
+`setVoxel`, `setNormal` and `setSelected` on volumes return `true` only when a
+voxel changes. Repeated writes and out-of-bounds writes return `false`.
+
 In both environments, `g_scenegraph.nodeIds()` lists scene nodes except the
 root and embedded data. Use `g_scenegraph.modelIds()` for editable models and
 `g_scenegraph.modelIds(true)` to include model references. These calls replace

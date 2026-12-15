@@ -144,7 +144,8 @@ TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
 		function tick(dt, now, frame)
 			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
 			local vol = node:volume()
-			vol:setVoxel(1, 2, 1, 3)
+			assert(vol:setVoxel(1, 2, 1, 3) == (frame == 0))
+			assert(not vol:setVoxel(1, 2, 1, 3))
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));

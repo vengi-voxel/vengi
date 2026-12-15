@@ -46,7 +46,7 @@
 | `scaleUp()` | Scale the volume up by a factor of 2. |
 | `setNormal(x, y, z, normal)` | Set the normal index on an existing voxel at the specified coordinates. |
 | `setSelected(x, y, z, selected)` | Set or clear the selection (outline flag) on a solid voxel at the specified coordinates. Air voxels cannot be selected. |
-| `setVoxel(x, y, z, color, normal)` | Set a voxel at the specified coordinates. |
+| `setVoxel(x, y, z, color, normal)` | Write one voxel. |
 | `text(font, text, x, y, z, size, thickness, spacing)` | Render text into the volume using a TrueType font. |
 | `translate(x, y, z)` | Translate the region of the volume without moving the voxels. |
 | `visitSlopeSurface(x, y, z, face, maxDeviation, sampleDistance, callback)` | Visit all surface voxels that lie on a slope plane starting from the given position. The visitor callback is called with (x, y, z) for each accepted voxel. |
@@ -658,7 +658,7 @@ Set the normal index on an existing voxel at the specified coordinates.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the voxel was updated, false if the voxel is air or outside the region. |
+| `boolean` | True if the voxel changed. |
 
 ### setSelected
 
@@ -677,27 +677,27 @@ Set or clear the selection (outline flag) on a solid voxel at the specified coor
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the voxel was inside the region and not air, false otherwise. |
+| `boolean` | True if the voxel changed. |
 
 ### setVoxel
 
-Set a voxel at the specified coordinates.
+Write one voxel.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `x` | `integer` | The x coordinate. |
-| `y` | `integer` | The y coordinate. |
-| `z` | `integer` | The z coordinate. |
-| `color` | `integer` | The color index to set, or -1 for air (optional, default 1). |
-| `normal` | `integer` | The normal palette index (optional, default NO_NORMAL). |
+| `x` | `integer` | Voxel X coordinate. |
+| `y` | `integer` | Voxel Y coordinate. |
+| `z` | `integer` | Voxel Z coordinate. |
+| `color` | `integer` | Palette index or -1 for air. Defaults to 1. |
+| `normal` | `integer` | Normal index. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the voxel was set within the region, false otherwise. |
+| `boolean` | True if the voxel changed. |
 
 ### text
 

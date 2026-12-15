@@ -12,7 +12,7 @@ Global: `g_sparsevolume`
 | `empty()` | Check if the sparse volume has no voxels. |
 | `new(minsx, minsy, minsz, maxsx, maxsy, maxsz)` | Create a new sparse volume. Optionally specify a limiting region. |
 | `region()` | Get the region of the sparse volume. If no limiting region was set, calculates bounds from stored voxels. |
-| `setVoxel(x, y, z, color)` | Set the voxel at the specified coordinates. |
+| `setVoxel(x, y, z, color, normal)` | Write one voxel. |
 | `size()` | Get the number of stored voxels. |
 | `voxel(x, y, z)` | Get the voxel color index at the specified coordinates. |
 
@@ -85,22 +85,23 @@ Get the region of the sparse volume. If no limiting region was set, calculates b
 
 ### setVoxel
 
-Set the voxel at the specified coordinates.
+Write one voxel.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `x` | `integer` | The x coordinate. |
-| `y` | `integer` | The y coordinate. |
-| `z` | `integer` | The z coordinate. |
-| `color` | `integer` | The color index (optional, default 1). Use -1 to set air. |
+| `x` | `integer` | Voxel X coordinate. |
+| `y` | `integer` | Voxel Y coordinate. |
+| `z` | `integer` | Voxel Z coordinate. |
+| `color` | `integer` | Palette index or -1 for air. Defaults to 1. |
+| `normal` | `integer` | Normal index. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the voxel was set. |
+| `boolean` | True if the voxel changed. |
 
 ### size
 

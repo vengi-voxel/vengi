@@ -68,6 +68,7 @@ namespace scenegraph {
 namespace {
 
 int checkedInt(lua_State *s, int arg, lua_Integer min, lua_Integer max);
+math::Vec3i position(lua_State *s);
 SceneGraph &bindingGraph(lua_State *s);
 int pushBindingNode(lua_State *s, SceneGraphNode &node);
 void spendSceneScriptWork(lua_State *s, size_t work);
@@ -318,10 +319,8 @@ int luaVoxel_pushvolumewrapper(lua_State *s, LuaSceneGraphNode *node) {
 
 static int luaVoxel_volumewrapper_voxel(lua_State *s) {
 	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel &voxel = volume->voxel(x, y, z);
+	const math::Vec3i pos = position(s);
+	const voxel::Voxel &voxel = volume->voxel(pos);
 	if (voxel::isAir(voxel.getMaterial())) {
 		lua_pushinteger(s, -1);
 	} else {
@@ -575,63 +574,59 @@ static int luaVoxel_volumewrapper_crop(lua_State *s) {
 	return 0;
 }
 
+template<class Volume>
+static bool writeVoxel(Volume &volume, const math::Vec3i &pos, const voxel::Voxel &voxel) {
+	if (volume.voxel(pos) == voxel) {
+		return false;
+	}
+	return volume.setVoxel(pos, voxel);
+}
+
 static int luaVoxel_volumewrapper_setvoxel(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
+	const math::Vec3i pos = position(s);
 	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5, -1);
 	const int normalIdx = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
 	const voxel::Voxel voxel = luaVoxel_createVoxel(volume, color, normalIdx);
-	const bool insideRegion = volume->setVoxel(x, y, z, voxel);
-	lua_pushboolean(s, insideRegion ? 1 : 0);
+	lua_pushboolean(s, writeVoxel(*volume, pos, voxel));
 	return 1;
 }
 
 static int luaVoxel_volumewrapper_setnormal(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
+	const math::Vec3i pos = position(s);
 	const int normalIdx = checkedInt(s, 5, 0, UINT8_MAX);
-	voxel::Voxel voxel = volume->voxel(x, y, z);
+	voxel::Voxel voxel = volume->voxel(pos);
 	if (voxel::isAir(voxel.getMaterial())) {
 		lua_pushboolean(s, 0);
 		return 1;
 	}
 	voxel.setNormal(normalIdx);
-	const bool insideRegion = volume->setVoxel(x, y, z, voxel);
-	lua_pushboolean(s, insideRegion ? 1 : 0);
+	lua_pushboolean(s, writeVoxel(*volume, pos, voxel));
 	return 1;
 }
 
 static int luaVoxel_volumewrapper_normal(lua_State *s) {
 	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel &voxel = volume->voxel(x, y, z);
+	const math::Vec3i pos = position(s);
+	const voxel::Voxel &voxel = volume->voxel(pos);
 	lua_pushinteger(s, voxel.getNormal());
 	return 1;
 }
 
 static int luaVoxel_volumewrapper_isselected(lua_State *s) {
 	const LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel &voxel = volume->voxel(x, y, z);
+	const math::Vec3i pos = position(s);
+	const voxel::Voxel &voxel = volume->voxel(pos);
 	lua_pushboolean(s, (voxel.getFlags() & voxel::FlagOutline) != 0 ? 1 : 0);
 	return 1;
 }
 
 static int luaVoxel_volumewrapper_setselected(lua_State *s) {
 	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
+	const math::Vec3i pos = position(s);
 	const bool selected = clua_optboolean(s, 5, true);
-	voxel::Voxel voxel = volume->voxel(x, y, z);
+	voxel::Voxel voxel = volume->voxel(pos);
 	if (voxel::isAir(voxel.getMaterial())) {
 		lua_pushboolean(s, 0);
 		return 1;
@@ -641,8 +636,7 @@ static int luaVoxel_volumewrapper_setselected(lua_State *s) {
 	} else {
 		voxel.setFlags(voxel.getFlags() & ~voxel::FlagOutline);
 	}
-	const bool insideRegion = volume->setVoxel(x, y, z, voxel);
-	lua_pushboolean(s, insideRegion ? 1 : 0);
+	lua_pushboolean(s, writeVoxel(*volume, pos, voxel));
 	return 1;
 }
 
@@ -1239,10 +1233,8 @@ static int luaVoxel_sparsevolume_gc(lua_State *s) {
 
 static int luaVoxel_sparsevolume_voxel(lua_State *s) {
 	const voxel::SparseVolume *vol = luaVoxel_tosparsevolume(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
-	const voxel::Voxel &v = vol->voxel(x, y, z);
+	const math::Vec3i pos = position(s);
+	const voxel::Voxel &v = vol->voxel(pos);
 	if (voxel::isAir(v.getMaterial())) {
 		lua_pushinteger(s, -1);
 	} else {
@@ -1269,35 +1261,11 @@ static int luaVoxel_sparsevolume_voxel_jsonhelp(lua_State *s) {
 
 static int luaVoxel_sparsevolume_setvoxel(lua_State *s) {
 	voxel::SparseVolume *vol = luaVoxel_tosparsevolume(s, 1);
-	const int x = (int)luaL_checkinteger(s, 2);
-	const int y = (int)luaL_checkinteger(s, 3);
-	const int z = (int)luaL_checkinteger(s, 4);
+	const math::Vec3i pos = position(s);
 	const int color = lua_isnoneornil(s, 5) ? 1 : luaVoxel_checkColor(s, 5, -1);
-	voxel::Voxel v;
-	if (color == -1) {
-		v = voxel::createVoxel(voxel::VoxelType::Air, 0);
-	} else {
-		v = voxel::createVoxel(voxel::VoxelType::Generic, color);
-	}
-	const bool result = vol->setVoxel(x, y, z, v);
-	lua_pushboolean(s, result ? 1 : 0);
-	return 1;
-}
-
-static int luaVoxel_sparsevolume_setvoxel_jsonhelp(lua_State *s) {
-	const char *json = R"({
-		"name": "setVoxel",
-		"summary": "Set the voxel at the specified coordinates.",
-		"parameters": [
-			{"name": "x", "type": "integer", "description": "The x coordinate."},
-			{"name": "y", "type": "integer", "description": "The y coordinate."},
-			{"name": "z", "type": "integer", "description": "The z coordinate."},
-			{"name": "color", "type": "integer", "description": "The color index (optional, default 1). Use -1 to set air."}
-		],
-		"returns": [
-			{"type": "boolean", "description": "True if the voxel was set."}
-		]})";
-	lua_pushstring(s, json);
+	const int normalIdx = lua_isnoneornil(s, 6) ? NO_NORMAL : checkedInt(s, 6, 0, UINT8_MAX);
+	const voxel::Voxel voxel = luaVoxel_createVoxel(nullptr, color, normalIdx);
+	lua_pushboolean(s, writeVoxel(*vol, pos, voxel));
 	return 1;
 }
 
@@ -2888,21 +2856,20 @@ static int luaVoxel_volumewrapper_rotateaxis_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_volumewrapper_setvoxel_jsonhelp(lua_State *s) {
-	const char *json = R"({
+static int setVolumeVoxel_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
 		"name": "setVoxel",
-		"summary": "Set a voxel at the specified coordinates.",
+		"summary": "Write one voxel.",
 		"parameters": [
-			{"name": "x", "type": "integer", "description": "The x coordinate."},
-			{"name": "y", "type": "integer", "description": "The y coordinate."},
-			{"name": "z", "type": "integer", "description": "The z coordinate."},
-			{"name": "color", "type": "integer", "description": "The color index to set, or -1 for air (optional, default 1)."},
-			{"name": "normal", "type": "integer", "description": "The normal palette index (optional, default NO_NORMAL)."}
+			{"name": "x", "type": "integer", "description": "Voxel X coordinate."},
+			{"name": "y", "type": "integer", "description": "Voxel Y coordinate."},
+			{"name": "z", "type": "integer", "description": "Voxel Z coordinate."},
+			{"name": "color", "type": "integer", "description": "Palette index or -1 for air. Defaults to 1.", "optional": true},
+			{"name": "normal", "type": "integer", "description": "Normal index.", "optional": true}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the voxel was set within the region, false otherwise."}
-		]})";
-	lua_pushstring(s, json);
+			{"type": "boolean", "description": "True if the voxel changed."}
+		]})");
 	return 1;
 }
 
@@ -2917,7 +2884,7 @@ static int luaVoxel_volumewrapper_setnormal_jsonhelp(lua_State *s) {
 			{"name": "normal", "type": "integer", "description": "The normal palette index."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the voxel was updated, false if the voxel is air or outside the region."}
+			{"type": "boolean", "description": "True if the voxel changed."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -2982,7 +2949,7 @@ static int luaVoxel_volumewrapper_setselected_jsonhelp(lua_State *s) {
 			{"name": "selected", "type": "boolean", "description": "True to select, false to deselect (optional, default true)."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the voxel was inside the region and not air, false otherwise."}
+			{"type": "boolean", "description": "True if the voxel changed."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -5260,7 +5227,7 @@ void registerLuaBindings(lua_State *s) {
 		 luaVoxel_volumewrapper_importimageasvolume_jsonhelp},
 		{"mirrorAxis", luaVoxel_volumewrapper_mirroraxis, luaVoxel_volumewrapper_mirroraxis_jsonhelp},
 		{"rotateAxis", luaVoxel_volumewrapper_rotateaxis, luaVoxel_volumewrapper_rotateaxis_jsonhelp},
-		{"setVoxel", luaVoxel_volumewrapper_setvoxel, luaVoxel_volumewrapper_setvoxel_jsonhelp},
+		{"setVoxel", luaVoxel_volumewrapper_setvoxel, setVolumeVoxel_jsonhelp},
 		{"setNormal", luaVoxel_volumewrapper_setnormal, luaVoxel_volumewrapper_setnormal_jsonhelp},
 		{"normal", luaVoxel_volumewrapper_normal, luaVoxel_volumewrapper_normal_jsonhelp},
 		{"flags", luaVoxel_volumewrapper_flags, luaVoxel_volumewrapper_flags_jsonhelp},
@@ -5303,7 +5270,7 @@ void registerLuaBindings(lua_State *s) {
 
 	static const clua_Reg sparseVolumeFuncs[] = {
 		{"voxel", luaVoxel_sparsevolume_voxel, luaVoxel_sparsevolume_voxel_jsonhelp},
-		{"setVoxel", luaVoxel_sparsevolume_setvoxel, luaVoxel_sparsevolume_setvoxel_jsonhelp},
+		{"setVoxel", luaVoxel_sparsevolume_setvoxel, setVolumeVoxel_jsonhelp},
 		{"empty", luaVoxel_sparsevolume_empty, luaVoxel_sparsevolume_empty_jsonhelp},
 		{"size", luaVoxel_sparsevolume_size, luaVoxel_sparsevolume_size_jsonhelp},
 		{"clear", luaVoxel_sparsevolume_clear, luaVoxel_sparsevolume_clear_jsonhelp},
@@ -6932,23 +6899,6 @@ int volumeVoxel_jsonhelp(lua_State *s) {
 		],
 		"returns": [
 			{"type": "integer", "description": "Palette index, or -1 for air."}
-		]})");
-	return 1;
-}
-
-int setVolumeVoxel_jsonhelp(lua_State *s) {
-	lua_pushstring(s, R"({
-		"name": "setVoxel",
-		"summary": "Write one voxel.",
-		"parameters": [
-			{"name": "x", "type": "integer", "description": "Voxel X coordinate."},
-			{"name": "y", "type": "integer", "description": "Voxel Y coordinate."},
-			{"name": "z", "type": "integer", "description": "Voxel Z coordinate."},
-			{"name": "color", "type": "integer", "description": "Palette index or -1 for air. Defaults to 1.", "optional": true},
-			{"name": "normal", "type": "integer", "description": "Normal index.", "optional": true}
-		],
-		"returns": [
-			{"type": "boolean", "description": "True if the voxel changed."}
 		]})");
 	return 1;
 }

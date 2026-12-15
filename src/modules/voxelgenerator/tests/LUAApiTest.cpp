@@ -533,6 +533,26 @@ TEST_F(LUAApiTest, testNamedInterpolation) {
 	)");
 }
 
+TEST_F(LUAApiTest, testVoxelWriteResult) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local volume = node:volume()
+			for _, v in ipairs({volume, g_sparsevolume.new()}) do
+				assert(v:setVoxel(0, 0, 0, 5))
+				assert(not v:setVoxel(0, 0, 0, 5))
+				assert(v:setVoxel(0, 0, 0, 5, 2))
+				assert(not v:setVoxel(0, 0, 0, 5, 2))
+				assert(not pcall(v.setVoxel, v, 4294967296, 0, 0, 1))
+			end
+			assert(volume:setNormal(0, 0, 0, 4))
+			assert(not volume:setNormal(0, 0, 0, 4))
+			assert(volume:setSelected(0, 0, 0))
+			assert(not volume:setSelected(0, 0, 0))
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
