@@ -198,6 +198,9 @@ replace `parent()` and `children()`. A reference has a `referenceId()` pointing 
 its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
 Missing nodes, properties, exact keyframes and model resources return `nil`.
 
+Both `node:addKeyFrame(frame, "Linear")` and `key:setInterpolation("Linear")`
+use interpolation names. Omit the mode when adding a keyframe to use `Linear`.
+
 In both environments, `g_scenegraph.nodeIds()` lists scene nodes except the
 root and embedded data. Use `g_scenegraph.modelIds()` for editable models and
 `g_scenegraph.modelIds(true)` to include model references. These calls replace

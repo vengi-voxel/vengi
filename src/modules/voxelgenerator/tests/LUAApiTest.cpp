@@ -518,6 +518,21 @@ TEST_F(LUAApiTest, testExactKeyFrameLookup) {
 	)");
 }
 
+TEST_F(LUAApiTest, testNamedInterpolation) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			assert(not pcall(node.addKeyFrame, node, 10, 1))
+			assert(not pcall(node.addKeyFrame, node, 10, "bad"))
+			local key = node:addKeyFrame(10, "Instant")
+			assert(key:interpolation() == "Instant")
+			assert(not pcall(key.setInterpolation, key, 1))
+			key:setInterpolation("Linear")
+			assert(key:interpolation() == node:addKeyFrame(20):interpolation())
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

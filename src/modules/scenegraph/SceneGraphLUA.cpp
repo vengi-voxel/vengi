@@ -2352,12 +2352,23 @@ static int luaVoxel_scenegraphnode_removekeyframe(lua_State *s) {
 	return 0;
 }
 
+static InterpolationType checkedInterpolation(lua_State *s, int arg) {
+	luaL_checktype(s, arg, LUA_TSTRING);
+	size_t length;
+	const char *name = lua_tolstring(s, arg, &length);
+	for (int i = 0; i < lengthof(InterpolationTypeStr); ++i) {
+		if (length == core::string::len(InterpolationTypeStr[i]) && SDL_strcmp(name, InterpolationTypeStr[i]) == 0) {
+			return (InterpolationType)i;
+		}
+	}
+	luaL_argerror(s, arg, "unknown interpolation type");
+	return InterpolationType::Max;
+}
+
 static int luaVoxel_scenegraphnode_addframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const int frameIdx = checkedInt(s, 2, 0, INT_MAX);
-	const InterpolationType interpolation = lua_isnoneornil(s, 3)
-		? InterpolationType::Linear
-		: (InterpolationType)checkedInt(s, 3, 0, (int)InterpolationType::Max - 1);
+	const InterpolationType interpolation = lua_isnoneornil(s, 3) ? InterpolationType::Linear : checkedInterpolation(s, 3);
 	scenegraph::KeyFrameIndex existingIndex = InvalidKeyFrame;
 	if (node->node->hasKeyFrameForFrame(frameIdx, &existingIndex)) {
 		return clua_error(s, "Keyframe for frame %d already exists (%d)", frameIdx, (int)existingIndex);
@@ -2392,15 +2403,6 @@ static int luaVoxel_keyframe_frame(lua_State *s) {
 	return 1;
 }
 
-static scenegraph::InterpolationType toInterpolationType(const core::String &type) {
-	for (int i = 0; i < lengthof(scenegraph::InterpolationTypeStr); ++i) {
-		if (type == scenegraph::InterpolationTypeStr[i]) {
-			return (scenegraph::InterpolationType)i;
-		}
-	}
-	return scenegraph::InterpolationType::Max;
-}
-
 static int luaVoxel_keyframe_interpolation(lua_State *s) {
 	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
 	const scenegraph::SceneGraphKeyFrame &kf = keyFrame->keyFrame();
@@ -2410,10 +2412,7 @@ static int luaVoxel_keyframe_interpolation(lua_State *s) {
 
 static int luaVoxel_keyframe_setinterpolation(lua_State *s) {
 	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
-	const scenegraph::InterpolationType interpolation = toInterpolationType(luaL_checkstring(s, 2));
-	if (interpolation == scenegraph::InterpolationType::Max) {
-		return clua_error(s, "Invalid interpolation type given");
-	}
+	const InterpolationType interpolation = checkedInterpolation(s, 2);
 	scenegraph::SceneGraphKeyFrame &kf = keyFrame->keyFrame();
 	kf.interpolation = interpolation;
 	return 0;
@@ -4810,7 +4809,7 @@ static int luaVoxel_scenegraphnode_addframe_jsonhelp(lua_State *s) {
 		"summary": "Add a new keyframe at the specified frame.",
 		"parameters": [
 			{"name": "frame", "type": "integer", "description": "The frame number."},
-			{"name": "interpolation", "type": "integer", "description": "Interpolation type (optional, default Linear)."}
+			{"name": "interpolation", "type": "string", "description": "Interpolation name as in setInterpolation (optional, default Linear)."}
 		],
 		"returns": [
 			{"type": "keyframe", "description": "The newly created keyframe."}

@@ -76,7 +76,7 @@ Add a new keyframe at the specified frame.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `frame` | `integer` | The frame number. |
-| `interpolation` | `integer` | Interpolation type (optional, default Linear). |
+| `interpolation` | `string` | Interpolation name as in setInterpolation (optional, default Linear). |
 
 **Returns:**
 
