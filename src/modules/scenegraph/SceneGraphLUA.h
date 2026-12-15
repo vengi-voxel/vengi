@@ -42,8 +42,8 @@ struct LuaSceneGraphNode {
 struct LuaKeyFrame {
 	SceneGraphNode *node;
 	KeyFrameIndex keyFrameIdx;
-	LuaKeyFrame(SceneGraphNode *_node, KeyFrameIndex _keyFrameIdx) : node(_node), keyFrameIdx(_keyFrameIdx) {
-	}
+	FrameIndex frame;
+	core::String animation;
 
 	SceneGraphKeyFrame &keyFrame();
 };

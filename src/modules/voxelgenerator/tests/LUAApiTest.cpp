@@ -117,6 +117,25 @@ TEST_F(LUAApiTest, testInsertFirstKeyFrame) {
 	)");
 }
 
+TEST_F(LUAApiTest, testKeyFrameHandle) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local key = node:addKeyFrame(10)
+			node:addKeyFrame(5)
+			assert(key:index() == 2 and key:frame() == 10)
+			local original = g_scenegraph.activeAnimation()
+			assert(g_scenegraph.addAnimation("other"))
+			assert(g_scenegraph.setAnimation("other"))
+			assert(not pcall(key.frame, key))
+			assert(g_scenegraph.setAnimation(original))
+			node:removeKeyFrameForFrame(10)
+			assert(not pcall(key.frame, key))
+			assert(node:numKeyFrames() == 2)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

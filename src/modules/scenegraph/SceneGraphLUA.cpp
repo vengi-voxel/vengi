@@ -280,12 +280,17 @@ voxel::FaceNames luaVoxel_getFace(lua_State *s, int index) {
 }
 
 int luaVoxel_pushkeyframe(lua_State *s, scenegraph::SceneGraphNode &node, scenegraph::KeyFrameIndex keyFrameIdx) {
-	LuaKeyFrame *keyframe = new LuaKeyFrame(&node, keyFrameIdx);
+	LuaKeyFrame *keyframe = new LuaKeyFrame{&node, keyFrameIdx, node.keyFrame(keyFrameIdx).frameIdx,
+										 luaVoxel_scenegraph(s)->activeAnimation()};
 	return clua_pushudata(s, keyframe, luaVoxel_metakeyframe());
 }
 
 LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n) {
-	return *(LuaKeyFrame **)clua_getudata<LuaKeyFrame *>(s, n, luaVoxel_metakeyframe());
+	LuaKeyFrame *key = *clua_getudata<LuaKeyFrame **>(s, n, luaVoxel_metakeyframe());
+	luaL_argcheck(s, key->animation == luaVoxel_scenegraph(s)->activeAnimation() &&
+						key->node->hasKeyFrameForFrame(key->frame, &key->keyFrameIdx),
+				  n, "keyframe no longer belongs to the active track");
+	return key;
 }
 
 LuaRawVolumeWrapper *luaVoxel_tovolumewrapper(lua_State *s, int n) {
@@ -2547,8 +2552,7 @@ static int luaVoxel_keyframe_setworldtranslation(lua_State *s) {
 }
 
 static int luaVoxel_keyframe_gc(lua_State *s) {
-	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
-	delete keyFrame;
+	delete *clua_getudata<LuaKeyFrame **>(s, 1, luaVoxel_metakeyframe());
 	return 0;
 }
 
