@@ -219,6 +219,21 @@ TEST_F(LUAApiTest, testScriptIsolation) {
 	api.shutdown();
 }
 
+TEST_F(LUAApiTest, testSingleScriptLoad) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		local r = g_region.new(0,0,0,2,2,2)
+		local calls = 0
+		function arguments()
+			calls = calls + 1
+			return {{name="width", type="int", default=r:width()}}
+		end
+		function main(node, region, color, width)
+			assert(calls == 1 and width == 3)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

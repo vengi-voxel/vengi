@@ -1983,6 +1983,7 @@ bool LUAApi::prepare(lua::LUA &lua, const core::String &luaScript) const {
 
 bool LUAApi::argumentInfo(const core::String& luaScript, core::DynamicArray<LUAParameterDescription>& params) {
 	lua::LUA lua;
+	registerBindings(lua);
 	if (!prepare(lua, luaScript)) {
 		return false;
 	}
@@ -2308,16 +2309,13 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sceneGraph, int nodeId,
 					  const voxel::Region &region, const voxel::Voxel &voxel,
 					  const core::DynamicArray<core::String> &args) {
-
 	_argsInfo.clear();
-	if (!argumentInfo(luaScript, _argsInfo)) {
-		Log::error("Failed to get argument details");
-		return false;
-	}
-
 	if (!args.empty() && args[0] == "help") {
+		if (!argumentInfo(luaScript, _argsInfo)) {
+			return false;
+		}
 		Log::info("Parameter description");
-		for (const auto& e : _argsInfo) {
+		for (const LUAParameterDescription &e : _argsInfo) {
 			Log::info(" %s: %s (default: '%s')", e.name.c_str(), e.description.c_str(), e.defaultValue.c_str());
 		}
 		return true;
@@ -2337,9 +2335,8 @@ bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sce
 	lua_pushinteger(s, nodeId);
 	lua_setglobal(s, luaVoxel_globalnodeid());
 
-	// load and run once to initialize the global variables
-	if (luaL_dostring(s, luaScript.c_str())) {
-		Log::error("Failed to load and run the lua script: %s", lua_tostring(s, -1));
+	// arguments() and main() share the same chunk and its local state.
+	if (!prepare(_lua, luaScript) || !argumentInfo(_lua, _argsInfo)) {
 		return false;
 	}
 
