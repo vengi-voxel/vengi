@@ -37,9 +37,9 @@ void GameModePanel::update(const char *id, command::CommandExecutionListener &li
 	const core::String &title = makeTitle(ICON_LC_GAMEPAD, _("Game mode"), id);
 	if (ui::ScopedPanel::Scope scope = panel.begin(title.c_str(), ImGuiWindowFlags_NoFocusOnAppearing)) {
 		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
-		bool simulationEnabled = graph.simulationEnabled();
+		bool simulationEnabled = graph.physics().enabled();
 		if (ImGui::Checkbox(_("Physics simulation"), &simulationEnabled)) {
-			graph.setSimulationEnabled(simulationEnabled);
+			graph.physics().setEnabled(simulationEnabled);
 		}
 		ImGui::TooltipTextUnformatted(_("Preview physics-enabled models. Stopping restores their authored transforms."));
 

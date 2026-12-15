@@ -2,17 +2,22 @@
  * @file
  */
 
+#include "sceneruntime/SceneRuntime.h"
 #include "app/tests/AbstractTest.h"
 #include "core/StringUtil.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/FormatDescription.h"
 #include "json/JSON.h"
 #include "math/QuatOps.h"
+#include "network/MessageChannel.h"
+#ifndef __EMSCRIPTEN__
+#include "network/MessageTransport.h"
+#endif
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
-#include "scenegraph/SceneGraphLUA.h"
+#include "sceneruntime/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "scenegraph/SceneScriptInput.h"
+#include "sceneruntime/SceneScriptInput.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include <SDL3/SDL_keycode.h>
@@ -67,6 +72,115 @@ TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	EXPECT_FALSE(api.get("g_scenegraph").isValid());
 }
 
+TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
+	scenegraph::SceneRuntime runtime;
+	class Channel final : public network::MessageChannel {
+	public:
+		bool pending = true;
+		int updates = 0;
+		core::String reply;
+		void update() override {
+			++updates;
+		}
+		Mode mode() const override {
+			return Mode::Host;
+		}
+		int localPeer() const override {
+			return 0;
+		}
+		bool send(int peer, const core::String &payload) override {
+			EXPECT_EQ(4, peer);
+			reply = payload;
+			return true;
+		}
+		bool receive(network::MessageEvent &event) override {
+			if (!pending) {
+				return false;
+			}
+			pending = false;
+			event = {network::MessageEventType::Message, 4, "test"};
+			return true;
+		}
+	};
+	auto channel = core::make_shared<Channel>();
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local mode, localPeer = g_net.status()
+			if mode == "offline" then
+				assert(localPeer == -1 and g_net.receive() == nil)
+				assert(not g_net.send(0, "offline"))
+				return
+			end
+			assert(mode == "host" and localPeer == 0)
+			local event, sender, payload = g_net.receive()
+			assert(event == "message" and sender == 4 and payload == "test")
+			assert(not g_net.send(sender, "a" .. string.char(0) .. "b"))
+			assert(g_net.send(sender, payload))
+			assert(g_net.receive() == nil)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	SceneRuntime connected(channel);
+	connected.setScriptEnabled(graph, true);
+	ASSERT_TRUE(connected.tick(graph, 0.016)) << connected.error().c_str();
+	EXPECT_EQ("test", channel->reply);
+	EXPECT_EQ(1, channel->updates);
+	connected.setScriptEnabled(graph, false);
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(connected.tick(graph, 4.0 / 60.0));
+	EXPECT_EQ(2, channel->updates);
+}
+
+#ifndef __EMSCRIPTEN__
+TEST_F(SceneGraphScriptTest, testPlaySessionLoopback) {
+	auto host = core::make_shared<network::MessageTransport>();
+	auto client = core::make_shared<network::MessageTransport>();
+	SceneRuntime serverRuntime(host);
+	SceneRuntime clientRuntime(client);
+	ASSERT_TRUE(host->host(0));
+	ASSERT_TRUE(client->connect("127.0.0.1", host->port()));
+
+	SceneGraph serverScene, clientScene;
+	ASSERT_TRUE(serverScene.setScript(R"(
+		function tick()
+			local mode, id = g_net.status()
+			assert(mode == "host" and id == 0)
+			local event, peer, data = g_net.receive()
+			if event == "message" then
+				assert(data == "ping")
+				assert(g_net.send(peer, "pong"))
+			end
+		end
+	)"));
+	ASSERT_TRUE(clientScene.setScript(R"(
+		function tick()
+			local event, peer, data = g_net.receive()
+			if event == "connected" then
+				local mode, id = g_net.status()
+				assert(mode == "client" and id > 0 and peer == 0)
+				assert(g_net.send(0, "ping"))
+			elseif event == "message" then
+				assert(peer == 0 and data == "pong")
+				g_scenegraph.get(0):setProperty("reply", data)
+			end
+		end
+	)"));
+	serverRuntime.setScriptEnabled(serverScene, true);
+	clientRuntime.setScriptEnabled(clientScene, true);
+	for (int i = 0; i < 2000; ++i) {
+		if (clientScene.root().property("reply") == "pong") {
+			return;
+		}
+		ASSERT_TRUE(serverRuntime.tick(serverScene, 0.016, 0.0, 0)) << serverRuntime.error().c_str();
+		ASSERT_TRUE(clientRuntime.tick(clientScene, 0.016, 0.0, 0)) << clientRuntime.error().c_str();
+		wait(1);
+	}
+	FAIL() << "Timed out waiting for the Lua round trip";
+}
+#endif
+
 TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	SceneGraph sceneGraph;
 	EXPECT_FALSE(sceneGraph.hasScript());
@@ -87,15 +201,17 @@ TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 }
 
 TEST_F(SceneGraphScriptTest, testColorBounds) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	addModelNode(graph);
 	ASSERT_TRUE(graph.setScript("function tick() g_scenegraph.get():palette():setColor(256,0,0,0) end"));
-	graph.setScriptEnabled(true);
-	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
-	EXPECT_TRUE(graph.scriptError().contains("out of range"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().contains("out of range"));
 }
 
 TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, nodeId);
@@ -118,17 +234,17 @@ TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));
-	sceneGraph.setScriptEnabled(true);
+	runtime.setScriptEnabled(sceneGraph, true);
 
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
-	EXPECT_TRUE(sceneGraph.scriptError().empty());
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().empty());
 	const palette::Palette &pal1 = sceneGraph.node(nodeId).palette();
 	EXPECT_EQ(color::RGBA(0, 255, 0, 255), pal1.color(1));
 	EXPECT_EQ(color::RGBA(0, 0, 255, 255), pal1.color(2));
 	EXPECT_EQ(color::RGBA(255, 255, 0, 255), pal1.color(3));
 	EXPECT_EQ(color::RGBA(255, 0, 0, 255), pal1.color(4));
 
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 1));
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.032, 1));
 	EXPECT_EQ(color::RGBA(0, 0, 255, 255), pal1.color(1));
 	EXPECT_EQ(color::RGBA(255, 255, 0, 255), pal1.color(2));
 	EXPECT_EQ(color::RGBA(255, 0, 0, 255), pal1.color(3));
@@ -136,6 +252,7 @@ TEST_F(SceneGraphScriptTest, testTickPaletteColorCycling) {
 }
 
 TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, nodeId);
@@ -149,18 +266,19 @@ TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));
-	sceneGraph.setScriptEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
+	runtime.setScriptEnabled(sceneGraph, true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
 
 	EXPECT_EQ(3u, sceneGraph.node(nodeId).volume()->voxel(1, 2, 1).getColor());
 	SceneScriptNodeChanges changes;
-	ASSERT_TRUE(sceneGraph.scriptChanges().get(nodeId, changes));
+	ASSERT_TRUE(runtime.changes().get(nodeId, changes));
 	EXPECT_TRUE(changes.volume.containsPoint(math::Vec3i(1, 2, 1)));
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 1));
-	EXPECT_TRUE(sceneGraph.scriptChanges().empty());
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.032, 1));
+	EXPECT_TRUE(runtime.changes().empty());
 }
 
 TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, nodeId);
@@ -173,59 +291,63 @@ TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));
-	EXPECT_FALSE(sceneGraph.scriptEnabled());
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
+	EXPECT_FALSE(runtime.scriptEnabled(sceneGraph));
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
 	EXPECT_EQ(color::RGBA(255, 0, 0, 255), sceneGraph.node(nodeId).palette().color(1));
 
-	sceneGraph.setScriptEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 1));
+	runtime.setScriptEnabled(sceneGraph, true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.032, 1));
 	EXPECT_EQ(color::RGBA(10, 20, 30, 255), sceneGraph.node(nodeId).palette().color(1));
 }
 
 TEST_F(SceneGraphScriptTest, testCallbackDiagnostics) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	addModelNode(graph);
 	ASSERT_TRUE(graph.setScript("tick = 42"));
-	graph.setScriptEnabled(true);
-	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
-	EXPECT_TRUE(graph.scriptError().contains("tick"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().contains("tick"));
 	ASSERT_TRUE(graph.setScript("local function inner() error('boom') end function init() inner() end"));
-	graph.setScriptEnabled(true);
-	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
-	EXPECT_TRUE(graph.scriptError().contains("boom"));
-	EXPECT_TRUE(graph.scriptError().contains("stack traceback"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().contains("boom"));
+	EXPECT_TRUE(runtime.error().contains("stack traceback"));
 }
 
 TEST_F(SceneGraphScriptTest, testTickErrorAndReload) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	addModelNode(sceneGraph);
 
 	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\n\terror('boom')\nend\n"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
-	EXPECT_FALSE(sceneGraph.scriptError().empty());
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
+	EXPECT_FALSE(runtime.error().empty());
 	// Remains stopped until reloaded or replaced
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.032, 1));
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.032, 1));
 
 	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\nend\n"));
-	EXPECT_FALSE(sceneGraph.scriptEnabled());
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.048, 2));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_TRUE(sceneGraph.tick(0.016, 0.064, 3));
-	EXPECT_TRUE(sceneGraph.scriptError().empty());
+	EXPECT_FALSE(runtime.scriptEnabled(sceneGraph));
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.048, 2));
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_TRUE(runtime.tick(sceneGraph, 0.016, 0.064, 3));
+	EXPECT_TRUE(runtime.error().empty());
 }
 
 TEST_F(SceneGraphScriptTest, testTickInstructionLimit) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	addModelNode(sceneGraph);
 
 	ASSERT_TRUE(sceneGraph.setScript("function tick(dt, now, frame)\n\twhile true do end\nend\n"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
-	EXPECT_FALSE(sceneGraph.scriptError().empty());
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
+	EXPECT_FALSE(runtime.error().empty());
 }
 
 TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	for (int i = 0; i < 2; ++i) {
 		SceneGraphNode node(SceneGraphNodeType::Model);
@@ -241,13 +363,14 @@ TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
 			assert(volume:setVoxel(767, 1023, 0, 1))
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	sceneGraph.setSimulationEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(2.0 / 60.0));
-	EXPECT_TRUE(sceneGraph.scriptError().contains("voxel edits span too large a region"));
+	runtime.setScriptEnabled(sceneGraph, true);
+	sceneGraph.physics().setEnabled(true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 2.0 / 60.0));
+	EXPECT_TRUE(runtime.error().contains("voxel edits span too large a region"));
 }
 
 TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransforms) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int bodyId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, bodyId);
@@ -281,32 +404,33 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(id == g_scenegraph.get():id() and math.abs(hitX - x) < 0.00001)
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
+	runtime.setScriptEnabled(sceneGraph, true);
 	const scenegraph::SceneGraphNode &body = sceneGraph.node(bodyId);
 	const auto x = [&]() { return sceneGraph.transformForFrame(body, 0).worldTranslation().x; };
-	ASSERT_TRUE(sceneGraph.tick(1.0, 1.0, 0)) << sceneGraph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(sceneGraph, 1.0, 1.0, 0)) << runtime.error().c_str();
 	EXPECT_FLOAT_EQ(2.0f, x());
 
-	sceneGraph.setSimulationEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(1.0 / 120, 1.01, 0)) << sceneGraph.scriptError().c_str();
+	sceneGraph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 1.0 / 120, 1.01, 0)) << runtime.error().c_str();
 	EXPECT_FLOAT_EQ(2.0f, x());
-	ASSERT_TRUE(sceneGraph.tick(1.0 / 120, 1.02, 0)) << sceneGraph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(sceneGraph, 1.0 / 120, 1.02, 0)) << runtime.error().c_str();
 	sceneGraph.buildFrameTransforms(0);
 	EXPECT_NEAR(2.2f, x(), 0.00001f);
 	EXPECT_NEAR(2.35f, sceneGraph.transformForFrame(sceneGraph.node(childId), 0).worldTranslation().x, 0.00001f);
 	EXPECT_FLOAT_EQ(2.0f, body.transform().localTranslation().x);
-	ASSERT_TRUE(sceneGraph.tick(2.0 / 60, 1.05, 0)) << sceneGraph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(sceneGraph, 2.0 / 60, 1.05, 0)) << runtime.error().c_str();
 	EXPECT_NEAR(2.6f, x(), 0.00001f);
 
-	sceneGraph.setSimulationEnabled(false);
+	sceneGraph.physics().setEnabled(false);
 	EXPECT_FLOAT_EQ(2.0f, x());
-	EXPECT_TRUE(sceneGraph.scriptEnabled());
-	sceneGraph.setSimulationEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 1.07, 0)) << sceneGraph.scriptError().c_str();
+	EXPECT_TRUE(runtime.scriptEnabled(sceneGraph));
+	sceneGraph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 1.0 / 60, 1.07, 0)) << runtime.error().c_str();
 	EXPECT_NEAR(2.2f, x(), 0.00001f);
 }
 
 TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
 	SceneGraphNode floor(SceneGraphNodeType::Model);
@@ -358,37 +482,38 @@ TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
 		end
 	)"));
 
-	graph.setSimulationEnabled(true);
+	graph.physics().setEnabled(true);
 	constexpr double Step = 1.0 / 60.0;
 	for (int step = 0; step < 60; ++step) {
-		ASSERT_TRUE(graph.tick(Step));
+		ASSERT_TRUE(runtime.tick(graph, Step));
 	}
-	const KinematicBody *body = graph.physicsBody(ballId);
+	const KinematicBody *body = graph.physics().body(ballId);
 	ASSERT_NE(nullptr, body);
 	ASSERT_TRUE(body->sleeping);
 	const math::Quatf orientation = body->rotation;
-	const KinematicBody *otherBody = graph.physicsBody(otherId);
+	const KinematicBody *otherBody = graph.physics().body(otherId);
 	ASSERT_NE(nullptr, otherBody);
 	const float otherSpeed = otherBody->velocity.y;
 	ASSERT_LT(otherSpeed, 0.0f);
 
 	graph.buildFrameTransforms(0);
-	graph.setScriptEnabled(true);
+	runtime.setScriptEnabled(graph, true);
 	graph.markClean();
-	ASSERT_TRUE(graph.tick(Step)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step)) << runtime.error().c_str();
 	EXPECT_FALSE(body->sleeping);
 	EXPECT_EQ(InvalidNodeId, body->supportId);
 	EXPECT_EQ(orientation, body->rotation);
 	EXPECT_LT(body->modelOrigin().y, 8.0f);
 	EXPECT_LT(otherBody->velocity.y, otherSpeed);
-	EXPECT_TRUE(graph.scriptChanges().empty());
+	EXPECT_TRUE(runtime.changes().empty());
 	EXPECT_FALSE(graph.dirty());
 	EXPECT_EQ(spawn, graph.node(ballId).transform().localTranslation());
-	graph.setSimulationEnabled(false);
+	graph.physics().setEnabled(false);
 	EXPECT_EQ(spawn, graph.transformForFrame(graph.node(ballId), 0).worldTranslation());
 }
 
 TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	const int id = addModelNode(graph);
 	ASSERT_NE(InvalidNodeId, id);
@@ -408,28 +533,29 @@ TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 			end
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	SceneScriptInput input;
+	runtime.setScriptEnabled(graph, true);
+	SceneScriptInput &input = runtime.input();
 	input.keys.insert(SDLK_SPACE);
 	input.modifiers = SDL_KMOD_RSHIFT;
 	constexpr double Step = 1.0 / 60.0;
-	ASSERT_TRUE(graph.tick(Step, Step, 0, &input)) << graph.scriptError().c_str();
-	EXPECT_EQ(nullptr, graph.physicsBody(id));
+	ASSERT_TRUE(runtime.tick(graph, Step, Step, 0)) << runtime.error().c_str();
+	EXPECT_EQ(nullptr, graph.physics().body(id));
 
-	graph.setSimulationEnabled(true);
-	ASSERT_TRUE(graph.tick(2.0 * Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
-	ASSERT_NE(nullptr, graph.physicsBody(id));
-	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(graph, 2.0 * Step, 3.0 * Step, 0)) << runtime.error().c_str();
+	ASSERT_NE(nullptr, graph.physics().body(id));
+	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
 
 	input.keys.remove(SDLK_SPACE);
 	input.modifiers = SDL_KMOD_NONE;
-	ASSERT_TRUE(graph.tick(Step, 4.0 * Step, 0, &input)) << graph.scriptError().c_str();
-	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
-	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0)) << graph.scriptError().c_str();
-	EXPECT_FLOAT_EQ(4.0f, graph.physicsBody(id)->velocity.x);
+	ASSERT_TRUE(runtime.tick(graph, Step, 4.0 * Step, 0)) << runtime.error().c_str();
+	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
+	ASSERT_TRUE(runtime.tick(graph, Step, 5.0 * Step, 0)) << runtime.error().c_str();
+	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
 }
 
 TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript(R"(
 		local step = 0
@@ -451,28 +577,29 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 			end
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	graph.setSimulationEnabled(true);
-	SceneScriptInput input;
+	runtime.setScriptEnabled(graph, true);
+	graph.physics().setEnabled(true);
+	SceneScriptInput &input = runtime.input();
 	constexpr double Step = 1.0 / 60;
-	ASSERT_TRUE(graph.tick(Step, Step, 0));
+	ASSERT_TRUE(runtime.tick(graph, Step, Step, 0));
 	input.mousePosition = {12.5f, 23.0f};
 	input.mouseInViewport = true;
 	input.mouseButtons = SDL_BUTTON_LMASK;
 	input.mousePressed = SDL_BUTTON_LMASK;
-	ASSERT_TRUE(graph.tick(Step / 2, 1.5 * Step, 0, &input));
+	ASSERT_TRUE(runtime.tick(graph, Step / 2, 1.5 * Step, 0));
 	EXPECT_EQ(SDL_BUTTON_LMASK, input.mousePressed);
-	ASSERT_TRUE(graph.tick(1.5 * Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step, 3.0 * Step, 0)) << runtime.error().c_str();
 	EXPECT_EQ(0u, input.mousePressed);
 	input.mouseInViewport = false;
 	input.mouseButtons = 0;
 	input.mouseReleased = SDL_BUTTON_LMASK;
-	ASSERT_TRUE(graph.tick(Step, 4.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step, 4.0 * Step, 0)) << runtime.error().c_str();
 	EXPECT_EQ(0u, input.mouseReleased);
-	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step, 5.0 * Step, 0)) << runtime.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	const int id = addModelNode(graph);
 	ASSERT_NE(InvalidNodeId, id);
@@ -493,20 +620,21 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 			end
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	graph.setSimulationEnabled(true);
-	SceneScriptInput input;
+	runtime.setScriptEnabled(graph, true);
+	graph.physics().setEnabled(true);
+	SceneScriptInput &input = runtime.input();
 	constexpr double Step = 1.0 / 60;
-	ASSERT_TRUE(graph.tick(Step, Step, 0)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step, Step, 0)) << runtime.error().c_str();
 	input.mouseInViewport = true;
 	input.hasViewportRay = true;
 	input.viewportRay = math::Ray(math::Vec3f(0.5f, 10.0f, 0.5f), math::Vec3f(0.0f, -1.0f, 0.0f));
-	ASSERT_TRUE(graph.tick(Step, 2.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step, 2.0 * Step, 0)) << runtime.error().c_str();
 	input.clearMouse();
-	ASSERT_TRUE(graph.tick(Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, Step, 3.0 * Step, 0)) << runtime.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript(R"(
 		local step = 0
@@ -533,42 +661,43 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
 			end
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	graph.setSimulationEnabled(true);
+	runtime.setScriptEnabled(graph, true);
+	graph.physics().setEnabled(true);
 	graph.markClean();
 
 	constexpr double Step = 1.0 / 60.0;
-	ASSERT_TRUE(graph.tick(2 * Step)) << graph.scriptError().c_str();
-	const SceneScriptHud &hud = graph.scriptHud();
+	ASSERT_TRUE(runtime.tick(graph, 2 * Step)) << runtime.error().c_str();
+	const SceneScriptHud &hud = runtime.hud();
 	ASSERT_EQ(1u, hud.texts.size());
 	EXPECT_EQ("second step", hud.texts.front().text);
 	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
 	ASSERT_EQ(1u, hud.worldLines.size());
 	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
 	EXPECT_FALSE(graph.dirty());
-	EXPECT_TRUE(graph.scriptChanges().empty());
+	EXPECT_TRUE(runtime.changes().empty());
 
-	ASSERT_TRUE(graph.tick(0.5 * Step));
+	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	EXPECT_EQ(1u, hud.texts.size());
 	EXPECT_EQ(1u, hud.worldLines.size());
-	ASSERT_TRUE(graph.tick(0.5 * Step));
+	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_TRUE(hud.worldLines.empty());
-	EXPECT_FALSE(graph.tick(Step));
+	EXPECT_FALSE(runtime.tick(graph, Step));
 	EXPECT_TRUE(hud.texts.empty());
-	EXPECT_NE(core::String::npos, graph.scriptError().find("line endpoint is out of range"));
+	EXPECT_NE(core::String::npos, runtime.error().find("line endpoint is out of range"));
 
 	ASSERT_TRUE(graph.setScript("function init() g_hud.text(g_vec2.new(0, 0), 'ready') end"));
-	graph.setScriptEnabled(true);
-	ASSERT_TRUE(graph.tick(Step));
-	ASSERT_TRUE(graph.tick(Step));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	ASSERT_TRUE(runtime.tick(graph, Step));
 	ASSERT_EQ(1u, hud.texts.size());
 	EXPECT_EQ("ready", hud.texts.front().text);
-	graph.setScriptEnabled(false);
+	runtime.setScriptEnabled(graph, false);
 	EXPECT_TRUE(hud.texts.empty());
 }
 
 TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int id = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, id);
@@ -580,20 +709,21 @@ TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
 			node:applyImpulse(1, 0, 0)
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	sceneGraph.setSimulationEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
-	EXPECT_EQ(nullptr, sceneGraph.physicsBody(id));
+	runtime.setScriptEnabled(sceneGraph, true);
+	sceneGraph.physics().setEnabled(true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 1.0 / 60, 0, 0));
+	EXPECT_EQ(nullptr, sceneGraph.physics().body(id));
 
 	sceneGraph.node(id).setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	ASSERT_TRUE(sceneGraph.setScript("function init() g_scenegraph.get():applyImpulse(0/0, 0, 0) end"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(1.0 / 60, 0, 0));
-	ASSERT_NE(nullptr, sceneGraph.physicsBody(id));
-	EXPECT_FLOAT_EQ(0.0f, sceneGraph.physicsBody(id)->velocity.x);
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 1.0 / 60, 0, 0));
+	ASSERT_NE(nullptr, sceneGraph.physics().body(id));
+	EXPECT_FLOAT_EQ(0.0f, sceneGraph.physics().body(id)->velocity.x);
 }
 
 TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelReferences) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int sourceId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, sourceId);
@@ -638,10 +768,10 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			g_scenegraph.get(g_scenegraph.modelIds()[1]):setProperty('hit', tostring(id))
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0)) << sceneGraph.scriptError().c_str();
+	runtime.setScriptEnabled(sceneGraph, true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.016, 0)) << runtime.error().c_str();
 	EXPECT_EQ(core::string::toString(nearId), sceneGraph.node(sourceId).property("hit"));
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.032, 10)) << sceneGraph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.032, 10)) << runtime.error().c_str();
 
 	sceneGraph.node(nearId).setProperty("collision", "false");
 	ASSERT_TRUE(sceneGraph.setScript(R"(
@@ -652,17 +782,18 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			assert(fraction == 0 and nx == 0)
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_TRUE(sceneGraph.tick(0.016, 0.048, 10)) << sceneGraph.scriptError().c_str();
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_TRUE(runtime.tick(sceneGraph, 0.016, 0.048, 10)) << runtime.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	ASSERT_NE(InvalidNodeId, addModelNode(sceneGraph));
 	ASSERT_TRUE(sceneGraph.setScript("function tick() g_scenegraph.raycast(0/0, 0, 0, 1, 0, 0) end"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.016, 0));
-	EXPECT_TRUE(sceneGraph.scriptError().contains("ray coordinate is out of range"));
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().contains("ray coordinate is out of range"));
 
 	ASSERT_TRUE(sceneGraph.setScript(R"(
 		function tick()
@@ -671,12 +802,13 @@ TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
 			end
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	EXPECT_FALSE(sceneGraph.tick(0.016, 0.032, 0));
-	EXPECT_TRUE(sceneGraph.scriptError().contains("Scene script query budget exceeded"));
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.032, 0));
+	EXPECT_TRUE(runtime.error().contains("Scene script query budget exceeded"));
 }
 
 TEST_F(SceneGraphScriptTest, testPhysicsBindingsForModelReference) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	const int sourceId = addModelNode(graph);
 	ASSERT_NE(InvalidNodeId, sourceId);
@@ -706,17 +838,66 @@ TEST_F(SceneGraphScriptTest, testPhysicsBindingsForModelReference) {
 			body:applyImpulse(12, 0, 0)
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	graph.setSimulationEnabled(true);
-	ASSERT_TRUE(graph.tick(1.0 / 60.0)) << graph.scriptError().c_str();
-	const KinematicBody *body = graph.physicsBody(referenceId);
+	runtime.setScriptEnabled(graph, true);
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60.0)) << runtime.error().c_str();
+	const KinematicBody *body = graph.physics().body(referenceId);
 	ASSERT_NE(nullptr, body);
 	EXPECT_FLOAT_EQ(6.0f, body->velocity.x);
-	EXPECT_EQ(nullptr, graph.physicsBody(sourceId));
+	EXPECT_EQ(nullptr, graph.physics().body(sourceId));
 	EXPECT_FLOAT_EQ(1.0f, graph.node(sourceId).physicsMass());
 }
 
+TEST_F(SceneGraphScriptTest, testPropertiesOnAllNodeTypes) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	const int model = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, model);
+	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(reference.setReference(graph.node(model)));
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(reference)));
+	for (SceneGraphNodeType type : {SceneGraphNodeType::Group, SceneGraphNodeType::Camera, SceneGraphNodeType::Point,
+								   SceneGraphNodeType::ParticleEmitter, SceneGraphNodeType::Light}) {
+		ASSERT_NE(InvalidNodeId, graph.emplace(SceneGraphNode(type)));
+	}
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local id = 0
+			while g_scenegraph.get(id) do
+				local node = g_scenegraph.get(id)
+				assert(node:setProperty("test", "value"))
+				assert(not node:setProperty("test", "value"))
+				assert(node:property("test") == "value")
+				id = id + 1
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	for (const auto *entry : graph.nodes()) {
+		EXPECT_EQ("value", entry->value.property("test"));
+		const auto change = runtime.changes().find(entry->key);
+		ASSERT_NE(runtime.changes().end(), change);
+		EXPECT_TRUE(change->value.properties);
+	}
+}
+
+TEST_F(SceneGraphScriptTest, testPropertyChangeCannotApproveModule) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	ASSERT_NE(InvalidNodeId, addData(graph, "payload", io::format::lua()->mimeType(), "return {}", "data"));
+	ASSERT_TRUE(graph.setScript(R"(
+		g_scenegraph.getByName("payload"):setProperty("role", "scene-module")
+		g_scenegraph.module("payload")
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016));
+	EXPECT_TRUE(runtime.error().contains("requires approval")) << runtime.error().c_str();
+	EXPECT_FALSE(runtime.scriptEnabled(graph));
+}
+
 TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	SceneGraphNode group(SceneGraphNodeType::Group);
 	group.setName("Actors");
@@ -752,11 +933,12 @@ TEST_F(SceneGraphScriptTest, testSceneNodeLookup) {
 			assert(g_scenegraph.get(waypoints[1]):name() == "Start")
 		end
 	)"));
-	graph.setScriptEnabled(true);
-	ASSERT_TRUE(graph.tick(0.016)) << graph.scriptError().c_str();
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int modelId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, modelId);
@@ -788,19 +970,20 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 			model:applyImpulse(48, 0, 0)
 		end
 	)"));
-	sceneGraph.setScriptEnabled(true);
-	sceneGraph.setSimulationEnabled(true);
+	runtime.setScriptEnabled(sceneGraph, true);
+	sceneGraph.physics().setEnabled(true);
 	for (int step = 0; step < 6; ++step) {
-		ASSERT_TRUE(sceneGraph.tick(1.0 / 60, 0, 0)) << sceneGraph.scriptError().c_str();
+		ASSERT_TRUE(runtime.tick(sceneGraph, 1.0 / 60, 0, 0)) << runtime.error().c_str();
 	}
 	const float x = sceneGraph.transformForFrame(sceneGraph.node(modelId), 0).worldTranslation().x;
 	EXPECT_LT(x, 10.5f);
-	const KinematicBody *body = sceneGraph.physicsBody(modelId);
+	const KinematicBody *body = sceneGraph.physics().body(modelId);
 	ASSERT_NE(nullptr, body);
 	EXPECT_FLOAT_EQ(-24.0f, body->velocity.x);
 }
 
 TEST_F(SceneGraphScriptTest, testTickSandboxed) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
 	const int nodeId = addModelNode(sceneGraph);
 	ASSERT_NE(InvalidNodeId, nodeId);
@@ -821,28 +1004,34 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));
-	sceneGraph.setScriptEnabled(true);
-	ASSERT_TRUE(sceneGraph.tick(0.016, 0.016, 0));
+	runtime.setScriptEnabled(sceneGraph, true);
+	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
 	EXPECT_EQ("true", sceneGraph.node(nodeId).property("sandboxed"));
 }
 
 TEST_F(SceneGraphScriptTest, testMoveSceneGraphPreservesScript) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph src;
 	addModelNode(src);
 	ASSERT_TRUE(src.setScript("function tick(dt, now, frame)\nend\n"));
-	src.setScriptEnabled(true);
-	ASSERT_TRUE(src.tick(0.016, 0.016, 0));
+	runtime.setScriptEnabled(src, true);
+	ASSERT_TRUE(runtime.tick(src, 0.016, 0.016, 0));
 
 	SceneGraph dst(core::move(src));
 	EXPECT_TRUE(dst.hasScript());
-	EXPECT_FALSE(dst.scriptEnabled());
-	EXPECT_FALSE(dst.tick(0.016, 0.032, 1));
-	dst.setScriptEnabled(true);
-	EXPECT_TRUE(dst.tick(0.016, 0.048, 2));
-	EXPECT_TRUE(dst.scriptError().empty());
+	EXPECT_FALSE(runtime.scriptEnabled(dst));
+	EXPECT_FALSE(runtime.tick(dst, 0.016, 0.032, 1));
+	runtime.setScriptEnabled(dst, true);
+	EXPECT_TRUE(runtime.tick(dst, 0.016, 0.048, 2));
+	EXPECT_TRUE(runtime.error().empty());
+
+	dst = dst.snapshot();
+	EXPECT_FALSE(runtime.scriptEnabled(dst));
+	EXPECT_FALSE(runtime.tick(dst, 0.016));
 }
 
 TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	const int model = addModelNode(graph);
 	ASSERT_NE(InvalidNodeId, model);
@@ -874,37 +1063,38 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 		end
 	)"));
 
-	EXPECT_FALSE(graph.tick(0.1));
-	graph.setScriptEnabled(true);
-	ASSERT_TRUE(graph.tick(0.5)) << graph.scriptError().c_str();
+	EXPECT_FALSE(runtime.tick(graph, 0.1));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.5)) << runtime.error().c_str();
 	EXPECT_TRUE(graph.node(model).property("step").empty());
-	ASSERT_TRUE(graph.tick(0.5)) << graph.scriptError().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 0.5)) << runtime.error().c_str();
 	EXPECT_EQ("2", graph.node(model).property("step"));
 
 	const core::String replacement = "return { step = 4 }";
 	ASSERT_TRUE(graph.node(module).setBlobData(replacement.c_str(), replacement.size()));
-	EXPECT_FALSE(graph.scriptEnabled());
-	EXPECT_FALSE(graph.tick(0.1));
+	EXPECT_FALSE(runtime.scriptEnabled(graph));
+	EXPECT_FALSE(runtime.tick(graph, 0.1));
 	EXPECT_EQ("2", graph.node(model).property("step"));
-	graph.setScriptEnabled(true);
-	ASSERT_TRUE(graph.tick(1.0)) << graph.scriptError().c_str();
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0)) << runtime.error().c_str();
 	EXPECT_EQ("4", graph.node(model).property("step"));
 }
 
 TEST_F(SceneGraphScriptTest, testEmbeddedModuleRejectsCyclesAndUntypedData) {
+	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	ASSERT_NE(InvalidNodeId, addData(graph, "cycle", io::format::lua()->mimeType(),
 									"return g_scenegraph.module('cycle')", "scene-module"));
 	ASSERT_NE(InvalidNodeId, addData(graph, "text", "text/plain", "return {}", "scene-module"));
 	ASSERT_TRUE(graph.setScript("g_scenegraph.module('cycle')"));
-	graph.setScriptEnabled(true);
-	EXPECT_FALSE(graph.tick(0.1));
-	EXPECT_TRUE(graph.scriptError().contains("Cyclic scene module"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.1));
+	EXPECT_TRUE(runtime.error().contains("Cyclic scene module"));
 
 	ASSERT_TRUE(graph.setScript("g_scenegraph.module('text')"));
-	graph.setScriptEnabled(true);
-	EXPECT_FALSE(graph.tick(0.1));
-	EXPECT_TRUE(graph.scriptError().contains("No unique Lua scene module"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.1));
+	EXPECT_TRUE(runtime.error().contains("No unique Lua scene module"));
 }
 
 } // namespace scenegraph

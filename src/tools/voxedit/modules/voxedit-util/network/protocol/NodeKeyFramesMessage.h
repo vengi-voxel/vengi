@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "memento/MementoHandler.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "voxedit-util/network/ProtocolIds.h"
@@ -14,13 +16,13 @@ namespace voxedit {
 /**
  * @brief Scene graph node keyframes changed message
  */
-class NodeKeyFramesMessage : public network::ProtocolMessage {
+class NodeKeyFramesMessage : public SceneProtocolMessage {
 private:
 	core::UUID _nodeUUID;
 	scenegraph::SceneGraphKeyFramesMap _keyFrames;
 
 public:
-	NodeKeyFramesMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_KEYFRAMES) {
+	NodeKeyFramesMessage(const memento::MementoState &state) : SceneProtocolMessage(PROTO_NODE_KEYFRAMES) {
 		if (!writeUUID(state.nodeUUID)) {
 			Log::error("Failed to write node UUID in NodeKeyFramesMessage ctor");
 			return;
@@ -37,7 +39,7 @@ public:
 	 * @param keyFrames The keyframes map for the node
 	 */
 	NodeKeyFramesMessage(const core::UUID &nodeUUID, const scenegraph::SceneGraphKeyFramesMap &keyFrames)
-		: ProtocolMessage(PROTO_NODE_KEYFRAMES) {
+		: SceneProtocolMessage(PROTO_NODE_KEYFRAMES) {
 		if (!writeUUID(nodeUUID)) {
 			Log::error("Failed to write node UUID in NodeKeyFramesMessage ctor");
 			return;

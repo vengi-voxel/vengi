@@ -53,6 +53,7 @@
 #include "palette/PaletteView.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraph.h"
+#include "sceneruntime/SceneRuntime.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -140,9 +141,10 @@ bool CreateReferenceButton::handleDown(int32_t key, double pressedDownSeconds) {
 }
 
 SceneManager::SceneManager(const core::TimeProviderPtr &timeProvider, const io::FilesystemPtr &filesystem,
-						   const SceneRendererPtr &sceneRenderer, const ModifierRendererPtr &modifierRenderer)
+						   const SceneRendererPtr &sceneRenderer, const ModifierRendererPtr &modifierRenderer,
+						   const scenegraph::SceneRuntimePtr &runtime, const scenegraph::SceneRuntimePtr &playRuntime)
 	: _camMovement(new voxelrender::CameraMovement()), _mementoHandler(new memento::MementoHandler()),
-	  _timeProvider(timeProvider), _sceneRenderer(sceneRenderer),
+	  _timeProvider(timeProvider), _sceneRenderer(sceneRenderer), _runtime(runtime), _playRuntime(playRuntime),
 	  _modifier(new Modifier(this, modifierRenderer)), _luaApi(new voxelgenerator::LUAApi(filesystem)),
 	  _luaApiListener(this, *_mementoHandler, _sceneGraph), _filesystem(filesystem), _server(_luaApi, this),
 	  _client(this), _recorder(this), _player(this), _soundManager(new sound::SoundManager()),
@@ -2274,7 +2276,7 @@ bool SceneManager::doUndo() {
 	}
 	const int n = (int)group.states.size() - 1;
 
-	_sceneGraph.setScriptEnabled(false);
+	_runtime->setScriptEnabled(_sceneGraph, false);
 	markDirty();
 	core::DynamicArray<const memento::MementoState*> parentFixupStates;
 	parentFixupStates.reserve(n);
@@ -2319,7 +2321,7 @@ bool SceneManager::doRedo() {
 		return false;
 	}
 
-	_sceneGraph.setScriptEnabled(false);
+	_runtime->setScriptEnabled(_sceneGraph, false);
 	markDirty();
 	const memento::MementoStateGroup& group = _mementoHandler->redo();
 	for (const memento::MementoState& s : group.states) {
@@ -3630,6 +3632,7 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 
 	{
 		core_trace_scoped(LoadSceneGraphAssign);
+		_runtime->reset();
 		_sceneGraph = core::move(sceneGraph);
 	}
 	convertLegacySun(_sceneGraph, false);
@@ -3885,6 +3888,7 @@ bool SceneManager::newScene(bool force, const core::String &name, voxel::RawVolu
 	beforeSceneMutation();
 	stopSceneScriptSounds();
 	_sceneScriptParticles.stop();
+	_runtime->reset();
 	_sceneGraph.clear();
 	_sceneRenderer->clear();
 
@@ -6203,7 +6207,7 @@ void SceneManager::finishScript() {
 		markDirty();
 		_sceneGraph.markClean();
 	}
-	_sceneGraph.invalidateScriptApproval();
+	_runtime->invalidateScriptApproval(_sceneGraph);
 	_mementoHandler->captureAddedNodeState(_sceneGraph);
 	for (const auto &entry : _luaApi->dirtyRegions()) {
 		if (entry->value.isValid() && _sceneGraph.hasNode(entry->key)) {
@@ -6625,7 +6629,7 @@ void SceneManager::startLocalServer(int port, const core::String &iface) {
 }
 
 bool SceneManager::connectToServer(const core::String &host, int port) {
-	_sceneGraph.setScriptEnabled(false);
+	_runtime->setScriptEnabled(_sceneGraph, false);
 	_mementoHandler->registerListener(&_client);
 	server().stop();
 	client().disconnect();
@@ -6759,13 +6763,13 @@ bool SceneManager::startPlay(bool approveScript) {
 		_modifier->hasDraft()) {
 		return false;
 	}
-	if (_sceneGraph.hasScript() && !approveScript && !_sceneGraph.scriptEnabled()) {
+	if (_sceneGraph.hasScript() && !approveScript && !_runtime->scriptEnabled(_sceneGraph)) {
 		return false;
 	}
 	_playScene = new scenegraph::SceneGraph(_sceneGraph.snapshot());
 	_playFrame = currentFrame();
-	_playScene->setScriptEnabled(true);
-	_playScene->setSimulationEnabled(true);
+	_playRuntime->setScriptEnabled(*_playScene, true);
+	_playScene->physics().setEnabled(true);
 	stopParticlePreview();
 	stopAudioPreview();
 	stopSceneScriptSounds();
@@ -6783,19 +6787,20 @@ void SceneManager::stopPlay() {
 	stopSceneScriptSounds();
 	_sceneRenderer->clear();
 	_sceneRenderer->update();
+	_playRuntime->reset();
 	_playScene.deallocate();
 }
 
-void SceneManager::updatePlay(double nowSeconds, scenegraph::SceneScriptInput *input) {
+void SceneManager::updatePlay(double nowSeconds) {
 	if (!_playScene) {
 		return;
 	}
 	updateDelta(nowSeconds);
 	_soundManager->update(nowSeconds);
 	updateSceneScriptSounds();
-	_playScene->tick(deltaSeconds(), nowSeconds, _playFrame, input);
-	handleSceneScriptEvents(*_playScene, _playFrame);
-	for (const auto *entry : _playScene->scriptChanges()) {
+	_playRuntime->tick(*_playScene, deltaSeconds(), nowSeconds, _playFrame);
+	handleSceneScriptEvents(*_playScene, *_playRuntime.get(), _playFrame);
+	for (const auto *entry : _playRuntime->changes()) {
 		const scenegraph::SceneGraphNode &node = _playScene->node(entry->key);
 		if (entry->value.volume.isValid()) {
 			_sceneRenderer->updateNodeRegion(node.uuid(), entry->value.volume);
@@ -6822,7 +6827,7 @@ void SceneManager::renderPlay(voxelrender::RenderContext &context, const video::
 	context.endFrame();
 }
 
-bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input) {
+bool SceneManager::update(double nowSeconds) {
 	core_trace_scoped(SceneManagerUpdate);
 	if (_lsystemRunning) {
 		stepLSystem();
@@ -6848,23 +6853,23 @@ bool SceneManager::update(double nowSeconds, scenegraph::SceneScriptInput *input
 
 	const voxelgenerator::ScriptState state = _luaApi->update(nowSeconds);
 	if (state == voxelgenerator::ScriptState::Error) {
-		_sceneGraph.invalidateScriptApproval();
+		_runtime->invalidateScriptApproval(_sceneGraph);
 		_sceneGraph.unregisterListener(&_luaApiListener);
 		_mementoHandler->endGroup();
 	} else if (state == voxelgenerator::ScriptState::Finished) {
 		finishScript();
 	}
 	updateSceneScriptSounds();
-	if ((_sceneGraph.simulationEnabled() || _sceneGraph.scriptEnabled()) && canRunSceneScript() && !isLocked() &&
+	if ((_sceneGraph.physics().enabled() || _runtime->scriptEnabled(_sceneGraph)) && canRunSceneScript() && !isLocked() &&
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
-		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
-		handleSceneScriptEvents(_sceneGraph, currentFrame());
+		_runtime->tick(_sceneGraph, deltaSeconds(), nowSeconds, currentFrame());
+		handleSceneScriptEvents(_sceneGraph, *_runtime.get(), currentFrame());
 		if (_sceneGraph.dirty()) {
 			markDirty();
 			_sceneGraph.markClean();
 		}
-		const auto &changes = _sceneGraph.scriptChanges();
+		const auto &changes = _runtime->changes();
 		if (!changes.empty()) {
 			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");
 			for (const auto &entry : changes) {
@@ -6996,6 +7001,7 @@ void SceneManager::shutdown() {
 		_sceneGraph.unregisterListener(&_luaApiListener);
 	}
 	_selectionRegionCache.invalidate();
+	_runtime->reset();
 	_sceneGraph.clear();
 
 	_camMovement->shutdown();
@@ -7909,7 +7915,7 @@ bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const co
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->setProperty(key, value)) {
-			_sceneGraph.invalidateScriptApproval();
+			_runtime->invalidateScriptApproval(_sceneGraph);
 			if (particle) {
 				// Keep the preview timeline and rebuild the simulation at its current frame.
 				_particlePreview.stop();
@@ -7942,7 +7948,7 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 		changed |= node->setProperty(entry->key, entry->value);
 	}
 	if (changed) {
-		_sceneGraph.invalidateScriptApproval();
+		_runtime->invalidateScriptApproval(_sceneGraph);
 		if (particle) {
 			// Keep the preview timeline and rebuild the simulation at its current frame.
 			_particlePreview.stop();
@@ -7958,7 +7964,7 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 										 const scenegraph::SceneGraphNodeBlobData &blobData) {
 	node.setProperties(properties);
 	node.setBlobData(blobData);
-	_sceneGraph.invalidateScriptApproval();
+	_runtime->invalidateScriptApproval(_sceneGraph);
 	if (node.isParticleEmitterNode() || node.isDataNode()) {
 		_particlePreview.stop();
 	}
@@ -8020,7 +8026,7 @@ bool SceneManager::nodeRemoveProperty(int nodeId, const core::String &key) {
 	}
 	if (scenegraph::SceneGraphNode *node = sceneGraphNode(nodeId)) {
 		if (node->removeProperty(key)) {
-			_sceneGraph.invalidateScriptApproval();
+			_runtime->invalidateScriptApproval(_sceneGraph);
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 			markDirty();
 			return true;
@@ -8064,6 +8070,7 @@ bool SceneManager::setSceneScript(const core::String &script) {
 	if (!_sceneGraph.setScript(script)) {
 		return false;
 	}
+	_runtime->invalidateScriptApproval(_sceneGraph);
 	const scenegraph::SceneGraphNode &node = *_sceneGraph.scriptNode();
 	if (adding) {
 		onNewNodeAdded(node.id(), false);
@@ -8091,30 +8098,30 @@ bool SceneManager::nodeSetLuaData(const core::UUID &nodeUUID, const core::String
 	if (!node->setBlobData(source.c_str(), source.size())) {
 		return false;
 	}
-	_sceneGraph.invalidateScriptApproval();
+	_runtime->invalidateScriptApproval(_sceneGraph);
 	_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 	markDirty();
 	return true;
 }
 
 void SceneManager::resetSceneScript() {
-	_sceneGraph.resetScript();
+	_runtime->resetScript();
 }
 
 bool SceneManager::sceneScriptEnabled() const {
-	return _sceneGraph.scriptEnabled();
+	return _runtime->scriptEnabled(_sceneGraph);
 }
 
 bool SceneManager::canRunSceneScript() const {
-	return (!_client.isConnected() || _server.isRunning()) && (_sceneGraph.simulationEnabled() || !isPlaying());
+	return (!_client.isConnected() || _server.isRunning()) && (_sceneGraph.physics().enabled() || !isPlaying());
 }
 
 void SceneManager::setSceneScriptEnabled(bool enabled) {
-	_sceneGraph.setScriptEnabled(enabled && canRunSceneScript());
+	_runtime->setScriptEnabled(_sceneGraph, enabled && canRunSceneScript());
 }
 
 const core::String &SceneManager::sceneScriptError() const {
-	return _sceneGraph.scriptError();
+	return _runtime->error();
 }
 
 bool SceneManager::nodeSetIKConstraint(int nodeId, const scenegraph::IKConstraint &constraint) {
@@ -8204,7 +8211,7 @@ bool SceneManager::nodeRename(scenegraph::SceneGraphNode &node, const core::Stri
 	}
 	node.setName(name);
 	if (node.isDataNode()) {
-		_sceneGraph.invalidateScriptApproval();
+		_runtime->invalidateScriptApproval(_sceneGraph);
 	}
 	_mementoHandler->markNodeRenamed(_sceneGraph, node);
 	markDirty();
@@ -8321,6 +8328,7 @@ void SceneManager::markDirty() {
 }
 
 void SceneManager::onNodeRemove(int nodeId) {
+	_runtime->resetScript();
 	const core::UUID uuid = _sceneGraph.uuid(nodeId);
 	stopAudioPreview(uuid);
 	_sceneRenderer->removeNode(uuid);
@@ -9483,8 +9491,9 @@ void SceneManager::stopSceneScriptSounds() {
 	_sceneScriptSounds.clear();
 }
 
-void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame) {
-	for (const scenegraph::SceneScriptEvent &event : graph.scriptEvents()) {
+void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, const scenegraph::ISceneRuntime &runtime,
+							 scenegraph::FrameIndex frame) {
+	for (const scenegraph::SceneScriptEvent &event : runtime.events()) {
 		if (!graph.hasNode(event.nodeId)) {
 			continue;
 		}

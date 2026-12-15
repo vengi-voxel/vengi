@@ -80,28 +80,29 @@ const voxedit::Viewport *VoxEdit::sceneScriptViewport() const {
 	if (_mainWindow && _sceneMgr->playScene()) {
 		return _mainWindow->focusedSceneViewport();
 	}
-	if (!_mainWindow || !_sceneMgr->sceneGraph().simulationEnabled() || !_sceneMgr->sceneGraph().scriptEnabled()) {
+	if (!_mainWindow || !_sceneMgr->sceneGraph().physics().enabled() || !_sceneMgr->sceneScriptEnabled()) {
 		return nullptr;
 	}
 	return _mainWindow->focusedSceneViewport();
 }
 
 void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
+	scenegraph::SceneScriptInput &input = sceneScriptInput();
 	const ImGuiIO &io = ImGui::GetIO();
 	const bool mouseAvailable = !isRelativeMouseMode() && !io.AppFocusLost && io.MouseSource == ImGuiMouseSource_Mouse;
 	if (_sceneScriptViewportId != viewport.id() || !mouseAvailable) {
-		_sceneScriptInput.clearMouse();
+		input.clearMouse();
 	}
 	_sceneScriptViewportId = viewport.id();
 	if (!mouseAvailable) {
 		return;
 	}
 	const math::Vec2f mouse(io.MousePos.x, io.MousePos.y);
-	_sceneScriptInput.mouseInViewport = _mainWindow->viewportAt(mouse) == &viewport;
-	_sceneScriptInput.hasViewportRay =
-		_sceneScriptInput.mouseInViewport && viewport.canvasRay(mouse, _sceneScriptInput.viewportRay);
-	if (_sceneScriptInput.mouseInViewport) {
-		_sceneScriptInput.mousePosition = viewport.canvasPosition(mouse);
+	input.mouseInViewport = _mainWindow->viewportAt(mouse) == &viewport;
+	input.hasViewportRay =
+		input.mouseInViewport && viewport.canvasRay(mouse, input.viewportRay);
+	if (input.mouseInViewport) {
+		input.mousePosition = viewport.canvasPosition(mouse);
 	}
 	constexpr uint8_t buttons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2};
 	static_assert(lengthof(buttons) == ImGuiMouseButton_COUNT);
@@ -110,14 +111,14 @@ void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
 		if (ImGui::IsMouseClicked(i)) {
 			const ImVec2 &click = io.MouseClickedPos[i];
 			if (_mainWindow->viewportAt({click.x, click.y}) == &viewport) {
-				_sceneScriptInput.mouseButtons |= mask;
-				_sceneScriptInput.mousePressed |= mask;
+				input.mouseButtons |= mask;
+				input.mousePressed |= mask;
 			}
 		}
-		if ((_sceneScriptInput.mouseButtons & mask) && !ImGui::IsMouseDown(i)) {
-			_sceneScriptInput.mouseButtons &= ~mask;
+		if ((input.mouseButtons & mask) && !ImGui::IsMouseDown(i)) {
+			input.mouseButtons &= ~mask;
 			if (ImGui::IsMouseReleased(i)) {
-				_sceneScriptInput.mouseReleased |= mask;
+				input.mouseReleased |= mask;
 			}
 		}
 	}
@@ -140,18 +141,18 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	case SDL_EVENT_KEY_DOWN:
 	case SDL_EVENT_KEY_UP:
 		if (!sceneScriptViewport()) {
-			_sceneScriptInput.clear();
+			sceneScriptInput().clear();
 			break;
 		}
-		_sceneScriptInput.modifiers = event.key.mod;
+		sceneScriptInput().modifiers = event.key.mod;
 		if (event.type == SDL_EVENT_KEY_UP) {
-			_sceneScriptInput.keys.remove(event.key.key);
+			sceneScriptInput().keys.remove(event.key.key);
 		} else if (!event.key.repeat && event.key.key != SDLK_UNKNOWN) {
-			_sceneScriptInput.keys.insert(event.key.key);
+			sceneScriptInput().keys.insert(event.key.key);
 		}
 		break;
 	case SDL_EVENT_KEYMAP_CHANGED:
-		_sceneScriptInput.clear();
+		sceneScriptInput().clear();
 		break;
 	case SDL_EVENT_FINGER_DOWN:
 	case SDL_EVENT_FINGER_MOTION:
@@ -163,7 +164,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		return false;
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 	case SDL_EVENT_WINDOW_HIDDEN:
-		_sceneScriptInput.clear();
+		sceneScriptInput().clear();
 		if (_touchWindow == event.window.windowID) {
 			cancelTouch();
 		}
@@ -175,7 +176,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		}
 		break;
 	case SDL_EVENT_WILL_ENTER_BACKGROUND:
-		_sceneScriptInput.clear();
+		sceneScriptInput().clear();
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);

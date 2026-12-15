@@ -18,7 +18,7 @@
 #include "noise/Simplex.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
-#include "scenegraph/SceneGraphLUA.h"
+#include "sceneruntime/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "voxel/Face.h"
 #include "voxel/RawVolume.h"

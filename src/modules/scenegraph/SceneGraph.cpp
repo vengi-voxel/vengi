@@ -3,8 +3,6 @@
  */
 
 #include "SceneGraph.h"
-#include "SceneGraphLUA.h"
-#include "SceneScriptInput.h"
 #include "core/TraceScoped.h"
 #include "SceneUtil.h"
 #include "app/Async.h"
@@ -104,7 +102,6 @@ SceneGraph::SceneGraph() : _activeAnimation(DEFAULT_ANIMATION) {
 }
 
 SceneGraph::~SceneGraph() {
-	resetScript();
 	for (const auto &entry : _nodes) {
 		entry->value.release();
 	}
@@ -117,8 +114,8 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _nodes(core::move(other._nodes)), _uuidToNodeId(core::move(other._uuidToNodeId)), _nextNodeId(other._nextNodeId),
 	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
 	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
-	other.setScriptEnabled(false);
-	other.resetSimulation();
+	++other._scriptRevision;
+	other._physics.reset();
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
@@ -126,10 +123,10 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 
 SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 	if (this != &other) {
-		resetSimulation();
-		other.resetSimulation();
-		setScriptEnabled(false);
-		other.setScriptEnabled(false);
+		_physics.reset();
+		other._physics.reset();
+		++_scriptRevision;
+		++other._scriptRevision;
 		_nodes = core::move(other._nodes);
 		_uuidToNodeId = core::move(other._uuidToNodeId);
 		_nextNodeId = other._nextNodeId;
@@ -545,6 +542,21 @@ math::Mat4f SceneGraph::worldMatrix(const scenegraph::SceneGraphNode &node, scen
 	return mat;
 }
 
+const voxel::RawVolume *SceneGraph::solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const {
+	if (!node.isAnyModelNode() || !visibleForFrame(node, frame) || node.opacity() <= 0.0f ||
+		node.property("collision") == "false") {
+		return nullptr;
+	}
+	const voxel::RawVolume *volume = resolveVolume(node);
+	return volume && volume->valid() ? volume : nullptr;
+}
+
+const voxel::RawVolume *SceneGraph::collisionVolume(const SceneGraphNode &node, FrameIndex frame,
+												   math::Mat4f &worldToModel) const {
+	const voxel::RawVolume *volume = solidQueryVolume(node, frame);
+	return volume && inverseCollisionTransform(worldMatrix(node, frame), worldToModel) ? volume : nullptr;
+}
+
 // TODO: PERF: sweeping (sweep plane algorithm)
 void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, const math::AABB<float> &aabb) const {
 	core_trace_scoped(GetCollisionNodes);
@@ -665,7 +677,7 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 		}
 	}
 	if (node.physicsBodyType() == PhysicsBodyType::Kinematic) {
-		if (const KinematicBody *body = physicsBody(node.id())) {
+		if (const KinematicBody *body = _physics.body(node.id())) {
 			math::Mat4f world = transform.worldMatrix();
 			if (body->rotation != body->initialRotation) {
 				const math::Quatf delta = body->rotation * math::conjugate(body->initialRotation);
@@ -708,7 +720,7 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 
 	// Single pass: copy solved keyframe worlds for static scenes. If any node has
 	// multiple keyframes, fall back to hierarchical sampling for this frameIdx.
-	bool animated = !_simulationBodies.empty();
+	bool animated = _physics.hasBodies();
 	if (!animated) {
 		core_trace_scoped(BuildFrameTransformsFromKeyFrames);
 		for (const auto &entry : _nodes) {
@@ -1168,12 +1180,12 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 	}
 	node.setAnimation(_activeAnimation);
 	Log::debug("Adding scene graph node of type %i with id %i", (int)type, node.id());
+	if (parent == 0 && (node.isSceneScript() || node.isSceneScriptModule())) {
+		++_scriptRevision;
+	}
 	const core::UUID nodeUUID = node.uuid();
 	_nodes.emplace(nodeId, core::forward<SceneGraphNode>(node));
 	_uuidToNodeId.put(nodeUUID, nodeId);
-	if (type == SceneGraphNodeType::Data) {
-		invalidateScriptApproval();
-	}
 	if (type == SceneGraphNodeType::Model) {
 		_regionDirty = true;
 	}
@@ -1252,8 +1264,10 @@ bool SceneGraph::changeParent(int nodeId, int newParentId, NodeMoveFlag flag) {
 		oldParent->addChild(n.uuid());
 		return false;
 	}
+	if ((oldParent->id() == 0 || newParentId == 0) && (n.isSceneScript() || n.isSceneScriptModule())) {
+		++_scriptRevision;
+	}
 	n.setParent(newParent.uuid());
-	invalidateScriptApproval();
 	if (flag == NodeMoveFlag::UpdateTransform) {
 		for (const core::String &animation : animations()) {
 			for (SceneGraphKeyFrame &keyframe : n.keyFrames(animation)) {
@@ -1349,7 +1363,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 		Log::debug("Could not remove node %i - not found", nodeId);
 		return false;
 	}
-	resetScript();
+	++_nodeRemovalRevision;
 	const SceneGraphNodeType type = iter->value.type();
 	if (type == SceneGraphNodeType::Root) {
 		core_assert(nodeId == 0);
@@ -1374,6 +1388,9 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	bool state = true;
 	SceneGraphNode *parent = parentNode(iter->value);
 	core_assert(parent != nullptr);
+	if (parent->id() == 0 && (iter->value.isSceneScript() || iter->value.isSceneScriptModule())) {
+		++_scriptRevision;
+	}
 	const core::UUID removedUUID = iter->value.uuid();
 	core_assert_always(parent->removeChild(removedUUID));
 
@@ -1401,10 +1418,9 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	for (SceneGraphListener *listener : _listeners) {
 		listener->onNodeRemove(nodeId);
 	}
-	_staticPhysicsTransforms.remove(nodeId);
+	_physics.removeNode(nodeId);
 	_uuidToNodeId.remove(removedUUID);
 	_nodes.erase(iter);
-	invalidateScriptApproval();
 	if (_activeNodeId == nodeId) {
 		if (!empty(SceneGraphNodeType::Model)) {
 			// get the first model node
@@ -1474,8 +1490,8 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
-	setScriptEnabled(false);
-	resetSimulation();
+	++_scriptRevision;
+	_physics.reset();
 	invalidateFrameTransformCache(InvalidNodeId);
 	for (const auto &entry : _nodes) {
 		entry->value.release();
@@ -1578,7 +1594,7 @@ bool SceneGraph::setScript(const core::String &script) {
 		if (!node(existing->id()).setBlobData(script.c_str(), script.size())) {
 			return false;
 		}
-		invalidateScriptApproval();
+		++_scriptRevision;
 		return true;
 	}
 	SceneGraphNode data(SceneGraphNodeType::Data);
@@ -1592,141 +1608,7 @@ void SceneGraph::clearScript() {
 	if (const SceneGraphNode *script = scriptNode()) {
 		removeNode(script->id(), false);
 	}
-	setScriptEnabled(false);
-}
-
-void SceneGraph::resetScript() {
-	if (_scriptRuntime != nullptr) {
-		_scriptRuntime->reset();
-	}
-}
-
-void SceneGraph::setSimulationEnabled(bool enabled) {
-	if (_simulationEnabled != enabled) {
-		_simulationEnabled = enabled;
-		resetSimulation();
-		resetScript();
-	}
-}
-
-bool SceneGraph::scriptEnabled() const {
-	if (!_approvedScript) {
-		return false;
-	}
-	const SceneGraphNode *script = scriptNode();
-	if (!script || script->blobData() != _approvedScript) {
-		return false;
-	}
-	size_t i = 0;
-	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNode *module = findNodeByUUID(uuid);
-		if (!module || !module->isSceneScriptModule()) {
-			continue;
-		}
-		if (i == _approvedModules.size()) {
-			return false;
-		}
-		const ApprovedModule &approved = _approvedModules[i++];
-		if (approved.uuid != uuid || approved.name != module->name() || approved.source != module->blobData()) {
-			return false;
-		}
-	}
-	return i == _approvedModules.size();
-}
-
-void SceneGraph::setScriptEnabled(bool enabled) {
-	if (enabled && scriptEnabled()) {
-		return;
-	}
-	_approvedModules.clear();
-	_approvedScript.release();
-	resetScript();
-	const SceneGraphNode *script = enabled ? scriptNode() : nullptr;
-	if (!script || !script->hasBlobData()) {
-		return;
-	}
-	_approvedScript = script->blobData();
-	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNode *module = findNodeByUUID(uuid);
-		if (module && module->isSceneScriptModule()) {
-			_approvedModules.push_back({uuid, module->name(), module->blobData()});
-		}
-	}
-}
-
-void SceneGraph::invalidateScriptApproval() {
-	if (_approvedScript && !scriptEnabled()) {
-		setScriptEnabled(false);
-	}
-}
-
-const core::String &SceneGraph::scriptError() const {
-	if (_scriptRuntime == nullptr) {
-		return core::String::Empty;
-	}
-	return _scriptRuntime->error();
-}
-
-const SceneScriptChanges &SceneGraph::scriptChanges() const {
-	if (_scriptRuntime == nullptr) {
-		static const SceneScriptChanges empty;
-		return empty;
-	}
-	return _scriptRuntime->changes();
-}
-
-const SceneScriptEvents &SceneGraph::scriptEvents() const {
-	static const SceneScriptEvents empty;
-	return _scriptRuntime ? _scriptRuntime->events() : empty;
-}
-
-const SceneScriptHud &SceneGraph::scriptHud() const {
-	static const SceneScriptHud empty;
-	return _scriptRuntime && !_simulationFailed ? _scriptRuntime->hud() : empty;
-}
-
-bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, SceneScriptInput *input) {
-	invalidateScriptApproval();
-	if (_approvedScript && _scriptRuntime == nullptr) {
-		_scriptRuntime = new SceneGraphScript();
-	}
-	if (_scriptRuntime) {
-		_scriptRuntime->beginUpdate();
-	}
-	if (!simulationEnabled()) {
-		return _approvedScript && _scriptRuntime->tick(*this, _approvedScript, deltaSeconds, nowSeconds, frameIdx);
-	}
-	if (_simulationFailed) {
-		return false;
-	}
-	constexpr double Step = 1.0 / 60.0;
-	// Drop backlog on long frames so the simulation cannot stall its host while catching up.
-	if (deltaSeconds > 0.0) {
-		_simulationRemainder = core_min(_simulationRemainder + deltaSeconds, 4.0 * Step);
-	}
-	while (_simulationRemainder + 1e-9 >= Step) {
-		_simulationRemainder = core_max(0.0, _simulationRemainder - Step);
-		_simulationTime += Step;
-		syncPhysicsBodies(frameIdx);
-		if (_approvedScript) {
-			_scriptRuntime->tick(*this, _approvedScript, Step, _simulationTime, frameIdx, input);
-			if (input) {
-				input->clearMouseEdges();
-			}
-			for (const auto *change : _scriptRuntime->changes()) {
-				if (change->value.properties) {
-					syncPhysicsBodies(frameIdx);
-					break;
-				}
-			}
-		}
-		if (!simulatePhysics(frameIdx, Step)) {
-			Log::error("Scene simulation exceeded its physics work budget");
-			_simulationFailed = true;
-			return false;
-		}
-	}
-	return scriptError().empty();
+	++_scriptRevision;
 }
 
 bool SceneGraph::hasMoreThanOnePalette() const {

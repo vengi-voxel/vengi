@@ -848,7 +848,7 @@ bool VoxEdit::startGameView(bool approveScript) {
 	if (!_mainWindow->startPlay(approveScript)) {
 		return false;
 	}
-	_sceneScriptInput.clear();
+	sceneScriptInput().clear();
 	_stopPlayRequested = false;
 	setRelativeMouseMode(false);
 	closeTransientDialogs();
@@ -865,7 +865,7 @@ void VoxEdit::onRenderUI() {
 	const char *approval = _("Run scene script in Game View?");
 	if (_playRequested) {
 		_playRequested = false;
-		if (_sceneMgr->sceneGraph().hasScript() && !_sceneMgr->sceneGraph().scriptEnabled()) {
+		if (_sceneMgr->sceneGraph().hasScript() && !_sceneMgr->sceneScriptEnabled()) {
 			ImGui::OpenPopup(approval);
 		} else {
 			startPlay = true;
@@ -893,12 +893,12 @@ void VoxEdit::onRenderUI() {
 		if (viewport) {
 			collectSceneScriptMouse(*viewport);
 		} else {
-			_sceneScriptInput.clear();
+			sceneScriptInput().clear();
 		}
-		_sceneMgr->updatePlay(_nowSeconds, viewport ? &_sceneScriptInput : nullptr);
+		_sceneMgr->updatePlay(_nowSeconds);
 		if (_stopPlayRequested || _mainWindow->updateGameView()) {
 			_stopPlayRequested = false;
-			_sceneScriptInput.clear();
+			sceneScriptInput().clear();
 			_sceneScriptViewportId = -1;
 			_mainWindow->stopPlay();
 			_showConsole = _showConsoleBeforePlay;
@@ -913,7 +913,7 @@ void VoxEdit::onRenderUI() {
 		return;
 	}
 	if (_mainWindow->willRebuildViewports()) {
-		_sceneScriptInput.clearMouse();
+		sceneScriptInput().clearMouse();
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);
@@ -927,12 +927,12 @@ void VoxEdit::onRenderUI() {
 	if (sceneInputViewport) {
 		collectSceneScriptMouse(*sceneInputViewport);
 	} else {
-		_sceneScriptInput.clear();
+		sceneScriptInput().clear();
 		_sceneScriptViewportId = -1;
 	}
-	const bool loaded = _sceneMgr->update(_nowSeconds, sceneInputViewport ? &_sceneScriptInput : nullptr);
+	const bool loaded = _sceneMgr->update(_nowSeconds);
 	if (loaded) {
-		_sceneScriptInput.clear();
+		sceneScriptInput().clear();
 		_mainWindow->onNewScene();
 	}
 	if (_launchPending) {

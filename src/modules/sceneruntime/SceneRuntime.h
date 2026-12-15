@@ -1,0 +1,88 @@
+/**
+ * @file
+ */
+#pragma once
+
+#include "scenegraph/SceneGraph.h"
+#include "SceneScriptInput.h"
+#include "core/ScopedPtr.h"
+#include "core/SharedPtr.h"
+#include "network/MessageChannel.h"
+
+namespace scenegraph {
+
+struct SceneScriptHud;
+class SceneGraphScript;
+
+struct SceneScriptNodeChanges {
+	voxel::Region volume = voxel::Region::InvalidRegion;
+	bool palette = false;
+	bool properties = false;
+	bool transform = false;
+	bool added = false;
+	bool animations = false;
+};
+using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
+
+struct SceneScriptEvent {
+	enum class Type : uint8_t { PlaySound, EmitParticles };
+	Type type;
+	int nodeId;
+};
+using SceneScriptEvents = core::DynamicArray<SceneScriptEvent>;
+
+class ISceneRuntime {
+public:
+	virtual ~ISceneRuntime() = default;
+	virtual void reset() = 0;
+	virtual void resetScript() = 0;
+	virtual void invalidateScriptApproval(const SceneGraph &graph) = 0;
+	virtual void setScriptEnabled(const SceneGraph &graph, bool enabled) = 0;
+	virtual bool scriptEnabled(const SceneGraph &graph) const = 0;
+	virtual bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) = 0;
+	virtual SceneScriptInput &input() = 0;
+	virtual const core::String &error() const = 0;
+	virtual const SceneScriptChanges &changes() const = 0;
+	virtual const SceneScriptEvents &events() const = 0;
+	virtual const SceneScriptHud &hud() const = 0;
+};
+
+using SceneRuntimePtr = core::SharedPtr<ISceneRuntime>;
+
+class SceneRuntime : public ISceneRuntime {
+private:
+	SceneScriptInput _input;
+	core::SharedPtr<network::MessageChannel> _channel;
+	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
+	const SceneGraph *_graph = nullptr;
+	uint64_t _simulationRevision = 0;
+	uint64_t _nodeRemovalRevision = 0;
+	uint64_t _scriptRevision = 0;
+	bool _simulationFailed = false;
+	double _simulationTime = 0.0;
+	double _simulationRemainder = 0.0;
+	SceneGraphNodeBlobData _approvedScript;
+	struct ApprovedModule {
+		core::UUID uuid;
+		core::String name;
+		SceneGraphNodeBlobData source;
+	};
+	core::DynamicArray<ApprovedModule> _approvedModules;
+
+public:
+	explicit SceneRuntime(const core::SharedPtr<network::MessageChannel> &channel = {});
+	~SceneRuntime() override;
+	void reset() override;
+	void resetScript() override;
+	void invalidateScriptApproval(const SceneGraph &graph) override;
+	void setScriptEnabled(const SceneGraph &graph, bool enabled) override;
+	bool scriptEnabled(const SceneGraph &graph) const override;
+	bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) override;
+	SceneScriptInput &input() override { return _input; }
+	const core::String &error() const override;
+	const SceneScriptChanges &changes() const override;
+	const SceneScriptEvents &events() const override;
+	const SceneScriptHud &hud() const override;
+};
+
+} // namespace scenegraph

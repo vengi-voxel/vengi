@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "core/String.h"
 #include "memento/MementoHandler.h"
 #include "palette/Palette.h"
@@ -14,13 +16,13 @@ namespace voxedit {
 /**
  * @brief Scene graph node palette changed message
  */
-class NodePaletteChangedMessage : public network::ProtocolMessage {
+class NodePaletteChangedMessage : public SceneProtocolMessage {
 private:
 	core::UUID _nodeUUID;
 	palette::Palette _palette;
 
 public:
-	NodePaletteChangedMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_PALETTE_CHANGED) {
+	NodePaletteChangedMessage(const memento::MementoState &state) : SceneProtocolMessage(PROTO_NODE_PALETTE_CHANGED) {
 		if (!writeUUID(state.nodeUUID)) {
 			Log::error("Failed to write node UUID in NodePaletteChangedMessage ctor");
 			return;

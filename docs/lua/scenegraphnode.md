@@ -56,7 +56,7 @@
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
 | `setPalette(palette, remap)` | Set the palette of the node. |
 | `setPivot(pivot, translate)` | Set the pivot point of the node. |
-| `setProperty(key, value)` | Set a custom property on the node. |
+| `setProperty(key, value)` | Set a custom property on any node type. |
 | `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
 | `unlock()` | Unlock the node. |
@@ -676,7 +676,7 @@ Set the pivot point of the node.
 
 ### setProperty
 
-Set a custom property on the node.
+Set a custom property on any node type.
 
 **Parameters:**
 

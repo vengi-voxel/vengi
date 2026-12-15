@@ -28,7 +28,7 @@
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "scenegraph/SceneScriptHud.h"
+#include "sceneruntime/SceneScriptHud.h"
 #include "scenegraph/IKSolver.h"
 #include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
@@ -341,11 +341,11 @@ void Viewport::renderViewportImage(const math::Vec2i &contentSize) {
 	ImGui::Image(texture->handle(), contentSize, uva, uvc);
 }
 
-void Viewport::renderSceneScriptHud(const scenegraph::SceneGraph &graph) const {
+void Viewport::renderSceneScriptHud() const {
 	if (!isSceneMode()) {
 		return;
 	}
-	const scenegraph::SceneScriptHud &hud = graph.scriptHud();
+	const scenegraph::SceneScriptHud &hud = _sceneMgr->sceneRuntime().hud();
 	if (hud.texts.empty() && hud.worldLines.empty()) {
 		return;
 	}
@@ -508,7 +508,7 @@ void Viewport::renderViewport() {
 		const ImVec2 canvasMax = ImGui::GetItemRectMax();
 		_canvasMin = {canvasMin.x, canvasMin.y};
 		_canvasMax = {canvasMax.x, canvasMax.y};
-		renderSceneScriptHud(_sceneMgr->sceneGraph());
+		renderSceneScriptHud();
 		const bool modifiedRegion = renderGizmo(camera(), headerSize, contentSize);
 
 		if (_sceneMgr->isLoading()) {
@@ -852,8 +852,8 @@ bool Viewport::updateGame() {
 		if (ImGui::BeginMenuBar()) {
 			ImGui::TextUnformatted(_("Game View"));
 			stop = ImGui::Button(_("Stop"));
-			if (!graph.scriptError().empty()) {
-				ImGui::TextUnformatted(graph.scriptError().c_str());
+			if (!_sceneMgr->sceneRuntime().error().empty()) {
+				ImGui::TextUnformatted(_sceneMgr->sceneRuntime().error().c_str());
 			}
 			ImGui::EndMenuBar();
 		}
@@ -882,7 +882,7 @@ bool Viewport::updateGame() {
 			const ImVec2 max = ImGui::GetItemRectMax();
 			_canvasMin = {min.x, min.y};
 			_canvasMax = {max.x, max.y};
-			renderSceneScriptHud(graph);
+			renderSceneScriptHud();
 		}
 	}
 	ImGui::End();

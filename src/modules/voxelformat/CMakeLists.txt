@@ -511,7 +511,7 @@ if (USE_OPENUSD)
 endif()
 gtest_suite_sources(tests-${LIB} ${TEST_SRCS})
 gtest_suite_files(tests-${LIB} ${TEST_FILES})
-gtest_suite_deps(tests-${LIB} ${LIB} test-app video)
+gtest_suite_deps(tests-${LIB} ${LIB} test-app video sceneruntime)
 gtest_suite_end(tests-${LIB})
 set(BENCHMARK_FILES
 	tests/glTF/lantern/Lantern.gltf

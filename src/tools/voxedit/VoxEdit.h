@@ -7,7 +7,7 @@
 #include "core/Var.h"
 #include "core/collection/DynamicArray.h"
 #include "io/FormatDescription.h"
-#include "scenegraph/SceneScriptInput.h"
+#include "sceneruntime/SceneScriptInput.h"
 #include "ui/IMGUIApp.h"
 #include "video/TexturePool.h"
 #include "voxedit-util/ISceneRenderer.h"
@@ -34,7 +34,9 @@ typedef core::SharedPtr<SceneManager> SceneManagerPtr;
 class VoxEdit : public ui::IMGUIApp {
 private:
 	using Super = ui::IMGUIApp;
-	scenegraph::SceneScriptInput _sceneScriptInput;
+	scenegraph::SceneScriptInput &sceneScriptInput() {
+		return _sceneMgr->sceneRuntime().input();
+	}
 	bool _playRequested = false;
 	bool _stopPlayRequested = false;
 	bool _launchGame = false;

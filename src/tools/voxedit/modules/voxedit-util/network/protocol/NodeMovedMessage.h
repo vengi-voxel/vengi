@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "memento/MementoHandler.h"
 #include "voxedit-util/network/ProtocolIds.h"
 
@@ -12,7 +14,7 @@ namespace voxedit {
 /**
  * @brief Scene graph node moved parent message
  */
-class NodeMovedMessage : public network::ProtocolMessage {
+class NodeMovedMessage : public SceneProtocolMessage {
 private:
 	core::UUID _nodeUUID;
 	core::UUID _parentUUID;
@@ -20,7 +22,7 @@ private:
 	scenegraph::SceneGraphKeyFramesMap _keyFrames;
 
 public:
-	NodeMovedMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_MOVED) {
+	NodeMovedMessage(const memento::MementoState &state) : SceneProtocolMessage(PROTO_NODE_MOVED) {
 		if (!writeUUID(state.nodeUUID) || !writeUUID(state.parentUUID) || !writeUUID(state.referenceUUID)) {
 			Log::error("Failed to write UUIDs in NodeMovedMessage ctor");
 			return;
@@ -40,7 +42,7 @@ public:
 	 */
 	NodeMovedMessage(const core::UUID &nodeUUID, const core::UUID &parentUUID, const core::UUID &referenceUUID,
 					 const scenegraph::SceneGraphKeyFramesMap &keyFrames = scenegraph::SceneGraphKeyFramesMap())
-		: ProtocolMessage(PROTO_NODE_MOVED) {
+		: SceneProtocolMessage(PROTO_NODE_MOVED) {
 		if (!writeUUID(nodeUUID) || !writeUUID(parentUUID) || !writeUUID(referenceUUID)) {
 			Log::error("Failed to write UUIDs in NodeMovedMessage ctor");
 			return;

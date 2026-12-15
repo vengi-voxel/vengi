@@ -14,7 +14,7 @@
 #include "io/FormatDescription.h"
 #include "palette/FormatConfig.h"
 #include "palette/PaletteFormatDescription.h"
-#include "scenegraph/SceneGraphLUA.h"
+#include "sceneruntime/SceneGraphLUA.h"
 #include "voxedit-util/modifier/brush/LUABrush.h"
 #include "voxedit-util/modifier/brush/LUASelectionMode.h"
 #include "util/XMLUtil.h"
@@ -1150,6 +1150,8 @@ static core::String getDocTitle(const core::String &pageName) {
 		return "SceneScript HUD";
 	} else if (pageName == "scene-script-input") {
 		return "SceneScript Input";
+	} else if (pageName == "scene-script-network") {
+		return "SceneScript Network";
 	} else if (pageName == "scene-script-node") {
 		return "SceneScript Node";
 	} else if (pageName == "scene-script-volume") {
@@ -1217,6 +1219,8 @@ static core::String getGlobalName(const core::String &pageName) {
 		return "g_hud";
 	} else if (pageName == "scene-script-input") {
 		return "g_input";
+	} else if (pageName == "scene-script-network") {
+		return "g_net";
 	} else if (pageName == "scenegraph") {
 		return "g_scenegraph";
 	} else if (pageName == "region") {

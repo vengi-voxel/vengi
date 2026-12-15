@@ -1,0 +1,47 @@
+/**
+ * @file
+ */
+#pragma once
+
+#include "Physics.h"
+#include "SceneGraphAnimation.h"
+#include "core/NonCopyable.h"
+#include "core/collection/DynamicMap.h"
+#include "math/Mat4f.h"
+
+namespace scenegraph {
+
+class SceneGraph;
+
+/** Physics state used by both the runtime and scene transform queries. */
+class ScenePhysics : public core::NonCopyable {
+private:
+	SceneGraph &_graph;
+	bool _simulationEnabled = false;
+	uint64_t _simulationRevision = 0;
+	uint64_t _simulationTransformRevision = 0;
+	core::DynamicMap<int, KinematicBody, 251> _simulationBodies;
+	struct StaticPhysicsTransform {
+		math::Mat4f modelToWorld;
+		math::Mat4f worldToModel;
+		uint64_t revision;
+	};
+	core::DynamicMap<int, StaticPhysicsTransform> _staticPhysicsTransforms;
+
+public:
+	explicit ScenePhysics(SceneGraph &graph) : _graph(graph) {}
+	void setEnabled(bool enabled);
+	bool enabled() const { return _simulationEnabled; }
+	uint64_t revision() const { return _simulationRevision; }
+	uint64_t transformRevision() const { return _simulationTransformRevision; }
+	bool hasBodies() const { return !_simulationBodies.empty(); }
+	void removeNode(int nodeId) { _staticPhysicsTransforms.remove(nodeId); }
+	void reset();
+	void syncBodies(FrameIndex frame);
+	bool step(FrameIndex frame, double dt);
+	const KinematicBody *body(int nodeId) const;
+	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
+	bool resetBody(int nodeId, const math::Vec3f &worldOrigin);
+};
+
+} // namespace scenegraph

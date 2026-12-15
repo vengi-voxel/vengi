@@ -203,8 +203,9 @@ voxel changes. Repeated writes and out-of-bounds writes return `false`.
 
 `palette:setColor` and `node:setProperty` follow the same rule. Property keys
 must be nonempty. Keys and values must contain fewer than 65535 bytes and
-no embedded zeros. Scene scripts can set properties on models and model
-references. Generators can edit properties on all nodes and remove them.
+no embedded zeros. Scene scripts and generators can set properties on any node,
+including the root. Generators can also remove properties. Changing a Data
+node into a Lua module requires renewed approval before it can run.
 
 ### Finding nodes
 
@@ -266,13 +267,17 @@ from disk or received over the network starts with scripting disabled.
 
 The generated SceneScript reference covers the
 [scene graph](lua/scenegraph.md), [nodes](lua/scene-script-node.md),
-[input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md), [volumes](lua/scene-script-volume.md)
+[input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md),
+[play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
 ### Scene simulation
 
 VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
-enable it through `SceneGraph::setSimulationEnabled(true)`. The scene graph
+enable it through `graph.physics().setEnabled(true)`. Use a separate
+`scenegraph::SceneRuntime` for each scene. After reviewing the script and its modules,
+call `runtime.setScriptEnabled(graph, true)`. Each update, fill `runtime.input()` and
+call `runtime.tick(graph, dt, now, frame)`. The runtime
 advances kinematic models and model references at 60 Hz, even in scenes
 without a Lua script. Set **Physics body type** in VoxEdit's Node Inspector or use
 [`node:physicsBodyType(type)`](lua/scene-script-node.md#physicsbodytype) in a SceneScript.

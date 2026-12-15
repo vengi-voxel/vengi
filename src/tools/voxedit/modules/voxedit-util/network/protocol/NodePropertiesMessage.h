@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "memento/MementoHandler.h"
 #include "voxedit-util/network/ProtocolIds.h"
 
@@ -12,7 +14,7 @@ namespace voxedit {
 /**
  * @brief Scene graph node properties and attachment update.
  */
-class NodePropertiesMessage : public network::ProtocolMessage {
+class NodePropertiesMessage : public SceneProtocolMessage {
 private:
 	core::UUID _nodeUUID;
 	scenegraph::SceneGraphNodeType _nodeType = scenegraph::SceneGraphNodeType::Unknown;
@@ -27,7 +29,7 @@ private:
 
 public:
 	NodePropertiesMessage(const memento::MementoState &state)
-		: ProtocolMessage(PROTO_NODE_PROPERTIES), _nodeUUID(state.nodeUUID), _nodeType(state.nodeType),
+		: SceneProtocolMessage(PROTO_NODE_PROPERTIES), _nodeUUID(state.nodeUUID), _nodeType(state.nodeType),
 		  _properties(state.properties), _blobData(state.blobData) {
 		if (writeProperties()) {
 			writeSize();

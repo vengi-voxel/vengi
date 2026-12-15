@@ -21,6 +21,7 @@
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeValueCache.h"
 #include "scenegraph/SceneGraph.h"
+#include "sceneruntime/SceneRuntime.h"
 #include "voxedit-util/network/Client.h"
 #include "voxedit-util/network/Server.h"
 #include "voxedit-util/network/SessionRecorder.h"
@@ -163,6 +164,8 @@ protected:
 	core::SharedPtr<voxelrender::buildview::Preview> _buildPreview;
 	core::TimeProviderPtr _timeProvider;
 	SceneRendererPtr _sceneRenderer;
+	scenegraph::SceneRuntimePtr _runtime;
+	scenegraph::SceneRuntimePtr _playRuntime;
 	Modifier *_modifier = nullptr;
 	bool _resolvingEdit = false;
 	voxelgenerator::LUAApi *_luaApi = nullptr;
@@ -513,18 +516,24 @@ protected:
 
 public:
 	SceneManager(const core::TimeProviderPtr &timeProvider, const io::FilesystemPtr &filesystem,
-				 const SceneRendererPtr &sceneRenderer, const ModifierRendererPtr &modifierRenderer);
+				 const SceneRendererPtr &sceneRenderer, const ModifierRendererPtr &modifierRenderer,
+				 const scenegraph::SceneRuntimePtr &runtime = core::make_shared<scenegraph::SceneRuntime>(),
+				 const scenegraph::SceneRuntimePtr &playRuntime = core::make_shared<scenegraph::SceneRuntime>());
 	~SceneManager();
 
 	void construct() override;
 	bool init() override;
+	scenegraph::ISceneRuntime &sceneRuntime() const {
+		return _playScene ? *_playRuntime.get() : *_runtime.get();
+	}
+
 	/**
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
-	bool update(double nowSeconds, scenegraph::SceneScriptInput *input = nullptr);
+	bool update(double nowSeconds);
 	bool startPlay(bool approveScript = false);
 	void stopPlay();
-	void updatePlay(double nowSeconds, scenegraph::SceneScriptInput *input);
+	void updatePlay(double nowSeconds);
 	void renderPlay(voxelrender::RenderContext &context, const video::Camera &camera);
 	const scenegraph::SceneGraph *playScene() const {
 		return _playScene;
@@ -1066,7 +1075,8 @@ public:
 	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNode &node, bool loop);
 	void updateSceneScriptSounds();
 	void stopSceneScriptSounds();
-	void handleSceneScriptEvents(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame);
+	void handleSceneScriptEvents(const scenegraph::SceneGraph &graph, const scenegraph::ISceneRuntime &runtime,
+							 scenegraph::FrameIndex frame);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

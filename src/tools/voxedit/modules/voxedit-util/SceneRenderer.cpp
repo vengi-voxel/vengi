@@ -199,7 +199,7 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 	}
 	const scenegraph::SceneGraphNode &activeNode = sceneGraph.node(activeNodeUUID);
 	const int activeNodeId = activeNode.id();
-	const uint64_t simulationRevision = sceneGraph.simulationTransformRevision();
+	const uint64_t simulationRevision = sceneGraph.physics().transformRevision();
 	if (!_cache.aabbDirty && frameIdx == _cache.lastAABBFrame && activeNodeId == _cache.lastAABBActiveNode &&
 		simulationRevision == _cache.lastAABBSimulationRevision) {
 		return;

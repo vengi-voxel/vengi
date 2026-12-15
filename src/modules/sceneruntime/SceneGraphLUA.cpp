@@ -6,6 +6,7 @@
 #include "SceneScriptInput.h"
 #include "app/App.h"
 #include "color/ColorUtil.h"
+#include "commonlua/NetworkLUA.h"
 #include "core/Log.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
@@ -4898,7 +4899,7 @@ static int luaVoxel_scenegraphnode_removeproperty_jsonhelp(lua_State *s) {
 static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
-		"summary": "Set a custom property on the node.",
+		"summary": "Set a custom property on any node type.",
 		"parameters": [
 			{"name": "key", "type": "string", "description": "The property key."},
 			{"name": "value", "type": "string", "description": "The property value."}
@@ -5383,6 +5384,7 @@ const char *luaVoxel_metascenescripthud() {
 
 struct ScriptContext {
 	lua_State *state;
+	const ISceneRuntime &runtime;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
 	SceneScriptEvents &events;
@@ -5392,15 +5394,17 @@ struct ScriptContext {
 	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
 
-	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
+	ScriptContext(lua_State *luaState, const ISceneRuntime &owner, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
 				  SceneScriptEvents &sceneEvents, SceneScriptHud &sceneHud, int64_t editedVoxels, FrameIndex frameIdx,
-				  const SceneScriptInput *keyboard)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), hud(sceneHud), input(keyboard),
+				  const SceneScriptInput *keyboard, network::MessageChannel *channel)
+		: state(luaState), runtime(owner), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), hud(sceneHud), input(keyboard),
 		  frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
+		clua_setnetworkchannel(state, channel);
 	}
 
 	~ScriptContext() {
+		clua_setnetworkchannel(state, nullptr);
 		*(ScriptContext **)lua_getextraspace(state) = nullptr;
 	}
 	bool spendWork(size_t steps = 1) {
@@ -5835,7 +5839,7 @@ bool setNodePropertyValue(lua_State *s, SceneGraphNode &node, const core::String
 }
 
 int setNodeProperty(lua_State *s) {
-	SceneGraphNode &node = activeSceneScript(s) ? getModelNode(s) : getNode(s);
+	SceneGraphNode &node = getNode(s);
 	const char *key = checkedPropertyKey(s);
 	size_t valueSize;
 	const char *value = luaL_checklstring(s, 3, &valueSize);
@@ -6005,7 +6009,7 @@ int nodeWorldOrientation(lua_State *s) {
 int nodeSetLocalOrientation(lua_State *s) {
 	SceneGraphNode &node = getNode(s);
 	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
-	luaL_argcheck(s, !bindingGraph(s).physicsBody(node.id()), 1, "cannot set orientation on an active physics body");
+	luaL_argcheck(s, !bindingGraph(s).physics().body(node.id()), 1, "cannot set orientation on an active physics body");
 	const math::Quatf orientation = clua_toquat(s, 2);
 	const math::Vec4f components(orientation.x, orientation.y, orientation.z, orientation.w);
 	luaL_argcheck(s, math::all(math::isfinite(components)), 2, "expected a finite quaternion");
@@ -6093,7 +6097,7 @@ int raycast(lua_State *s) {
 }
 
 int simulationEnabled(lua_State *s) {
-	lua_pushboolean(s, bindingGraph(s).simulationEnabled());
+	lua_pushboolean(s, bindingGraph(s).physics().enabled());
 	return 1;
 }
 
@@ -6138,7 +6142,7 @@ int applyImpulse(lua_State *s) {
 	for (int axis = 0; axis < 3; ++axis) {
 		impulse[axis] = (float)luaL_checknumber(s, axis + 2);
 	}
-	if (!bindingGraph(s).applyImpulse(node.id(), impulse)) {
+	if (!bindingGraph(s).physics().applyImpulse(node.id(), impulse)) {
 		return luaL_error(s, "Expected an active physics body and impulse components within [-128, 128]");
 	}
 	return 0;
@@ -6147,13 +6151,13 @@ int applyImpulse(lua_State *s) {
 int resetPhysicsBody(lua_State *s) {
 	const SceneGraphNode &node = getModelNode(s);
 	const math::Vec3f position = clua_tovec<math::Vec3f>(s, 2);
-	lua_pushboolean(s, bindingGraph(s).resetPhysicsBody(node.id(), position));
+	lua_pushboolean(s, bindingGraph(s).physics().resetBody(node.id(), position));
 	return 1;
 }
 
 int physicsState(lua_State *s) {
 	const SceneGraphNode &node = getModelNode(s);
-	const KinematicBody *body = bindingGraph(s).physicsBody(node.id());
+	const KinematicBody *body = bindingGraph(s).physics().body(node.id());
 	if (!body) {
 		lua_pushnil(s);
 		return 1;
@@ -6281,6 +6285,12 @@ int embeddedModule(lua_State *s) {
 	const SceneGraphNode *node = namedData(s, name);
 	if (!node || !node->isSceneScriptModule()) {
 		return luaL_error(s, "No unique Lua scene module named '%s'", name);
+	}
+	// A script can change Data node roles and MIME types before the next tick.
+	if (const ScriptContext *ctx = activeSceneScript(s)) {
+		if (!ctx->runtime.scriptEnabled(ctx->graph)) {
+			return luaL_error(s, "Scene module requires approval");
+		}
 	}
 	const auto &blob = node->blobData();
 	spendSceneScriptWork(s, (blob->size() + 63) / 64);
@@ -6773,20 +6783,6 @@ int nodeProperty_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-int setNodeProperty_jsonhelp(lua_State *s) {
-	lua_pushstring(s, R"({
-		"name": "setProperty",
-		"summary": "Set a property on a model or model reference.",
-		"parameters": [
-			{"name": "key", "type": "string", "description": "Property name."},
-			{"name": "value", "type": "string", "description": "Property value."}
-		],
-		"returns": [
-			{"type": "boolean", "description": "True if the property changed."}
-		]})");
-	return 1;
-}
-
 int physicsBodyType_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsBodyType",
@@ -7050,6 +7046,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"emitParticles", nodeEmitParticles, luaVoxel_scenegraphnode_emitparticles_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},
 		{"property", nodeProperty, nodeProperty_jsonhelp},
+		{"setProperty", setNodeProperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"isModel", luaVoxel_scenegraphnode_is_model, luaVoxel_scenegraphnode_is_model_jsonhelp},
 		{"isReference", luaVoxel_scenegraphnode_is_modelref, luaVoxel_scenegraphnode_is_modelref_jsonhelp},
 		{"isPoint", luaVoxel_scenegraphnode_is_point, luaVoxel_scenegraphnode_is_point_jsonhelp},
@@ -7079,7 +7076,6 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 	static const clua_Reg sceneScriptNodeFuncs[] = {
 		{"volume", nodeVolume, nodeVolume_jsonhelp},
 		{"palette", nodePalette, nodePalette_jsonhelp},
-		{"setProperty", setNodeProperty, setNodeProperty_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	static const clua_Reg generatorNodeFuncs[] = {
@@ -7106,7 +7102,6 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
 		{"removeProperty", luaVoxel_scenegraphnode_removeproperty, luaVoxel_scenegraphnode_removeproperty_jsonhelp},
-		{"setProperty", setNodeProperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},
 		{"keyFrameForFrame", luaVoxel_scenegraphnode_keyframeforframe,
 		 luaVoxel_scenegraphnode_keyframeforframe_jsonhelp},
@@ -7157,6 +7152,7 @@ void registerEnvironment(lua_State *s) {
 	registerRegionBindings(s);
 	registerInput(s);
 	registerHud(s);
+	clua_networkregister(s);
 
 	registerSceneGraphGlobals(s);
 	registerSceneGraphNodeBindings(s, true);
@@ -7199,6 +7195,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream) {
 	} sections[] = {
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
 		{"scene-script-hud", luaVoxel_metascenescripthud(), "global"},
+		{"scene-script-network", clua_metanet(), "global"},
 		{"scene-script-node", luaVoxel_metascenescriptnode(), "metatable"},
 		{"scene-script-volume", luaVoxel_metascenescriptvolume(), "metatable"},
 		{"scene-script-palette", luaVoxel_metascenescriptpalette(), "metatable"},
@@ -7311,14 +7308,15 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 }
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
-							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input) {
+							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input,
+							network::MessageChannel *channel) {
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
 	if (_hasTick) {
 		_hud.clear();
 	}
-	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input);
+	ScriptContext ctx(_lua.state(), _runtime, sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input, channel);
 	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
 	if (!success) {
 		_hud.clear();

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "memento/MementoHandler.h"
 #include "voxedit-util/network/ProtocolIds.h"
 #include "voxel/RawVolume.h"
@@ -14,7 +16,7 @@ namespace voxedit {
 /**
  * @brief Voxel modification message with compressed voxel data
  */
-class VoxelModificationMessage : public network::ProtocolMessage {
+class VoxelModificationMessage : public SceneProtocolMessage {
 private:
 	core::UUID _nodeUUID;
 	voxel::Region _region;
@@ -24,7 +26,7 @@ private:
 	bool _decoded = false;
 
 public:
-	VoxelModificationMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_VOXEL_MODIFICATION) {
+	VoxelModificationMessage(const memento::MementoState &state) : SceneProtocolMessage(PROTO_VOXEL_MODIFICATION) {
 		if (!writeUUID(state.nodeUUID)) {
 			Log::error("Failed to write node UUID in VoxelModificationMessage ctor");
 			return;
@@ -54,7 +56,7 @@ public:
 	 */
 	VoxelModificationMessage(const core::UUID &nodeUUID, const voxel::RawVolume &volume,
 							 const voxel::Region &region = voxel::Region::InvalidRegion)
-		: ProtocolMessage(PROTO_VOXEL_MODIFICATION) {
+		: SceneProtocolMessage(PROTO_VOXEL_MODIFICATION) {
 		if (!writeUUID(nodeUUID)) {
 			Log::error("Failed to write node UUID in VoxelModificationMessage ctor");
 			return;

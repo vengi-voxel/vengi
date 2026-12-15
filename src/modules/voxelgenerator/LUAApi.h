@@ -11,7 +11,7 @@
 #include "core/collection/DynamicArray.h"
 #include "io/Filesystem.h"
 #include "noise/Noise.h"
-#include "scenegraph/SceneGraphLUA.h"
+#include "sceneruntime/SceneGraphLUA.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "voxel/Region.h"
 

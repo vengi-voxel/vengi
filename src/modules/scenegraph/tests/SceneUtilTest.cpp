@@ -16,6 +16,16 @@ namespace scenegraph {
 
 class SceneUtilTest : public app::AbstractTest {};
 
+TEST_F(SceneUtilTest, testInverseCollisionTransform) {
+	math::Mat4f transform = math::Mat4f::identity();
+	transform[3].x = 5.0f;
+	math::Mat4f inverse;
+	ASSERT_TRUE(inverseCollisionTransform(transform, inverse));
+	EXPECT_FLOAT_EQ(-5.0f, inverse[3].x);
+	transform[0].x = 0.0f;
+	EXPECT_FALSE(inverseCollisionTransform(transform, inverse));
+}
+
 TEST_F(SceneUtilTest, testCalcAdjacentRegionPositiveX) {
 	const voxel::Region source(0, 0, 0, 3, 5, 7);
 	const math::Vec3i dims(4, 6, 8);

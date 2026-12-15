@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "sceneruntime/SceneRuntime.h"
 #include "voxelformat/private/vengi/VENGIFormat.h"
 #include "AbstractFormatTest.h"
 #include "core/ConfigVar.h"
@@ -464,6 +465,7 @@ TEST_F(VENGIFormatTest, testSaveLoadOpacity) {
 }
 
 TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
+	scenegraph::SceneRuntime runtime;
 	VENGIFormat f;
 	palette::Palette pal;
 	pal.magicaVoxel();
@@ -505,9 +507,9 @@ TEST_F(VENGIFormatTest, testSceneScriptRoundTrip) {
 	EXPECT_FALSE(sceneGraphLoad.root().hasBlobData());
 	ASSERT_NE(nullptr, sceneGraphLoad.scriptNode());
 	EXPECT_TRUE(sceneGraphLoad.scriptNode()->isDataNode());
-	EXPECT_FALSE(sceneGraphLoad.tick(0.016, 0.016, 0));
-	sceneGraphLoad.setScriptEnabled(true);
-	ASSERT_TRUE(sceneGraphLoad.tick(0.016, 0.016, 0));
+	EXPECT_FALSE(runtime.tick(sceneGraphLoad, 0.016, 0.016, 0));
+	runtime.setScriptEnabled(sceneGraphLoad, true);
+	ASSERT_TRUE(runtime.tick(sceneGraphLoad, 0.016, 0.016, 0));
 	const scenegraph::SceneGraphNode *loaded = sceneGraphLoad.firstModelNode();
 	ASSERT_NE(nullptr, loaded);
 	EXPECT_EQ(color::RGBA(11, 22, 33, 255), loaded->palette().color(1));

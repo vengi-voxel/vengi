@@ -33,7 +33,7 @@
 | `resetPhysicsBody(position)` | Move an active body to a free world-space position, keep its orientation and clear its motion and contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
-| `setProperty(key, value)` | Set a property on a model or model reference. |
+| `setProperty(key, value)` | Set a custom property on any node type. |
 | `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
 | `uuid()` | Get the node UUID. |
@@ -382,14 +382,14 @@ Set the translation of an unlocked scene node in the current animation frame. If
 
 ### setProperty
 
-Set a property on a model or model reference.
+Set a custom property on any node type.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `key` | `string` | Property name. |
-| `value` | `string` | Property value. |
+| `key` | `string` | The property key. |
+| `value` | `string` | The property value. |
 
 **Returns:**
 

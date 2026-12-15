@@ -26,10 +26,10 @@ void GameModePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		model.setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
 		const float height = graph.transformForFrame(model, 0).worldTranslation().y;
 		IM_CHECK(!graph.hasScript());
-		IM_CHECK(!graph.simulationEnabled());
+		IM_CHECK(!graph.physics().enabled());
 		ctx->ItemClick("//###gamemodepanel/Physics simulation");
 		ctx->Yield(8);
-		IM_CHECK(graph.simulationEnabled());
+		IM_CHECK(graph.physics().enabled());
 		IM_CHECK(graph.transformForFrame(model, 0).worldTranslation().y < height);
 		IM_CHECK_EQ(_firstPersonEnabled, initialState);
 		IM_CHECK_EQ(_clipping->boolVal(), initialClipping);
@@ -37,12 +37,12 @@ void GameModePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(viewport->camera().rotationType() == rotation);
 		ctx->ItemClick("//###gamemodepanel/###First-person controls");
 		IM_CHECK(_firstPersonEnabled != initialState);
-		IM_CHECK(graph.simulationEnabled());
+		IM_CHECK(graph.physics().enabled());
 		ctx->ItemClick("//###gamemodepanel/###First-person controls");
 		IM_CHECK_EQ(_firstPersonEnabled, initialState);
-		IM_CHECK(graph.simulationEnabled());
+		IM_CHECK(graph.physics().enabled());
 		ctx->ItemClick("//###gamemodepanel/Physics simulation");
-		IM_CHECK(!graph.simulationEnabled());
+		IM_CHECK(!graph.physics().enabled());
 		IM_CHECK_EQ(graph.transformForFrame(model, 0).worldTranslation().y, height);
 		IM_CHECK_EQ(_clipping->boolVal(), initialClipping);
 		IM_CHECK_EQ(_applyGravity->boolVal(), initialGravity);

@@ -12,6 +12,20 @@
 
 namespace scenegraph {
 
+bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &worldToModel) {
+	const float determinant = math::determinant(modelToWorld);
+	if (!math::isfinite(determinant) || determinant == 0.0f) {
+		return false;
+	}
+	worldToModel = math::inverse(modelToWorld);
+	for (int column = 0; column < 4; ++column) {
+		if (!math::all(math::isfinite(worldToModel[column]))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 voxel::Region toRegion(const math::OBBF &obb) {
 	return toRegion(toAABB(obb));
 }

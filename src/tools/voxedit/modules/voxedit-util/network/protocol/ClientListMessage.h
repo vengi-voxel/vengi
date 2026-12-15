@@ -3,6 +3,7 @@
  */
 
 #pragma once
+#include "core/collection/DynamicArray.h"
 
 #include "voxedit-util/network/ProtocolIds.h"
 #include "voxedit-util/network/protocol/ClientInfo.h"

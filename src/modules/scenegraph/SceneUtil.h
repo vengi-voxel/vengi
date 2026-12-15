@@ -16,6 +16,8 @@
 
 namespace scenegraph {
 
+bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &worldToModel);
+
 math::OBBF toOBB(bool sceneMode, const voxel::Region &region, const math::Vec3f &normalizedPivot,
 					   const scenegraph::FrameTransform &transform);
 math::AABB<float> toAABB(const voxel::Region &region);

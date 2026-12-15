@@ -63,6 +63,7 @@ set(SRCS
 	network/ServerNetwork.h network/ServerNetwork.cpp
 	network/McpConfig.h network/McpConfig.cpp
 	network/ProtocolIds.h
+	network/SceneProtocolMessage.h
 	network/ProtocolMessageFactory.h network/ProtocolMessageFactory.cpp
 	network/SessionRecorder.h network/SessionRecorder.cpp
 	network/SessionPlayer.h network/SessionPlayer.cpp
@@ -136,7 +137,7 @@ set(SRCS
 )
 
 set(LIB voxedit-util)
-set(DEPENDENCIES ui voxelrender voxelformat voxelpathtracer voxelgenerator memento network sound http json particle-render)
+set(DEPENDENCIES ui voxelrender voxelformat voxelpathtracer voxelgenerator sceneruntime memento network sound http json particle-render)
 set(LUA_SRCS
 	brushes/path.lua
 	brushes/modules/brush.lua

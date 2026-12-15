@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "SceneRuntime.h"
 #include "SceneScriptHud.h"
 
 #include "commonlua/LUA.h"
@@ -193,6 +194,7 @@ void resetLuaSceneModuleCache(lua_State *s);
  */
 class SceneGraphScript {
 private:
+	const ISceneRuntime &_runtime;
 	SceneScriptChanges _changes;
 	SceneScriptEvents _events;
 	SceneScriptHud _hud;
@@ -208,11 +210,11 @@ private:
 	bool runScript(const SceneGraphNodeBlobData &blob, double dt, double now, FrameIndex frame);
 
 public:
-	SceneGraphScript() = default;
+	explicit SceneGraphScript(const ISceneRuntime &runtime) : _runtime(runtime) {}
 	~SceneGraphScript() = default;
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
-			  FrameIndex frameIdx, const SceneScriptInput *input = nullptr);
+			  FrameIndex frameIdx, const SceneScriptInput *input, network::MessageChannel *channel);
 	void beginUpdate();
 	void reset();
 

@@ -314,6 +314,21 @@ TEST_F(SceneManagerTest, testSceneScriptUndoRedoAndRemoteBaseline) {
 	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
 }
 
+TEST_F(SceneManagerTest, testInjectedSceneRuntime) {
+	class MockRuntime final : public scenegraph::SceneRuntime {
+	public:
+		const core::String &error() const override {
+			static const core::String message = "test script error";
+			return message;
+		}
+	};
+	auto runtime = core::make_shared<MockRuntime>();
+	SceneManager manager(core::make_shared<core::TimeProvider>(), _testApp->filesystem(),
+						 core::make_shared<ISceneRenderer>(), core::make_shared<IModifierRenderer>(), runtime);
+	EXPECT_EQ(runtime.get(), &manager.sceneRuntime());
+	EXPECT_EQ("test script error", manager.sceneScriptError());
+}
+
 TEST_F(SceneManagerTest, testPlaySessionDiscardsSceneChanges) {
 	scenegraph::SceneGraph &editor = _sceneMgr->sceneGraph();
 	const int id = _sceneMgr->activeNode();
@@ -327,21 +342,30 @@ TEST_F(SceneManagerTest, testPlaySessionDiscardsSceneChanges) {
 	)"));
 	_sceneMgr->clearDirty();
 	ASSERT_FALSE(_sceneMgr->startPlay());
+	auto &editorRuntime = _sceneMgr->sceneRuntime();
 	ASSERT_TRUE(_sceneMgr->startPlay(true));
+	EXPECT_NE(&editorRuntime, &_sceneMgr->sceneRuntime());
+	_sceneMgr->sceneRuntime().input().mouseButtons = 1;
 	const scenegraph::SceneGraph *game = _sceneMgr->playScene();
 	ASSERT_NE(nullptr, game);
 	EXPECT_EQ(uuid, game->node(id).uuid());
 	EXPECT_EQ(editor.root().uuid(), game->root().uuid());
-	_sceneMgr->updatePlay(1.0 / 60.0, nullptr);
-	EXPECT_TRUE(game->scriptError().empty()) << game->scriptError().c_str();
+	_sceneMgr->updatePlay(1.0 / 60.0);
+	EXPECT_TRUE(_sceneMgr->sceneRuntime().error().empty()) << _sceneMgr->sceneRuntime().error().c_str();
 	EXPECT_EQ("yes", game->node(id).property("played"));
 	EXPECT_EQ(1u, game->node(id).volume()->voxel(0, 0, 0).getColor());
 	EXPECT_TRUE(voxel::isAir(editor.node(id).volume()->voxel(0, 0, 0).getMaterial()));
-	EXPECT_FALSE(editor.scriptEnabled());
-	EXPECT_FALSE(editor.simulationEnabled());
+	EXPECT_FALSE(_sceneMgr->sceneScriptEnabled());
+	EXPECT_FALSE(editor.physics().enabled());
 
 	_sceneMgr->stopPlay();
 	EXPECT_EQ(nullptr, _sceneMgr->playScene());
+	EXPECT_EQ(&editorRuntime, &_sceneMgr->sceneRuntime());
+	ASSERT_TRUE(_sceneMgr->startPlay(true));
+	EXPECT_EQ(0u, _sceneMgr->sceneRuntime().input().mouseButtons);
+	_sceneMgr->updatePlay(2.0 / 60.0);
+	EXPECT_EQ("yes", _sceneMgr->playScene()->node(id).property("played"));
+	_sceneMgr->stopPlay();
 	EXPECT_EQ(uuid, editor.node(id).uuid());
 	EXPECT_TRUE(editor.node(id).property("played").empty());
 	EXPECT_FALSE(_sceneMgr->dirty());
@@ -4162,7 +4186,7 @@ TEST_F(SceneManagerTest, testSceneScriptPlaySound) {
 	EXPECT_FALSE(_sceneMgr->dirty());
 	EXPECT_FALSE(_sceneMgr->sceneGraph().node(id).visible());
 	_sceneMgr->update(0.032);
-	EXPECT_TRUE(_sceneMgr->sceneGraph().scriptEvents().empty());
+	EXPECT_TRUE(_sceneMgr->sceneRuntime().events().empty());
 	sound.stopSceneCapture();
 }
 

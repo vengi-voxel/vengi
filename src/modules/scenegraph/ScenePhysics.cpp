@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "ScenePhysics.h"
 #include "SceneGraph.h"
 #include "SceneUtil.h"
 #include "math/Mat3f.h"
@@ -24,20 +25,6 @@ constexpr float SleepLinearSpeed = 0.04f;
 constexpr float SleepAngularSpeed = 0.1f;
 constexpr float MaxStartCoordinate = 1048576.0f;
 constexpr size_t MaxPhysicsWork = 65536;
-
-bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &worldToModel) {
-	const float determinant = math::determinant(modelToWorld);
-	if (!math::isfinite(determinant) || determinant == 0.0f) {
-		return false;
-	}
-	worldToModel = math::inverse(modelToWorld);
-	for (int column = 0; column < 4; ++column) {
-		if (!math::all(math::isfinite(worldToModel[column]))) {
-			return false;
-		}
-	}
-	return true;
-}
 
 struct StaticCollider {
 	CollisionNode collision;
@@ -153,47 +140,41 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 
 } // namespace
 
-const voxel::RawVolume *SceneGraph::solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const {
-	if (!node.isAnyModelNode() || !visibleForFrame(node, frame) || node.opacity() <= 0.0f ||
-		node.property("collision") == "false") {
-		return nullptr;
+void ScenePhysics::setEnabled(bool enabled) {
+	if (_simulationEnabled != enabled) {
+		_simulationEnabled = enabled;
+		reset();
 	}
-	const voxel::RawVolume *volume = resolveVolume(node);
-	return volume && volume->valid() ? volume : nullptr;
 }
 
-const voxel::RawVolume *SceneGraph::collisionVolume(const SceneGraphNode &node, FrameIndex frame,
-												   math::Mat4f &worldToModel) const {
-	const voxel::RawVolume *volume = solidQueryVolume(node, frame);
-	return volume && inverseCollisionTransform(worldMatrix(node, frame), worldToModel) ? volume : nullptr;
-}
-
-const KinematicBody *SceneGraph::physicsBody(int nodeId) const {
+const KinematicBody *ScenePhysics::body(int nodeId) const {
 	const auto body = _simulationBodies.find(nodeId);
-	if (body == _simulationBodies.end() || !hasNode(nodeId) || node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic) {
+	if (body == _simulationBodies.end() || !_graph.hasNode(nodeId) ||
+		_graph.node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic) {
 		return nullptr;
 	}
 	return &body->value;
 }
 
-bool SceneGraph::applyImpulse(int nodeId, const math::Vec3f &impulse) {
+bool ScenePhysics::applyImpulse(int nodeId, const math::Vec3f &impulse) {
 	auto body = _simulationBodies.find(nodeId);
 	const math::Vec3f speedLimit(MaxBodySpeed);
-	if (body == _simulationBodies.end() || !hasNode(nodeId) || node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
+	if (body == _simulationBodies.end() || !_graph.hasNode(nodeId) ||
+		_graph.node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
 		!math::all(math::lessThanEqual(math::abs(impulse), speedLimit))) {
 		return false;
 	}
-	body->value.mass = node(nodeId).physicsMass();
+	body->value.mass = _graph.node(nodeId).physicsMass();
 	body->value.applyImpulse(impulse);
 	body->value.velocity = math::clamp(body->value.velocity, -speedLimit, speedLimit);
 	return true;
 }
 
-bool SceneGraph::resetPhysicsBody(int nodeId, const math::Vec3f &worldOrigin) {
+bool ScenePhysics::resetBody(int nodeId, const math::Vec3f &worldOrigin) {
 	const decltype(_simulationBodies)::iterator bodyIter = _simulationBodies.find(nodeId);
 	const math::Vec3f limit(MaxStartCoordinate);
-	if (bodyIter == _simulationBodies.end() || !hasNode(nodeId) ||
-		node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
+	if (bodyIter == _simulationBodies.end() || !_graph.hasNode(nodeId) ||
+		_graph.node(nodeId).physicsBodyType() != PhysicsBodyType::Kinematic ||
 		!math::all(math::lessThanEqual(math::abs(worldOrigin), limit))) {
 		return false;
 	}
@@ -215,27 +196,26 @@ bool SceneGraph::resetPhysicsBody(int nodeId, const math::Vec3f &worldOrigin) {
 	body.wake();
 	if (moved) {
 		++_simulationTransformRevision;
-		invalidateFrameTransformCache(nodeId);
+		_graph.invalidateFrameTransformCache(nodeId);
 	}
 	return true;
 }
 
-void SceneGraph::resetSimulation() {
+void ScenePhysics::reset() {
 	_staticPhysicsTransforms.clear();
 	if (!_simulationBodies.empty()) {
 		_simulationBodies.clear();
 		++_simulationTransformRevision;
-		invalidateFrameTransformCache(InvalidNodeId);
+		_graph.invalidateFrameTransformCache(InvalidNodeId);
 	}
-	_simulationFailed = false;
-	_simulationTime = _simulationRemainder = 0.0;
+	++_simulationRevision;
 }
 
-void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
+void ScenePhysics::syncBodies(FrameIndex frame) {
 	core::DynamicArray<int> removed;
 	for (const auto *entry : _simulationBodies) {
-		if (!hasNode(entry->key) || node(entry->key).physicsBodyType() != PhysicsBodyType::Kinematic ||
-			!node(entry->key).isAnyModelNode()) {
+		if (!_graph.hasNode(entry->key) || _graph.node(entry->key).physicsBodyType() != PhysicsBodyType::Kinematic ||
+			!_graph.node(entry->key).isAnyModelNode()) {
 			removed.push_back(entry->key);
 		}
 	}
@@ -244,16 +224,16 @@ void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
 			_simulationBodies.remove(id);
 		}
 		++_simulationTransformRevision;
-		invalidateFrameTransformCache(InvalidNodeId);
+		_graph.invalidateFrameTransformCache(InvalidNodeId);
 	}
 	core::DynamicMap<const voxel::RawVolume *, voxel::Region, 251> modelBounds;
-	for (const auto *entry : nodes()) {
+	for (const auto *entry : _graph.nodes()) {
 		const SceneGraphNode &node = entry->value;
 		if (node.physicsBodyType() != PhysicsBodyType::Kinematic || !node.isAnyModelNode() ||
 			_simulationBodies.find(node.id()) != _simulationBodies.end()) {
 			continue;
 		}
-		const voxel::RawVolume *volume = resolveVolume(node);
+		const voxel::RawVolume *volume = _graph.resolveVolume(node);
 		if (!volume || !volume->valid()) {
 			continue;
 		}
@@ -267,7 +247,7 @@ void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
 			modelBounds.put(volume, solidRegion);
 		}
 		KinematicBody body;
-		const FrameTransform &transform = transformForFrame(node, frame);
+		const FrameTransform &transform = _graph.transformForFrame(node, frame);
 		const math::Vec3f origin = transform.worldTranslation();
 		math::Vec3f scale, translation, skew;
 		math::Vec4f perspective;
@@ -296,22 +276,22 @@ void SceneGraph::syncPhysicsBodies(FrameIndex frame) {
 	}
 }
 
-bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
+bool ScenePhysics::step(FrameIndex frame, double dt) {
 	if (_simulationBodies.empty()) {
 		return true;
 	}
 	core::DynamicArray<StaticCollider> staticColliders;
 	core::DynamicMap<int, size_t> staticIndex;
-	for (const auto *entry : nodes()) {
+	for (const auto *entry : _graph.nodes()) {
 		const SceneGraphNode &model = entry->value;
 		if (model.physicsBodyType() != PhysicsBodyType::Static) {
 			continue;
 		}
-		const voxel::RawVolume *volume = solidQueryVolume(model, frame);
+		const voxel::RawVolume *volume = _graph.solidQueryVolume(model, frame);
 		if (!volume) {
 			continue;
 		}
-		const math::Mat4f modelToWorld = worldMatrix(model, frame);
+		const math::Mat4f modelToWorld = _graph.worldMatrix(model, frame);
 		auto cached = _staticPhysicsTransforms.find(model.id());
 		if (cached == _staticPhysicsTransforms.end() || cached->value.modelToWorld != modelToWorld) {
 			math::Mat4f worldToModel;
@@ -322,9 +302,9 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 			_staticPhysicsTransforms.put(model.id(), StaticPhysicsTransform{modelToWorld, worldToModel, revision});
 			cached = _staticPhysicsTransforms.find(model.id());
 		}
-		const SceneGraphNode *owner = parentNode(model);
+		const SceneGraphNode *owner = _graph.parentNode(model);
 		while (owner && _simulationBodies.find(owner->id()) == _simulationBodies.end()) {
-			owner = parentNode(*owner);
+			owner = _graph.parentNode(*owner);
 		}
 		CollisionNode collider(volume, cached->value.worldToModel);
 		collider.physicsNodeId = model.id();
@@ -344,7 +324,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 	core::DynamicMap<uint64_t, Cell, 1021> cells;
 	float largestRadius = 0.0f;
 	for (const auto *entry : _simulationBodies) {
-		const SceneGraphNode &model = node(entry->key);
+		const SceneGraphNode &model = _graph.node(entry->key);
 		const size_t index = next.size();
 		const float radius = math::length(entry->value.halfExtents);
 		next.push_back({entry->key, entry->value, radius});
@@ -365,7 +345,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 		body.mass = model.physicsMass();
 		body.frictionDecay = 1.0f - model.physicsFriction();
 		body.restitution = model.physicsBounciness();
-		if (solidQueryVolume(model, frame)) {
+		if (_graph.solidQueryVolume(model, frame)) {
 			largestRadius = core_max(largestRadius, radius);
 			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));
 			auto cell = cells.find(key);
@@ -454,7 +434,7 @@ bool SceneGraph::simulatePhysics(FrameIndex frame, double dt) {
 	}
 	if (moved) {
 		++_simulationTransformRevision;
-		invalidateFrameTransformCache(InvalidNodeId);
+		_graph.invalidateFrameTransformCache(InvalidNodeId);
 	}
 	return true;
 }

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "voxedit-util/network/SceneProtocolMessage.h"
+
 #include "core/String.h"
 #include "memento/MementoHandler.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -15,7 +17,7 @@ namespace voxedit {
 /**
  * @brief Scene graph node added message
  */
-class NodeAddedMessage : public network::ProtocolMessage {
+class NodeAddedMessage : public SceneProtocolMessage {
 private:
 	core::UUID _parentUUID;
 	core::UUID _nodeUUID;
@@ -33,7 +35,7 @@ private:
 	bool _decoded = false;
 
 public:
-	NodeAddedMessage(const memento::MementoState &state) : ProtocolMessage(PROTO_NODE_ADDED) {
+	NodeAddedMessage(const memento::MementoState &state) : SceneProtocolMessage(PROTO_NODE_ADDED) {
 		if (!writeUUID(state.parentUUID)) {
 			Log::error("Failed to write parent UUID");
 			return;

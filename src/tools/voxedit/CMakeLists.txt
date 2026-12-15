@@ -65,6 +65,12 @@ set(DOCS
 	lua/palette.md
 	lua/quat.md
 	lua/region.md
+	lua/scene-script-hud.md
+	lua/scene-script-input.md
+	lua/scene-script-network.md
+	lua/scene-script-node.md
+	lua/scene-script-palette.md
+	lua/scene-script-volume.md
 	lua/scenegraph.md
 	lua/scenegraphnode.md
 	lua/sculpt.md

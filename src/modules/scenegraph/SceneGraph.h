@@ -18,11 +18,10 @@
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
 #include "core/Optional.h"
-#include "core/ScopedPtr.h"
 #include "math/AABB.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/FrameTransformCache.h"
-#include "scenegraph/Physics.h"
+#include "scenegraph/ScenePhysics.h"
 #include "scenegraph/SceneGraphListener.h"
 
 #include <type_traits>
@@ -50,28 +49,8 @@ struct CollisionNode;
 using CollisionNodes = core::DynamicArray<CollisionNode>;
 
 class SceneGraphNodeCamera;
-class SceneGraphScript;
-struct SceneScriptHud;
-struct SceneScriptInput;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
-
-struct SceneScriptNodeChanges {
-	voxel::Region volume = voxel::Region::InvalidRegion;
-	bool palette = false;
-	bool properties = false;
-	bool transform = false;
-	bool added = false;
-	bool animations = false;
-};
-using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
-
-struct SceneScriptEvent {
-	enum class Type : uint8_t { PlaySound, EmitParticles };
-	Type type;
-	int nodeId;
-};
-using SceneScriptEvents = core::DynamicArray<SceneScriptEvent>;
 
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
@@ -112,31 +91,12 @@ protected:
 	mutable bool _frameWorldMatricesReady = false;
 	/** True when the table was filled from single-keyframe world matrices (no sampling). */
 	mutable bool _frameWorldMatricesStatic = false;
-	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
-	bool _simulationEnabled = false;
-	bool _simulationFailed = false;
-	double _simulationTime = 0.0;
-	double _simulationRemainder = 0.0;
-	uint64_t _simulationTransformRevision = 0;
-	core::DynamicMap<int, KinematicBody, 251> _simulationBodies;
-	struct StaticPhysicsTransform {
-		math::Mat4f modelToWorld;
-		math::Mat4f worldToModel;
-		uint64_t revision;
-	};
-	core::DynamicMap<int, StaticPhysicsTransform> _staticPhysicsTransforms;
-	SceneGraphNodeBlobData _approvedScript;
-	struct ApprovedModule {
-		core::UUID uuid;
-		core::String name;
-		SceneGraphNodeBlobData source;
-	};
-	core::DynamicArray<ApprovedModule> _approvedModules;
+	friend class ScenePhysics;
+	ScenePhysics _physics{*this};
+	uint64_t _nodeRemovalRevision = 0;
+	uint64_t _scriptRevision = 0;
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
-	void resetSimulation();
-	void syncPhysicsBodies(FrameIndex frame);
-	bool simulatePhysics(FrameIndex frame, double dt);
 	const voxel::RawVolume *solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const;
 	bool solveIK();
 	voxel::Region calcRegion() const;
@@ -451,23 +411,10 @@ public:
 	bool hasScript() const;
 	bool setScript(const core::String &script);
 	void clearScript();
-	void resetScript();
-	void invalidateScriptApproval();
-	bool scriptEnabled() const;
-	void setScriptEnabled(bool enabled);
-	/** Advance physics-enabled model nodes and any approved script at fixed simulation steps. */
-	void setSimulationEnabled(bool enabled);
-	bool simulationEnabled() const { return _simulationEnabled; }
-	uint64_t simulationTransformRevision() const { return _simulationTransformRevision; }
-	const KinematicBody *physicsBody(int nodeId) const;
-	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
-	/** Move an active body to a free world-space model origin and reset its motion and contacts. */
-	bool resetPhysicsBody(int nodeId, const math::Vec3f &worldOrigin);
-	const core::String &scriptError() const;
-	const SceneScriptChanges &scriptChanges() const;
-	const SceneScriptEvents &scriptEvents() const;
-	const SceneScriptHud &scriptHud() const;
-	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0, SceneScriptInput *input = nullptr);
+	uint64_t scriptRevision() const { return _scriptRevision; }
+	uint64_t nodeRemovalRevision() const { return _nodeRemovalRevision; }
+	ScenePhysics &physics() { return _physics; }
+	const ScenePhysics &physics() const { return _physics; }
 
 	class iterator {
 	private:
