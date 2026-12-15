@@ -413,6 +413,33 @@ TEST_F(SceneManagerTest, testSceneScriptTransformAtCurrentFrame) {
 	EXPECT_NEAR(1.0f, math::abs(math::dot(orientation, node.transform(key).localOrientation())), 0.0001f);
 }
 
+TEST_F(SceneManagerTest, testSceneScriptVisibility) {
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const scenegraph::SceneGraphNode &node = graph.node(_sceneMgr->activeNode());
+	ASSERT_TRUE(graph.visibleForFrame(node, 0));
+	ASSERT_TRUE(_sceneMgr->setSceneScript(R"(
+		function init()
+			local node = g_scenegraph.get()
+			node:hide()
+			assert(not node:isVisible())
+			node:show()
+			assert(node:isVisible())
+		end
+		function tick()
+			g_scenegraph.get():setVisible(false)
+		end
+	)"));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.016);
+	ASSERT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	EXPECT_FALSE(graph.visibleForFrame(node, 0));
+	EXPECT_TRUE(_sceneMgr->dirty());
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.032);
+	EXPECT_FALSE(_sceneMgr->dirty());
+}
+
 TEST_F(SceneManagerTest, testEditNormalPaletteEntryUndoRedo) {
 	ASSERT_TRUE(_sceneMgr->newScene(true, "normals", voxel::Region(0, 0, 0, 1, 0, 0)));
 	scenegraph::SceneGraphNode &node = _sceneMgr->sceneGraph().node(_sceneMgr->activeNode());

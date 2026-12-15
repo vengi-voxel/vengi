@@ -2712,18 +2712,6 @@ static int luaVoxel_scenegraphnode_clearselection(lua_State *s) {
 	return 0;
 }
 
-static int luaVoxel_scenegraphnode_hide(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	node->node->setVisible(false);
-	return 0;
-}
-
-static int luaVoxel_scenegraphnode_show(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	node->node->setVisible(true);
-	return 0;
-}
-
 static int luaVoxel_scenegraphnode_lock(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setLocked(true);
@@ -2734,12 +2722,6 @@ static int luaVoxel_scenegraphnode_unlock(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	node->node->setLocked(false);
 	return 0;
-}
-
-static int luaVoxel_scenegraphnode_isvisible(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	lua_pushboolean(s, node->node->visible() ? 1 : 0);
-	return 1;
 }
 
 static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
@@ -4905,12 +4887,23 @@ static int luaVoxel_scenegraphnode_unlock_jsonhelp(lua_State *s) {
 static int luaVoxel_scenegraphnode_isvisible_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "isVisible",
-		"summary": "Check if the node is visible.",
+		"summary": "Read the node visibility flag. Animation keyframes can override it.",
 		"parameters": [],
 		"returns": [
 			{"type": "boolean", "description": "True if node is visible."}
 		]})";
 	lua_pushstring(s, json);
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_setvisible_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setVisible",
+		"summary": "Set the node visibility flag. Animation keyframes can override it.",
+		"parameters": [
+			{"name": "visible", "type": "boolean", "description": "Whether the node should be visible."}
+		],
+		"returns": []})");
 	return 1;
 }
 
@@ -5872,6 +5865,37 @@ math::Vec3f checkedPoint(lua_State *s, int arg, const char *error) {
 	return point;
 }
 
+void setNodeVisible(lua_State *s, bool visible) {
+	SceneGraphNode &node = getNode(s);
+	if (node.visible() == visible) {
+		return;
+	}
+	SceneGraph &graph = bindingGraph(s);
+	spendSceneScriptWork(s, 1);
+	node.setVisible(visible);
+	graph.markDirty();
+}
+
+int nodeSetVisible(lua_State *s) {
+	setNodeVisible(s, clua_checkboolean(s, 2));
+	return 0;
+}
+
+int nodeHide(lua_State *s) {
+	setNodeVisible(s, false);
+	return 0;
+}
+
+int nodeShow(lua_State *s) {
+	setNodeVisible(s, true);
+	return 0;
+}
+
+int nodeIsVisible(lua_State *s) {
+	lua_pushboolean(s, getNode(s).visible());
+	return 1;
+}
+
 int nodeLocalPosition(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
 	const SceneGraphKeyFrames &keys = node.keyFrames();
@@ -6789,6 +6813,10 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 	static const clua_Reg nodeFuncs[] = {
 		{"id", nodeId, nodeId_jsonhelp},
 		{"name", nodeName, nodeName_jsonhelp},
+		{"hide", nodeHide, luaVoxel_scenegraphnode_hide_jsonhelp},
+		{"show", nodeShow, luaVoxel_scenegraphnode_show_jsonhelp},
+		{"isVisible", nodeIsVisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
+		{"setVisible", nodeSetVisible, luaVoxel_scenegraphnode_setvisible_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},
 		{"property", nodeProperty, nodeProperty_jsonhelp},
 		{"childIds", nodeChildIds, nodeChildIds_jsonhelp},
@@ -6840,11 +6868,8 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"region", luaVoxel_scenegraphnode_region, luaVoxel_scenegraphnode_region_jsonhelp},
 		{"bounds", luaVoxel_scenegraphnode_bounds, luaVoxel_scenegraphnode_bounds_jsonhelp},
 		{"clearSelection", luaVoxel_scenegraphnode_clearselection, luaVoxel_scenegraphnode_clearselection_jsonhelp},
-		{"hide", luaVoxel_scenegraphnode_hide, luaVoxel_scenegraphnode_hide_jsonhelp},
-		{"show", luaVoxel_scenegraphnode_show, luaVoxel_scenegraphnode_show_jsonhelp},
 		{"lock", luaVoxel_scenegraphnode_lock, luaVoxel_scenegraphnode_lock_jsonhelp},
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
-		{"isVisible", luaVoxel_scenegraphnode_isvisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
 		{"physicsBodyType", luaVoxel_scenegraphnode_physicsbodytype, luaVoxel_scenegraphnode_physicsbodytype_jsonhelp},
 		{"physicsMass", luaVoxel_scenegraphnode_physicsmass, luaVoxel_scenegraphnode_physicsmass_jsonhelp},

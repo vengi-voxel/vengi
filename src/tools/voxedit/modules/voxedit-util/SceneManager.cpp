@@ -6772,6 +6772,10 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
 		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
+		if (_sceneGraph.dirty()) {
+			markDirty();
+			_sceneGraph.markClean();
+		}
 		const auto &changes = _sceneGraph.scriptChanges();
 		if (!changes.empty()) {
 			memento::ScopedMementoGroup group(*_mementoHandler, "scene script");

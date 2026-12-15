@@ -23,7 +23,7 @@
 | `isParticleEmitter()` | Check if the node is a particle emitter node. |
 | `isPoint()` | Check if the node is a point node. |
 | `isReference()` | Check if the node is a model reference node. |
-| `isVisible()` | Check if the node is visible. |
+| `isVisible()` | Read the node visibility flag. Animation keyframes can override it. |
 | `keyFrame(index)` | Get a keyframe by index. |
 | `keyFrameForFrame(frame)` | Get the keyframe for a specific frame number. |
 | `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
@@ -51,6 +51,7 @@
 | `setPalette(palette, remap)` | Set the palette of the node. |
 | `setPivot(pivot, translate)` | Set the pivot point of the node. |
 | `setProperty(key, value)` | Set a custom property on the node. |
+| `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
 | `unlock()` | Unlock the node. |
 | `uuid()` | Get the node UUID. |
@@ -275,7 +276,7 @@ Check if the node is a model reference node.
 
 ### isVisible
 
-Check if the node is visible.
+Read the node visibility flag. Animation keyframes can override it.
 
 **Returns:**
 
@@ -605,6 +606,16 @@ Set a custom property on the node.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if property was set successfully. |
+
+### setVisible
+
+Set the node visibility flag. Animation keyframes can override it.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `visible` | `boolean` | Whether the node should be visible. |
 
 ### show
 

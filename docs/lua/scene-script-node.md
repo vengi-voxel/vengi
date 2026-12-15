@@ -6,7 +6,9 @@
 | ------ | ----------- |
 | `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
+| `hide()` | Hide the node. |
 | `id()` | Get the node ID. |
+| `isVisible()` | Read the node visibility flag. Animation keyframes can override it. |
 | `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `name()` | Get the node name. |
@@ -19,6 +21,8 @@
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setProperty(key, value)` | Set a property on a model or model reference. |
+| `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
+| `show()` | Show the node. |
 | `uuid()` | Get the node UUID. |
 | `volume()` | Get the editable volume of a model. |
 | `worldOrientation()` | Get the world orientation for the current animation frame, including any simulated rotation. |
@@ -55,6 +59,10 @@ List direct children in scene order, or traverse descendants level by level.
 | ---- | ----------- |
 | `table` | Array of node IDs. |
 
+### hide
+
+Hide the node.
+
 ### id
 
 Get the node ID.
@@ -64,6 +72,16 @@ Get the node ID.
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Node ID. |
+
+### isVisible
+
+Read the node visibility flag. Animation keyframes can override it.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if node is visible. |
 
 ### localOrientation
 
@@ -223,6 +241,20 @@ Set a property on a model or model reference.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if the property changed. |
+
+### setVisible
+
+Set the node visibility flag. Animation keyframes can override it.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `visible` | `boolean` | Whether the node should be visible. |
+
+### show
+
+Show the node.
 
 ### uuid
 
