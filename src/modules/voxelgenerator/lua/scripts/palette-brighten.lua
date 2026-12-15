@@ -11,7 +11,7 @@ end
 function main(node, region, color, value)
 	local palette = node:palette()
 	local n = palette:size()
-	for i = 0, n do
+	for i = 0, n - 1 do
 		local r, g, b, a = palette:rgba(i)
 
 		local newR = math.max(0, math.min(255, r + value))
