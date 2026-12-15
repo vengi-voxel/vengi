@@ -10,6 +10,8 @@ Known [issues](https://github.com/vengi-voxel/vengi/issues?q=is%3Aissue+is%3Aope
 
 ## 0.8.0 (2026-XX-XX)
 
+** BREAKING CHANGES IN LUA API **
+
 General:
 
    - Added lod support to the volume renderer
