@@ -1899,11 +1899,13 @@ void LUAApi::registerBindings(lua::LUA &lua) {
 bool LUAApi::resetScript() {
 	_scriptStillRunning = false;
 	_nargs = 0;
+	const core::String error = _lua.error();
 	// Close while the current graph is alive, including wrappers held in globals.
 	if (!_lua.resetState()) {
 		return false;
 	}
 	registerBindings(_lua);
+	_lua.setError(error);
 	return true;
 }
 
@@ -1919,9 +1921,9 @@ ScriptState LUAApi::update(double nowSeconds) {
 			return resetScript() ? ScriptState::Finished : ScriptState::Error;
 		} else if (error != LUA_YIELD) {
 			const char *msg = lua_tostring(_lua, -1);
-			luaL_traceback(_lua, _lua, msg, 1);
-			lua_pop(_lua, 1);
-			Log::error("Error running script: %s", lua_tostring(_lua, -1));
+			luaL_traceback(_lua, _lua, msg ? msg : "Non-string Lua error", 0);
+			_lua.setError(lua_tostring(_lua, -1));
+			Log::error("Error running script: %s", _lua.error().c_str());
 			resetScript();
 			return ScriptState::Error;
 		}
@@ -1976,7 +1978,8 @@ bool LUAApi::prepare(lua::LUA &lua, const core::String &luaScript) const {
 	lua::StackChecker stackCheck(lua);
 	const int top = lua_gettop(lua);
 	if (luaL_dostring(lua, luaScript.c_str())) {
-		Log::error("%s", lua_tostring(lua, -1));
+		lua.setError(lua_isstring(lua, -1) ? lua_tostring(lua, -1) : "Non-string Lua error");
+		Log::error("%s", lua.error().c_str());
 		lua_pop(lua, 1);
 		return false;
 	}
@@ -1987,10 +1990,9 @@ bool LUAApi::prepare(lua::LUA &lua, const core::String &luaScript) const {
 bool LUAApi::argumentInfo(const core::String& luaScript, core::DynamicArray<LUAParameterDescription>& params) {
 	lua::LUA lua;
 	registerBindings(lua);
-	if (!prepare(lua, luaScript)) {
-		return false;
-	}
-	return argumentInfo(lua, params);
+	const bool ok = prepare(lua, luaScript) && argumentInfo(lua, params);
+	_lua.setError(lua.error());
+	return ok;
 }
 
 bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescription>& params) {
@@ -2276,10 +2278,9 @@ bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s, const core::St
 	s.parameters.clear();
 	s.enumValues.clear();
 
-	if (luaScript.empty() || !prepare(metadata, luaScript)) {
-		return false;
-	}
-	if (!argumentInfo(metadata, s.parameterDescription)) {
+	_lua.setError("");
+	if (luaScript.empty() || !prepare(metadata, luaScript) || !argumentInfo(metadata, s.parameterDescription)) {
+		_lua.setError(luaScript.empty() ? "Empty Lua script" : metadata.error());
 		return false;
 	}
 	const int parameterCount = (int)s.parameterDescription.size();
@@ -2304,6 +2305,7 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 		return false;
 	}
 
+	_lua.setError("");
 	_dirtyRegions.clear();
 	const bool ok = schedule(luaScript, sceneGraph, nodeId, region, voxel, args);
 	if (!_scriptStillRunning && !resetScript()) {
@@ -2327,12 +2329,12 @@ bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sce
 		return true;
 	}
 
-	scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
-	voxel::RawVolume *v = node.volume();
-	if (v == nullptr) {
-		Log::error("Node %i has no volume", nodeId);
+	if (!sceneGraph.hasNode(nodeId) || !sceneGraph.node(nodeId).volume()) {
+		_lua.setError(core::String::format("Node %i is missing or has no volume", nodeId));
+		Log::error("%s", _lua.error().c_str());
 		return false;
 	}
+	scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
 
 	lua_State *s = _lua.state();
 	luaVoxel_setGlobalData(s, luaVoxel_globalscenegraph(), &sceneGraph);
@@ -2349,7 +2351,8 @@ bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sce
 	// get main(node, region, color) method
 	lua_getglobal(s, "main");
 	if (!lua_isfunction(s, -1)) {
-		Log::error("LUA generator: no main(node, region, color) function found in '%s'", luaScript.c_str());
+		_lua.setError("Expected a main(node, region, color) function");
+		Log::error("%s", _lua.error().c_str());
 		lua_pop(s, 1); // pop the non-function value from the stack
 		return false;
 	}

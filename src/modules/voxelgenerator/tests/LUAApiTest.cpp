@@ -250,6 +250,31 @@ TEST_F(LUAApiTest, testArgumentStackRollback) {
 	lua_pop(state, 1);
 }
 
+TEST_F(LUAApiTest, testGeneratorDiagnostics) {
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.createVolume(_region);
+	const int id = graph.emplace(core::move(node));
+	LUAApi api(_testApp->filesystem());
+	ASSERT_TRUE(api.init());
+	LUAScript script;
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function arguments() error('metadata') end"));
+	EXPECT_TRUE(api.error().contains("metadata"));
+	EXPECT_FALSE(api.exec("function main(", graph, id, _region, {}));
+	EXPECT_FALSE(api.error().empty());
+	ASSERT_TRUE(api.exec("local function inner() error('boom') end function main() inner() end", graph, id, _region, {}));
+	EXPECT_EQ(ScriptState::Error, api.update(0));
+	EXPECT_TRUE(api.error().contains("boom"));
+	EXPECT_TRUE(api.error().contains("stack traceback"));
+	ASSERT_TRUE(api.exec("function main() error({}) end", graph, id, _region, {}));
+	EXPECT_EQ(ScriptState::Error, api.update(0));
+	EXPECT_TRUE(api.error().contains("Non-string"));
+	ASSERT_TRUE(api.exec("function main() end", graph, id, _region, {}));
+	EXPECT_EQ(ScriptState::Finished, api.update(0));
+	EXPECT_TRUE(api.error().empty());
+	api.shutdown();
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
