@@ -4,7 +4,7 @@
 #pragma once
 #include "core/NonCopyable.h"
 #include "core/ScopedPtr.h"
-#include "core/collection/DynamicArray.h"
+#include "core/collection/RingBuffer.h"
 #include "network/MessageChannel.h"
 
 namespace network {
@@ -16,10 +16,11 @@ class MessageTransport : public MessageChannel, public core::NonCopyable {
 
 public:
 	static constexpr size_t MaxQueuedBytes = 262144;
-	MessageTransport();
+	using Events = core::RingBuffer<MessageEvent, 128>;
+	explicit MessageTransport(uint32_t timeoutMillis = 10000);
 	~MessageTransport() override;
 
-	bool host(uint16_t port, const core::String &interface = "127.0.0.1");
+	bool host(uint16_t port, const core::String &bindAddress = "127.0.0.1");
 	bool connect(const core::String &hostname, uint16_t port);
 	void close();
 	void update() override;
@@ -27,7 +28,9 @@ public:
 	bool send(int peer, const core::String &payload) override;
 	bool receive(MessageEvent &event) override;
 	Mode mode() const override;
-	const core::DynamicArray<MessageEvent> &events() const;
+	const char *connectionState() const override;
+	const char *sendError() const override;
+	const Events &events() const;
 	void clearEvents();
 	bool server() const;
 	bool active() const;

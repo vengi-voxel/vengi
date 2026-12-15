@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "core/Function.h"
 #include "core/collection/MRUBuffer.h"
 #include "image/CaptureTool.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -26,6 +27,11 @@ namespace voxedit {
 class SceneManager;
 typedef core::SharedPtr<SceneManager> SceneManagerPtr;
 
+/**
+ * @brief Viewport panel for the voxedit UI.
+ *
+ * @note There can be multiple viewport instances active at the same time. Keep that in mind when managing shared resources and state.
+ */
 class Viewport : public ui::Panel {
 private:
 	using Super = ui::Panel;
@@ -216,7 +222,7 @@ public:
 	void update(double nowSeconds, command::CommandExecutionListener *listener);
 	bool init();
 	bool initGame();
-	bool updateGame();
+	bool updateGame(const core::Function<bool()> &menuBar);
 	void shutdown();
 
 	int id() const;

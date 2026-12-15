@@ -832,7 +832,7 @@ bool Viewport::initGame() {
 	return true;
 }
 
-bool Viewport::updateGame() {
+bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
 	const scenegraph::SceneGraph &graph = *_sceneMgr->playScene();
 	const ImGuiViewport &viewport = *ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport.WorkPos);
@@ -850,11 +850,7 @@ bool Viewport::updateGame() {
 	_visible = ImGui::Begin(_windowTitle.c_str(), nullptr, flags);
 	if (_visible) {
 		if (ImGui::BeginMenuBar()) {
-			ImGui::TextUnformatted(_("Game View"));
-			stop = ImGui::Button(_("Stop"));
-			if (!_sceneMgr->sceneRuntime().error().empty()) {
-				ImGui::TextUnformatted(_sceneMgr->sceneRuntime().error().c_str());
-			}
+			stop = menuBar();
 			ImGui::EndMenuBar();
 		}
 		const math::Vec2i size = ImGui::GetContentRegionAvail();

@@ -7,6 +7,8 @@
 #include "../WindowTitles.h"
 #include "core/ConfigVar.h"
 #include "TestUtil.h"
+#include "network/MessageTransport.h"
+#include "network/Network.h"
 #include "../ViewMode.h"
 #include "core/StringUtil.h"
 #include "io/Filesystem.h"
@@ -54,6 +56,44 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	// viewport tests are registered at init phase
 
 	// main window itself
+	IM_REGISTER_TEST(engine, testCategory(), "play network")->TestFunc = [=](ImGuiTestContext *ctx) {
+		if (!network::isNetworkSupported()) {
+			ctx->LogInfo("SKIP: Native TCP is unavailable");
+			return;
+		}
+		IM_CHECK(prepareUITest(ctx));
+		network::MessageTransport host;
+		IM_CHECK(host.host(0));
+		const int port = host.port();
+		IM_CHECK(_sceneMgr->sceneGraph().setScript(R"(
+			function tick()
+				local role, id, state = g_net.status()
+				g_scenegraph.get(0):setProperty("state", state)
+			end
+		)"));
+		IM_CHECK(startPlay(true));
+		ctx->Yield(3);
+		ctx->SetRef("###viewport-2");
+		ctx->MenuClick("Network");
+		ctx->SetRef("###Menu_00");
+		ctx->ItemInputValue("Port", port);
+		ctx->ItemClick("Connect");
+		const auto &root = _sceneMgr->playScene()->root();
+		for (int i = 0; i < 60 && root.property("state") != "connected"; ++i) {
+			host.update();
+			ctx->Yield();
+		}
+		IM_CHECK(root.property("state") == "connected");
+		ctx->ItemClick("Close");
+		ctx->Yield(3);
+		IM_CHECK(root.property("state") == "offline");
+		host.close();
+		ctx->ItemClick("Host");
+		ctx->Yield(3);
+		IM_CHECK(root.property("state") == "listening");
+		stopPlay();
+		IM_CHECK(host.host(port));
+	};
 	IM_REGISTER_TEST(engine, testCategory(), "resize volume with pending extraction")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		const core::UUID uuid = _sceneMgr->sceneGraph().activeNodeUUID();

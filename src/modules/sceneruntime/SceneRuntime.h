@@ -40,6 +40,7 @@ public:
 	virtual void setScriptEnabled(const SceneGraph &graph, bool enabled) = 0;
 	virtual bool scriptEnabled(const SceneGraph &graph) const = 0;
 	virtual bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) = 0;
+	virtual void setChannel(const core::SharedPtr<network::MessageChannel> &channel) = 0;
 	virtual SceneScriptInput &input() = 0;
 	virtual const core::String &error() const = 0;
 	virtual const SceneScriptChanges &changes() const = 0;
@@ -78,6 +79,7 @@ public:
 	void setScriptEnabled(const SceneGraph &graph, bool enabled) override;
 	bool scriptEnabled(const SceneGraph &graph) const override;
 	bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) override;
+	void setChannel(const core::SharedPtr<network::MessageChannel> &channel) override { _channel = channel; }
 	SceneScriptInput &input() override { return _input; }
 	const core::String &error() const override;
 	const SceneScriptChanges &changes() const override;

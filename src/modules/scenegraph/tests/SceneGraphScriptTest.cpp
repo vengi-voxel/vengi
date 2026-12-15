@@ -10,9 +10,8 @@
 #include "json/JSON.h"
 #include "math/QuatOps.h"
 #include "network/MessageChannel.h"
-#ifndef __EMSCRIPTEN__
 #include "network/MessageTransport.h"
-#endif
+#include "network/Network.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneGraphLUA.h"
@@ -72,6 +71,17 @@ TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	EXPECT_FALSE(api.get("g_scenegraph").isValid());
 }
 
+TEST_F(SceneGraphScriptTest, testPlaySessionRejectsInvalidArguments) {
+	for (const char *arguments : {"'0', 'text'", "0, 123", "-2, 'text'", "1.5, 'text'"}) {
+		SceneGraph graph;
+		SceneRuntime runtime;
+		ASSERT_TRUE(graph.setScript(core::String::format("function tick() g_net.send(%s) end", arguments)));
+		runtime.setScriptEnabled(graph, true);
+		EXPECT_FALSE(runtime.tick(graph, 0.016)) << arguments;
+		EXPECT_FALSE(runtime.error().empty());
+	}
+}
+
 TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
 	scenegraph::SceneRuntime runtime;
 	class Channel final : public network::MessageChannel {
@@ -106,35 +116,43 @@ TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript(R"(
 		function tick()
-			local mode, localPeer = g_net.status()
+			local mode, localPeer, state = g_net.status()
+			assert(g_net.HOST == 0 and g_net.BROADCAST == -1)
 			if mode == "offline" then
 				assert(localPeer == -1 and g_net.receive() == nil)
-				assert(not g_net.send(0, "offline"))
+				assert(state == "offline" and select("#", g_net.receive()) == 1)
+				local ok, reason = g_net.send(g_net.HOST, "offline")
+				assert(not ok and reason == "offline")
 				return
 			end
 			assert(mode == "host" and localPeer == 0)
 			local event, sender, payload = g_net.receive()
 			assert(event == "message" and sender == 4 and payload == "test")
-			assert(not g_net.send(sender, "a" .. string.char(0) .. "b"))
+			local ok, reason = g_net.send(sender, "a" .. string.char(0) .. "b")
+			assert(not ok and reason == "invalid_payload")
+			assert(select(2, g_net.send(sender, "")) == "invalid_payload")
 			assert(g_net.send(sender, payload))
 			assert(g_net.receive() == nil)
 		end
 	)"));
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
-	SceneRuntime connected(channel);
-	connected.setScriptEnabled(graph, true);
-	ASSERT_TRUE(connected.tick(graph, 0.016)) << connected.error().c_str();
+	runtime.setChannel(channel);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 	EXPECT_EQ("test", channel->reply);
 	EXPECT_EQ(1, channel->updates);
-	connected.setScriptEnabled(graph, false);
+	runtime.setScriptEnabled(graph, false);
 	graph.physics().setEnabled(true);
-	ASSERT_TRUE(connected.tick(graph, 4.0 / 60.0));
+	ASSERT_TRUE(runtime.tick(graph, 4.0 / 60.0));
+	runtime.setChannel(nullptr);
+	ASSERT_TRUE(runtime.tick(graph, 0.016));
 	EXPECT_EQ(2, channel->updates);
 }
 
-#ifndef __EMSCRIPTEN__
 TEST_F(SceneGraphScriptTest, testPlaySessionLoopback) {
+	if (!network::isNetworkSupported()) {
+		GTEST_SKIP() << "Native TCP is unavailable";
+	}
 	auto host = core::make_shared<network::MessageTransport>();
 	auto client = core::make_shared<network::MessageTransport>();
 	SceneRuntime serverRuntime(host);
@@ -145,8 +163,8 @@ TEST_F(SceneGraphScriptTest, testPlaySessionLoopback) {
 	SceneGraph serverScene, clientScene;
 	ASSERT_TRUE(serverScene.setScript(R"(
 		function tick()
-			local mode, id = g_net.status()
-			assert(mode == "host" and id == 0)
+			local mode, id, state = g_net.status()
+			assert(mode == "host" and id == 0 and state == "listening")
 			local event, peer, data = g_net.receive()
 			if event == "message" then
 				assert(data == "ping")
@@ -158,8 +176,8 @@ TEST_F(SceneGraphScriptTest, testPlaySessionLoopback) {
 		function tick()
 			local event, peer, data = g_net.receive()
 			if event == "connected" then
-				local mode, id = g_net.status()
-				assert(mode == "client" and id > 0 and peer == 0)
+				local mode, id, state = g_net.status()
+				assert(mode == "client" and id > 0 and peer == g_net.HOST and state == "connected")
 				assert(g_net.send(0, "ping"))
 			elseif event == "message" then
 				assert(peer == 0 and data == "pong")
@@ -179,7 +197,6 @@ TEST_F(SceneGraphScriptTest, testPlaySessionLoopback) {
 	}
 	FAIL() << "Timed out waiting for the Lua round trip";
 }
-#endif
 
 TEST_F(SceneGraphScriptTest, testSetGetAndClearScript) {
 	SceneGraph sceneGraph;

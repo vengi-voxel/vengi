@@ -2,15 +2,22 @@
  * @file
  */
 #include "MessageTransport.h"
+#include "Network.h"
 #include "NetworkImpl.h"
+#include "app/Async.h"
+#include "core/TimeProvider.h"
 #include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
 #include <errno.h>
 #include <limits.h>
+#include <string.h>
 
 namespace network {
 namespace {
 constexpr uint8_t Welcome = 1, Data = 2;
-constexpr size_t MaxPeers = 8, MaxEvents = 128;
+constexpr size_t MaxPeers = 8;
+constexpr size_t HeaderBytes = 5;
+constexpr size_t ChunkBytes = 16384;
 
 inline uint32_t read32(const uint8_t *p) {
 	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -39,7 +46,9 @@ bool nonblocking(SocketId socket) {
 	const int flags = fcntl(socket, F_GETFL, 0);
 #ifdef SO_NOSIGPIPE
 	const int enabled = 1;
-	setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+	if (setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled)) != 0) {
+		return false;
+	}
 #endif
 	return flags >= 0 && fcntl(socket, F_SETFL, flags | O_NONBLOCK) == 0;
 #endif
@@ -56,25 +65,115 @@ struct Peer {
 	SocketId socket = InvalidSocketId;
 	int id = -1;
 	bool connecting = false;
-	bool ended = false;
+	const char *ended = nullptr;
 	core::Buffer<uint8_t> incoming, outgoing;
 	size_t sent = 0;
+	size_t consumed = 0;
+
+	bool fits(size_t bytes) const {
+		return outgoing.size() - sent + HeaderBytes + bytes <= MessageTransport::MaxQueuedBytes;
+	}
+
+	void queue(uint8_t type, const void *payload, size_t bytes) {
+		if (sent && outgoing.size() + HeaderBytes + bytes > MessageTransport::MaxQueuedBytes) {
+			outgoing.erase((size_t)0, sent);
+			sent = 0;
+		}
+		uint8_t header[HeaderBytes];
+		write32(header, (uint32_t)bytes);
+		header[4] = type;
+		outgoing.append(header, sizeof(header));
+		outgoing.append((const uint8_t *)payload, bytes);
+	}
 };
 
-bool queue(Peer &peer, uint8_t type, const void *payload, size_t bytes) {
-	if (bytes > MessageTransport::MaxFrameBytes ||
-		peer.outgoing.size() - peer.sent + bytes + 5 > MessageTransport::MaxQueuedBytes) {
-		return false;
+sockaddr_in resolve(const core::String &hostname) {
+	sockaddr_in result{};
+#ifdef _WIN32
+	// A pending lookup can outlive its transport.
+	WSADATA data;
+	if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+		return result;
 	}
-	if (peer.sent) {
-		peer.outgoing.erase((size_t)0, peer.sent);
+#endif
+	addrinfo hints{}, *addresses = nullptr;
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	if (getaddrinfo(hostname.c_str(), nullptr, &hints, &addresses) == 0) {
+		result = *(const sockaddr_in *)addresses->ai_addr;
+		freeaddrinfo(addresses);
+	}
+#ifdef _WIN32
+	WSACleanup();
+#endif
+	return result;
+}
+
+void pollConnect(Peer &peer) {
+	fd_set writable, exceptions;
+	FD_ZERO(&writable);
+	FD_ZERO(&exceptions);
+	FD_SET(peer.socket, &writable);
+	FD_SET(peer.socket, &exceptions);
+	timeval zero{};
+	const int ready = select((int)peer.socket + 1, nullptr, &writable, &exceptions, &zero);
+	if (ready == 0 || (ready < 0 && pending())) {
+		return;
+	}
+	int code = 0;
+#ifdef _WIN32
+	int length = sizeof(code);
+#else
+	socklen_t length = sizeof(code);
+#endif
+	if (ready < 0 || getsockopt(peer.socket, SOL_SOCKET, SO_ERROR, (char *)&code, &length) != 0 || code != 0 ||
+		FD_ISSET(peer.socket, &exceptions)) {
+		peer.ended = "connect_failed";
+	}
+	peer.connecting = false;
+}
+
+void flush(Peer &peer) {
+#ifdef MSG_NOSIGNAL
+	constexpr int flags = MSG_NOSIGNAL;
+#else
+	constexpr int flags = 0;
+#endif
+	for (int attempt = 0; attempt < 16 && peer.sent < peer.outgoing.size(); ++attempt) {
+		const size_t bytes = core_min(peer.outgoing.size() - peer.sent, ChunkBytes);
+		const network_return count =
+			::send(peer.socket, (const char *)peer.outgoing.data() + peer.sent, (int)bytes, flags);
+		if (count <= 0) {
+			if (count == 0 || !pending()) {
+				peer.ended = "send_failed";
+			}
+			return;
+		}
+		peer.sent += (size_t)count;
+	}
+	if (peer.sent == peer.outgoing.size()) {
+		peer.outgoing.clear();
 		peer.sent = 0;
 	}
-	uint8_t header[5];
-	write32(header, (uint32_t)bytes);
-	header[4] = type;
-	peer.outgoing.append(header, 5);
-	peer.outgoing.append((const uint8_t *)payload, bytes);
+}
+
+// Read only when the decoder needs more bytes. A slow consumer applies TCP backpressure.
+bool readChunk(Peer &peer) {
+	uint8_t buffer[ChunkBytes];
+	const network_return count = recv(peer.socket, (char *)buffer, sizeof(buffer), 0);
+	if (count <= 0) {
+		if (count == 0) {
+			peer.ended = peer.incoming.size() == peer.consumed ? "closed" : "truncated_frame";
+		} else if (!pending()) {
+			peer.ended = "receive_failed";
+		}
+		return false;
+	}
+	if (peer.consumed) {
+		peer.incoming.erase((size_t)0, peer.consumed);
+		peer.consumed = 0;
+	}
+	peer.incoming.append(buffer, (size_t)count);
 	return true;
 }
 } // namespace
@@ -82,26 +181,145 @@ bool queue(Peer &peer, uint8_t type, const void *payload, size_t bytes) {
 struct MessageTransport::State {
 	SocketId listener = InvalidSocketId;
 	core::DynamicArray<Peer> peers;
-	core::DynamicArray<MessageEvent> events;
+	Events events;
 	core::String error;
+	const char *sendError = nullptr;
 	int identity = -1, nextPeer = 1;
 	uint16_t port = 0;
-	bool server = false;
-#ifdef _WIN32
-	bool initialized = false;
-#endif
-	void event(MessageEventType type, int peer, const core::String &payload = "") {
-		if (events.size() >= MaxEvents) {
-			if (type == MessageEventType::Message) {
+	size_t first = 0;
+	uint64_t deadline = 0;
+	uint32_t timeoutMillis;
+	core::Future<sockaddr_in> resolution;
+	bool initialized = true;
+
+	bool full() const {
+		return events.size() == events.capacity();
+	}
+
+	bool fail(const char *reason) {
+		error = reason;
+		return false;
+	}
+
+	void disconnected(int id, const char *reason) {
+		if (strcmp(reason, "closed") != 0) {
+			error = core::String::format("Peer %i: %s", id, reason);
+		}
+		events.emplace_back(MessageEventType::Disconnected, id, core::String(), reason);
+	}
+
+	const char *startConnect(sockaddr_in address) {
+		if (address.sin_family != AF_INET) {
+			return "resolve_failed";
+		}
+		address.sin_port = htons(port);
+		Peer peer;
+		peer.id = HostPeer;
+		peer.socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if (!isValidSocketId(peer.socket) || !nonblocking(peer.socket)) {
+			drop(peer.socket);
+			return "socket_setup_failed";
+		}
+		if (::connect(peer.socket, (sockaddr *)&address, sizeof(address)) != 0) {
+			if (!pending()) {
+				drop(peer.socket);
+				return "connect_failed";
+			}
+			peer.connecting = true;
+		}
+		peers.push_back(core::move(peer));
+		return nullptr;
+	}
+
+	void acceptPeers() {
+		for (size_t i = 0; i < MaxPeers && !full(); ++i) {
+			Peer peer;
+			peer.socket = accept(listener, nullptr, nullptr);
+			if (peer.socket == InvalidSocketId) {
+				if (!pending()) {
+					error = "accept_failed";
+				}
 				return;
 			}
-			events.pop();
+			if (peers.size() >= MaxPeers || nextPeer == INT_MAX) {
+				error = "peer_limit";
+				drop(peer.socket);
+				continue;
+			}
+			if (!isValidSocketId(peer.socket) || !nonblocking(peer.socket)) {
+				error = "socket_setup_failed";
+				drop(peer.socket);
+				continue;
+			}
+			peer.id = nextPeer++;
+			uint8_t bytes[4];
+			write32(bytes, (uint32_t)peer.id);
+			peer.queue(Welcome, bytes, sizeof(bytes));
+			events.emplace_back(MessageEventType::Connected, peer.id, core::String());
+			peers.push_back(core::move(peer));
 		}
-		events.push_back({type, peer, payload});
+	}
+
+	bool decode(Peer &peer) {
+		const size_t available = peer.incoming.size() - peer.consumed;
+		if (available < HeaderBytes) {
+			return false;
+		}
+		const uint8_t *header = peer.incoming.data() + peer.consumed;
+		const size_t bytes = read32(header);
+		const bool welcome = identity < 0;
+		if (welcome ? (header[4] != Welcome || bytes != 4) : (header[4] != Data || !bytes || bytes > MaxFrameBytes)) {
+			peer.ended = "invalid_frame";
+			return false;
+		}
+		if (available < HeaderBytes + bytes) {
+			return false;
+		}
+		const uint8_t *payload = header + HeaderBytes;
+		if (welcome) {
+			const uint32_t id = read32(payload);
+			if (!id || id > INT_MAX) {
+				peer.ended = "invalid_identity";
+				return false;
+			}
+			identity = (int)id;
+			events.emplace_back(MessageEventType::Connected, HostPeer, core::String());
+		} else {
+			if (!validPayload(payload, bytes)) {
+				peer.ended = "invalid_payload";
+				return false;
+			}
+			events.emplace_back(MessageEventType::Message, peer.id, core::String((const char *)payload, bytes));
+		}
+		peer.consumed += HeaderBytes + bytes;
+		return true;
+	}
+
+	void service(Peer &peer) {
+		if (identity < 0 && core::TimeProvider::systemMillis() >= deadline) {
+			peer.ended = peer.connecting ? "connect_timeout" : "handshake_timeout";
+			return;
+		}
+		if (peer.connecting) {
+			pollConnect(peer);
+			if (peer.connecting || peer.ended) {
+				return;
+			}
+		}
+		flush(peer);
+		int reads = 0;
+		for (int frames = 0; !peer.ended && !full() && frames < 32;) {
+			if (decode(peer)) {
+				++frames;
+			} else if (peer.ended || reads++ >= 16 || !readChunk(peer)) {
+				break;
+			}
+		}
 	}
 };
 
-MessageTransport::MessageTransport() : _state(new State) {
+MessageTransport::MessageTransport(uint32_t timeoutMillis) : _state(new State) {
+	_state->timeoutMillis = timeoutMillis;
 #ifdef _WIN32
 	WSADATA data;
 	_state->initialized = WSAStartup(MAKEWORD(2, 2), &data) == 0;
@@ -126,13 +344,21 @@ void MessageTransport::close() {
 	_state->events.clear();
 	_state->identity = -1;
 	_state->port = 0;
-	_state->server = false;
+	_state->resolution = {};
+	_state->first = 0;
+	_state->error.clear();
+	_state->sendError = nullptr;
 	_state->nextPeer = 1;
 }
 
-bool MessageTransport::host(uint16_t port, const core::String &interface) {
+bool MessageTransport::host(uint16_t port, const core::String &bindAddress) {
 	close();
-	_state->error.clear();
+	if (!isNetworkSupported()) {
+		return _state->fail("unsupported");
+	}
+	if (!_state->initialized) {
+		return _state->fail("socket_init_failed");
+	}
 	SocketId socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (!isValidSocketId(socket)) {
 		drop(socket);
@@ -140,11 +366,14 @@ bool MessageTransport::host(uint16_t port, const core::String &interface) {
 		return false;
 	}
 	int enabled = 1;
-	setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, (const char *)&enabled, sizeof(enabled));
+	if (setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, (const char *)&enabled, sizeof(enabled)) != 0) {
+		drop(socket);
+		return _state->fail("socket_setup_failed");
+	}
 	sockaddr_in address{};
 	address.sin_family = AF_INET;
 	address.sin_port = htons(port);
-	if (inet_pton(AF_INET, interface.c_str(), &address.sin_addr) != 1 || !nonblocking(socket) ||
+	if (inet_pton(AF_INET, bindAddress.c_str(), &address.sin_addr) != 1 || !nonblocking(socket) ||
 		::bind(socket, (sockaddr *)&address, sizeof(address)) != 0 || ::listen(socket, (int)MaxPeers) != 0) {
 		drop(socket);
 		_state->error = "Could not bind/listen on the requested address";
@@ -157,10 +386,9 @@ bool MessageTransport::host(uint16_t port, const core::String &interface) {
 #endif
 	if (getsockname(socket, (sockaddr *)&address, &size) != 0) {
 		drop(socket);
-		return false;
+		return _state->fail("getsockname_failed");
 	}
 	_state->listener = socket;
-	_state->server = true;
 	_state->identity = 0;
 	_state->port = ntohs(address.sin_port);
 	return true;
@@ -168,192 +396,107 @@ bool MessageTransport::host(uint16_t port, const core::String &interface) {
 
 bool MessageTransport::connect(const core::String &hostname, uint16_t port) {
 	close();
-	_state->error.clear();
-	addrinfo hints{}, *addresses = nullptr;
-	hints.ai_family = AF_INET;
-	hints.ai_socktype = SOCK_STREAM;
-	const core::String service = core::String::format("%u", (unsigned)port);
-	if (port == 0 || getaddrinfo(hostname.c_str(), service.c_str(), &hints, &addresses) != 0) {
-		_state->error = "Could not resolve host";
-		return false;
+	if (!isNetworkSupported()) {
+		return _state->fail("unsupported");
 	}
-	Peer peer;
-	peer.socket = ::socket(addresses->ai_family, addresses->ai_socktype, addresses->ai_protocol);
-	peer.id = 0;
-	bool ok = isValidSocketId(peer.socket) && nonblocking(peer.socket);
-	if (ok && ::connect(peer.socket, addresses->ai_addr, (int)addresses->ai_addrlen) != 0) {
-		ok = pending();
-		peer.connecting = ok;
+	if (!_state->initialized) {
+		return _state->fail("socket_init_failed");
 	}
-	freeaddrinfo(addresses);
-	if (!ok) {
-		drop(peer.socket);
-		_state->error = "Could not connect to host";
-		return false;
+	if (!port || hostname.empty()) {
+		return _state->fail("invalid_endpoint");
 	}
-	_state->identity = -1;
 	_state->port = port;
-	_state->peers.push_back(core::move(peer));
-	return true;
+	_state->deadline = core::TimeProvider::systemMillis() + _state->timeoutMillis;
+	sockaddr_in address{};
+	if (inet_pton(AF_INET, hostname.c_str(), &address.sin_addr) == 1) {
+		address.sin_family = AF_INET;
+		const char *failure = _state->startConnect(address);
+		return !failure || _state->fail(failure);
+	}
+	// The worker owns its input and result, so close/reconnect can abandon a pending lookup.
+	_state->resolution = app::async([hostname]() { return resolve(hostname); });
+	return _state->resolution.valid() || _state->fail("resolve_failed");
 }
 
 bool MessageTransport::send(int id, const core::String &payload) {
-	if (payload.empty() || payload.size() > MaxFrameBytes || _state->identity < 0) {
+	_state->sendError = nullptr;
+	if (!validPayload(payload.c_str(), payload.size())) {
+		_state->sendError = "invalid_payload";
+	} else if (_state->identity < 0) {
+		_state->sendError = active() ? "not_connected" : "offline";
+	} else if (!server() && id != HostPeer) {
+		_state->sendError = "invalid_peer";
+	}
+	if (_state->sendError) {
 		return false;
 	}
-	bool found = false;
-	// Broadcast preflight: failure must not queue a partial broadcast.
-	for (const Peer &peer : _state->peers) {
-		if ((_state->server && (id == -1 || id == peer.id)) || (!_state->server && id == 0)) {
-			if (peer.outgoing.size() - peer.sent + payload.size() + 5 > MaxQueuedBytes) {
-				_state->error = "Outbound queue limit exceeded";
-				return false;
-			}
-		}
-	}
+	// Preflight every destination before committing a broadcast.
+	Peer *targets[MaxPeers];
+	size_t count = 0;
 	for (Peer &peer : _state->peers) {
-		if ((_state->server && (id == -1 || id == peer.id)) || (!_state->server && id == 0)) {
-			if (!queue(peer, Data, payload.c_str(), payload.size())) {
-				_state->error = "Outbound queue limit exceeded";
-				return false;
-			}
-			found = true;
+		if (peer.ended || (id != Broadcast && id != peer.id)) {
+			continue;
 		}
+		if (!peer.fits(payload.size())) {
+			_state->sendError = "queue_full";
+			_state->error = core::String::format("Peer %i: queue_full", peer.id);
+			return false;
+		}
+		targets[count++] = &peer;
 	}
-	return found;
+	if (!count) {
+		_state->sendError = "unknown_peer";
+		return false;
+	}
+	for (size_t i = 0; i < count; ++i) {
+		targets[i]->queue(Data, payload.c_str(), payload.size());
+	}
+	return true;
 }
 
 void MessageTransport::update() {
-	if (_state->listener != InvalidSocketId) {
-		for (size_t i = 0; i < MaxPeers; ++i) {
-			SocketId socket = accept(_state->listener, nullptr, nullptr);
-			if (socket == InvalidSocketId) {
-				break;
+	State &state = *_state;
+	if (state.resolution.valid()) {
+		const bool expired = core::TimeProvider::systemMillis() >= state.deadline;
+		if (!expired && !state.resolution.ready()) {
+			return;
+		}
+		const char *failure = expired ? "connect_timeout" : state.startConnect(state.resolution.get());
+		if (failure) {
+			state.disconnected(HostPeer, failure);
+		}
+		state.resolution = {};
+	}
+	if (server()) {
+		state.acceptPeers();
+	}
+	// Rotate only when a consumer has made space for at least one event.
+	const size_t count = state.peers.size();
+	const size_t first = state.first;
+	if (count && !state.full()) {
+		state.first = (first + 1) % count;
+	}
+	for (size_t i = 0; i < count; ++i) {
+		Peer &peer = state.peers[(first + i) % count];
+		if (!peer.ended) {
+			state.service(peer);
+		}
+		if (peer.ended && !state.full()) {
+			state.disconnected(peer.id, peer.ended);
+			drop(peer.socket);
+			if (!server()) {
+				state.identity = -1;
 			}
-			if (_state->peers.size() >= MaxPeers || !isValidSocketId(socket) || !nonblocking(socket) ||
-				_state->nextPeer == INT_MAX) {
-				drop(socket);
-				continue;
-			}
-			Peer peer;
-			peer.socket = socket;
-			peer.id = _state->nextPeer++;
-			uint8_t identity[4];
-			write32(identity, (uint32_t)peer.id);
-			queue(peer, Welcome, identity, 4);
-			_state->event(MessageEventType::Connected, peer.id);
-			_state->peers.push_back(core::move(peer));
 		}
 	}
-	for (size_t i = _state->peers.size(); i > 0; --i) {
-		Peer &peer = _state->peers[i - 1];
-		bool failed = false;
-		if (peer.connecting) {
-			fd_set writable;
-			FD_ZERO(&writable);
-			FD_SET(peer.socket, &writable);
-			timeval zero{};
-			if (select((int)peer.socket + 1, nullptr, &writable, nullptr, &zero) <= 0) {
-				continue;
-			}
-			int code = 0;
-#ifdef _WIN32
-			int length = sizeof(code);
-#else
-			socklen_t length = sizeof(code);
-#endif
-			failed = getsockopt(peer.socket, SOL_SOCKET, SO_ERROR, (char *)&code, &length) != 0 || code != 0;
-			peer.connecting = false;
-		}
-		for (int attempt = 0; !failed && !peer.ended && attempt < 16 && peer.sent < peer.outgoing.size(); ++attempt) {
-			const size_t bytes = core_min(peer.outgoing.size() - peer.sent, (size_t)16384);
-#ifdef MSG_NOSIGNAL
-			constexpr int flags = MSG_NOSIGNAL;
-#else
-			constexpr int flags = 0;
-#endif
-			const network_return count =
-				::send(peer.socket, (const char *)peer.outgoing.data() + peer.sent, (int)bytes, flags);
-			if (count > 0) {
-				peer.sent += (size_t)count;
-			} else {
-				peer.ended = count == 0 || !pending();
-				break;
-			}
-		}
-		if (peer.sent == peer.outgoing.size()) {
-			peer.outgoing.clear();
-			peer.sent = 0;
-		}
-		for (int attempt = 0; !failed && !peer.ended && attempt < 16; ++attempt) {
-			uint8_t buffer[16384];
-			const network_return count = recv(peer.socket, (char *)buffer, sizeof(buffer), 0);
-			if (count <= 0) {
-				peer.ended = count == 0 || !pending();
-				break;
-			}
-			if (peer.incoming.size() + (size_t)count > MaxQueuedBytes) {
-				failed = true;
-				break;
-			}
-			peer.incoming.append(buffer, (size_t)count);
-		}
-		size_t consumed = 0;
-		for (int frame = 0; !failed && frame < 32 && peer.incoming.size() - consumed >= 5; ++frame) {
-			const uint8_t *header = peer.incoming.data() + consumed;
-			const uint32_t bytes = read32(header);
-			const uint8_t type = header[4];
-			if (bytes > MaxFrameBytes || (type != Welcome && type != Data)) {
-				failed = true;
-				break;
-			}
-			if (peer.incoming.size() - consumed < bytes + 5u) {
-				break;
-			}
-			if (type == Welcome) {
-				if (_state->server || _state->identity >= 0 || bytes != 4) {
-					failed = true;
-					break;
-				}
-				const uint32_t identity = read32(header + 5);
-				if (identity == 0 || identity > INT_MAX) {
-					failed = true;
-					break;
-				}
-				_state->identity = (int)identity;
-				_state->event(MessageEventType::Connected, 0);
-			} else {
-				if (_state->identity < 0 || _state->events.size() >= MaxEvents) {
-					failed = true;
-					break;
-				}
-				_state->event(MessageEventType::Message, peer.id, core::String((const char *)header + 5, bytes));
-			}
-			consumed += bytes + 5;
-		}
-		if (consumed) {
-			peer.incoming.erase((size_t)0, consumed);
-		}
-		if (peer.ended) {
-			// EOF ends receiving, not decoding. Retain complete frames for the
-			// next bounded update; discard only an incomplete trailing frame.
-			const size_t remaining = peer.incoming.size();
-			failed |= remaining < 5 || (remaining >= 5 && (read32(peer.incoming.data()) > MaxFrameBytes ||
-														   remaining < read32(peer.incoming.data()) + 5u));
-		}
-		if (failed) {
-			_state->error = "Peer disconnected or sent an invalid/bounded-out frame";
-			_state->event(MessageEventType::Disconnected, peer.id);
-			drop(peer.socket);
-			_state->peers.erase(i - 1);
-			if (!_state->server) {
-				_state->identity = -1;
-			}
+	for (size_t i = count; i > 0; --i) {
+		if (state.peers[i - 1].socket == InvalidSocketId) {
+			state.peers.erase(i - 1);
 		}
 	}
 }
 
-const core::DynamicArray<MessageEvent> &MessageTransport::events() const {
+const MessageTransport::Events &MessageTransport::events() const {
 	return _state->events;
 }
 
@@ -366,7 +509,7 @@ bool MessageTransport::receive(MessageEvent &event) {
 		return false;
 	}
 	event = core::move(_state->events[0]);
-	_state->events.erase((size_t)0);
+	_state->events.pop();
 	return true;
 }
 
@@ -377,12 +520,32 @@ MessageChannel::Mode MessageTransport::mode() const {
 	return active() ? Mode::Client : Mode::Offline;
 }
 
+const char *MessageTransport::connectionState() const {
+	if (server()) {
+		return "listening";
+	}
+	if (_state->resolution.valid()) {
+		return "resolving";
+	}
+	if (_state->peers.empty()) {
+		return "offline";
+	}
+	if (_state->peers[0].connecting) {
+		return "connecting";
+	}
+	return _state->identity < 0 ? "handshaking" : "connected";
+}
+
+const char *MessageTransport::sendError() const {
+	return _state->sendError;
+}
+
 bool MessageTransport::server() const {
-	return _state->server;
+	return _state->listener != InvalidSocketId;
 }
 
 bool MessageTransport::active() const {
-	return _state->listener != InvalidSocketId || !_state->peers.empty();
+	return server() || _state->resolution.valid() || !_state->peers.empty();
 }
 
 int MessageTransport::localPeer() const {

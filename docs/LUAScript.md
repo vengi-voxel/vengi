@@ -271,6 +271,21 @@ The generated SceneScript reference covers the
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
+### Play session networking
+
+In the desktop Game View, open **Network**. Choose **Host** with a local IPv4
+address and port, or **Connect** with the host's address or name and the same
+port. The default address `127.0.0.1` keeps play on one machine. Use a trusted
+network for remote play. The TCP connection has no authentication or encryption.
+**Close** disconnects without stopping play. Stopping play closes the connection.
+
+Lua can exchange messages only on the channel selected by the user. Check the
+third return value of `g_net.status()` before sending. A client can send to
+`g_net.HOST` once connected. A listening host can reply to the peer ID from
+`g_net.receive()` or send to `g_net.BROADCAST`. A successful send queues the
+message. On failure, the second return value explains why. If the receive queue
+fills, reading pauses until the script consumes events.
+
 ### Scene simulation
 
 VoxEdit's **Game mode > Physics simulation** starts scene simulation. A scene host can also
