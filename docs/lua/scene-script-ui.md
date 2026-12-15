@@ -11,7 +11,7 @@ Global: `g_ui`
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
-| `frameCamera(node)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `frameCamera(node, follow)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
@@ -98,7 +98,8 @@ Frame a model or group with the default Game View camera when the target or view
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. |
+| `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. Omit to frame the visible scene. |
+| `follow` | [`scene-script-node`](scene-script-node.md) | Translate the camera with this node after framing. |
 
 ### leaveGame
 

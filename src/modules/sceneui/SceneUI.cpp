@@ -107,7 +107,7 @@ static void orbitGameCamera(video::Camera &camera, float yaw, float pitch) {
 }
 
 bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
-					  scenegraph::FrameIndex frame, int target, const math::Vec2i &size) {
+					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size) {
 	const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
 	if (cameraNode != graph.end()) {
 		camera = voxelrender::toCamera(size, graph, scenegraph::toCameraNode(*cameraNode), frame);
@@ -117,13 +117,15 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 	}
 	const bool resized = camera.size() != size;
 	camera.setSize(size);
-	if (!state.initialized || state.target != target || (resized && target != InvalidNodeId)) {
+	const int target = hud.cameraTarget;
+	const bool reframed = !state.initialized || state.target != target || resized;
+	if (reframed) {
 		const scenegraph::SceneGraphNode *node = graph.hasNode(target) ? &graph.node(target) : nullptr;
 		const voxel::Region region = node ? graph.sceneRegion(*node, frame) : graph.sceneRegion(frame, true);
 		voxelrender::configureCamera(camera, region.isValid() ? region : voxel::Region(0, 1),
 									 voxelrender::SceneCameraMode::Top, 1024.0f);
 		float distance = camera.targetDistance() * 1.15f;
-		if (node && region.isValid()) {
+		if (region.isValid()) {
 			const float radius = 0.5f * math::length(math::Vec3f(region.getDimensionsInVoxels()));
 			const float vertical = math::radians(camera.fieldOfView()) * 0.5f;
 			const float horizontal = math::atan(math::tan(vertical) * (float)size.x / (float)size.y);
@@ -135,6 +137,16 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 		state.initialized = true;
 		state.target = target;
 	}
+	if (graph.hasNode(hud.cameraFollow)) {
+		const math::Vec3f position = graph.transformForFrame(graph.node(hud.cameraFollow), frame).worldTranslation();
+		if (!reframed && state.follow == hud.cameraFollow) {
+			const math::Vec3f movement = position - state.followPosition;
+			camera.setTarget(camera.target() + movement);
+			camera.setWorldPosition(camera.worldPosition() + movement);
+		}
+		state.followPosition = position;
+	}
+	state.follow = hud.cameraFollow;
 	camera.update(0.0);
 	return true;
 }

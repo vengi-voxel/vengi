@@ -171,7 +171,7 @@ private:
 		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
 		const bool firstCameraFrame = !_cameraState.initialized;
 		const int previousTarget = _runtime.hud().cameraTarget;
-		if (sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, previousTarget,
+		if (sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(),
 									  pixelSize(previous))) {
 			sceneui::navigateGameCamera(_camera, previous);
 			_touch.navigate(_camera);
@@ -203,11 +203,11 @@ private:
 		}
 		_scene.updateTransforms();
 		const int target = _runtime.hud().cameraTarget;
-		if (pixels != _camera.size() || previousTarget != target) {
+		if (pixels != _camera.size() || previousTarget != target || _runtime.hud().cameraFollow != InvalidNodeId) {
 			if (firstCameraFrame) {
 				_cameraState.initialized = false;
 			}
-			sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, target, pixels);
+			sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(), pixels);
 		}
 		updateEffects();
 

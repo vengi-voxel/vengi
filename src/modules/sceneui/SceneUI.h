@@ -5,6 +5,7 @@
 
 #include "math/Vec2f.h"
 #include "math/Vec2i.h"
+#include "math/Vec3f.h"
 #include "math/Vec4f.h"
 #include "scenegraph/SceneGraphAnimation.h"
 
@@ -26,11 +27,13 @@ class SceneNetworkMenu;
 struct GameCameraState {
 	bool initialized = false;
 	int target = InvalidNodeId;
+	int follow = InvalidNodeId;
+	math::Vec3f followPosition{0.0f};
 };
 
 /** Returns whether the camera can be navigated by the player. */
 bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
-					  scenegraph::FrameIndex frame, int target, const math::Vec2i &size);
+					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size);
 void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas);
 void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);

@@ -7399,9 +7399,18 @@ int uiSetViewport(lua_State *s) {
 int uiFrameCamera(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.fixed, 1, "camera framing requires tick");
-	const SceneGraphNode &node = getNode(s);
-	luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
-	ctx.hud.cameraTarget = node.id();
+	ctx.hud.cameraTarget = InvalidNodeId;
+	if (!lua_isnoneornil(s, 1)) {
+		const SceneGraphNode &node = getNode(s);
+		luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
+		ctx.hud.cameraTarget = node.id();
+	}
+	ctx.hud.cameraFollow = InvalidNodeId;
+	if (!lua_isnoneornil(s, 2)) {
+		const int id = *static_cast<const int *>(luaL_checkudata(s, 2, luaVoxel_metascenescriptnode()));
+		luaL_argcheck(s, bindingGraph(s).hasNode(id), 2, "scene node no longer exists");
+		ctx.hud.cameraFollow = id;
+	}
 	return 0;
 }
 
@@ -7741,7 +7750,8 @@ int uiFrameCamera_jsonhelp(lua_State *s) {
 		"name": "frameCamera",
 		"summary": "Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick.",
 		"parameters": [
-			{"name": "node", "type": "scene-script-node", "description": "Model or group to frame."}
+			{"name": "node", "type": "scene-script-node", "description": "Model or group to frame. Omit to frame the visible scene.", "optional": true},
+			{"name": "follow", "type": "scene-script-node", "description": "Translate the camera with this node after framing.", "optional": true}
 		]})");
 	return 1;
 }
