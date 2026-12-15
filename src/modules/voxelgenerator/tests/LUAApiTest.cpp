@@ -91,6 +91,125 @@ protected:
 	}
 };
 
+TEST_F(LUAApiTest, testMinigolfWindmillGenerator) {
+	const core::String source = fileToString("windmill.lua");
+	ASSERT_FALSE(source.empty());
+	scenegraph::SceneGraph graph;
+	run(graph, source + R"(
+		local generate = main
+		function main(node, region, color)
+			generate(node, region, color, 0.25)
+			local tower = assert(g_scenegraph.getByName("Tower"))
+			local roof = assert(g_scenegraph.getByName("Roof"))
+			local sails = assert(g_scenegraph.getByName("Sails"))
+			assert(tower:volume():voxel(0, 0, 0) >= 0)
+			assert(tower:physicsBodyType() == "static")
+			local _, minY, _, _, maxY = tower:physicsColliderBounds()
+			assert(minY == 0 and maxY == 24)
+			assert(roof:property("collision") == "false" and sails:property("collision") == "false")
+			for _, tip in ipairs({{0, 17}, {0, -17}, {17, 0}, {-17, 0}}) do
+				assert(sails:volume():voxel(tip[1], tip[2], 0) >= 0)
+			end
+		end
+	)");
+}
+
+TEST_F(LUAApiTest, testMinigolfCourseFootprints) {
+	const core::String source = fileToString("courses.lua");
+	ASSERT_FALSE(source.empty());
+	scenegraph::SceneGraph graph;
+	run(graph, "local courses = (function()\n" + source + R"(
+		end)()
+		function main()
+			local names = {}
+			for _, hole in ipairs(courses) do
+				assert(not names[hole.name], hole.name)
+				names[hole.name] = hole
+				for _, dx in ipairs({0, 1.2}) do
+					for _, dz in ipairs({0, 1.2}) do
+						assert(courses.height(hole, hole.tee.x + dx, hole.tee.z + dz), hole.name .. " tee")
+					end
+				end
+				for z = hole.cup.z - 2, hole.cup.z + 1 do
+					for x = hole.cup.x - 2, hole.cup.x + 1 do
+						assert(courses.height(hole, x, z), hole.name .. " cup")
+					end
+				end
+			end
+			local sluice = assert(names["SLUICE HOP"])
+			assert(not courses.contains(sluice, 31, 23) and courses.contains(sluice, 31, 38))
+			local collar = assert(names["TIDE COLLAR"])
+			assert(not courses.contains(collar, 26, 26) and not courses.contains(collar, 5, 5))
+			assert(courses.contains(collar, 26, 8))
+		end
+	)");
+}
+
+TEST_F(LUAApiTest, testMinigolfCheckpoint) {
+	const core::String source = fileToString("checkpoints.lua");
+	ASSERT_FALSE(source.empty());
+	scenegraph::SceneGraph graph;
+	run(graph, "local checkpoints = (function()\n" + source + R"(
+		end)()
+		function main()
+			local holes = {{powers = {pickups = {{}}}}}
+			local powers = {capacity = 3, items = {"boost"}, maxBumpers = 4, aim = {split = 2}}
+			local ball = {x = 2, y = 3, z = 4}
+			local state = {
+				selected = 1, hole = 1, round = {1}, playTime = 27.5,
+				players = {{strokes = 2, club = 1, penaltyUntil = 0, boostUntil = 30, nextPower = 0,
+					aimEffect = 2, wildAim = true,
+					position = ball, velocity = ball, orientation = {x = 0, y = 0, z = 1, w = 0},
+					angularVelocity = ball, checkpoint = ball, items = {1}, scores = {}}},
+				field = {iceUntil = 32, windUntil = 0, windX = 0, windZ = 0, pickups = {34}, bumpers = {}},
+			}
+			local data = checkpoints.encode(state)
+			local loaded = assert(checkpoints.decode(data, holes, 3, 12, powers))
+			assert(loaded.playTime == 27.5 and loaded.players[1].velocity.z == 4 and loaded.field.pickups[1] == 34)
+			assert(loaded.players[1].orientation.z == 1 and loaded.players[1].angularVelocity.y == 3)
+			assert(loaded.players[1].aimEffect == 2 and loaded.players[1].wildAim)
+			assert(checkpoints.encode(loaded) == data)
+			assert(checkpoints.decode(data:sub(1, -3), holes, 3, 12, powers) == nil)
+			assert(checkpoints.decode(data .. " invalid", holes, 3, 12, powers) == nil)
+			state.players[1].angularVelocity = {x = 20, y = 20, z = 20}
+			assert(checkpoints.decode(checkpoints.encode(state), holes, 3, 12, powers) == nil)
+		end
+	)");
+}
+
+TEST_F(LUAApiTest, testMinigolfAimPowers) {
+	const core::String source = fileToString("powerups.lua");
+	ASSERT_FALSE(source.empty());
+	scenegraph::SceneGraph graph;
+	run(graph, "local powers = (function()\n" + source + R"(
+		end)()
+		function main()
+			local direction = g_vec3.new(1, 0, 0)
+			local player = {ready = true, position = direction}
+			local opponent = {}
+			powers.resetPlayer(player)
+			powers.resetPlayer(opponent)
+			local aim = powers.aim
+			local players = {player, opponent}
+			local hole = {powers = {}}
+			assert(powers.aimDirections(player, direction, math.pi / 2)[1].z > 0.1)
+			player.items = {8, 7, 9}
+			assert(powers.use(hole, player, 8, 0, 0, 2, players, 2, 1) == "scramble")
+			assert(opponent.aimEffect == aim.split)
+			local split = powers.aimDirections(opponent, direction, math.pi / 2)
+			assert(#split == 3 and split[1].z < split[2].z and split[2].z < split[3].z)
+			player.aimEffect = aim.split
+			assert(powers.use(hole, player, 7, 0, 0, 0, players, 2, 2) == "focus")
+			assert(player.aimEffect == aim.focus)
+			assert(powers.aimDirections(player, direction, math.pi / 2)[1] == direction)
+			assert(powers.use(hole, player, 9, 0, 0, 2, players, 2, 3) == "wild")
+			assert(opponent.wildAim and powers.aimDirections(opponent, direction, math.pi / 2)[2].z > 0.8)
+			opponent.aimEffect = aim.focus
+			assert(powers.aimDirections(opponent, direction, math.pi / 2)[1] == direction)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testRemoveSparseKeyFrame) {
 	scenegraph::SceneGraph graph;
 	run(graph, R"(

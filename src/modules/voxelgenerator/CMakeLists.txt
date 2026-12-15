@@ -103,6 +103,10 @@ set(TEST_SRCS
 )
 
 set(TEST_FILES
+	minigolf/checkpoints.lua
+	minigolf/courses.lua
+	minigolf/powerups.lua
+	minigolf/windmill.lua
 	shared/font.ttf
 	testvoxelgenerator/cone.qb
 	testvoxelgenerator/cube.qb
