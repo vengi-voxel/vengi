@@ -472,6 +472,19 @@ TEST_F(LUAApiTest, testMetadataFailures) {
 	api.shutdown();
 }
 
+TEST_F(LUAApiTest, testGeneratorExample) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local p = region:mins()
+			local detail = g_noise.fBm3(p.x, p.y, p.z, 3, 1.5, 0.25)
+			local size = detail > 0 and 2 or 1
+			g_shape.cube(node:volume(), p, size, size, size, color)
+			assert(node:volume():voxel(p.x, p.y, p.z) == color)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

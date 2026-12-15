@@ -26,9 +26,14 @@ There is a console command (called `xs`) in [voxedit](voxedit/Index.md) and a co
 
 By default the script files will be searched in a `scripts` folder next to where the binary is located and in the usual search paths (see [configuration](Configuration.md) for more details). You can also give the full path to the script file.
 
-There are two or three functions in each script: `arguments`, `description` and `main`. `arguments` returns a list of parameters for the `main` function. The default parameters for `main` are `node`, `region` and `color`. `color` is the palette index starting from `0` (the selected color in the palette panel in `voxedit` or the specified color index in `voxconvert` as given by `--scriptcolor`). `description` returns a brief description of what the script is doing.
+A generator script defines `main(node, region, color, ...)`. The optional
+`arguments()` function declares extra parameters in the order passed to `main`.
+The optional `description()` function returns a short description for the UI.
+Keep scene edits in `main`. The editor can load the script separately to read
+its metadata without a live scene.
 
-So the first few parameters are the same for each script call. And the script defines any additional parameter for the `main` function by returing values in the `arguments` function.
+The selected palette index `color` starts at 0. VoxEdit uses the selected
+color in the palette panel. VoxConvert uses `--scriptcolor`.
 
 ## Examples
 
@@ -65,7 +70,8 @@ function description()
 end
 
 function main(node, region, color, n)
-	[...]
+	local p = region:mins()
+	node:volume():setVoxel(p.x, p.y + n, p.z, color)
 end
 ```
 
@@ -96,10 +102,9 @@ for an example and lifecycle requirements.
 
 ```lua
 function main(node, region, color)
-	-- find match (palette index) for red in the current palette (RGB value)
-	-- this value can be used in e.g. volume:setVoxel(x, y, z, match)
 	local match = node:palette():match(255, 0, 0)
-	[...]
+	local p = region:mins()
+	node:volume():setVoxel(p.x, p.y, p.z, match)
 end
 ```
 
@@ -152,9 +157,9 @@ The detailed documentation for each API is auto-generated and can be found in th
 | [g_import](lua/import.md) | Import images, palettes, and scenes |
 | [g_io](lua/io.md) | File I/O operations |
 | [g_log](lua/log.md) | Logging functions |
-| [g_lsystem](lua/lsystem.md) | Logging functions |
+| [g_lsystem](lua/lsystem.md) | Generate voxels with L-systems |
 | [g_noise](lua/noise.md) | Noise generation functions |
-| [g_normalpalette](lua/normalpalette.md) | Create and manipulate palettes |
+| [g_normalpalette](lua/normalpalette.md) | Create and manipulate normal palettes |
 | [g_palette](lua/palette.md) | Create and manipulate palettes |
 | [g_quat](lua/quat.md) | Quaternion creation |
 | [g_region](lua/region.md) | Create and work with regions |
@@ -180,31 +185,26 @@ The detailed documentation for each API is auto-generated and can be found in th
 | [Stream](lua/stream.md) | Data stream for reading/writing |
 | [Volume](lua/volume.md) | Voxel volume data |
 
-### Quick Access Examples
+### Calling conventions
+
+Use a dot for global functions such as `g_scenegraph.get(id)` and a colon for
+methods such as `node:volume()`. Lua lists start at 1. Palette indices and
+keyframe indices start at 0. A voxel color of -1 means air.
+
+### Generator example
 
 ```lua
--- Access the scene graph
-local node = g_scenegraph.get()
-
--- Create a new region
-local myregion = g_region.new(0, 0, 0, 10, 10, 10)
-
--- Create a new palette
-local pal = g_palette.new()
-pal:load("built-in:minecraft")
-
--- Generate noise
-local value = g_noise.noise3(g_vec3.new(x, y, z))
--- Options follow the vector or the complete list of coordinates.
-local detail = g_noise.fBm3(x, y, z, 3, 1.5, 0.25)
-
--- Create shapes
-g_shape.cube(pos, width, height, depth, color)
-
--- HTTP requests
-local stream = g_http.get("https://example.com/file.vox")
-g_import.scene("model.vox", stream)
+function main(node, region, color)
+	local p = region:mins()
+	local detail = g_noise.fBm3(p.x, p.y, p.z, 3, 1.5, 0.25)
+	local size = detail > 0 and 2 or 1
+	g_shape.cube(node:volume(), p, size, size, size, color)
+end
 ```
+
+The noise options follow either one vector or all three coordinates.
+For example, `g_noise.fBm3(g_vec3.new(x, y, z), 3, 1.5, 0.25)` uses the
+same options as the scalar call above.
 
 ## Other useful information
 
