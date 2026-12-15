@@ -689,7 +689,7 @@ Set a custom property on the node.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if property was set successfully. |
+| `boolean` | True if the property changed. |
 
 ### setVisible
 

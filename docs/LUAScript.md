@@ -191,12 +191,7 @@ Use a dot for global functions such as `g_scenegraph.get(id)` and a colon for
 methods such as `node:volume()`. Lua lists start at 1. Palette indices and
 keyframe indices start at 0. A voxel color of -1 means air.
 
-### Finding nodes
-
-Use numeric IDs to traverse a scene. `node:parentId()` and `node:childIds()`
-replace `parent()` and `children()`. A reference has a `referenceId()` pointing to
-its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
-Missing nodes, properties, exact keyframes and model resources return `nil`.
+### Editing values
 
 Both `node:addKeyFrame(frame, "Linear")` and `key:setInterpolation("Linear")`
 use interpolation names. Omit the mode when adding a keyframe to use `Linear`.
@@ -204,7 +199,17 @@ use interpolation names. Omit the mode when adding a keyframe to use `Linear`.
 `setVoxel`, `setNormal` and `setSelected` on volumes return `true` only when a
 voxel changes. Repeated writes and out-of-bounds writes return `false`.
 
-`palette:setColor` also returns `true` only when the palette changes.
+`palette:setColor` and `node:setProperty` follow the same rule. Property keys
+must be nonempty. Keys and values must contain fewer than 65535 bytes and
+no embedded zeros. Scene scripts can set properties on models and model
+references. Generators can edit properties on all nodes and remove them.
+
+### Finding nodes
+
+Use numeric IDs to traverse a scene. `node:parentId()` and `node:childIds()`
+replace `parent()` and `children()`. A reference has a `referenceId()` pointing to
+its model. Use `uuid()` and `referenceUUID()` for persistent identifiers.
+Missing nodes, properties, exact keyframes and model resources return `nil`.
 
 In both environments, `g_scenegraph.nodeIds()` lists scene nodes except the
 root and embedded data. Use `g_scenegraph.modelIds()` for editable models and

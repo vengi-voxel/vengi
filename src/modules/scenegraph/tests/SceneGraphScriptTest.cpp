@@ -817,6 +817,7 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 			local child = g_scenegraph.new("child", "Point", true, node:id())
 			assert(g_scenegraph.getByName("child"):id() == child:id())
 			node:setProperty("sandboxed", blocked and "true" or "false")
+			assert(not node:setProperty("sandboxed", node:property("sandboxed")))
 		end
 	)";
 	ASSERT_TRUE(sceneGraph.setScript(script));

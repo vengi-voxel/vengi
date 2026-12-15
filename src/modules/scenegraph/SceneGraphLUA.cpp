@@ -2699,26 +2699,16 @@ static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	const char *key = luaL_checkstring(s, 2);
-	if (key == nullptr) {
-		return clua_error(s, "Key is nil");
-	}
-	const char *value = luaL_checkstring(s, 3);
-	if (value == nullptr) {
-		return clua_error(s, "Value is nil");
-	}
-	const bool ret = node->node->setProperty(key, value);
-	lua_pushboolean(s, ret ? 1 : 0);
-	return 1;
+static const char *checkedPropertyKey(lua_State *s) {
+	size_t length;
+	const char *key = luaL_checklstring(s, 2, &length);
+	luaL_argcheck(s, length > 0 && length < UINT16_MAX && core::string::len(key) == length, 2, "invalid property key");
+	return key;
 }
 
 static int luaVoxel_scenegraphnode_removeproperty(lua_State *s) {
 	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
-	size_t length;
-	const char *key = luaL_checklstring(s, 2, &length);
-	luaL_argcheck(s, length > 0 && length < UINT16_MAX && core::string::len(key) == length, 2, "invalid property key");
+	const char *key = checkedPropertyKey(s);
 	const bool removed = node.removeProperty(key);
 	if (removed) {
 		bindingGraph(s).markDirty();
@@ -4913,7 +4903,7 @@ static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 			{"name": "value", "type": "string", "description": "The property value."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if property was set successfully."}
+			{"type": "boolean", "description": "True if the property changed."}
 		]})";
 	lua_pushstring(s, json);
 	return 1;
@@ -5822,7 +5812,7 @@ int nodePalette(lua_State *s) {
 
 int nodeProperty(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
-	const core::String key = luaL_checkstring(s, 2);
+	const core::String key = checkedPropertyKey(s);
 	if (!node.properties().hasKey(key)) {
 		lua_pushnil(s);
 		return 1;
@@ -5850,13 +5840,12 @@ bool setNodePropertyValue(lua_State *s, SceneGraphNode &node, const core::String
 }
 
 int setNodeProperty(lua_State *s) {
-	SceneGraphNode &node = getModelNode(s);
-	size_t keySize, valueSize;
-	const char *key = luaL_checklstring(s, 2, &keySize);
+	SceneGraphNode &node = activeSceneScript(s) ? getModelNode(s) : getNode(s);
+	const char *key = checkedPropertyKey(s);
+	size_t valueSize;
 	const char *value = luaL_checklstring(s, 3, &valueSize);
-	luaL_argcheck(s, keySize > 0 && keySize < UINT16_MAX, 2, "invalid property key length");
-	luaL_argcheck(s, valueSize < UINT16_MAX, 3, "invalid property value length");
-	lua_pushboolean(s, setNodePropertyValue(s, node, core::String(key, keySize), core::String(value, valueSize)));
+	luaL_argcheck(s, valueSize < UINT16_MAX && core::string::len(value) == valueSize, 3, "invalid property value");
+	lua_pushboolean(s, setNodePropertyValue(s, node, key, value));
 	return 1;
 }
 
@@ -7122,7 +7111,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
 		{"removeProperty", luaVoxel_scenegraphnode_removeproperty, luaVoxel_scenegraphnode_removeproperty_jsonhelp},
-		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
+		{"setProperty", setNodeProperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},
 		{"keyFrameForFrame", luaVoxel_scenegraphnode_keyframeforframe,
 		 luaVoxel_scenegraphnode_keyframeforframe_jsonhelp},
