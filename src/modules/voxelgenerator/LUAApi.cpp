@@ -98,7 +98,7 @@ static const char *luaVoxel_metavoxelfont() {
 }
 
 static voxelfont::VoxelFont* luaVoxel_toVoxelFont(lua_State* s, int n) {
-	return *(voxelfont::VoxelFont**)clua_getudata<voxelfont::VoxelFont*>(s, n, luaVoxel_metavoxelfont());
+	return luaVoxel_checkedPointer<voxelfont::VoxelFont>(s, n, luaVoxel_metavoxelfont());
 }
 
 static int luaVoxel_pushvoxelfont(lua_State* s, voxelfont::VoxelFont* font) {
@@ -1076,7 +1076,10 @@ static int luaVoxel_voxelfont_new(lua_State *s) {
 }
 
 static int luaVoxel_voxelfont_gc(lua_State *s) {
-	voxelfont::VoxelFont *font = luaVoxel_toVoxelFont(s, 1);
+	voxelfont::VoxelFont *font = luaVoxel_release<voxelfont::VoxelFont>(s, luaVoxel_metavoxelfont());
+	if (!font) {
+		return 0;
+	}
 	font->shutdown();
 	delete font;
 	return 0;

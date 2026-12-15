@@ -156,6 +156,22 @@ TEST_F(LUAApiTest, testVisitorError) {
 	)");
 }
 
+TEST_F(LUAApiTest, testOwnedUserdata) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			local p = g_palette.new()
+			assert(p.__gc == nil and node.__gc == nil and region.__gc == nil)
+			local gc = getmetatable(p).__gc
+			assert(not pcall(gc, node:palette()))
+			gc(p)
+			gc(p)
+			assert(not pcall(p.size, p))
+			assert(node:palette():size() > 0)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());

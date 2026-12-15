@@ -33,6 +33,21 @@ class SceneGraphNode;
 
 using LuaDirtyRegions = core::DynamicMap<int, voxel::Region>;
 
+template<class T>
+T *luaVoxel_checkedPointer(lua_State *s, int n, const char *meta) {
+	T *value = *clua_getudata<T **>(s, n, meta);
+	luaL_argcheck(s, value != nullptr, n, "userdata has been released");
+	return value;
+}
+
+template<class T>
+T *luaVoxel_release(lua_State *s, const char *meta) {
+	T **slot = clua_getudata<T **>(s, 1, meta);
+	T *value = *slot;
+	*slot = nullptr;
+	return value;
+}
+
 struct LuaSceneGraphNode {
 	SceneGraphNode *node;
 	LuaSceneGraphNode(SceneGraphNode *_node) : node(_node) {

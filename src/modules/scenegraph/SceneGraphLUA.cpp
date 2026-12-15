@@ -211,11 +211,8 @@ bool luaVoxel_isregion(lua_State *s, int n) {
 }
 
 voxel::Region *luaVoxel_toregion(lua_State *s, int n) {
-	voxel::Region **region = (voxel::Region **)luaL_testudata(s, n, luaVoxel_metaregion_gc());
-	if (region != nullptr) {
-		return *region;
-	}
-	return *(voxel::Region **)clua_getudata<voxel::Region *>(s, n, luaVoxel_metaregion());
+	const char *meta = luaL_testudata(s, n, luaVoxel_metaregion_gc()) ? luaVoxel_metaregion_gc() : luaVoxel_metaregion();
+	return luaVoxel_checkedPointer<voxel::Region>(s, n, meta);
 }
 
 int luaVoxel_pushregion(lua_State *s, const voxel::Region &region) {
@@ -223,7 +220,7 @@ int luaVoxel_pushregion(lua_State *s, const voxel::Region &region) {
 }
 
 LuaSceneGraphNode *luaVoxel_toscenegraphnode(lua_State *s, int n) {
-	return *(LuaSceneGraphNode **)clua_getudata<LuaSceneGraphNode *>(s, n, luaVoxel_metascenegraphnode());
+	return luaVoxel_checkedPointer<LuaSceneGraphNode>(s, n, luaVoxel_metascenegraphnode());
 }
 
 int luaVoxel_pushscenegraphnode(lua_State *s, scenegraph::SceneGraphNode &node) {
@@ -237,11 +234,8 @@ bool luaVoxel_ispalette(lua_State *s, int n) {
 }
 
 palette::Palette *luaVoxel_toPalette(lua_State *s, int n) {
-	palette::Palette **palette = (palette::Palette **)luaL_testudata(s, n, luaVoxel_metapalette_gc());
-	if (palette != nullptr) {
-		return *palette;
-	}
-	return *(palette::Palette **)clua_getudata<palette::Palette *>(s, n, luaVoxel_metapalette());
+	const char *meta = luaL_testudata(s, n, luaVoxel_metapalette_gc()) ? luaVoxel_metapalette_gc() : luaVoxel_metapalette();
+	return luaVoxel_checkedPointer<palette::Palette>(s, n, meta);
 }
 
 int luaVoxel_pushpalette(lua_State *s, palette::Palette &palette) {
@@ -256,11 +250,8 @@ int luaVoxel_pushpalette(lua_State *s, palette::Palette *palette) {
 }
 
 palette::NormalPalette *luaVoxel_toNormalPalette(lua_State *s, int n) {
-	palette::NormalPalette **pal = (palette::NormalPalette **)luaL_testudata(s, n, luaVoxel_metanormalpalette_gc());
-	if (pal != nullptr) {
-		return *pal;
-	}
-	return *(palette::NormalPalette **)clua_getudata<palette::NormalPalette *>(s, n, luaVoxel_metanormalpalette());
+	const char *meta = luaL_testudata(s, n, luaVoxel_metanormalpalette_gc()) ? luaVoxel_metanormalpalette_gc() : luaVoxel_metanormalpalette();
+	return luaVoxel_checkedPointer<palette::NormalPalette>(s, n, meta);
 }
 
 int luaVoxel_pushnormalpalette(lua_State *s, palette::NormalPalette &palette) {
@@ -286,7 +277,7 @@ int luaVoxel_pushkeyframe(lua_State *s, scenegraph::SceneGraphNode &node, sceneg
 }
 
 LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n) {
-	LuaKeyFrame *key = *clua_getudata<LuaKeyFrame **>(s, n, luaVoxel_metakeyframe());
+	LuaKeyFrame *key = luaVoxel_checkedPointer<LuaKeyFrame>(s, n, luaVoxel_metakeyframe());
 	luaL_argcheck(s, key->animation == luaVoxel_scenegraph(s)->activeAnimation() &&
 						key->node->hasKeyFrameForFrame(key->frame, &key->keyFrameIdx),
 				  n, "keyframe no longer belongs to the active track");
@@ -295,7 +286,7 @@ LuaKeyFrame *luaVoxel_tokeyframe(lua_State *s, int n) {
 
 LuaRawVolumeWrapper *luaVoxel_tovolumewrapper(lua_State *s, int n) {
 	LuaRawVolumeWrapper *wrapper =
-		*(LuaRawVolumeWrapper **)clua_getudata<LuaRawVolumeWrapper *>(s, n, luaVoxel_metavolumewrapper());
+		luaVoxel_checkedPointer<LuaRawVolumeWrapper>(s, n, luaVoxel_metavolumewrapper());
 	wrapper->update();
 	return wrapper;
 }
@@ -1138,7 +1129,10 @@ static int luaVoxel_volumewrapper_renderIsometricImage(lua_State *s) {
 }
 
 static int luaVoxel_volumewrapper_gc(lua_State *s) {
-	LuaRawVolumeWrapper *volume = luaVoxel_tovolumewrapper(s, 1);
+	LuaRawVolumeWrapper *volume = luaVoxel_release<LuaRawVolumeWrapper>(s, luaVoxel_metavolumewrapper());
+	if (!volume) {
+		return 0;
+	}
 	if (volume->dirtyRegion().isValid()) {
 		LuaDirtyRegions *dirtyRegions = luaVoxel_globalData<LuaDirtyRegions>(s, luaVoxel_globaldirtyregions());
 		if (dirtyRegions != nullptr) {
@@ -1158,7 +1152,7 @@ static int luaVoxel_volumewrapper_gc(lua_State *s) {
 }
 
 voxel::SparseVolume *luaVoxel_tosparsevolume(lua_State *s, int n) {
-	return *(voxel::SparseVolume **)clua_getudata<voxel::SparseVolume *>(s, n, luaVoxel_metasparsevolume());
+	return luaVoxel_checkedPointer<voxel::SparseVolume>(s, n, luaVoxel_metasparsevolume());
 }
 
 int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol) {
@@ -1201,8 +1195,7 @@ static int luaVoxel_sparsevolume_new_jsonhelp(lua_State *s) {
 }
 
 static int luaVoxel_sparsevolume_gc(lua_State *s) {
-	voxel::SparseVolume *vol = luaVoxel_tosparsevolume(s, 1);
-	delete vol;
+	delete luaVoxel_release<voxel::SparseVolume>(s, luaVoxel_metasparsevolume());
 	return 0;
 }
 
@@ -1395,8 +1388,7 @@ static int luaVoxel_palette_eq(lua_State *s) {
 }
 
 static int luaVoxel_palette_gc(lua_State *s) {
-	palette::Palette *palette = luaVoxel_toPalette(s, 1);
-	delete palette;
+	delete luaVoxel_release<palette::Palette>(s, luaVoxel_metapalette_gc());
 	return 0;
 }
 
@@ -1798,8 +1790,7 @@ static int luaVoxel_normalpalette_eq(lua_State *s) {
 }
 
 static int luaVoxel_normalpalette_gc(lua_State *s) {
-	palette::NormalPalette *pal = luaVoxel_toNormalPalette(s, 1);
-	delete pal;
+	delete luaVoxel_release<palette::NormalPalette>(s, luaVoxel_metanormalpalette_gc());
 	return 0;
 }
 
@@ -2009,8 +2000,7 @@ static int luaVoxel_region_eq(lua_State *s) {
 }
 
 static int luaVoxel_region_gc(lua_State *s) {
-	voxel::Region *region = luaVoxel_toregion(s, 1);
-	delete region;
+	delete luaVoxel_release<voxel::Region>(s, luaVoxel_metaregion_gc());
 	return 0;
 }
 
@@ -2564,7 +2554,7 @@ static int luaVoxel_keyframe_setworldtranslation(lua_State *s) {
 }
 
 static int luaVoxel_keyframe_gc(lua_State *s) {
-	delete *clua_getudata<LuaKeyFrame **>(s, 1, luaVoxel_metakeyframe());
+	delete luaVoxel_release<LuaKeyFrame>(s, luaVoxel_metakeyframe());
 	return 0;
 }
 
@@ -2805,8 +2795,7 @@ static int luaVoxel_scenegraphnode_tostring(lua_State *s) {
 }
 
 static int luaVoxel_scenegraphnode_gc(lua_State *s) {
-	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	delete node;
+	delete luaVoxel_release<LuaSceneGraphNode>(s, luaVoxel_metascenegraphnode());
 	return 0;
 }
 

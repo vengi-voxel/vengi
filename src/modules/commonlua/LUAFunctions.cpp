@@ -112,20 +112,22 @@ static core::String clua_jsonhelpname(const char *name) {
 	return core::String::format("%s_jsonhelp", name);
 }
 
+static void registerMethods(lua_State *s, const clua_Reg *funcs) {
+	// Keep metamethods such as __gc out of the public method table.
+	for (const clua_Reg *f = funcs; f->name != nullptr; ++f) {
+		lua_pushcfunction(s, f->func);
+		lua_setfield(s, f->name[0] == '_' && f->name[1] == '_' ? -3 : -2, f->name);
+	}
+}
+
 bool clua_registerfuncs(lua_State *s, const clua_Reg *funcs, const char *name) {
 	if (luaL_newmetatable(s, name) == 0) {
 		Log::warn("Metatable %s already exists", name);
 		return false;
 	}
 
-	// Register the functions
-	for (const clua_Reg *f = funcs; f->name != nullptr; ++f) {
-		lua_pushcfunction(s, f->func);
-		lua_setfield(s, -2, f->name);
-	}
-
-	// assign the metatable to __index
-	lua_pushvalue(s, -1);
+	lua_newtable(s);
+	registerMethods(s, funcs);
 	lua_setfield(s, -2, "__index");
 	lua_pop(s, 1);
 
@@ -150,11 +152,9 @@ bool clua_addfuncs(lua_State *s, const clua_Reg *funcs, const char *name) {
 		Log::warn("Metatable %s does not exist", name);
 		return false;
 	}
-	for (const clua_Reg *f = funcs; f->name != nullptr; ++f) {
-		lua_pushcfunction(s, f->func);
-		lua_setfield(s, -2, f->name);
-	}
-	lua_pop(s, 1);
+	lua_getfield(s, -1, "__index");
+	registerMethods(s, funcs);
+	lua_pop(s, 2);
 
 	const core::String jsonHelpMetaName = clua_jsonhelpname(name);
 	if (luaL_getmetatable(s, jsonHelpMetaName.c_str()) == 0) {
@@ -234,7 +234,7 @@ lua_CFunction clua_getjsonhelp(lua_State* s, const char *name, const char *metho
 	return func;
 }
 
-bool clua_writejsonmethods(lua_State *s, const char *metaName, io::WriteStream &stream, bool &firstMethod) {
+static bool writeMethods(lua_State *s, const char *metaName, io::WriteStream &stream, bool &firstMethod) {
 	lua_pushnil(s);
 	while (lua_next(s, -2) != 0) {
 		if (lua_type(s, -2) == LUA_TSTRING && lua_isfunction(s, -1)) {
@@ -271,6 +271,17 @@ bool clua_writejsonmethods(lua_State *s, const char *metaName, io::WriteStream &
 		lua_pop(s, 1);
 	}
 	return true;
+}
+
+bool clua_writejsonmethods(lua_State *s, const char *metaName, io::WriteStream &stream, bool &firstMethod) {
+	lua_getfield(s, -1, "__index");
+	if (!lua_istable(s, -1)) {
+		lua_pop(s, 1);
+		return writeMethods(s, metaName, stream, firstMethod);
+	}
+	const bool result = writeMethods(s, metaName, stream, firstMethod);
+	lua_pop(s, 1);
+	return result;
 }
 
 static core::String clua_stackdump(lua_State *L) {
