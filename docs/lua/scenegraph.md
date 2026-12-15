@@ -21,7 +21,7 @@ Global: `g_scenegraph`
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
 | `module(name)` | Load a uniquely named embedded Lua module. |
-| `new(name, region, visible, type, parentId)` | Create a model from a region or another node type by name. |
+| `new(name, regionOrVisible, visibleOrType, parentId)` | Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference. |
 | `nodeIds(includeReferences)` | List model IDs with an optional reference filter. With no argument, SceneScripts list models and generator scripts also list references, points, groups, cameras and emitters. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `setAnimation(name)` | Set the active animation. |
@@ -253,17 +253,16 @@ Load a uniquely named embedded Lua module.
 
 ### new
 
-Create a model from a region or another node type by name.
+Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `name` | `string` | The node name. |
-| `region` | [`region`](region.md) | The region for model nodes. |
-| `visible` | `boolean` | Whether the node is visible (optional, default true). |
-| `type` | `string` | Node type for non-model nodes. The second argument is visibility in that case. |
-| `parentId` | `integer` | Optional parent node ID (defaults to the active node). |
+| `regionOrVisible` | `region or boolean` | Model bounds or visibility for other node types (default true). |
+| `visibleOrType` | `boolean or string` | Model visibility (default true) or a non-model type name (default Group). |
+| `parentId` | `integer` | Optional parent ID. Defaults to the script node in generators or the active node in SceneScript. |
 
 **Returns:**
 

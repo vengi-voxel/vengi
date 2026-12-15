@@ -2107,8 +2107,7 @@ static int luaVoxel_scenegraph_new_node(lua_State *s) {
 			return clua_error(s, "Unknown node type %s", nodeTypeStr);
 		}
 		if (type == scenegraph::SceneGraphNodeType::ModelReference) {
-			// TODO: not implemented yet a reference node id is missing
-			return clua_error(s, "Can't create this type of node");
+			return clua_error(s, "Model references require a source model and a generator script");
 		}
 	}
 	prepareSceneScriptNodeCreation(s, parentId, region);
@@ -4441,13 +4440,12 @@ static int luaVoxel_scenegraph_identifybodypartskipmessage_jsonhelp(lua_State *s
 static int luaVoxel_scenegraph_new_node_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "new",
-		"summary": "Create a model from a region or another node type by name.",
+		"summary": "Use `new(name, region, visible, parentId)` or `new(name, visible, type, parentId)`. In generators, use `model:createReference(parentId)` for a model reference.",
 		"parameters": [
 			{"name": "name", "type": "string", "description": "The node name."},
-			{"name": "region", "type": "region", "description": "The region for model nodes."},
-			{"name": "visible", "type": "boolean", "description": "Whether the node is visible (optional, default true)."},
-			{"name": "type", "type": "string", "description": "Node type for non-model nodes. The second argument is visibility in that case."},
-			{"name": "parentId", "type": "integer", "description": "Optional parent node ID (defaults to the active node)."}
+			{"name": "regionOrVisible", "type": "region or boolean", "description": "Model bounds or visibility for other node types (default true)."},
+			{"name": "visibleOrType", "type": "boolean or string", "description": "Model visibility (default true) or a non-model type name (default Group)."},
+			{"name": "parentId", "type": "integer", "description": "Optional parent ID. Defaults to the script node in generators or the active node in SceneScript."}
 		],
 		"returns": [
 			{"type": "node", "description": "The newly created node."}

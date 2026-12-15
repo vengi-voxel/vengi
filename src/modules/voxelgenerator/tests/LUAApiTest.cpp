@@ -2152,7 +2152,8 @@ TEST_F(LUAApiTest, testCreateNodeWithExplicitParent) {
 	scenegraph::SceneGraph sceneGraph;
 	run(sceneGraph, R"(
 		function main(node)
-			local root = g_scenegraph.new("Lua group", true, "Group", 0)
+			local root = g_scenegraph.new("Lua group", false, "Group", node:id())
+			assert(root:parent() == node:uuid() and not root:isVisible())
 			local child = g_scenegraph.new("Lua child", g_region.new(0, 0, 0, 1, 1, 1), true, root:id())
 			assert(child:parent() == root:uuid())
 			local ok = pcall(g_scenegraph.new, "Invalid child", true, "Group", -999)
