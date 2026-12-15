@@ -2360,9 +2360,10 @@ static int luaVoxel_scenegraphnode_removekeyframe(lua_State *s) {
 
 static int luaVoxel_scenegraphnode_addframe(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
-	const int frameIdx = (int)luaL_checkinteger(s, 2);
-	scenegraph::InterpolationType interpolation =
-		(scenegraph::InterpolationType)luaL_optinteger(s, 3, (int)scenegraph::InterpolationType::Linear);
+	const int frameIdx = checkedInt(s, 2, 0, INT_MAX);
+	const InterpolationType interpolation = lua_isnoneornil(s, 3)
+		? InterpolationType::Linear
+		: (InterpolationType)checkedInt(s, 3, 0, (int)InterpolationType::Max - 1);
 	scenegraph::KeyFrameIndex existingIndex = InvalidKeyFrame;
 	if (node->node->hasKeyFrameForFrame(frameIdx, &existingIndex)) {
 		return clua_error(s, "Keyframe for frame %d already exists (%d)", frameIdx, (int)existingIndex);
@@ -2375,9 +2376,11 @@ static int luaVoxel_scenegraphnode_addframe(lua_State *s) {
 	sceneGraph->markKeyFramesDirty(node->node->id());
 	scenegraph::SceneGraphKeyFrame &kf = node->node->keyFrame(newKeyFrameIdx);
 	kf.interpolation = interpolation;
-	const scenegraph::SceneGraphKeyFrame &prevKf = node->node->keyFrame(newKeyFrameIdx - 1);
-	kf.transform() = prevKf.transform();
-	kf.longRotation = prevKf.longRotation;
+	if (newKeyFrameIdx > 0) {
+		const SceneGraphKeyFrame &prevKf = node->node->keyFrame(newKeyFrameIdx - 1);
+		kf.transform() = prevKf.transform();
+		kf.longRotation = prevKf.longRotation;
+	}
 	luaVoxel_pushkeyframe(s, *node->node, newKeyFrameIdx);
 	return 1;
 }

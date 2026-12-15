@@ -102,6 +102,21 @@ TEST_F(LUAApiTest, testRemoveSparseKeyFrame) {
 	)");
 }
 
+TEST_F(LUAApiTest, testInsertFirstKeyFrame) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node, region, color)
+			assert(not pcall(node.addKeyFrame, node, -1))
+			assert(not pcall(node.addKeyFrame, node, 10, 999))
+			assert(node:numKeyFrames() == 1)
+			node:addKeyFrame(10)
+			node:removeKeyFrame(0)
+			assert(node:addKeyFrame(0):index() == 0)
+			assert(node:keyFrame(1):frame() == 10)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
