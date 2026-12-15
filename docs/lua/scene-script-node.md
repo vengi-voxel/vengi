@@ -17,6 +17,7 @@
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
+| `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
@@ -186,6 +187,16 @@ Read the simulated body state in world space.
 | `number` | Y velocity. |
 | `number` | Z velocity. |
 | `boolean` | Whether the body is grounded. |
+
+### playSound
+
+Request one-shot playback of an audio data node using its volume and pitch.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the request was queued by a running scene script. |
 
 ### property
 

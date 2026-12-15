@@ -1650,6 +1650,11 @@ const SceneScriptChanges &SceneGraph::scriptChanges() const {
 	return _scriptRuntime->changes();
 }
 
+const SceneScriptEvents &SceneGraph::scriptEvents() const {
+	static const SceneScriptEvents empty;
+	return _scriptRuntime ? _scriptRuntime->events() : empty;
+}
+
 bool SceneGraph::tick(double deltaSeconds, double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input) {
 	invalidateScriptApproval();
 	if (_approvedScript && _scriptRuntime == nullptr) {

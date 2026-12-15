@@ -116,6 +116,7 @@ namespace voxedit {
 
 namespace {
 constexpr double ParticlePreviewDuration = 10.0;
+constexpr size_t MaxSceneScriptSounds = 8;
 }
 
 struct LSystemRuntime {
@@ -3620,6 +3621,7 @@ bool SceneManager::replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool d
 	beforeSceneMutation();
 	core_trace_scoped(LoadSceneGraph);
 	stopAudioPreview();
+	stopSceneScriptSounds();
 
 	if (disconnect && client().isConnected() && !server().isRunning()) {
 		disconnectFromServer();
@@ -3880,6 +3882,7 @@ bool SceneManager::newScene(bool force, const core::String &name, voxel::RawVolu
 		return false;
 	}
 	beforeSceneMutation();
+	stopSceneScriptSounds();
 	_sceneGraph.clear();
 	_sceneRenderer->clear();
 
@@ -6768,10 +6771,19 @@ bool SceneManager::update(double nowSeconds, const scenegraph::SceneScriptInput 
 	} else if (state == voxelgenerator::ScriptState::Finished) {
 		finishScript();
 	}
+	updateSceneScriptSounds();
 	if ((_sceneGraph.simulationEnabled() || _sceneGraph.scriptEnabled()) && canRunSceneScript() && !isLocked() &&
 		state != voxelgenerator::ScriptState::Running &&
 		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
 		_sceneGraph.tick(deltaSeconds(), nowSeconds, currentFrame(), loadedNewScene ? nullptr : input);
+		for (const scenegraph::SceneScriptEvent &event : _sceneGraph.scriptEvents()) {
+			if (event.type == scenegraph::SceneScriptEvent::Type::PlaySound &&
+				_sceneScriptSounds.size() < MaxSceneScriptSounds && _sceneGraph.hasNode(event.nodeId)) {
+				if (sound::SoundHandle handle = playNodeSound(_sceneGraph.node(event.nodeId), false)) {
+					_sceneScriptSounds.push_back(handle);
+				}
+			}
+		}
 		if (_sceneGraph.dirty()) {
 			markDirty();
 			_sceneGraph.markClean();
@@ -6916,6 +6928,7 @@ void SceneManager::shutdown() {
 	_server.shutdown();
 	_client.shutdown();
 	stopAudioPreview();
+	stopSceneScriptSounds();
 	_soundManager->freeSound(_chatSound);
 	_chatSound = nullptr;
 	_soundManager->shutdown();
@@ -9351,14 +9364,42 @@ bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
 		return false;
 	}
 	stopAudioPreview();
-	const auto &blob = node->blobData();
-	_audioPreview = _soundManager->loadSound(blob->data(), blob->size(), true);
-	if (_soundManager->playSound(_audioPreview, node->audioVolume(), node->audioPitch(), node->audioLoop())) {
+	_audioPreview = playNodeSound(*node, node->audioLoop());
+	if (_audioPreview) {
 		_audioPreviewNode = nodeUUID;
 		return true;
 	}
-	stopAudioPreview();
 	return false;
+}
+
+sound::SoundHandle SceneManager::playNodeSound(const scenegraph::SceneGraphNode &node, bool loop) {
+	const scenegraph::SceneGraphNodeBlobData &blob = node.blobData();
+	if (!blob) {
+		return nullptr;
+	}
+	sound::SoundHandle handle = _soundManager->loadSound(blob->data(), blob->size(), true);
+	if (_soundManager->playSound(handle, node.audioVolume(), node.audioPitch(), loop)) {
+		return handle;
+	}
+	_soundManager->freeSound(handle);
+	return nullptr;
+}
+
+void SceneManager::updateSceneScriptSounds() {
+	for (size_t i = _sceneScriptSounds.size(); i > 0; --i) {
+		sound::SoundHandle handle = _sceneScriptSounds[i - 1];
+		if (!_soundManager->isSoundPlaying(handle)) {
+			_soundManager->freeSound(handle);
+			_sceneScriptSounds.erase(i - 1);
+		}
+	}
+}
+
+void SceneManager::stopSceneScriptSounds() {
+	for (sound::SoundHandle handle : _sceneScriptSounds) {
+		_soundManager->freeSound(handle);
+	}
+	_sceneScriptSounds.clear();
 }
 
 void SceneManager::stopAudioPreview() {

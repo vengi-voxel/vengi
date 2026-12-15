@@ -39,6 +39,7 @@
 | `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `pivot()` | Get the normalized pivot point of the node. |
+| `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
 | `region()` | Get the region of the model node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
@@ -463,6 +464,16 @@ Get the normalized pivot point of the node.
 | Type | Description |
 | ---- | ----------- |
 | [`vec3`](vector.md) | The pivot point (normalized 0-1 range). |
+
+### playSound
+
+Request one-shot playback of an audio data node using its volume and pitch.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the request was queued by a running scene script. |
 
 ### property
 

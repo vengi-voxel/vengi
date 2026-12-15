@@ -106,6 +106,8 @@ public:
 	 * @param handle The sound handle obtained from @c loadSound
 	 */
 	bool playSound(SoundHandle handle, float volume = 1.0f, float pitch = 1.0f, bool loop = false);
+	/** Check whether a one-shot sound still has samples waiting for playback. */
+	bool isSoundPlaying(SoundHandle handle) const;
 	void stopSound(SoundHandle handle);
 };
 

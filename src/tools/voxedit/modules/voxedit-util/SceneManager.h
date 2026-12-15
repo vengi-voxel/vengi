@@ -173,6 +173,7 @@ protected:
 	sound::SoundHandle _chatSound = nullptr;
 	sound::SoundHandle _audioPreview = nullptr;
 	core::UUID _audioPreviewNode;
+	core::DynamicArray<sound::SoundHandle> _sceneScriptSounds;
 
 	/**
 	 * The @c video::Camera instance of the currently active @c Viewport
@@ -1046,6 +1047,9 @@ public:
 	void nodeRemoveUnusedColors(const core::UUID &nodeUUID, bool reindexPalette = false);
 	/** Resolve captured brush edits before a conflicting editor mutation. */
 	void beforeSceneMutation(bool keepParticlePreview = false);
+	sound::SoundHandle playNodeSound(const scenegraph::SceneGraphNode &node, bool loop);
+	void updateSceneScriptSounds();
+	void stopSceneScriptSounds();
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

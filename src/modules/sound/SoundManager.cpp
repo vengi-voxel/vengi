@@ -444,6 +444,11 @@ bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool
 	return queued && SDL_ResumeAudioStreamDevice(stream);
 }
 
+bool SoundManager::isSoundPlaying(SoundHandle handle) const {
+	const SoundData *data = (const SoundData *)handle;
+	return data && data->stream && SDL_GetAudioStreamQueued(data->stream) > 0;
+}
+
 void SoundManager::stopSound(SoundHandle handle) {
 	SoundData *data = (SoundData *)handle;
 	if (data && data->stream) {

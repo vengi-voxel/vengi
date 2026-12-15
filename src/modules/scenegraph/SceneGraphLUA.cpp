@@ -5461,6 +5461,7 @@ constexpr int MaxInstructions = 1000000;
 constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
 constexpr int64_t MaxEditVoxels = 1024 * 1024;
 constexpr size_t MaxChangedNodes = 32;
+constexpr size_t MaxEvents = 32;
 constexpr size_t MaxQueryWork = 65536;
 constexpr double CoordinateLimit = 1 << 20;
 constexpr const char *SceneModulesRegistryKey = "vengi.sceneModules";
@@ -5485,14 +5486,17 @@ struct ScriptContext {
 	lua_State *state;
 	SceneGraph &graph;
 	SceneScriptChanges &changes;
+	SceneScriptEvents &events;
 	const SceneScriptInput *input;
 	const FrameIndex frame;
 	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
 
 	ScriptContext(lua_State *luaState, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
-				  int64_t editedVoxels, FrameIndex frameIdx, const SceneScriptInput *keyboard)
-		: state(luaState), graph(sceneGraph), changes(nodeChanges), input(keyboard), frame(frameIdx), editVoxels(editedVoxels) {
+				  SceneScriptEvents &sceneEvents, int64_t editedVoxels, FrameIndex frameIdx,
+				  const SceneScriptInput *keyboard)
+		: state(luaState), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), input(keyboard),
+		  frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 	}
 
@@ -5893,6 +5897,28 @@ int nodeShow(lua_State *s) {
 
 int nodeIsVisible(lua_State *s) {
 	lua_pushboolean(s, getNode(s).visible());
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_playsound_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "playSound",
+		"summary": "Request one-shot playback of an audio data node using its volume and pitch.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "Whether the request was queued by a running scene script."}
+		]})");
+	return 1;
+}
+
+int nodePlaySound(lua_State *s) {
+	ScriptContext *ctx = activeSceneScript(s);
+	const SceneGraphNode &node = getNode(s);
+	const bool queued = ctx && ctx->events.size() < MaxEvents && node.audioDataFormat() && node.hasBlobData();
+	if (queued) {
+		ctx->events.push_back({SceneScriptEvent::Type::PlaySound, node.id()});
+	}
+	lua_pushboolean(s, queued);
 	return 1;
 }
 
@@ -6817,6 +6843,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"show", nodeShow, luaVoxel_scenegraphnode_show_jsonhelp},
 		{"isVisible", nodeIsVisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"setVisible", nodeSetVisible, luaVoxel_scenegraphnode_setvisible_jsonhelp},
+		{"playSound", nodePlaySound, luaVoxel_scenegraphnode_playsound_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},
 		{"property", nodeProperty, nodeProperty_jsonhelp},
 		{"childIds", nodeChildIds, nodeChildIds_jsonhelp},
@@ -6999,6 +7026,7 @@ void SceneGraphScript::reset() {
 
 void SceneGraphScript::beginUpdate() {
 	_changes.clear();
+	_events.clear();
 	_editVoxels = 0;
 }
 
@@ -7071,7 +7099,7 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
-	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _editVoxels, frameIdx, input);
+	ScriptContext ctx(_lua.state(), sceneGraph, _changes, _events, _editVoxels, frameIdx, input);
 	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
 	_editVoxels = ctx.editVoxels;
 	return success && _hasTick;

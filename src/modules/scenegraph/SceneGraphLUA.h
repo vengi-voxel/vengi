@@ -175,6 +175,7 @@ void resetLuaSceneModuleCache(lua_State *s);
 class SceneGraphScript {
 private:
 	SceneScriptChanges _changes;
+	SceneScriptEvents _events;
 	int64_t _editVoxels = 0;
 	lua::LUA _lua{false, lua::Libraries::None};
 	core::String _error;
@@ -201,6 +202,10 @@ public:
 
 	const SceneScriptChanges &changes() const {
 		return _changes;
+	}
+
+	const SceneScriptEvents &events() const {
+		return _events;
 	}
 };
 

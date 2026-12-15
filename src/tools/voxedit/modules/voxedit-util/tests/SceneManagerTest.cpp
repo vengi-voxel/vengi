@@ -4060,6 +4060,20 @@ TEST_F(SceneManagerTest, testNewPointBecomesActive) {
 	EXPECT_NEAR(world[3][2], 5.0f, 0.001f);
 }
 
+static bool hasSceneAudio(app::App &app, sound::SoundManager &sound) {
+	for (int i = 0; i < 100; ++i) {
+		app.wait(10);
+		uint8_t pcm[4096];
+		const int read = sound.readSceneCapture(pcm, sizeof(pcm));
+		for (int j = 0; j < read; ++j) {
+			if (pcm[j] != 0) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	const core::UUID model = _sceneMgr->activeNodeUUID();
 	EXPECT_FALSE(_sceneMgr->playAudioPreview(model));
@@ -4078,20 +4092,45 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	ASSERT_TRUE(sound.startSceneCapture());
 	ASSERT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_EQ(model, _sceneMgr->activeNodeUUID());
-	bool hasAudio = false;
-	for (int i = 0; i < 100 && !hasAudio; ++i) {
-		_testApp->wait(10);
-		uint8_t pcm[4096];
-		const int read = sound.readSceneCapture(pcm, sizeof(pcm));
-		for (int j = 0; j < read; ++j) {
-			hasAudio |= pcm[j] != 0;
-		}
-	}
-	EXPECT_TRUE(hasAudio);
+	EXPECT_TRUE(hasSceneAudio(*_testApp, sound));
 	sound.stopSceneCapture();
 	_sceneMgr->stopAudioPreview(uuid);
 	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_TRUE(_sceneMgr->nodeRemove(uuid, false));
+}
+
+TEST_F(SceneManagerTest, testSceneScriptPlaySound) {
+	const io::FilePtr wav = _testApp->filesystem()->open("chat-ping.wav");
+	const long length = wav->length();
+	ASSERT_GT(length, 0);
+	const core::SharedPtr<scenegraph::BlobData> blob = core::make_shared<scenegraph::BlobData>((size_t)length);
+	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
+
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Data);
+	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
+	node.setBlobData(blob);
+	node.setVisible(false);
+	const int id = _sceneMgr->moveNodeToSceneGraph(node, 0);
+	ASSERT_NE(InvalidNodeId, id);
+	const char *script = R"(
+		function init()
+			assert(not g_scenegraph.get(0):playSound())
+			assert(g_scenegraph.get(%d):playSound())
+		end
+	)";
+	ASSERT_TRUE(_sceneMgr->setSceneScript(core::String::format(script, id)));
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->clearDirty();
+	sound::SoundManager &sound = _sceneMgr->soundManager();
+	ASSERT_TRUE(sound.startSceneCapture());
+	_sceneMgr->update(0.016);
+	EXPECT_TRUE(_sceneMgr->sceneScriptError().empty()) << _sceneMgr->sceneScriptError().c_str();
+	EXPECT_TRUE(hasSceneAudio(*_testApp, sound));
+	EXPECT_FALSE(_sceneMgr->dirty());
+	EXPECT_FALSE(_sceneMgr->sceneGraph().node(id).visible());
+	_sceneMgr->update(0.032);
+	EXPECT_TRUE(_sceneMgr->sceneGraph().scriptEvents().empty());
+	sound.stopSceneCapture();
 }
 
 TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {

@@ -65,6 +65,13 @@ struct SceneScriptNodeChanges {
 };
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
 
+struct SceneScriptEvent {
+	enum class Type : uint8_t { PlaySound };
+	Type type;
+	int nodeId;
+};
+using SceneScriptEvents = core::DynamicArray<SceneScriptEvent>;
+
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
 	UpdateTransform = 1,
@@ -453,6 +460,7 @@ public:
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
 	const core::String &scriptError() const;
 	const SceneScriptChanges &scriptChanges() const;
+	const SceneScriptEvents &scriptEvents() const;
 	bool tick(double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0,
 			  const SceneScriptInput *input = nullptr);
 
