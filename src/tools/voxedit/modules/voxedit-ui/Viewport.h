@@ -203,6 +203,7 @@ public:
 	bool isHovered() const;
 	bool containsCanvas(const char *windowName, const math::Vec2f &position) const;
 	math::Vec2f canvasPosition(const math::Vec2f &position) const;
+	bool canvasRay(const math::Vec2f &position, math::Ray &ray) const;
 	void updateCanvasInput(const math::Vec2f &position);
 	bool isVisible() const;
 	void renderHud();

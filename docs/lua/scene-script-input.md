@@ -12,6 +12,7 @@ Global: `g_input`
 | `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
 | `mousePressed(button)` | Check for a mouse press in the scene viewport since the last simulation step. |
 | `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
+| `viewportRay()` | Read the world-space ray through the mouse position in the focused scene viewport. |
 
 ## Detailed Documentation
 
@@ -98,4 +99,15 @@ Check for the release of a mouse button that was pressed in the scene viewport.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True on the first simulation step that receives the release, even if the pointer left the viewport. |
+
+### viewportRay
+
+Read the world-space ray through the mouse position in the focused scene viewport.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | World-space ray origin, or nil when the ray is unavailable. |
+| [`g_vec3`](vector.md) | World-space ray direction, or nil when the ray is unavailable. |
 

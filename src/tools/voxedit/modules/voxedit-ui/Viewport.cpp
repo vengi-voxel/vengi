@@ -270,6 +270,11 @@ bool Viewport::containsCanvas(const char *windowName, const math::Vec2f &positio
 		   (position.x >= _sliceControlsMax.x || position.y >= _sliceControlsMax.y);
 }
 
+bool Viewport::canvasRay(const math::Vec2f &position, math::Ray &ray) const {
+	const math::Vec2f size = _canvasMax - _canvasMin;
+	return camera().mouseRay(math::Vec4f(_canvasMin.x, _canvasMin.y, size.x, size.y), position, ray);
+}
+
 void Viewport::updateCanvasInput(const math::Vec2f &position) {
 	_sceneMgr->modifier().setSliceMode(false);
 	_sceneMgr->modifier().setSliceRegion(voxel::Region::InvalidRegion);

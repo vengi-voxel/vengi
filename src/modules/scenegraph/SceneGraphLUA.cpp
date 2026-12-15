@@ -6337,6 +6337,30 @@ int inputMousePosition(lua_State *s) {
 	return clua_push(s, input->mousePosition);
 }
 
+int inputViewportRay(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	if (!input || !input->hasViewportRay) {
+		lua_pushnil(s);
+		lua_pushnil(s);
+		return 2;
+	}
+	clua_push(s, input->viewportRay.origin);
+	clua_push(s, input->viewportRay.direction);
+	return 2;
+}
+
+int inputViewportRay_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "viewportRay",
+		"summary": "Read the world-space ray through the mouse position in the focused scene viewport.",
+		"parameters": [],
+		"returns": [
+			{"type": "g_vec3", "description": "World-space ray origin, or nil when the ray is unavailable."},
+			{"type": "g_vec3", "description": "World-space ray direction, or nil when the ray is unavailable."}
+		]})");
+	return 1;
+}
+
 int inputMouseButton(lua_State *s, uint32_t SceneScriptInput::*buttons) {
 	luaL_checktype(s, 1, LUA_TNUMBER);
 	const lua_Integer button = luaL_checkinteger(s, 1);
@@ -6884,6 +6908,7 @@ void registerInput(lua_State *s) {
 		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
 		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
 		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},
+		{"viewportRay", inputViewportRay, inputViewportRay_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/collection/DynamicSet.h"
+#include "math/Ray.h"
 #include "math/Vec2f.h"
 
 namespace scenegraph {
@@ -17,6 +18,8 @@ struct SceneScriptInput {
 	uint16_t modifiers = 0;
 	math::Vec2f mousePosition{0.0f};
 	bool mouseInViewport = false;
+	math::Ray viewportRay{math::Vec3f(0.0f), math::Vec3f(0.0f)};
+	bool hasViewportRay = false;
 	uint32_t mouseButtons = 0;
 	uint32_t mousePressed = 0;
 	uint32_t mouseReleased = 0;
@@ -28,6 +31,7 @@ struct SceneScriptInput {
 
 	void clearMouse() {
 		mouseInViewport = false;
+		hasViewportRay = false;
 		mouseButtons = 0;
 		clearMouseEdges();
 	}

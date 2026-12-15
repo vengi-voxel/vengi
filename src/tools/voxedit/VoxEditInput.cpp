@@ -94,6 +94,8 @@ void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
 	}
 	const math::Vec2f mouse(io.MousePos.x, io.MousePos.y);
 	_sceneScriptInput.mouseInViewport = _mainWindow->viewportAt(mouse) == &viewport;
+	_sceneScriptInput.hasViewportRay =
+		_sceneScriptInput.mouseInViewport && viewport.canvasRay(mouse, _sceneScriptInput.viewportRay);
 	if (_sceneScriptInput.mouseInViewport) {
 		_sceneScriptInput.mousePosition = viewport.canvasPosition(mouse);
 	}

@@ -365,6 +365,40 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 	ASSERT_TRUE(graph.tick(Step, 5.0 * Step, 0, &input)) << graph.scriptError().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
+	SceneGraph graph;
+	const int id = addModelNode(graph);
+	ASSERT_NE(InvalidNodeId, id);
+	graph.node(id).volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	ASSERT_TRUE(graph.setScript(R"(
+		local step = 0
+		function tick()
+			local origin, direction = g_input.viewportRay()
+			step = step + 1
+			if step == 2 then
+				assert(origin.x == 0.5 and origin.y == 10 and origin.z == 0.5)
+				assert(direction.x == 0 and direction.y == -1 and direction.z == 0)
+				local endpoint = origin + direction * 20
+				local hit = g_scenegraph.raycast(origin.x, origin.y, origin.z, endpoint.x, endpoint.y, endpoint.z)
+				assert(hit == g_scenegraph.get():id())
+			else
+				assert(origin == nil and direction == nil)
+			end
+		end
+	)"));
+	graph.setScriptEnabled(true);
+	graph.setSimulationEnabled(true);
+	SceneScriptInput input;
+	constexpr double Step = 1.0 / 60;
+	ASSERT_TRUE(graph.tick(Step, Step, 0)) << graph.scriptError().c_str();
+	input.mouseInViewport = true;
+	input.hasViewportRay = true;
+	input.viewportRay = math::Ray(math::Vec3f(0.5f, 10.0f, 0.5f), math::Vec3f(0.0f, -1.0f, 0.0f));
+	ASSERT_TRUE(graph.tick(Step, 2.0 * Step, 0, &input)) << graph.scriptError().c_str();
+	input.clearMouse();
+	ASSERT_TRUE(graph.tick(Step, 3.0 * Step, 0, &input)) << graph.scriptError().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testPhysicsRejectsInvalidImpulses) {
 	SceneGraph sceneGraph;
 	const int id = addModelNode(sceneGraph);
