@@ -2699,38 +2699,6 @@ static int luaVoxel_scenegraphnode_islocked(lua_State *s) {
 	return 1;
 }
 
-static int luaVoxel_scenegraphnode_physicsbodytype(lua_State *s) {
-	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
-	luaL_argcheck(s, node.isAnyModelNode(), 1, "expected a model or model reference");
-	if (!lua_isnoneornil(s, 2)) {
-		node.setPhysicsBodyType((PhysicsBodyType)luaL_checkoption(s, 2, nullptr, PhysicsBodyTypeNames));
-	}
-	lua_pushstring(s, PhysicsBodyTypeNames[(int)node.physicsBodyType()]);
-	return 1;
-}
-
-static int luaVoxel_physicssetting(lua_State *s, const char *key, float (SceneGraphNode::*read)() const, double min,
-								   double max) {
-	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
-	luaL_argcheck(s, node.isAnyModelNode(), 1, "expected a model or model reference");
-	if (!lua_isnoneornil(s, 2)) {
-		const double value = luaL_checknumber(s, 2);
-		luaL_argcheck(s, value >= min && value <= max, 2, "physics value is out of range");
-		node.setProperty(key, (float)value);
-	}
-	lua_pushnumber(s, (node.*read)());
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_physicsmass(lua_State *s) {
-	return luaVoxel_physicssetting(s, PropPhysicsMass, &SceneGraphNode::physicsMass, KinematicBody::MinMass,
-								   KinematicBody::MaxMass);
-}
-
-static int luaVoxel_scenegraphnode_physicsbounciness(lua_State *s) {
-	return luaVoxel_physicssetting(s, PropPhysicsBounciness, &SceneGraphNode::physicsBounciness, 0.0, 1.0);
-}
-
 static int luaVoxel_scenegraphnode_setproperty(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	const char *key = luaL_checkstring(s, 2);
@@ -4920,33 +4888,6 @@ static int luaVoxel_scenegraphnode_islocked_jsonhelp(lua_State *s) {
 			{"type": "boolean", "description": "True if node is locked."}
 		]})";
 	lua_pushstring(s, json);
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_physicsbodytype_jsonhelp(lua_State *s) {
-	lua_pushliteral(s, R"({
-		"name": "physicsBodyType",
-		"summary": "Get or set the model's physics body type.",
-		"parameters": [{"name": "type", "type": "string", "description": "Optional body type: none, static or kinematic. The default is none.", "optional": true}],
-		"returns": [{"type": "string", "description": "The node's physics body type."}]})");
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_physicsmass_jsonhelp(lua_State *s) {
-	lua_pushliteral(s, R"({
-		"name": "physicsMass",
-		"summary": "Get or set the mass used to convert an impulse to a change in velocity.",
-		"parameters": [{"name": "value", "type": "number", "description": "Optional mass between 0.01 and 1000. The default is 1.", "optional": true}],
-		"returns": [{"type": "number", "description": "The node's mass."}]})");
-	return 1;
-}
-
-static int luaVoxel_scenegraphnode_physicsbounciness_jsonhelp(lua_State *s) {
-	lua_pushliteral(s, R"({
-		"name": "physicsBounciness",
-		"summary": "Get or set the fraction of speed reflected along the blocked axis on impact.",
-		"parameters": [{"name": "value", "type": "number", "description": "Optional bounciness between 0 and 1. The default is 0.", "optional": true}],
-		"returns": [{"type": "number", "description": "The node's bounciness."}]})");
 	return 1;
 }
 
@@ -7144,6 +7085,9 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
+		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},
+		{"physicsMass", physicsMass, physicsMass_jsonhelp},
+		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},
 		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
 		{"resetPhysicsBody", resetPhysicsBody, resetPhysicsBody_jsonhelp},
 		{nullptr, nullptr, nullptr},
@@ -7152,9 +7096,6 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"volume", nodeVolume, nodeVolume_jsonhelp},
 		{"palette", nodePalette, nodePalette_jsonhelp},
 		{"setProperty", setNodeProperty, setNodeProperty_jsonhelp},
-		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},
-		{"physicsMass", physicsMass, physicsMass_jsonhelp},
-		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	static const clua_Reg generatorNodeFuncs[] = {
@@ -7180,9 +7121,6 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"lock", luaVoxel_scenegraphnode_lock, luaVoxel_scenegraphnode_lock_jsonhelp},
 		{"unlock", luaVoxel_scenegraphnode_unlock, luaVoxel_scenegraphnode_unlock_jsonhelp},
 		{"isLocked", luaVoxel_scenegraphnode_islocked, luaVoxel_scenegraphnode_islocked_jsonhelp},
-		{"physicsBodyType", luaVoxel_scenegraphnode_physicsbodytype, luaVoxel_scenegraphnode_physicsbodytype_jsonhelp},
-		{"physicsMass", luaVoxel_scenegraphnode_physicsmass, luaVoxel_scenegraphnode_physicsmass_jsonhelp},
-		{"physicsBounciness", luaVoxel_scenegraphnode_physicsbounciness, luaVoxel_scenegraphnode_physicsbounciness_jsonhelp},
 		{"removeProperty", luaVoxel_scenegraphnode_removeproperty, luaVoxel_scenegraphnode_removeproperty_jsonhelp},
 		{"setProperty", luaVoxel_scenegraphnode_setproperty, luaVoxel_scenegraphnode_setproperty_jsonhelp},
 		{"keyFrame", luaVoxel_scenegraphnode_keyframe, luaVoxel_scenegraphnode_keyframe_jsonhelp},

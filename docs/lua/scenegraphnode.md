@@ -34,10 +34,10 @@
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
 | `palette()` | Get the palette of the node. |
 | `parentId()` | Get the numeric ID of the parent node. |
-| `physicsBodyType(type)` | Get or set the model's physics body type. |
+| `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
-| `physicsMass(value)` | Get or set the mass used to convert an impulse to a change in velocity. |
+| `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `pivot()` | Get the normalized pivot point of the node. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
@@ -398,19 +398,19 @@ Get the numeric ID of the parent node.
 
 ### physicsBodyType
 
-Get or set the model's physics body type.
+Get or set the body type on a model or model reference. Changes take effect at the next physics step.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `type` | `string` | Optional body type: none, static or kinematic. The default is none. |
+| `type` | `string` | none, static or kinematic. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `string` | The node's physics body type. |
+| `string` | Current body type. |
 
 ### physicsBounciness
 
@@ -420,13 +420,13 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `value` | `number` | Optional bounciness between 0 and 1. The default is 0. |
+| `value` | `number` | Bounciness between 0 and 1. Defaults to 0. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `number` | The node's bounciness. |
+| `number` | Current bounciness. |
 
 ### physicsFriction
 
@@ -446,19 +446,19 @@ Get or set how quickly the body slows down on the ground.
 
 ### physicsMass
 
-Get or set the mass used to convert an impulse to a change in velocity.
+Get or set the body mass.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `value` | `number` | Optional mass between 0.01 and 1000. The default is 1. |
+| `value` | `number` | Mass between 0.01 and 1000. Defaults to 1. |
 
 **Returns:**
 
 | Type | Description |
 | ---- | ----------- |
-| `number` | The node's mass. |
+| `number` | Current mass. |
 
 ### physicsState
 

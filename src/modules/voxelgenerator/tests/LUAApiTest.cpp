@@ -600,6 +600,8 @@ TEST_F(LUAApiTest, testPhysicsBodyProperties) {
 		function main(node)
 			assert(node:physicsBodyType() == "none")
 			assert(node:physicsBodyType("kinematic") == "kinematic")
+			assert(not pcall(node.physicsMass, node, -1))
+			assert(not pcall(node.physicsBounciness, node, 2))
 			assert(node:physicsMass(2.5) == 2.5)
 			assert(node:physicsBounciness(0.75) == 0.75)
 			assert(node:physicsFriction(0.625) == 0.625)
