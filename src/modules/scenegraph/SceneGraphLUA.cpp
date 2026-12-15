@@ -1469,7 +1469,7 @@ static color::RGBA checkedPaletteColor(lua_State *s) {
 }
 
 static bool paletteColorChanged(const palette::Palette &palette, int index, color::RGBA color) {
-	return palette.color(index) != color || (color.a != 0 && index >= palette.size());
+	return palette.color(index) != color || (color.a != 0 && (size_t)index >= palette.size());
 }
 
 static int luaVoxel_palette_setcolor(lua_State *s) {
