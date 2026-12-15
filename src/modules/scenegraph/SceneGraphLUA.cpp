@@ -7077,6 +7077,9 @@ void instructionLimit(lua_State *s, lua_Debug *) {
 int invokeCallback(lua_State *s, const char *name) {
 	const int arguments = lua_gettop(s);
 	lua_getglobal(s, name);
+	if (!lua_isnoneornil(s, -1) && !lua_isfunction(s, -1)) {
+		return luaL_error(s, "Expected %s to be a function, got %s", name, luaL_typename(s, -1));
+	}
 	const bool present = lua_isfunction(s, -1);
 	if (present) {
 		lua_insert(s, 1);
@@ -7320,8 +7323,16 @@ void SceneGraphScript::beginUpdate() {
 
 bool SceneGraphScript::call(int arguments, int results) {
 	lua_State *s = _lua.state();
+	const int handler = lua_gettop(s) - arguments;
+	lua_pushcfunction(s, [](lua_State *state) {
+		const char *message = lua_tostring(state, 1);
+		luaL_traceback(state, state, message ? message : "Scene script error", 1);
+		return 1;
+	});
+	lua_insert(s, handler);
 	lua_sethook(s, instructionLimit, LUA_MASKCOUNT, MaxInstructions);
-	const int result = lua_pcall(s, arguments, results, 0);
+	const int result = lua_pcall(s, arguments, results, handler);
+	lua_remove(s, handler);
 	lua_sethook(s, nullptr, 0, 0);
 	if (result == LUA_OK) {
 		return true;

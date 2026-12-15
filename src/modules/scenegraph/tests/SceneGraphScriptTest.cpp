@@ -171,6 +171,20 @@ TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
 	EXPECT_EQ(color::RGBA(10, 20, 30, 255), sceneGraph.node(nodeId).palette().color(1));
 }
 
+TEST_F(SceneGraphScriptTest, testCallbackDiagnostics) {
+	SceneGraph graph;
+	addModelNode(graph);
+	ASSERT_TRUE(graph.setScript("tick = 42"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
+	EXPECT_TRUE(graph.scriptError().contains("tick"));
+	ASSERT_TRUE(graph.setScript("local function inner() error('boom') end function init() inner() end"));
+	graph.setScriptEnabled(true);
+	EXPECT_FALSE(graph.tick(0.016, 0.016, 0));
+	EXPECT_TRUE(graph.scriptError().contains("boom"));
+	EXPECT_TRUE(graph.scriptError().contains("stack traceback"));
+}
+
 TEST_F(SceneGraphScriptTest, testTickErrorAndReload) {
 	SceneGraph sceneGraph;
 	addModelNode(sceneGraph);
