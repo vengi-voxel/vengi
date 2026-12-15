@@ -1909,23 +1909,26 @@ core::String LUAApi::description(lua::LUA &lua) const {
 	// get description method
 	lua_getglobal(lua, "description");
 	if (!lua_isfunction(lua, -1)) {
-		// this is no error - just no description...
+		if (!lua_isnil(lua, -1)) {
+			lua.setError("Expected description to be a function");
+		}
 		lua_pop(lua, 1);
 		return "";
 	}
 
 	const int error = lua_pcall(lua, 0, 1, 0);
 	if (error != LUA_OK) {
-		Log::error("LUA generate description script: %s", lua_isstring(lua, -1) ? lua_tostring(lua, -1) : "Unknown Error");
+		lua.setError(lua_isstring(lua, -1) ? lua_tostring(lua, -1) : "Non-string error in description()");
+		Log::error("Lua description(): %s", lua.error().c_str());
 		lua_pop(lua, 1);
 		return "";
 	}
 
 	core::String desc;
-	if (lua_isstring(lua, -1)) {
+	if (lua_type(lua, -1) == LUA_TSTRING) {
 		desc = lua_tostring(lua, -1);
 	} else {
-		Log::error("Expected to get a string return value");
+		lua.setError("Expected description() to return a string");
 	}
 	lua_pop(lua, 1);
 
@@ -1989,9 +1992,12 @@ bool LUAApi::argumentInfo(lua::LUA &lua, core::DynamicArray<LUAParameterDescript
 	// get arguments method
 	lua_getglobal(lua, "arguments");
 	if (!lua_isfunction(lua, -1)) {
-		// this is no error - just no parameters are needed...
-		lua_pop(lua, 1); // pop non-function
-		return true;
+		const bool absent = lua_isnil(lua, -1);
+		if (!absent) {
+			lua.setError("Expected arguments to be a function");
+		}
+		lua_pop(lua, 1);
+		return absent;
 	}
 
 	// Call arguments() -> should push return values on stack
@@ -2289,13 +2295,22 @@ bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s, const core::St
 	lua::LUA metadata;
 	registerBindings(metadata);
 	s.valid = false;
+	s.cached = false;
+	s.desc.clear();
 	s.parameterDescription.clear();
 	s.parameters.clear();
 	s.enumValues.clear();
 
 	_lua.setError("");
 	if (luaScript.empty() || !prepare(metadata, luaScript) || !argumentInfo(metadata, s.parameterDescription)) {
+		s.parameterDescription.clear();
 		_lua.setError(luaScript.empty() ? "Empty Lua script" : metadata.error());
+		return false;
+	}
+	s.desc = description(metadata);
+	if (!metadata.error().empty()) {
+		s.parameterDescription.clear();
+		_lua.setError(metadata.error());
 		return false;
 	}
 	const int parameterCount = (int)s.parameterDescription.size();
@@ -2306,7 +2321,6 @@ bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s, const core::St
 		s.parameters[i] = p.defaultValue;
 		s.enumValues[i] = p.enumValues;
 	}
-	s.desc = description(metadata);
 	s.cached = true;
 	s.valid = true;
 	return true;

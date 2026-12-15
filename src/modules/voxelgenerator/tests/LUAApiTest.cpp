@@ -454,6 +454,24 @@ TEST_F(LUAApiTest, testRemoveAnimation) {
 	)");
 }
 
+TEST_F(LUAApiTest, testMetadataFailures) {
+	LUAApi api(_testApp->filesystem());
+	ASSERT_TRUE(api.init());
+	LUAScript script;
+	ASSERT_TRUE(api.reloadScriptParameters(script, "function description() return 'old' end"));
+	EXPECT_FALSE(api.reloadScriptParameters(script, "arguments = 42"));
+	EXPECT_TRUE(api.error().contains("arguments"));
+	EXPECT_TRUE(script.desc.empty());
+	EXPECT_FALSE(script.cached);
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function description() error('bad description') end"));
+	EXPECT_TRUE(api.error().contains("bad description"));
+	EXPECT_FALSE(api.reloadScriptParameters(script, "function description() return {} end"));
+	EXPECT_TRUE(api.error().contains("string"));
+	EXPECT_TRUE(api.reloadScriptParameters(script, "function main() end"));
+	EXPECT_TRUE(api.error().empty());
+	api.shutdown();
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
