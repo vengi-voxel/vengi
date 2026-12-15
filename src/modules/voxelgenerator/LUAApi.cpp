@@ -308,6 +308,10 @@ static int luaVoxel_load_image(lua_State *s) {
 }
 
 static int luaVoxel_import_imageasplane(lua_State *s) {
+	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
+	if (!sceneGraph) {
+		return clua_error(s, "No active scene graph");
+	}
 	const image::Image* image = clua_toimage(s, 1);
 	const palette::Palette *palette = luaVoxel_toPalette(s, 2);
 	const int thickness = (int)luaL_optinteger(s, 3, 1);
@@ -315,7 +319,6 @@ static int luaVoxel_import_imageasplane(lua_State *s) {
 	if (v == nullptr) {
 		return clua_error(s, "Failed to import image as plane");
 	}
-	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
 	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 	node.setVolume(v);
 	node.setName(image->name());
@@ -330,7 +333,7 @@ static int luaVoxel_import_scene(lua_State *s) {
 	const char *filename = luaL_checkstring(s, 1);
 	const lua_Integer parentArg = luaL_optinteger(s, 3, 0);
 	scenegraph::SceneGraph *sceneGraph = luaVoxel_scenegraph(s);
-	if (!sceneGraph->hasNode((int)parentArg)) {
+	if (!sceneGraph || !sceneGraph->hasNode((int)parentArg)) {
 		return clua_error(s, "Invalid import parent");
 	}
 	io::SeekableReadStream *readStream = nullptr;
@@ -679,6 +682,9 @@ static int luaVoxel_genland(lua_State *s) {
 	settings.ambienceFactor = (double)luaL_optnumber(s, 22, 0.3);
 
 	scenegraph::SceneGraph* sceneGraph = luaVoxel_scenegraph(s);
+	if (!sceneGraph) {
+		return clua_error(s, "No active scene graph");
+	}
 	lua_getglobal(s, luaVoxel_globalnodeid());
 	int currentNodeId = lua_tointeger(s, -1);
 	lua_pop(s, 1);
@@ -1881,9 +1887,23 @@ bool LUAApi::init() {
 	if (!_noise.init()) {
 		Log::warn("Failed to initialize noise");
 	}
-	luaVoxel_setGlobalData(_lua, luaVoxel_globalnoise(), &_noise);
-	luaVoxel_setGlobalData(_lua, luaVoxel_globaldirtyregions(), &_dirtyRegions);
-	luaVoxel_prepareState(_lua);
+	registerBindings(_lua);
+	return true;
+}
+
+void LUAApi::registerBindings(lua::LUA &lua) {
+	luaVoxel_setGlobalData(lua, luaVoxel_globalnoise(), &_noise);
+	luaVoxel_prepareState(lua);
+}
+
+bool LUAApi::resetScript() {
+	_scriptStillRunning = false;
+	_nargs = 0;
+	// Close while the current graph is alive, including wrappers held in globals.
+	if (!_lua.resetState()) {
+		return false;
+	}
+	registerBindings(_lua);
 	return true;
 }
 
@@ -1893,18 +1913,13 @@ ScriptState LUAApi::update(double nowSeconds) {
 		const int error = lua_resume(_lua, nullptr, _nargs, &nres);
 		_nargs = 0;
 		if (error == LUA_OK) {
-			_scriptStillRunning = false;
-			lua_gc(_lua, LUA_GCCOLLECT, 0);
-			return ScriptState::Finished;
+			return resetScript() ? ScriptState::Finished : ScriptState::Error;
 		} else if (error != LUA_YIELD) {
 			const char *msg = lua_tostring(_lua, -1);
 			luaL_traceback(_lua, _lua, msg, 1);
 			lua_pop(_lua, 1);
 			Log::error("Error running script: %s", lua_tostring(_lua, -1));
-			_scriptStillRunning = false;
-			// Reset the Lua state after an error to prevent "cannot resume dead coroutine" errors
-			_lua.resetState();
-			init();
+			resetScript();
 			return ScriptState::Error;
 		}
 		return ScriptState::Running;
@@ -2247,16 +2262,17 @@ bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s) {
 }
 
 bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s, const core::String &luaScript) {
-	lua::StackChecker stackCheck(_lua);
+	lua::LUA metadata;
+	registerBindings(metadata);
 	s.valid = false;
 	s.parameterDescription.clear();
 	s.parameters.clear();
 	s.enumValues.clear();
 
-	if (luaScript.empty() || !prepare(_lua, luaScript)) {
+	if (luaScript.empty() || !prepare(metadata, luaScript)) {
 		return false;
 	}
-	if (!argumentInfo(_lua, s.parameterDescription)) {
+	if (!argumentInfo(metadata, s.parameterDescription)) {
 		return false;
 	}
 	const int parameterCount = (int)s.parameterDescription.size();
@@ -2267,7 +2283,7 @@ bool LUAApi::reloadScriptParameters(voxelgenerator::LUAScript &s, const core::St
 		s.parameters[i] = p.defaultValue;
 		s.enumValues[i] = p.enumValues;
 	}
-	s.desc = description(_lua);
+	s.desc = description(metadata);
 	s.cached = true;
 	s.valid = true;
 	return true;
@@ -2282,6 +2298,16 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 	}
 
 	_dirtyRegions.clear();
+	const bool ok = schedule(luaScript, sceneGraph, nodeId, region, voxel, args);
+	if (!_scriptStillRunning && !resetScript()) {
+		return false;
+	}
+	return ok;
+}
+
+bool LUAApi::schedule(const core::String &luaScript, scenegraph::SceneGraph &sceneGraph, int nodeId,
+					  const voxel::Region &region, const voxel::Voxel &voxel,
+					  const core::DynamicArray<core::String> &args) {
 
 	_argsInfo.clear();
 	if (!argumentInfo(luaScript, _argsInfo)) {
@@ -2306,7 +2332,7 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 
 	lua_State *s = _lua.state();
 	luaVoxel_setGlobalData(s, luaVoxel_globalscenegraph(), &sceneGraph);
-	scenegraph::resetLuaSceneModuleCache(s);
+	luaVoxel_setGlobalData(s, luaVoxel_globaldirtyregions(), &_dirtyRegions);
 
 	lua_pushinteger(s, nodeId);
 	lua_setglobal(s, luaVoxel_globalnodeid());
@@ -2314,9 +2340,6 @@ bool LUAApi::exec(const core::String &luaScript, scenegraph::SceneGraph &sceneGr
 	// load and run once to initialize the global variables
 	if (luaL_dostring(s, luaScript.c_str())) {
 		Log::error("Failed to load and run the lua script: %s", lua_tostring(s, -1));
-		// Reset the Lua state after a loading error to ensure clean state for next execution
-		_lua.resetState();
-		init();
 		return false;
 	}
 

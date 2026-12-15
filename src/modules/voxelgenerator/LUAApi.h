@@ -101,6 +101,11 @@ private:
 	bool _scriptStillRunning = false;
 	int _nargs = 0;
 
+	void registerBindings(lua::LUA &lua);
+	bool resetScript();
+	bool schedule(const core::String &script, scenegraph::SceneGraph &graph, int nodeId, const voxel::Region &region,
+				  const voxel::Voxel &voxel, const core::DynamicArray<core::String> &args);
+
 public:
 	LUAApi(const io::FilesystemPtr &filesystem);
 	virtual ~LUAApi() {

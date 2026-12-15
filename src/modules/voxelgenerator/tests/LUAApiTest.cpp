@@ -200,6 +200,25 @@ TEST_F(LUAApiTest, testLassoBounds) {
 	)");
 }
 
+TEST_F(LUAApiTest, testScriptIsolation) {
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.createVolume(_region);
+	const int id = graph.emplace(core::move(node));
+	LUAApi api(_testApp->filesystem());
+	ASSERT_TRUE(api.init());
+	ASSERT_TRUE(api.exec("function main(n) saved = n:volume() saved:setVoxel(0,0,0,3) end", graph, id, _region, {}));
+	EXPECT_EQ(ScriptState::Finished, api.update(0));
+	EXPECT_FALSE(api.dirtyRegions().empty());
+	EXPECT_FALSE(api.exec("assert(saved == nil)", graph, id, _region, {}));
+	LUAScript script;
+	ASSERT_TRUE(api.reloadScriptParameters(script, "function arguments() return {{name='a',type='int'}} end"));
+	ASSERT_EQ(1u, script.parameters.size());
+	ASSERT_TRUE(api.reloadScriptParameters(script, "function main() end"));
+	EXPECT_TRUE(script.parameters.empty());
+	api.shutdown();
+}
+
 TEST_F(LUAApiTest, testInit) {
 	LUAApi g(_testApp->filesystem());
 	ASSERT_TRUE(g.init());
