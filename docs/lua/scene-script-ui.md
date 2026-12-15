@@ -1,0 +1,147 @@
+# SceneScript UI
+
+Global: `g_ui`
+
+## Functions
+
+| Function | Description |
+| -------- | ----------- |
+| `beginWindow(title, x, y, width, height)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
+| `button(id, label)` | Report a click once on the next tick. |
+| `checkbox(id, label, value)` | Return the edited or current checkbox state. |
+| `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
+| `popStyleColor()` | Restore the previous style color. |
+| `popStyleVar()` | Restore the previous style variable. |
+| `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
+| `pushStyleVar(name, x, y)` | Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables. |
+| `sameLine()` | Place the next widget on the same line. |
+| `separator()` | Draw a separator. |
+| `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
+| `text(text)` | Display unformatted text, up to 256 bytes. |
+
+## Detailed Documentation
+
+### beginWindow
+
+Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `title` | `string` |  |
+| `x` | `number` |  |
+| `y` | `number` |  |
+| `width` | `number` |  |
+| `height` | `number` |  |
+
+### button
+
+Report a click once on the next tick.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` |  |
+
+### checkbox
+
+Return the edited or current checkbox state.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+| `value` | `boolean` |  |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` |  |
+
+### endWindow
+
+Close the current panel. Pop styles pushed inside it first.
+
+### popStyleColor
+
+Restore the previous style color.
+
+### popStyleVar
+
+Restore the previous style variable.
+
+### pushStyleColor
+
+Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` |  |
+| `r` | `number` |  |
+| `g` | `number` |  |
+| `b` | `number` |  |
+| `a` | `number` |  |
+
+### pushStyleVar
+
+Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` |  |
+| `x` | `number` |  |
+| `y` | `number` |  |
+
+### sameLine
+
+Place the next widget on the same line.
+
+### separator
+
+Draw a separator.
+
+### slider
+
+Return the edited or current slider value within the given range.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+| `value` | `number` |  |
+| `min` | `number` |  |
+| `max` | `number` |  |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` |  |
+
+### text
+
+Display unformatted text, up to 256 bytes.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `text` | `string` |  |

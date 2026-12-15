@@ -188,7 +188,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream);
 void resetLuaSceneModuleCache(lua_State *s);
 
 /**
- * @brief Per-SceneGraph Lua runtime supporting optional @c init() and @c tick(dt, now, frame) callbacks.
+ * @brief Per-SceneGraph Lua runtime supporting optional @c init(), @c tick(dt, now, frame) and @c fixedTick(dt) callbacks.
  *
  * The script source is stored in a Data node under the scene root.
  */
@@ -203,6 +203,7 @@ private:
 	core::String _error;
 	bool _loaded = false;
 	bool _hasTick = true;
+	bool _hasFixedTick = false;
 	bool _failed = false;
 
 	bool open();
@@ -214,7 +215,7 @@ public:
 	~SceneGraphScript() = default;
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
-			  FrameIndex frameIdx, const SceneScriptInput *input, network::MessageChannel *channel);
+			  FrameIndex frameIdx, const SceneScriptInput *input, network::MessageChannel *channel, bool fixed = false);
 	void beginUpdate();
 	void reset();
 

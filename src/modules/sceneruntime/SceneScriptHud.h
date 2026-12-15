@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "SceneScriptUI.h"
 #include "core/String.h"
 #include "core/collection/DynamicArray.h"
 #include "math/Vec2f.h"
@@ -25,7 +26,10 @@ struct SceneScriptHud {
 	core::DynamicArray<Text> texts;
 	core::DynamicArray<WorldLine> worldLines;
 
+	core::DynamicArray<SceneUICommand> ui;
+
 	void clear() {
+		ui.clear();
 		texts.clear();
 		worldLines.clear();
 	}

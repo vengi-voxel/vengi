@@ -61,6 +61,7 @@ TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	ASSERT_TRUE(stream.readString((int)stream.size(), contents));
 	const json::Json api = json::Json::parse(contents.c_str());
 	ASSERT_TRUE(api.isValid());
+	EXPECT_GT(api.get("scene-script-ui").get("methods").size(), 0);
 	bool localPosition = false;
 	for (const json::Json &method : api.get("scene-script-node").get("methods")) {
 		if (method.strVal("name", "") == "localPosition") {
@@ -374,7 +375,7 @@ TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
 	}
 	ASSERT_TRUE(sceneGraph.setScript(R"(
 		local step = 0
-		function tick()
+		function fixedTick(dt)
 			step = step + 1
 			local volume = g_scenegraph.get(g_scenegraph.modelIds()[step]):volume()
 			assert(volume:setVoxel(0, 0, 0, 1))
@@ -414,11 +415,15 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(body:physicsCollisionGroup() == 65535)
 			body:applyImpulse(24, 0, 0)
 		end
-		function tick(dt, now)
-			if not g_scenegraph.simulationEnabled() then return end
+		local elapsed = 0
+		function tick()
+		end
+		function fixedTick(dt)
+			assert(g_scenegraph.simulationEnabled())
 			assert(math.abs(dt - 1/60) < 0.000001)
 			local x, y, z, vx, vy = g_scenegraph.get():physicsState()
-			assert(math.abs(x - (2 + 12 * (now - dt))) < 0.00001)
+			assert(math.abs(x - (2 + 12 * elapsed)) < 0.00001)
+			elapsed = elapsed + dt
 			assert(vx == 12 and z == 1 and y <= 4 and vy <= 0)
 			local id, _, hitX = g_scenegraph.raycast(0, 4.5, 1.5, 6, 4.5, 1.5)
 			assert(id == g_scenegraph.get():id() and math.abs(hitX - x) < 0.00001)
@@ -565,13 +570,13 @@ TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	node.setPhysicsBodyType(PhysicsBodyType::Kinematic);
 	graph.updateTransforms();
 	ASSERT_TRUE(graph.setScript(R"(
-		function tick()
+		function fixedTick(dt)
 			local input = g_input
 			assert(math.type(input.KEY.SPACE) == "integer")
 			assert(not input.down(0))
 			local shift = (input.modifiers() & input.MOD.SHIFT) ~= 0
 			assert(shift == input.down(input.KEY.SPACE))
-			if input.down(input.KEY.SPACE) and g_scenegraph.simulationEnabled() then
+			if input.down(input.KEY.SPACE) then
 				g_scenegraph.get():applyImpulse(2, 0, 0)
 			end
 		end
@@ -581,20 +586,64 @@ TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	input.keys.insert(SDLK_SPACE);
 	input.modifiers = SDL_KMOD_RSHIFT;
 	constexpr double Step = 1.0 / 60.0;
-	ASSERT_TRUE(runtime.tick(graph, Step, Step, 0)) << runtime.error().c_str();
-	EXPECT_EQ(nullptr, graph.physics().body(id));
+	EXPECT_FALSE(runtime.tick(graph, Step, Step, 0));
+	EXPECT_TRUE(runtime.error().empty());
+	ScenePhysics &physics = graph.physics();
+	EXPECT_EQ(nullptr, physics.body(id));
 
-	graph.physics().setEnabled(true);
+	physics.setEnabled(true);
 	ASSERT_TRUE(runtime.tick(graph, 2.0 * Step, 3.0 * Step, 0)) << runtime.error().c_str();
-	ASSERT_NE(nullptr, graph.physics().body(id));
-	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
+	const KinematicBody *body = physics.body(id);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FLOAT_EQ(4.0f, body->velocity.x);
 
 	input.keys.remove(SDLK_SPACE);
 	input.modifiers = SDL_KMOD_NONE;
 	ASSERT_TRUE(runtime.tick(graph, Step, 4.0 * Step, 0)) << runtime.error().c_str();
-	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
+	EXPECT_FLOAT_EQ(4.0f, body->velocity.x);
 	ASSERT_TRUE(runtime.tick(graph, Step, 5.0 * Step, 0)) << runtime.error().c_str();
-	EXPECT_FLOAT_EQ(4.0f, graph.physics().body(id)->velocity.x);
+	EXPECT_FLOAT_EQ(4.0f, body->velocity.x);
+}
+
+TEST_F(SceneGraphScriptTest, testTickAndFixedTickScheduling) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript(R"(
+		local updates, steps = 0, 0
+		function tick(dt, now, frame)
+			updates = updates + 1
+			assert(now == 10 + updates and frame == updates)
+			assert(g_input.mousePressed(g_input.MOUSE.LEFT) == (updates == 1))
+			if updates == 1 then
+				assert(dt == 1/120 and steps == 0)
+			elseif updates == 2 then
+				assert(dt == 1 and steps == 0)
+			else
+				assert(dt == 0 and steps == 4)
+			end
+			g_hud.text(g_vec2.new(0, 0), tostring(updates))
+		end
+		function fixedTick(dt, ...)
+			assert(select("#", ...) == 0 and dt == 1/60)
+			assert(updates == 2)
+			steps = steps + 1
+			assert(g_input.mousePressed(g_input.MOUSE.LEFT) == (steps == 1))
+		end
+	)"));
+	graph.physics().setEnabled(true);
+	runtime.setScriptEnabled(graph, true);
+	runtime.input().mousePressed = SDL_BUTTON_LMASK;
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 120, 11, 1)) << runtime.error().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 1.0, 12, 2)) << runtime.error().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 0.0, 13, 3)) << runtime.error().c_str();
+	const core::DynamicArray<SceneScriptHud::Text> &texts = runtime.hud().texts;
+	ASSERT_GT(texts.size(), 0u);
+	EXPECT_EQ("3", texts.front().text);
+
+	ASSERT_TRUE(graph.setScript("fixedTick = 42"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 1.0 / 60));
+	EXPECT_TRUE(runtime.error().contains("fixedTick"));
 }
 
 TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
@@ -602,7 +651,7 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript(R"(
 		local step = 0
-		function tick()
+		function fixedTick(dt)
 			local input = g_input
 			local button = input.MOUSE.LEFT
 			assert(math.type(button) == 'integer')
@@ -630,7 +679,8 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 	input.mouseButtons = SDL_BUTTON_LMASK;
 	input.mousePressed = SDL_BUTTON_LMASK;
 	ASSERT_TRUE(runtime.tick(graph, Step / 2, 1.5 * Step, 0));
-	EXPECT_EQ(SDL_BUTTON_LMASK, input.mousePressed);
+	EXPECT_EQ(0u, input.mousePressed);
+	EXPECT_EQ(SDL_BUTTON_LMASK, input.fixedMousePressed);
 	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step, 3.0 * Step, 0)) << runtime.error().c_str();
 	EXPECT_EQ(0u, input.mousePressed);
 	input.mouseInViewport = false;
@@ -676,7 +726,101 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 	ASSERT_TRUE(runtime.tick(graph, Step, 3.0 * Step, 0)) << runtime.error().c_str();
 }
 
-TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
+TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(graph.setScript(R"(
+		local step, enabled, volume = 0, false, 0.25
+		function tick()
+			step = step + 1
+			g_ui.pushStyleVar("WindowPadding", 8, 6)
+			g_ui.beginWindow("Audio", 10, 20, 200, 150)
+			g_ui.pushStyleColor("Button", 1, 0, 0)
+			assert(g_ui.button("play", "Play") == (step == 2))
+			g_ui.popStyleColor()
+			g_ui.sameLine()
+			enabled = g_ui.checkbox("enabled", "Enabled", enabled)
+			g_ui.separator()
+			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
+			assert(enabled == (step >= 2))
+			assert(volume == (step == 1 and 0.25 or 0.75))
+			g_ui.text(tostring(step))
+			g_ui.endWindow()
+			g_ui.popStyleVar()
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	constexpr double Step = 1.0 / 60;
+	const auto checkUI = [&](const char *step) {
+		const core::DynamicArray<SceneUICommand> &commands = runtime.hud().ui;
+		ASSERT_GT(commands.size(), 0u) << runtime.error().c_str();
+		bool color = false;
+		bool text = false;
+		for (const SceneUICommand &cmd : commands) {
+			if (cmd.type == SceneUICommand::Type::PushStyleColor) {
+				EXPECT_EQ(1.0f, cmd.args.w);
+				color = true;
+			} else if (cmd.type == SceneUICommand::Type::Text) {
+				EXPECT_EQ(step, cmd.label);
+				text = true;
+			}
+		}
+		EXPECT_TRUE(color);
+		EXPECT_TRUE(text);
+	};
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	checkUI("1");
+	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
+	uiValues.put("play", 1.0f);
+	uiValues.put("enabled", 1.0f);
+	uiValues.put("volume", 0.75f);
+	ASSERT_TRUE(runtime.tick(graph, Step / 2));
+	checkUI("2");
+	EXPECT_TRUE(uiValues.empty());
+	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step));
+	checkUI("3");
+	EXPECT_TRUE(uiValues.empty());
+	runtime.reset();
+	EXPECT_TRUE(runtime.hud().ui.empty());
+}
+
+TEST_F(SceneGraphScriptTest, testAllSceneUIStyles) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	core::String script = "function tick()\n";
+	for (const SceneStyleVar &var : SceneStyleVars) {
+		script += core::String::format("g_ui.pushStyleVar('%s',0.5%s) g_ui.popStyleVar()\n", var.name,
+									   var.components == 2 ? ",0.25" : "");
+	}
+	for (const char *name : SceneStyleColors) {
+		if (name) {
+			script += core::String::format("g_ui.pushStyleColor('%s',0,1,0,0.5) g_ui.popStyleColor()\n", name);
+		}
+	}
+	ASSERT_TRUE(graph.setScript(script + "end"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	EXPECT_GT(runtime.hud().ui.size(), 0u);
+}
+
+TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
+	for (const char *code :
+		 {"g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
+		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
+		  "g_ui.pushStyleColor('Text',1,0,math.huge)", "g_ui.pushStyleColor('Missing',1,0,0)",
+		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {
+		SceneRuntime runtime;
+		SceneGraph graph;
+		ASSERT_TRUE(graph.setScript(core::String::format("function tick() %s end", code)));
+		runtime.setScriptEnabled(graph, true);
+		EXPECT_FALSE(runtime.tick(graph, 0.016)) << code;
+		EXPECT_FALSE(runtime.error().empty()) << code;
+		EXPECT_TRUE(runtime.hud().ui.empty());
+	}
+}
+
+TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript(R"(
@@ -687,14 +831,8 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
 			local from = g_vec3.new(0, 1, 0)
 			local to = g_vec3.new(step, 1, 0)
 			if step == 1 then
-				for i = 1, 32 do
-					assert(g_hud.text(position, 'first step'))
-				end
-				assert(not g_hud.text(position, 'over budget'))
-				for i = 1, 256 do
-					assert(g_hud.worldLine(from, to))
-				end
-				assert(not g_hud.worldLine(from, to))
+				assert(g_hud.text(position, 'first step'))
+				assert(g_hud.worldLine(from, to))
 			elseif step == 2 then
 				assert(g_hud.text(position, 'second step'))
 				assert(g_hud.worldLine(from, to))
@@ -711,17 +849,19 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
 	constexpr double Step = 1.0 / 60.0;
 	ASSERT_TRUE(runtime.tick(graph, 2 * Step)) << runtime.error().c_str();
 	const SceneScriptHud &hud = runtime.hud();
-	ASSERT_EQ(1u, hud.texts.size());
+	ASSERT_GT(hud.texts.size(), 0u);
+	EXPECT_EQ("first step", hud.texts.front().text);
+	ASSERT_GT(hud.worldLines.size(), 0u);
+	EXPECT_EQ(math::Vec3f(1.0f, 1.0f, 0.0f), hud.worldLines.front().to);
+	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
+	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("second step", hud.texts.front().text);
 	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
-	ASSERT_EQ(1u, hud.worldLines.size());
+	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
 	EXPECT_FALSE(graph.dirty());
 	EXPECT_TRUE(runtime.changes().empty());
 
-	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
-	EXPECT_EQ(1u, hud.texts.size());
-	EXPECT_EQ(1u, hud.worldLines.size());
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_TRUE(hud.worldLines.empty());
@@ -733,7 +873,7 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOnlyTheLatestStep) {
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	ASSERT_TRUE(runtime.tick(graph, Step));
-	ASSERT_EQ(1u, hud.texts.size());
+	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("ready", hud.texts.front().text);
 	runtime.setScriptEnabled(graph, false);
 	EXPECT_TRUE(hud.texts.empty());

@@ -6,7 +6,10 @@
 #include "core/Log.h"
 #include "core/StringUtil.h"
 #include "core/Var.h"
+#include "sceneui/SceneUI.h"
+#include "sceneruntime/SceneScriptUI.h"
 #include "testcore/TestAppMain.h"
+#include "ui/dearimgui/imgui_internal.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IMGUIStyle.h"
 #include "ui/IconsLucide.h"
@@ -28,6 +31,7 @@ TestIMGUI::TestIMGUI(const io::FilesystemPtr &filesystem, const core::TimeProvid
 
 app::AppState TestIMGUI::onConstruct() {
 	const app::AppState state = Super::onConstruct();
+	registerArg("--scene-ui").setDescription("Preview styled Lua scene widgets").addFlag(ARGUMENT_FLAG_BOOL);
 	// Keep widgets in the main framebuffer so --screenshot captures the UI.
 	core::Var::getVar(cfg::UIMultiMonitor)->setVal("false");
 	return state;
@@ -198,6 +202,22 @@ void TestIMGUI::renderStylePreview() {
 }
 
 void TestIMGUI::onRenderUI() {
+	if (hasArg("--scene-ui")) {
+		if (!_runtime.tick(_scene, deltaFrameSeconds())) {
+			Log::error("%s", _runtime.error().c_str());
+			requestQuit();
+			return;
+		}
+		ImGui::SetNextWindowPos({80, 80}, ImGuiCond_Always);
+		ImGui::SetNextWindowSize({410, 290});
+		if (ImGui::Begin("Scene UI preview")) {
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const ImVec2 size = ImGui::GetContentRegionAvail();
+			sceneui::render(_runtime, {origin.x, origin.y}, {size.x, size.y});
+		}
+		ImGui::End();
+		return;
+	}
 	renderStylePreview();
 
 	if (_showMetricsWindow) {
@@ -224,6 +244,38 @@ app::AppState TestIMGUI::onInit() {
 	_logLevelVar->setVal((int)Log::Level::Debug);
 	Log::init();
 
+	if (hasArg("--scene-ui")) {
+		_showTestEngine = false;
+		core::getVar(cfg::UIShowMetrics)->setVal("false");
+		for (int i = 0; i < ImGuiCol_COUNT; ++i) {
+			core_assert(SDL_strcmp(scenegraph::SceneStyleColors[i], ImGui::GetStyleColorName(i)) == 0);
+		}
+		for (int i = 0; i < ImGuiStyleVar_COUNT; ++i) {
+			core_assert(scenegraph::SceneStyleVars[i].components == (int)ImGui::GetStyleVarInfo(i)->Count);
+		}
+		_scene.setScript(R"(
+			local count, sound, gain = 0, true, 0.6
+			function tick()
+				g_ui.pushStyleVar("WindowPadding", 14, 12)
+				g_ui.pushStyleColor("ChildBg", 0.08, 0.13, 0.2)
+				g_ui.beginWindow("Audio", 0, 0, 360, 220)
+				g_ui.pushStyleVar("FrameRounding", 6)
+				g_ui.pushStyleColor("Button", 0.1, 0.45, 0.5)
+				if g_ui.button("play", "Play") then count = count + 1 end
+				g_ui.sameLine()
+				sound = g_ui.checkbox("sound", "Sound", sound)
+				gain = g_ui.slider("gain", "Gain", gain, 0, 1)
+				g_ui.separator()
+				g_ui.text("Plays: " .. count)
+				g_ui.popStyleColor()
+				g_ui.popStyleVar()
+				g_ui.endWindow()
+				g_ui.popStyleColor()
+				g_ui.popStyleVar()
+			end
+		)");
+		_runtime.setScriptEnabled(_scene, true);
+	}
 	video::clearColor(::color::Black());
 	return state;
 }

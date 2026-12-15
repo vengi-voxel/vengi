@@ -29,6 +29,7 @@
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "sceneruntime/SceneScriptHud.h"
+#include "sceneui/SceneUI.h"
 #include "scenegraph/IKSolver.h"
 #include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
@@ -525,6 +526,9 @@ void Viewport::renderViewport() {
 		}
 
 		dragAndDrop();
+		if (isSceneMode()) {
+			sceneui::render(_sceneMgr->sceneRuntime(), _canvasMin, _canvasMax - _canvasMin);
+		}
 	}
 	renderSceneJobQueue(*_sceneMgr.get());
 }
@@ -879,6 +883,7 @@ bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
 			_canvasMin = {min.x, min.y};
 			_canvasMax = {max.x, max.y};
 			renderSceneScriptHud();
+			sceneui::render(_sceneMgr->sceneRuntime(), _canvasMin, _canvasMax - _canvasMin);
 		}
 	}
 	ImGui::End();

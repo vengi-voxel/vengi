@@ -64,7 +64,9 @@ void SceneSettingsPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		IM_CHECK(focusWindow(ctx, TITLE_SCENE_SCRIPT_EDITOR));
 		ctx->MenuClick("File/Save");
 		ctx->Yield();
-		IM_CHECK(_sceneMgr->sceneScript().contains("function tick("));
+		const core::String script = _sceneMgr->sceneScript();
+		IM_CHECK(script.contains("function tick("));
+		IM_CHECK(script.contains("function fixedTick(dt)"));
 		ctx->MenuClick("File/Close");
 		ctx->Yield();
 	};

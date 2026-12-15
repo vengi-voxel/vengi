@@ -268,8 +268,71 @@ from disk or received over the network starts with scripting disabled.
 The generated SceneScript reference covers the
 [scene graph](lua/scenegraph.md), [nodes](lua/scene-script-node.md),
 [input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md),
+[interactive UI](lua/scene-script-ui.md),
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
+
+### Interactive scene UI
+
+Build panels in `tick()` using pixel coordinates relative to the viewport.
+VoxEdit and SceneGame draw the latest panel on every frame. A click or edit
+reaches Lua on the next `tick()`. Store checkbox and slider values in Lua.
+Keep window titles and widget IDs unique across all panels and stable between
+updates. IDs cannot contain `##`. An update allows 256 UI commands, including
+style changes. Strings are limited to 256 bytes.
+
+```lua
+local sound, gain = true, 0.6
+function tick()
+    g_ui.pushStyleVar("WindowPadding", 12, 8)
+    g_ui.pushStyleColor("ChildBg", 0.08, 0.13, 0.2, 0.95)
+    g_ui.beginWindow("Audio", 12, 12, 300, 180)
+    sound = g_ui.checkbox("sound", "Sound", sound)
+    gain = g_ui.slider("gain", "Gain", gain, 0, 1)
+    g_ui.pushStyleVar("FrameRounding", 6)
+    if g_ui.button("reset", "Reset") then gain = 0.6 end
+    g_ui.popStyleVar()
+    g_ui.endWindow()
+    g_ui.popStyleColor()
+    g_ui.popStyleVar()
+end
+```
+
+Pop each style in the same scope where you pushed it. Panels are ImGui child
+windows, so use `ChildBg`, `ChildBorderSize` and `ChildRounding` for their
+appearance. Only styles used by the displayed widgets have a visible effect.
+Color channels, alpha and alignment use 0 to 1. The table header angle uses
+radians up to +/-50 degrees. Other style values range from 0 to 1024.
+
+**Two-component variables**
+
+`WindowPadding`, `WindowMinSize`, `WindowTitleAlign`, `FramePadding`, `ItemSpacing`, `ItemInnerSpacing`,
+`CellPadding`, `TableAngledHeadersTextAlign`, `ButtonTextAlign`, `SelectableTextAlign`,
+`SeparatorTextAlign`, `SeparatorTextPadding`.
+
+**Single-component variables**
+
+`Alpha`, `DisabledAlpha`, `WindowRounding`, `WindowBorderSize`, `ChildRounding`, `ChildBorderSize`,
+`PopupRounding`, `PopupBorderSize`, `FrameRounding`, `FrameBorderSize`, `IndentSpacing`,
+`ScrollbarSize`, `ScrollbarRounding`, `ScrollbarPadding`, `GrabMinSize`, `GrabRounding`,
+`ImageRounding`, `ImageBorderSize`, `TabRounding`, `TabBorderSize`, `TabMinWidthBase`,
+`TabMinWidthShrink`, `TabBarBorderSize`, `TabBarOverlineSize`, `TableAngledHeadersAngle`,
+`TreeLinesSize`, `TreeLinesRounding`, `MenuItemRounding`, `SelectableRounding`,
+`DragDropTargetRounding`, `SeparatorSize`, `SeparatorTextBorderSize`, `DockingSeparatorSize`.
+
+**Colors**
+
+`Text`, `TextDisabled`, `WindowBg`, `ChildBg`, `PopupBg`, `Border`, `BorderShadow`, `FrameBg`,
+`FrameBgHovered`, `FrameBgActive`, `TitleBg`, `TitleBgActive`, `TitleBgCollapsed`, `MenuBarBg`,
+`ScrollbarBg`, `ScrollbarGrab`, `ScrollbarGrabHovered`, `ScrollbarGrabActive`, `CheckMark`,
+`CheckboxSelectedBg`, `SliderGrab`, `SliderGrabActive`, `Button`, `ButtonHovered`, `ButtonActive`,
+`Header`, `HeaderHovered`, `HeaderActive`, `Separator`, `SeparatorHovered`, `SeparatorActive`,
+`ResizeGrip`, `ResizeGripHovered`, `ResizeGripActive`, `InputTextCursor`, `TabHovered`, `Tab`,
+`TabSelected`, `TabSelectedOverline`, `TabDimmed`, `TabDimmedSelected`, `TabDimmedSelectedOverline`,
+`DockingPreview`, `DockingEmptyBg`, `PlotLines`, `PlotLinesHovered`, `PlotHistogram`,
+`PlotHistogramHovered`, `TableHeaderBg`, `TableBorderStrong`, `TableBorderLight`, `TableRowBg`,
+`TableRowBgAlt`, `TextLink`, `TextSelectedBg`, `TreeLines`, `DragDropTarget`, `DragDropTargetBg`,
+`UnsavedMarker`, `NavCursor`, `NavWindowingHighlight`, `NavWindowingDimBg`, `ModalWindowDimBg`.
 
 ### Play session networking
 
@@ -301,13 +364,24 @@ without a Lua script. Set **Physics body type** in VoxEdit's Node Inspector or u
 - `"static"` uses the model's solid voxels as a collider at its scene transform.
 - `"kinematic"` creates a body that responds to gravity, impulses and collisions.
 
-If the scene has an approved script, `init()` runs at the start of simulation
-and `tick(dt, now, frame)` runs before each physics step. The script can call
-`g_scenegraph.simulationEnabled()` to detect the mode. Long frames catch up by
-at most four steps.
+Approved scene scripts support three optional callbacks.
 
-While a scene viewport has keyboard focus, VoxEdit supplies the same keyboard
-state to each simulation step in an update.
+- `init()` runs once when the script starts or resets.
+- `tick(dt, now, frame)` runs once per host update, even without physics.
+  It receives the elapsed seconds, host time in seconds and animation frame.
+  Use it for input, UI, HUD and other work that should run once per update.
+- `fixedTick(dt)` runs immediately before each physics step, after the update's
+  `tick()`. With physics enabled, it runs zero to four times per update with
+  `dt = 1/60` seconds. It never runs with physics disabled.
+
+Move logic that depends on a fixed timestep, such as a recurring impulse,
+from `tick()` to `fixedTick()`. Use `g_scenegraph.simulationEnabled()` to
+check whether physics is active. Only one callback needs to be defined.
+
+While a scene viewport has focus, held keys and buttons are available to
+both callbacks. Mouse presses and releases are reported once to each callback.
+A press between physics steps remains pending for the next `fixedTick()`.
+Handle a one-shot action in just one callback to avoid applying it twice.
 
 ```lua
 function init()

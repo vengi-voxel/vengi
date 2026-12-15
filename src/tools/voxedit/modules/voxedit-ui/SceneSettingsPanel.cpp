@@ -95,6 +95,8 @@ void SceneSettingsPanel::update(const char *id, command::CommandExecutionListene
 					"function init()\n"
 					"end\n\n"
 					"function tick(dt, now, frame)\n"
+					"end\n\n"
+					"function fixedTick(dt)\n"
 					"end\n";
 			}
 			_sceneScriptEditor.open(script);

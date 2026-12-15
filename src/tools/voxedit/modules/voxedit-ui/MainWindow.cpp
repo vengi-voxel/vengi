@@ -302,17 +302,16 @@ const Viewport *MainWindow::focusedSceneViewport() const {
 	if (!ctx || !ctx->NavWindow || ctx->IO.WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
 		return nullptr;
 	}
+	const ImGuiWindow *root = ctx->NavWindow->RootWindow;
+	const auto focused = [root](const Viewport *viewport) {
+		return viewport->isVisible() && root == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str());
+	};
 	if (_gameViewport) {
 		const Viewport *viewport = _gameViewport;
-		if (viewport->isVisible() &&
-			ctx->NavWindow == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str())) {
-			return viewport;
-		}
-		return nullptr;
+		return focused(viewport) ? viewport : nullptr;
 	}
 	for (const Viewport *viewport : _viewports) {
-		if (viewport->isSceneMode() && viewport->isVisible() &&
-			ctx->NavWindow == ImGui::FindWindowByName(Viewport::viewportId(viewport->id()).c_str())) {
+		if (viewport->isSceneMode() && focused(viewport)) {
 			return viewport;
 		}
 	}

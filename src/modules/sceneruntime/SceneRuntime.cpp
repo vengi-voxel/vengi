@@ -16,7 +16,7 @@ SceneRuntime::~SceneRuntime() = default;
 void SceneRuntime::reset() {
 	_graph = nullptr;
 	_simulationFailed = false;
-	_simulationTime = _simulationRemainder = 0.0;
+	_simulationRemainder = 0.0;
 	_approvedModules.clear();
 	_approvedScript.release();
 	_input.clear();
@@ -24,6 +24,8 @@ void SceneRuntime::reset() {
 }
 
 void SceneRuntime::resetScript() {
+	_input.uiValues.clear();
+	_input.clearFixedEdges();
 	if (_scriptRuntime != nullptr) {
 		_scriptRuntime->reset();
 	}
@@ -120,7 +122,7 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 		_graph = &graph;
 		_simulationRevision = physics.revision();
 		_simulationFailed = false;
-		_simulationTime = _simulationRemainder = 0.0;
+		_simulationRemainder = 0.0;
 		resetScript();
 	}
 	if (_nodeRemovalRevision != graph.nodeRemovalRevision()) {
@@ -133,17 +135,24 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 	if (_scriptRuntime) {
 		_scriptRuntime->beginUpdate();
 	}
-	if (!physics.enabled()) {
-		if (!_approvedScript) {
-			return false;
-		}
-		const bool result =
-			_scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input, _channel.get());
-		_input.clearMouseEdges();
-		return result;
-	}
 	if (_simulationFailed) {
 		return false;
+	}
+	if (physics.enabled()) {
+		physics.syncBodies(frameIdx);
+	}
+	bool ticked = false;
+	if (_approvedScript) {
+		ticked =
+			_scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input, _channel.get());
+		if (physics.enabled()) {
+			_input.fixedMousePressed |= _input.mousePressed;
+			_input.fixedMouseReleased |= _input.mouseReleased;
+		}
+		_input.clearStep();
+	}
+	if (!physics.enabled()) {
+		return ticked;
 	}
 	constexpr double Step = 1.0 / 60.0;
 	// Drop backlog on long frames so the simulation cannot stall its host while catching up.
@@ -152,11 +161,9 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 	}
 	while (_simulationRemainder + 1e-9 >= Step) {
 		_simulationRemainder = core_max(0.0, _simulationRemainder - Step);
-		_simulationTime += Step;
-		physics.syncBodies(frameIdx);
 		if (_approvedScript) {
-			_scriptRuntime->tick(graph, _approvedScript, Step, _simulationTime, frameIdx, &_input, _channel.get());
-			_input.clearMouseEdges();
+			_scriptRuntime->tick(graph, _approvedScript, Step, nowSeconds, frameIdx, &_input, _channel.get(), true);
+			_input.clearFixedEdges();
 			for (const auto *change : _scriptRuntime->changes()) {
 				if (change->value.properties) {
 					physics.syncBodies(frameIdx);

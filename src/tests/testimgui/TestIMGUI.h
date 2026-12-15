@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/String.h"
+#include "sceneruntime/SceneRuntime.h"
 #include "testcore/TestApp.h"
 #include "math/Vec4f.h"
 #include "math/Vec3f.h"
@@ -15,6 +16,8 @@
 class TestIMGUI : public TestApp {
 private:
 	using Super = TestApp;
+	scenegraph::SceneGraph _scene;
+	scenegraph::SceneRuntime _runtime;
 	bool _showTestWindow = false;
 	bool _showMetricsWindow = false;
 	bool _showImPlotWindow = false;

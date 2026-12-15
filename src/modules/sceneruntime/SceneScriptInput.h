@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "core/String.h"
+#include "core/collection/DynamicStringMap.h"
 #include "core/collection/DynamicSet.h"
 #include "math/Ray.h"
 #include "math/Vec2f.h"
@@ -24,6 +26,21 @@ struct SceneScriptInput {
 	uint32_t mousePressed = 0;
 	uint32_t mouseReleased = 0;
 
+	// A render update may have no physics step, or several.
+	uint32_t fixedMousePressed = 0;
+	uint32_t fixedMouseReleased = 0;
+	core::DynamicStringMap<float> uiValues;
+
+	void clearFixedEdges() {
+		fixedMousePressed = 0;
+		fixedMouseReleased = 0;
+	}
+
+	void clearStep() {
+		uiValues.clear();
+		clearMouseEdges();
+	}
+
 	void clearMouseEdges() {
 		mousePressed = 0;
 		mouseReleased = 0;
@@ -34,9 +51,11 @@ struct SceneScriptInput {
 		hasViewportRay = false;
 		mouseButtons = 0;
 		clearMouseEdges();
+		clearFixedEdges();
 	}
 
 	void clear() {
+		uiValues.clear();
 		keys.clear();
 		modifiers = 0;
 		clearMouse();

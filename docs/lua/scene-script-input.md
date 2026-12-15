@@ -6,11 +6,11 @@ Global: `g_input`
 
 | Function | Description |
 | -------- | ----------- |
-| `down(key)` | Check whether a layout-dependent keycode from g_input.KEY is held for this simulation step. Without scene input, all keys read as up. |
-| `modifiers()` | Read the held keyboard modifiers for this simulation step. Without scene input, the mask is zero. |
+| `down(key)` | Check whether a layout-dependent keycode from g_input.KEY is held for this callback. Without scene input, all keys read as up. |
+| `modifiers()` | Read the held keyboard modifiers for this callback. Without scene input, the mask is zero. |
 | `mouseDown(button)` | Check whether a mouse button pressed in the scene viewport is still held. |
 | `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
-| `mousePressed(button)` | Check for a mouse press in the scene viewport since the last simulation step. |
+| `mousePressed(button)` | Check for a mouse press in the scene viewport since the last call to this callback. |
 | `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
 | `viewportRay()` | Read the world-space ray through the mouse position in the focused scene viewport. |
 
@@ -18,7 +18,7 @@ Global: `g_input`
 
 ### down
 
-Check whether a layout-dependent keycode from g_input.KEY is held for this simulation step. Without scene input, all keys read as up.
+Check whether a layout-dependent keycode from g_input.KEY is held for this callback. Without scene input, all keys read as up.
 
 **Parameters:**
 
@@ -34,7 +34,7 @@ Check whether a layout-dependent keycode from g_input.KEY is held for this simul
 
 ### modifiers
 
-Read the held keyboard modifiers for this simulation step. Without scene input, the mask is zero.
+Read the held keyboard modifiers for this callback. Without scene input, the mask is zero.
 
 **Returns:**
 
@@ -70,7 +70,7 @@ Read the mouse position in viewport coordinates with the origin at the top left.
 
 ### mousePressed
 
-Check for a mouse press in the scene viewport since the last simulation step.
+Check for a mouse press in the scene viewport since the last call to this callback.
 
 **Parameters:**
 
@@ -82,7 +82,7 @@ Check for a mouse press in the scene viewport since the last simulation step.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True on the first simulation step that receives the press. |
+| `boolean` | True once each for tick and fixedTick after a press. |
 
 ### mouseReleased
 
@@ -98,7 +98,7 @@ Check for the release of a mouse button that was pressed in the scene viewport.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True on the first simulation step that receives the release, even if the pointer left the viewport. |
+| `boolean` | True once each for tick and fixedTick after a release, even if the pointer left the viewport. |
 
 ### viewportRay
 

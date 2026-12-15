@@ -5394,6 +5394,12 @@ struct ScriptContext {
 	const FrameIndex frame;
 	int64_t editVoxels;
 	size_t remainingWork = MaxQueryWork;
+	bool fixed = false;
+	bool inWindow = false;
+	int styleVars = 0;
+	int styleColors = 0;
+	int windowVars = 0;
+	int windowColors = 0;
 
 	ScriptContext(lua_State *luaState, const ISceneRuntime &owner, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
 				  SceneScriptEvents &sceneEvents, SceneScriptHud &sceneHud, int64_t editedVoxels, FrameIndex frameIdx,
@@ -6383,11 +6389,13 @@ int inputMouseDown(lua_State *s) {
 }
 
 int inputMousePressed(lua_State *s) {
-	return inputMouseButton(s, &SceneScriptInput::mousePressed);
+	return inputMouseButton(s,
+							context(s).fixed ? &SceneScriptInput::fixedMousePressed : &SceneScriptInput::mousePressed);
 }
 
 int inputMouseReleased(lua_State *s) {
-	return inputMouseButton(s, &SceneScriptInput::mouseReleased);
+	return inputMouseButton(s, context(s).fixed ? &SceneScriptInput::fixedMouseReleased
+												: &SceneScriptInput::mouseReleased);
 }
 
 int inputMousePosition_jsonhelp(lua_State *s) {
@@ -6417,12 +6425,12 @@ int inputMouseDown_jsonhelp(lua_State *s) {
 int inputMousePressed_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "mousePressed",
-		"summary": "Check for a mouse press in the scene viewport since the last simulation step.",
+		"summary": "Check for a mouse press in the scene viewport since the last call to this callback.",
 		"parameters": [
 			{"name": "button", "type": "integer", "description": "Mouse button ID from g_input.MOUSE."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True on the first simulation step that receives the press."}
+			{"type": "boolean", "description": "True once each for tick and fixedTick after a press."}
 		]})");
 	return 1;
 }
@@ -6435,7 +6443,7 @@ int inputMouseReleased_jsonhelp(lua_State *s) {
 			{"name": "button", "type": "integer", "description": "Mouse button ID from g_input.MOUSE."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True on the first simulation step that receives the release, even if the pointer left the viewport."}
+			{"type": "boolean", "description": "True once each for tick and fixedTick after a release, even if the pointer left the viewport."}
 		]})");
 	return 1;
 }
@@ -6443,7 +6451,7 @@ int inputMouseReleased_jsonhelp(lua_State *s) {
 int inputDown_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "down",
-		"summary": "Check whether a layout-dependent keycode from g_input.KEY is held for this simulation step. Without scene input, all keys read as up.",
+		"summary": "Check whether a layout-dependent keycode from g_input.KEY is held for this callback. Without scene input, all keys read as up.",
 		"parameters": [
 			{"name": "key", "type": "integer", "description": "Keyboard keycode."}
 		],
@@ -6456,7 +6464,7 @@ int inputDown_jsonhelp(lua_State *s) {
 int inputModifiers_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "modifiers",
-		"summary": "Read the held keyboard modifiers for this simulation step. Without scene input, the mask is zero.",
+		"summary": "Read the held keyboard modifiers for this callback. Without scene input, the mask is zero.",
 		"parameters": [],
 		"returns": [
 			{"type": "integer", "description": "Bitmask to test against g_input.MOD constants, such as SHIFT, CTRL or RSHIFT."}
@@ -6959,13 +6967,13 @@ int hudText(lua_State *s) {
 int hudText_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "text",
-		"summary": "Add a label to the HUD for this scene script step.",
+		"summary": "Add a label to the HUD for this scene update.",
 		"parameters": [
 			{"name": "position", "type": "g_vec2", "description": "UI pixels from the top left of the scene viewport."},
 			{"name": "text", "type": "string", "description": "Label text, up to 256 bytes."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the label fits in the HUD's 32-label budget for this step."}
+			{"type": "boolean", "description": "True if the label fits in the HUD's 32-label budget for this update."}
 		]})");
 	return 1;
 }
@@ -6988,13 +6996,13 @@ int hudWorldLine(lua_State *s) {
 int hudWorldLine_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "worldLine",
-		"summary": "Add a world-space line segment to the HUD for this scene script step.",
+		"summary": "Add a world-space line segment to the HUD for this scene update.",
 		"parameters": [
 			{"name": "from", "type": "g_vec3", "description": "Start of the segment in world coordinates."},
 			{"name": "to", "type": "g_vec3", "description": "End of the segment in world coordinates."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the segment fits in the HUD's 256-line budget for this step."}
+			{"type": "boolean", "description": "True if the segment fits in the HUD's 256-line budget for this update."}
 		]})");
 	return 1;
 }
@@ -7008,6 +7016,315 @@ void registerHud(lua_State *s) {
 	};
 	// clang-format on
 	clua_registerfuncsglobal(s, hudFuncs, luaVoxel_metascenescripthud(), "g_hud");
+}
+
+using UIType = SceneUICommand::Type;
+
+const char *uiString(lua_State *s, int arg) {
+	size_t length;
+	const char *str = luaL_checklstring(s, arg, &length);
+	luaL_argcheck(s, length <= MaxHudTextBytes && core::string::len(str) == length, arg, "invalid UI string");
+	return str;
+}
+
+float uiNumber(lua_State *s, int arg, float min, float max) {
+	const double value = luaL_checknumber(s, arg);
+	luaL_argcheck(s, value >= min && value <= max, arg, "UI value out of range");
+	return (float)value;
+}
+
+SceneUICommand &uiCommand(lua_State *s, UIType type) {
+	ScriptContext &ctx = context(s);
+	core::DynamicArray<SceneUICommand> &commands = ctx.hud.ui;
+	if (commands.size() >= 256) {
+		luaL_error(s, "UI command limit exceeded");
+	}
+	if (!ctx.inWindow && type >= UIType::Text && type <= UIType::Separator) {
+		luaL_error(s, "Expected g_ui.beginWindow");
+	}
+	commands.emplace_back();
+	SceneUICommand &cmd = commands.back();
+	cmd.type = type;
+	return cmd;
+}
+
+void uiId(lua_State *s, SceneUICommand &cmd) {
+	const char *id = uiString(s, 1);
+	luaL_argcheck(s, *id && !SDL_strstr(id, "##"), 1, "invalid UI id");
+	for (const SceneUICommand &other : context(s).hud.ui) {
+		luaL_argcheck(s, other.id != id, 1, "duplicate UI id");
+	}
+	cmd.id = id;
+}
+
+int uiBeginWindow(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.inWindow, 1, "nested UI windows");
+	SceneUICommand &cmd = uiCommand(s, UIType::BeginWindow);
+	uiId(s, cmd);
+	cmd.args = {uiNumber(s, 2, 0, 16384), uiNumber(s, 3, 0, 16384), uiNumber(s, 4, 1, 16384), uiNumber(s, 5, 1, 16384)};
+	ctx.inWindow = true;
+	ctx.windowVars = ctx.styleVars;
+	ctx.windowColors = ctx.styleColors;
+	return 0;
+}
+
+int uiEndWindow(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	if (!ctx.inWindow || ctx.styleVars != ctx.windowVars || ctx.styleColors != ctx.windowColors) {
+		return luaL_error(s, "Unbalanced g_ui window or style stack");
+	}
+	ctx.inWindow = false;
+	uiCommand(s, UIType::EndWindow);
+	return 0;
+}
+
+int uiText(lua_State *s) {
+	uiCommand(s, UIType::Text).label = uiString(s, 1);
+	return 0;
+}
+
+int uiWidget(lua_State *s, UIType type) {
+	SceneUICommand &cmd = uiCommand(s, type);
+	uiId(s, cmd);
+	cmd.label = uiString(s, 2);
+	float &value = cmd.args.x;
+	float &minValue = cmd.args.y;
+	float &maxValue = cmd.args.z;
+	if (type == UIType::Checkbox) {
+		luaL_checktype(s, 3, LUA_TBOOLEAN);
+		value = (float)lua_toboolean(s, 3);
+	} else if (type == UIType::Slider) {
+		minValue = uiNumber(s, 4, -CoordinateLimit, CoordinateLimit);
+		maxValue = uiNumber(s, 5, -CoordinateLimit, CoordinateLimit);
+		luaL_argcheck(s, maxValue > minValue, 5, "invalid slider range");
+		value = uiNumber(s, 3, -CoordinateLimit, CoordinateLimit);
+	}
+	if (const SceneScriptInput *input = context(s).input) {
+		input->uiValues.get(cmd.id, value);
+	}
+	if (type == UIType::Slider) {
+		value = math::clamp(value, minValue, maxValue);
+		lua_pushnumber(s, value);
+	} else {
+		lua_pushboolean(s, value != 0.0f);
+	}
+	return 1;
+}
+
+int uiButton(lua_State *s) {
+	return uiWidget(s, UIType::Button);
+}
+
+int uiCheckbox(lua_State *s) {
+	return uiWidget(s, UIType::Checkbox);
+}
+
+int uiSlider(lua_State *s) {
+	return uiWidget(s, UIType::Slider);
+}
+
+int uiSameLine(lua_State *s) {
+	uiCommand(s, UIType::SameLine);
+	return 0;
+}
+
+int uiSeparator(lua_State *s) {
+	uiCommand(s, UIType::Separator);
+	return 0;
+}
+
+int uiPushStyleVar(lua_State *s) {
+	SceneUICommand &cmd = uiCommand(s, UIType::PushStyleVar);
+	const char *name = uiString(s, 1);
+	while (cmd.style < lengthof(SceneStyleVars) && SDL_strcmp(name, SceneStyleVars[cmd.style].name) != 0) {
+		++cmd.style;
+	}
+	luaL_argcheck(s, cmd.style < lengthof(SceneStyleVars), 1, "unknown style variable");
+	const SceneStyleVar &var = SceneStyleVars[cmd.style];
+	luaL_argcheck(s, lua_gettop(s) == var.components + 1, 1, "wrong number of style components");
+	cmd.args.x = uiNumber(s, 2, var.min, var.max);
+	if (var.components == 2) {
+		cmd.args.y = uiNumber(s, 3, var.min, var.max);
+	}
+	++context(s).styleVars;
+	return 0;
+}
+
+int uiPopStyleVar(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	if (ctx.styleVars <= (ctx.inWindow ? ctx.windowVars : 0)) {
+		return luaL_error(s, "No style variable to pop in this scope");
+	}
+	--ctx.styleVars;
+	uiCommand(s, UIType::PopStyleVar);
+	return 0;
+}
+
+int uiPushStyleColor(lua_State *s) {
+	SceneUICommand &cmd = uiCommand(s, UIType::PushStyleColor);
+	uiString(s, 1);
+	cmd.style = luaL_checkoption(s, 1, nullptr, SceneStyleColors);
+	cmd.args = {uiNumber(s, 2, 0, 1), uiNumber(s, 3, 0, 1), uiNumber(s, 4, 0, 1),
+				lua_isnoneornil(s, 5) ? 1.0f : uiNumber(s, 5, 0, 1)};
+	++context(s).styleColors;
+	return 0;
+}
+
+int uiPopStyleColor(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	if (ctx.styleColors <= (ctx.inWindow ? ctx.windowColors : 0)) {
+		return luaL_error(s, "No style color to pop in this scope");
+	}
+	--ctx.styleColors;
+	uiCommand(s, UIType::PopStyleColor);
+	return 0;
+}
+
+int uiBeginWindow_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "beginWindow",
+		"summary": "Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update.",
+		"parameters": [
+			{"name": "title", "type": "string"},
+			{"name": "x", "type": "number"},
+			{"name": "y", "type": "number"},
+			{"name": "width", "type": "number"},
+			{"name": "height", "type": "number"}
+		]})");
+	return 1;
+}
+
+int uiEndWindow_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "endWindow",
+		"summary": "Close the current panel. Pop styles pushed inside it first."})");
+	return 1;
+}
+
+int uiText_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "text",
+		"summary": "Display unformatted text, up to 256 bytes.",
+		"parameters": [
+			{"name": "text", "type": "string"}
+		]})");
+	return 1;
+}
+
+int uiButton_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "button",
+		"summary": "Report a click once on the next tick.",
+		"parameters": [
+			{"name": "id", "type": "string"},
+			{"name": "label", "type": "string"}
+		],
+		"returns": [{"type": "boolean"}]})");
+	return 1;
+}
+
+int uiCheckbox_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "checkbox",
+		"summary": "Return the edited or current checkbox state.",
+		"parameters": [
+			{"name": "id", "type": "string"},
+			{"name": "label", "type": "string"},
+			{"name": "value", "type": "boolean"}
+		],
+		"returns": [{"type": "boolean"}]})");
+	return 1;
+}
+
+int uiSlider_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "slider",
+		"summary": "Return the edited or current slider value within the given range.",
+		"parameters": [
+			{"name": "id", "type": "string"},
+			{"name": "label", "type": "string"},
+			{"name": "value", "type": "number"},
+			{"name": "min", "type": "number"},
+			{"name": "max", "type": "number"}
+		],
+		"returns": [{"type": "number"}]})");
+	return 1;
+}
+
+int uiSameLine_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "sameLine",
+		"summary": "Place the next widget on the same line."})");
+	return 1;
+}
+
+int uiSeparator_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "separator",
+		"summary": "Draw a separator."})");
+	return 1;
+}
+
+int uiPushStyleVar_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pushStyleVar",
+		"summary": "Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables.",
+		"parameters": [
+			{"name": "name", "type": "string"},
+			{"name": "x", "type": "number"},
+			{"name": "y", "type": "number", "optional": true}
+		]})");
+	return 1;
+}
+
+int uiPopStyleVar_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "popStyleVar",
+		"summary": "Restore the previous style variable."})");
+	return 1;
+}
+
+int uiPushStyleColor_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pushStyleColor",
+		"summary": "Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1.",
+		"parameters": [
+			{"name": "name", "type": "string"},
+			{"name": "r", "type": "number"},
+			{"name": "g", "type": "number"},
+			{"name": "b", "type": "number"},
+			{"name": "a", "type": "number", "optional": true}
+		]})");
+	return 1;
+}
+
+int uiPopStyleColor_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "popStyleColor",
+		"summary": "Restore the previous style color."})");
+	return 1;
+}
+
+void registerUI(lua_State *s) {
+	// clang-format off
+	static const clua_Reg funcs[] = {
+		{"beginWindow", uiBeginWindow, uiBeginWindow_jsonhelp},
+		{"endWindow", uiEndWindow, uiEndWindow_jsonhelp},
+		{"text", uiText, uiText_jsonhelp},
+		{"button", uiButton, uiButton_jsonhelp},
+		{"checkbox", uiCheckbox, uiCheckbox_jsonhelp},
+		{"slider", uiSlider, uiSlider_jsonhelp},
+		{"sameLine", uiSameLine, uiSameLine_jsonhelp},
+		{"separator", uiSeparator, uiSeparator_jsonhelp},
+		{"pushStyleVar", uiPushStyleVar, uiPushStyleVar_jsonhelp},
+		{"popStyleVar", uiPopStyleVar, uiPopStyleVar_jsonhelp},
+		{"pushStyleColor", uiPushStyleColor, uiPushStyleColor_jsonhelp},
+		{"popStyleColor", uiPopStyleColor, uiPopStyleColor_jsonhelp},
+		{nullptr, nullptr, nullptr},
+	};
+	// clang-format on
+	clua_registerfuncsglobal(s, funcs, "__meta_scene_script_ui", "g_ui");
 }
 
 void instructionLimit(lua_State *s, lua_Debug *) {
@@ -7180,6 +7497,7 @@ void registerEnvironment(lua_State *s) {
 	registerRegionBindings(s);
 	registerInput(s);
 	registerHud(s);
+	registerUI(s);
 	clua_networkregister(s);
 
 	registerSceneGraphGlobals(s);
@@ -7222,6 +7540,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream) {
 		const char *type;
 	} sections[] = {
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
+		{"scene-script-ui", "__meta_scene_script_ui", "global"},
 		{"scene-script-hud", luaVoxel_metascenescripthud(), "global"},
 		{"scene-script-network", clua_metanet(), "global"},
 		{"scene-script-node", luaVoxel_metascenescriptnode(), "metatable"},
@@ -7254,6 +7573,7 @@ void SceneGraphScript::reset() {
 	_error.clear();
 	_loaded = false;
 	_hasTick = true;
+	_hasFixedTick = false;
 	_failed = false;
 }
 
@@ -7314,10 +7634,17 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 		if (!call(0)) {
 			return false;
 		}
-		lua_pushcfunction(s, [](lua_State *state) { return invokeCallback(state, "init"); });
-		if (!call(0)) {
+		lua_pushcfunction(s, [](lua_State *state) {
+			invokeCallback(state, "init");
+			lua_getglobal(state, "fixedTick");
+			lua_pushboolean(state, !lua_isnil(state, -1));
+			return 1;
+		});
+		if (!call(0, 1)) {
 			return false;
 		}
+		_hasFixedTick = lua_toboolean(s, -1);
+		lua_pop(s, 1);
 	}
 	if (!_hasTick) {
 		return true;
@@ -7337,20 +7664,37 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
 							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input,
-							network::MessageChannel *channel) {
+							network::MessageChannel *channel, bool fixed) {
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
-	if (_hasTick) {
+	if (fixed && !_hasFixedTick) {
+		return true;
+	}
+	if (!fixed && (_hasTick || _hasFixedTick)) {
 		_hud.clear();
 	}
-	ScriptContext ctx(_lua.state(), _runtime, sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input, channel);
-	const bool success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
+	lua_State *s = _lua.state();
+	ScriptContext ctx(s, _runtime, sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input, channel);
+	ctx.fixed = fixed;
+	bool success;
+	if (fixed) {
+		lua_pushcfunction(s, [](lua_State *state) { return invokeCallback(state, "fixedTick"); });
+		lua_pushnumber(s, deltaSeconds);
+		success = call(1);
+	} else {
+		success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
+	}
+	if (success && (ctx.inWindow || ctx.styleVars || ctx.styleColors)) {
+		_error = "Unbalanced g_ui window or style stack";
+		_failed = true;
+		success = false;
+	}
 	if (!success) {
 		_hud.clear();
 	}
 	_editVoxels = ctx.editVoxels;
-	return success && _hasTick;
+	return success && (fixed || _hasTick);
 }
 
 } // namespace scenegraph

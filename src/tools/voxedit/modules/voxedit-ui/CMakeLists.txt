@@ -100,7 +100,7 @@ if (USE_IMGUITESTENGINE)
 	)
 endif()
 
-engine_add_module(TARGET ${LIB} SRCS ${SRCS} FILES ${FILES} DEPENDENCIES voxedit-util voxelpathtracer voxelcollection voxelui)
+engine_add_module(TARGET ${LIB} SRCS ${SRCS} FILES ${FILES} DEPENDENCIES voxedit-util voxelpathtracer voxelcollection voxelui sceneui)
 target_include_directories(${LIB} PRIVATE ${GENERATE_DIR})
 
 # vengi model files in data/voxedit

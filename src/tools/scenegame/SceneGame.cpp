@@ -14,6 +14,7 @@
 #include "scenegraph/SceneGraphNodeData.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
+#include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
 #include "ui/ScopedStyle.h"
@@ -69,7 +70,7 @@ private:
 		}
 		const ImVec2 min(canvas.x, canvas.y);
 		const ImVec2 max(canvas.x + canvas.z, canvas.y + canvas.w);
-		input.mouseInViewport = ImGui::IsMouseHoveringRect(min, max);
+		input.mouseInViewport = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max);
 		input.hasViewportRay =
 			input.mouseInViewport && _camera.mouseRay(canvas, {io.MousePos.x, io.MousePos.y}, input.viewportRay);
 		input.mousePosition = {io.MousePos.x - canvas.x, io.MousePos.y - canvas.y};
@@ -190,6 +191,7 @@ private:
 		const math::Vec4f &uv = display.uv();
 		ImGui::Image(texture->handle(), {canvas.z, canvas.w}, {uv.x, uv.y}, {uv.z, uv.w});
 		drawHud(canvas);
+		sceneui::render(_runtime, {canvas.x, canvas.y}, {canvas.z, canvas.w});
 		return true;
 	}
 

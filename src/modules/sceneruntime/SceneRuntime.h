@@ -60,7 +60,6 @@ private:
 	uint64_t _nodeRemovalRevision = 0;
 	uint64_t _scriptRevision = 0;
 	bool _simulationFailed = false;
-	double _simulationTime = 0.0;
 	double _simulationRemainder = 0.0;
 	SceneGraphNodeBlobData _approvedScript;
 	struct ApprovedModule {

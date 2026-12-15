@@ -6,14 +6,14 @@ Global: `g_hud`
 
 | Function | Description |
 | -------- | ----------- |
-| `text(position, text)` | Add a label to the HUD for this scene script step. |
-| `worldLine(from, to)` | Add a world-space line segment to the HUD for this scene script step. |
+| `text(position, text)` | Add a label to the HUD for this scene update. |
+| `worldLine(from, to)` | Add a world-space line segment to the HUD for this scene update. |
 
 ## Detailed Documentation
 
 ### text
 
-Add a label to the HUD for this scene script step.
+Add a label to the HUD for this scene update.
 
 **Parameters:**
 
@@ -26,11 +26,11 @@ Add a label to the HUD for this scene script step.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the label fits in the HUD's 32-label budget for this step. |
+| `boolean` | True if the label fits in the HUD's 32-label budget for this update. |
 
 ### worldLine
 
-Add a world-space line segment to the HUD for this scene script step.
+Add a world-space line segment to the HUD for this scene update.
 
 **Parameters:**
 
@@ -43,5 +43,5 @@ Add a world-space line segment to the HUD for this scene script step.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the segment fits in the HUD's 256-line budget for this step. |
+| `boolean` | True if the segment fits in the HUD's 256-line budget for this update. |
 
