@@ -29,7 +29,7 @@ private:
 	void printEntitlements();
 	void printInstallerWix();
 	void printMagic();
-	void printLuaApiMarkdown();
+	bool printLuaApi(const core::String &config);
 	void printUtiDeclaration(const io::FormatDescription &desc);
 	void printSupportedContentTypes();
 

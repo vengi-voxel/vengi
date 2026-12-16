@@ -7607,13 +7607,16 @@ void resetLuaSceneModuleCache(lua_State *s) {
 	lua_setfield(s, LUA_REGISTRYINDEX, SceneModulesRegistryKey);
 }
 
-bool sceneScriptApiJsonToStream(io::WriteStream &stream) {
+bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *globals) {
 	lua::LUA lua(false, lua::Libraries::None);
 	lua_State *s = lua.state();
 	if (!s || !stream.writeString("{", false)) {
 		return false;
 	}
 	registerEnvironment(s);
+	if (globals != nullptr) {
+		clua_collectglobals(s, *globals);
+	}
 	const struct {
 		const char *page;
 		const char *meta;

@@ -1,5 +1,9 @@
 # Scripting api
 
+`make lua-linter-config` regenerates the Lua Language Server and Luacheck
+configuration files from the registered Lua bindings. `make lua-api` also
+refreshes them when generating the API documentation.
+
 There is a console command (called `xs`) in [voxedit](voxedit/Index.md) and a command line parameter in [voxconvert](voxconvert/Index.md) to execute lua scripts for generating voxels. This command expects the lua script filename (`.lua` can be omitted) and the additional arguments for the `main()` method.
 
 ---

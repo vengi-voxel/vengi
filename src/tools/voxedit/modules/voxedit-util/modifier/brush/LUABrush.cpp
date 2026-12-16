@@ -1078,12 +1078,15 @@ bool LUABrush::editHandle(uint32_t handleId, BrushContext &ctx, const math::Mat4
 	return changed;
 }
 
-bool LUABrush::apiJsonToStream(io::WriteStream &stream) {
+bool LUABrush::apiJsonToStream(io::WriteStream &stream, core::StringSet *globals) {
 	if (!initLuaState()) {
 		Log::error("Failed to initialize LUABrush lua state for API documentation");
 		return false;
 	}
 	lua_State *s = _lua.state();
+	if (globals != nullptr) {
+		clua_collectglobals(s, *globals);
+	}
 
 	if (!stream.writeString("{\"g_brushcontext\":{\"type\":\"global\",\"methods\":[", false)) {
 		return false;

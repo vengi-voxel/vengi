@@ -284,9 +284,19 @@ endif
 docs/Formats.md: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --markdown > $@
 
-lua-api: formatprinter
+.PHONY: lua-api lua-linter-config
+lua-api: lua-linter-config
 	$(Q)mkdir -p docs/lua
 	$(Q)$(call EXEC_PATH,formatprinter) --lua-api | awk '/^--- BEGIN FILE: / { gsub(/^--- BEGIN FILE: /, ""); gsub(/ ---$$/, ""); file="docs/" $$0; next } /^--- END FILE ---/ { close(file); file=""; next } file { print > file }'
+
+lua-linter-config: formatprinter
+	$(Q)tmp=$$(mktemp -d .lua-linter-config.XXXXXX) && \
+		trap 'rm -rf "$$tmp"' EXIT && \
+		$(if $(filter Darwin,$(OS)),"$(call APP_PATH,formatprinter)/Contents/MacOS/vengi-formatprinter",$(call EXEC_PATH,formatprinter)) \
+			--lua-linter-config luarc > "$$tmp/.luarc.json" && \
+		$(if $(filter Darwin,$(OS)),"$(call APP_PATH,formatprinter)/Contents/MacOS/vengi-formatprinter",$(call EXEC_PATH,formatprinter)) \
+			--lua-linter-config luacheck > "$$tmp/.luacheckrc" && \
+		mv "$$tmp/.luarc.json" .luarc.json && mv "$$tmp/.luacheckrc" src/.luacheckrc
 
 contrib/installer/windows/wixpatch.xml: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --wix > $@

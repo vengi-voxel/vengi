@@ -184,7 +184,7 @@ int luaVoxel_pushsparsevolume(lua_State *s, voxel::SparseVolume *vol);
  * bindings.
  */
 void registerLuaBindings(lua_State *s);
-bool sceneScriptApiJsonToStream(io::WriteStream &stream);
+bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *globals = nullptr);
 void resetLuaSceneModuleCache(lua_State *s);
 
 /**

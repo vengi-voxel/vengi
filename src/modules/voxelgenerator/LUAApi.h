@@ -9,6 +9,7 @@
 #include "core/IComponent.h"
 #include "core/String.h"
 #include "core/collection/DynamicArray.h"
+#include "core/collection/StringSet.h"
 #include "io/Filesystem.h"
 #include "noise/Noise.h"
 #include "sceneruntime/SceneGraphLUA.h"
@@ -152,7 +153,7 @@ public:
 	 * @param stream The stream to write the JSON to
 	 * @return true if successful, false otherwise
 	 */
-	bool apiJsonToStream(io::WriteStream &stream) const;
+	bool apiJsonToStream(io::WriteStream &stream, core::StringSet *globals = nullptr) const;
 	/**
 	 * @brief Dump installed generator scripts as JSON for tools (voxconvert --print-scripts)
 	 * @param stream The stream to write the JSON to

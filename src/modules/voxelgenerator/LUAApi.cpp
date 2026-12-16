@@ -2535,8 +2535,11 @@ bool LUAApi::scriptsJsonToStream(io::WriteStream &stream) {
 	return stream.writeUInt8('\n');
 }
 
-bool LUAApi::apiJsonToStream(io::WriteStream &stream) const {
+bool LUAApi::apiJsonToStream(io::WriteStream &stream, core::StringSet *globals) const {
 	lua_State *s = _lua.state();
+	if (globals != nullptr) {
+		clua_collectglobals(s, *globals);
+	}
 	bool firstGlobal = true;
 
 	if (!stream.writeString("{", false)) {

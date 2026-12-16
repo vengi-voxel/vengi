@@ -260,12 +260,15 @@ void LUASelectionMode::shutdown() {
 	_parameters.clear();
 }
 
-bool LUASelectionMode::apiJsonToStream(io::WriteStream &stream) {
+bool LUASelectionMode::apiJsonToStream(io::WriteStream &stream, core::StringSet *globals) {
 	if (!initLuaState()) {
 		Log::error("Failed to initialize LUASelectionMode lua state for API documentation");
 		return false;
 	}
 	lua_State *s = _lua.state();
+	if (globals != nullptr) {
+		clua_collectglobals(s, *globals);
+	}
 
 	if (!stream.writeString("{\"g_selectioncontext\":{\"type\":\"global\",\"methods\":[", false)) {
 		return false;

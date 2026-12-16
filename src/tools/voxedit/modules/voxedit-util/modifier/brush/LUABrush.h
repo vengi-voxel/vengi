@@ -8,6 +8,7 @@
 #include "commonlua/LUA.h"
 #include "core/String.h"
 #include "core/collection/DynamicArray.h"
+#include "core/collection/StringSet.h"
 #include "io/Filesystem.h"
 #include "io/Stream.h"
 #include "noise/Noise.h"
@@ -128,7 +129,7 @@ public:
 	/**
 	 * @brief Generate a JSON representation of the brush Lua API to a stream
 	 */
-	bool apiJsonToStream(io::WriteStream &stream);
+	bool apiJsonToStream(io::WriteStream &stream, core::StringSet *globals = nullptr);
 };
 
 inline const core::String &LUABrush::scriptDescription() const {

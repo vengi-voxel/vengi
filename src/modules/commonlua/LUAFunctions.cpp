@@ -219,6 +219,21 @@ bool clua_registerfuncsglobal(lua_State* s, const clua_Reg* funcs, const char *m
 	return true;
 }
 
+void clua_collectglobals(lua_State *s, core::StringSet &globals) {
+	lua_pushglobaltable(s);
+	lua_pushnil(s);
+	while (lua_next(s, -2) != 0) {
+		if (lua_type(s, -2) == LUA_TSTRING) {
+			const char *name = lua_tostring(s, -2);
+			if (name[0] == 'g' && name[1] == '_') {
+				globals.insert(name);
+			}
+		}
+		lua_pop(s, 1);
+	}
+	lua_pop(s, 1);
+}
+
 lua_CFunction clua_getjsonhelp(lua_State* s, const char *name, const char *method) {
 	const core::String jsonHelpMetaName = clua_jsonhelpname(name);
 	if (luaL_getmetatable(s, jsonHelpMetaName.c_str()) == 0) {

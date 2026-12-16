@@ -7,6 +7,7 @@
 #include "core/Common.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
+#include "core/collection/StringSet.h"
 #include "image/Image.h"
 #include <lauxlib.h>
 #include <lua.h>
@@ -22,6 +23,8 @@ namespace io {
 class SeekableReadWriteStream;
 class WriteStream;
 }
+
+void clua_collectglobals(lua_State *s, core::StringSet &globals);
 
 void clua_assert(lua_State* s, bool pass, const char *msg);
 void clua_assert_argc(lua_State* s, bool pass);

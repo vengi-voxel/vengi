@@ -45,6 +45,22 @@ TEST_F(LUAFunctionsTest, testVectorCtor) {
 	test(script, math::Vec3i(0, 1, 0));
 }
 
+TEST_F(LUAFunctionsTest, testCollectGlobals) {
+	LUA lua;
+	clua_mathregister(lua);
+	core::StringSet globals;
+	globals.insert("g_other_context");
+	lua_pushboolean(lua, true);
+	const int top = lua_gettop(lua);
+	clua_collectglobals(lua, globals);
+	EXPECT_EQ(top, lua_gettop(lua));
+	EXPECT_TRUE(globals.has("g_other_context"));
+	EXPECT_TRUE(globals.has("g_ivec2"));
+	EXPECT_TRUE(globals.has("g_quat"));
+	EXPECT_TRUE(globals.has("g_vec3"));
+	EXPECT_FALSE(globals.has("math"));
+}
+
 TEST_F(LUAFunctionsTest, testAsyncHttpFailureAndAbandonedRequest) {
 	if (!http::Request::supported()) {
 		GTEST_SKIP();
