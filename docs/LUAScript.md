@@ -340,7 +340,7 @@ radians up to +/-50 degrees. Other style values range from 0 to 1024.
 
 ### Play session networking
 
-In the desktop Game View, open **Network**. Choose **Host** with a local IPv4
+In the desktop Game View or standalone scene player, open **Network**. Choose **Host** with a local IPv4
 address and port, or **Connect** with the host's address or name and the same
 port. The default address `127.0.0.1` keeps play on one machine. Use a trusted
 network for remote play. The TCP connection has no authentication or encryption.

@@ -9,13 +9,13 @@
 #include "core/TimeProvider.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
-#include "network/MessageTransport.h"
 #include "network/Network.h"
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
+#include "sceneui/SceneNetworkMenu.h"
 #include "sceneui/SceneThumbnails.h"
 #include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
@@ -40,6 +40,7 @@ private:
 	using Super = ui::IMGUIApp;
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
+	sceneui::SceneNetworkMenu _networkMenu;
 	sceneui::SceneThumbnails _thumbnails;
 	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
 	voxelrender::SceneGraphRenderer _renderer;
@@ -83,14 +84,10 @@ private:
 			Log::error("Expected a TCP port in [1, 65535]");
 			return false;
 		}
-		const uint16_t portNumber = (uint16_t)portValue;
-		const core::SharedPtr<network::MessageTransport> channel = core::make_shared<network::MessageTransport>();
-		const bool started = host ? channel->host(portNumber, address) : channel->connect(address, portNumber);
-		if (!started) {
-			Log::error("Could not start scene networking: %s", channel->error().c_str());
+		if (!_networkMenu.open(_runtime, host, address, (uint16_t)portValue)) {
+			Log::error("Could not start scene networking: %s", _networkMenu.error().c_str());
 			return false;
 		}
-		_runtime.setChannel(channel);
 		return true;
 	}
 
@@ -207,14 +204,18 @@ private:
 
 	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
 		_runtime.input().uiSize = {canvas.z, canvas.w};
-		const math::Vec2f scale = math::Vec2f(size) / _runtime.input().uiSize;
+		const math::Vec2f scale = math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
 		const auto pixelSize = [&scale](const math::Vec4f &view) {
 			return math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(view.z, view.w) * scale));
 		};
 		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
 		const bool firstCameraFrame = !_cameraReady;
 		updateCamera(pixelSize(previous), previous);
-		collectMouse(previous);
+		if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+			_runtime.input().clearControls();
+		} else {
+			collectMouse(previous);
+		}
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			return false;
 		}
@@ -366,8 +367,13 @@ public:
 		style.setWindowPadding(ImVec2());
 		style.setWindowBorderSize(0.0f);
 		const ImGuiWindowFlags flags =
-			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
+			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+			(network::isNetworkSupported() ? ImGuiWindowFlags_MenuBar : 0);
 		if (ImGui::Begin("Scene Player###app", nullptr, flags)) {
+			if (ImGui::BeginMenuBar()) {
+				_networkMenu.render(_runtime);
+				ImGui::EndMenuBar();
+			}
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 available = ImGui::GetContentRegionAvail();
 			const math::Vec2i size = frameBufferDimension();
@@ -384,7 +390,7 @@ public:
 
 	app::AppState onCleanup() override {
 		_thumbnails.clear();
-		_runtime.setChannel({});
+		_networkMenu.reset(_runtime);
 		_runtime.reset();
 		_particles.stop();
 		_particleRenderer.shutdown();

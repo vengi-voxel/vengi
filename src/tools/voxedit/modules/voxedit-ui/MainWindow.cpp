@@ -3,8 +3,6 @@
  */
 
 #include "MainWindow.h"
-#include "network/MessageTransport.h"
-#include "network/Network.h"
 #include "core/TraceScoped.h"
 #include "voxedit-util/modifier/Modifier.h"
 #include "ImGuizmo.h"
@@ -1157,46 +1155,6 @@ bool MainWindow::willRebuildViewports() const {
 	return _numViewports->isDirty() || _allViewports != viewModeAllViewports(_viewMode->intVal());
 }
 
-void MainWindow::gameNetworkMenu() {
-	if (!network::isNetworkSupported()) {
-		return;
-	}
-	if (!ImGui::BeginMenu(_("Network"))) {
-		return;
-	}
-	const bool active = _gameNetwork && _gameNetwork->active();
-	ImGui::BeginDisabled(active);
-	ImGui::InputText(_("Address"), &_gameAddress);
-	ImGui::InputInt(_("Port"), &_gamePort);
-	ImGui::BeginDisabled(_gameAddress.empty() || _gamePort < 1 || _gamePort > 65535);
-	const bool host = ImGui::Button(_("Host"));
-	ImGui::SameLine();
-	const bool connect = ImGui::Button(_("Connect"));
-	ImGui::EndDisabled();
-	ImGui::EndDisabled();
-	if (host || connect) {
-		if (!_gameNetwork) {
-			_gameNetwork = core::make_shared<network::MessageTransport>();
-			_sceneMgr->sceneRuntime().setChannel(_gameNetwork);
-		}
-		if (host) {
-			_gameNetwork->host((uint16_t)_gamePort, _gameAddress);
-		} else {
-			_gameNetwork->connect(_gameAddress, (uint16_t)_gamePort);
-		}
-	}
-	if (_gameNetwork) {
-		ImGui::TextUnformatted(_gameNetwork->connectionState());
-		if (!_gameNetwork->error().empty()) {
-			ImGui::TextUnformatted(_gameNetwork->error().c_str());
-		}
-		if (_gameNetwork->active() && ImGui::Button(_("Close"))) {
-			_gameNetwork->close();
-		}
-	}
-	ImGui::EndMenu();
-}
-
 bool MainWindow::startPlay(bool approveScript) {
 	if (_gameViewport || !_sceneMgr->startPlay(approveScript)) {
 		return false;
@@ -1210,12 +1168,8 @@ bool MainWindow::startPlay(bool approveScript) {
 }
 
 void MainWindow::stopPlay() {
-	if (_gameNetwork) {
-		_gameNetwork->close();
-		if (_sceneMgr->playScene()) {
-			_sceneMgr->sceneRuntime().setChannel(nullptr);
-		}
-		_gameNetwork = nullptr;
+	if (_sceneMgr->playScene()) {
+		_gameNetworkMenu.reset(_sceneMgr->sceneRuntime());
 	}
 	_gameViewport.deallocate();
 	_sceneMgr->stopPlay();
@@ -1231,7 +1185,7 @@ bool MainWindow::updateGameView(double nowSeconds, bool stopRequested) {
 	return _gameViewport && _gameViewport->updateGame(nowSeconds, [this]() {
 		ImGui::TextUnformatted(_("Game View"));
 		const bool stop = ImGui::Button(_("Stop"));
-		gameNetworkMenu();
+		_gameNetworkMenu.render(_sceneMgr->sceneRuntime());
 		if (!_sceneMgr->sceneRuntime().error().empty()) {
 			ImGui::TextUnformatted(_sceneMgr->sceneRuntime().error().c_str());
 		}

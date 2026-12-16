@@ -9,6 +9,7 @@
 #include "core/collection/Buffer.h"
 #include "io/FormatDescription.h"
 #include "palette/PaletteCache.h"
+#include "sceneui/SceneNetworkMenu.h"
 #include "ui/IMGUIEx.h"
 #include "ui/Panel.h"
 #include "video/TexturePool.h"
@@ -50,10 +51,6 @@
 #include "voxedit-ui/RenderPanel.h"
 #include "voxelrender/RenderUtil.h"
 
-namespace network {
-class MessageTransport;
-}
-
 namespace voxedit {
 
 class Viewport;
@@ -73,10 +70,7 @@ private:
 
 	core::Buffer<Viewport *> _viewports;
 	core::ScopedPtr<Viewport> _gameViewport;
-	core::SharedPtr<network::MessageTransport> _gameNetwork;
-	core::String _gameAddress = "127.0.0.1";
-	int _gamePort = 24800;
-	void gameNetworkMenu();
+	sceneui::SceneNetworkMenu _gameNetworkMenu;
 	Viewport *_lastHoveredViewport = nullptr;
 
 	bool _popupUnsaved = false;

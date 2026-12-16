@@ -1,3 +1,4 @@
 set(LIB sceneui)
 engine_add_module(TARGET ${LIB} SRCS SceneUI.h SceneUI.cpp SceneThumbnails.h SceneThumbnails.cpp
-	DEPENDENCIES sceneruntime ui voxelrender)
+	SceneNetworkMenu.h SceneNetworkMenu.cpp
+	DEPENDENCIES network sceneruntime ui voxelrender)
