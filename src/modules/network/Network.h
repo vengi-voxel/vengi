@@ -6,7 +6,7 @@
 
 namespace network {
 
-/** Whether this platform supports native TCP connections. */
+/** Whether this platform supports the game message transport. */
 bool isNetworkSupported();
 
 } // namespace network

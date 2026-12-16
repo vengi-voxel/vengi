@@ -158,6 +158,11 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 		}
 		_input.clearStep();
 	}
+	if (hud().pauseSimulation) {
+		_simulationRemainder = 0.0;
+		_input.clearFixedEdges();
+		return ticked;
+	}
 	if (!physics.enabled()) {
 		return ticked;
 	}

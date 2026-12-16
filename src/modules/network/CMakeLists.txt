@@ -1,7 +1,7 @@
 set(SRCS
 	MessageChannel.h
 	MessageStream.h
-	MessageTransport.cpp MessageTransport.h
+	MessageTransport.h
 	Network.cpp Network.h
 	NetworkError.cpp NetworkError.h
 	NetworkAdapters.cpp NetworkAdapters.h
@@ -12,9 +12,18 @@ set(SRCS
 	SocketId.h
 )
 
+if (EMSCRIPTEN)
+	list(APPEND SRCS MessageTransportWebSocket.cpp)
+else()
+	list(APPEND SRCS MessageTransport.cpp)
+endif()
+
 set(LIB network)
 set(DEPENDENCIES app)
 engine_add_module(TARGET ${LIB} SRCS ${SRCS} DEPENDENCIES ${DEPENDENCIES})
+if (EMSCRIPTEN)
+	target_link_options(${LIB} INTERFACE "-lwebsocket.js")
+endif()
 
 set(TEST_SRCS
 	tests/NetworkAdaptersTest.cpp

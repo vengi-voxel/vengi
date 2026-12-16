@@ -31,10 +31,15 @@ struct SceneScriptHud {
 	core::DynamicArray<SceneUICommand> ui;
 	math::Vec4f viewport{0.0f};
 	int cameraTarget = InvalidNodeId;
+	bool customGameMenu = false;
+	bool leaveGame = false;
+	bool closeNetwork = false;
+	bool pauseSimulation = false;
 
 	void clear() {
 		viewport = math::Vec4f(0.0f);
 		cameraTarget = InvalidNodeId;
+		customGameMenu = leaveGame = closeNetwork = pauseSimulation = false;
 		ui.clear();
 		texts.clear();
 		worldLines.clear();

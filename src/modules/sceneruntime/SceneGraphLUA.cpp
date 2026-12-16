@@ -7373,6 +7373,39 @@ int uiEndWindow(lua_State *s) {
 	return 0;
 }
 
+int uiUseGameMenu(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "game menus require tick");
+	ctx.hud.customGameMenu = true;
+	return 0;
+}
+
+int uiNetworkSetup(lua_State *s) {
+	uiCommand(s, UIType::NetworkSetup);
+	return 0;
+}
+
+int uiCloseNetwork(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "closing the game network requires tick");
+	ctx.hud.closeNetwork = true;
+	return 0;
+}
+
+int uiLeaveGame(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "leaving the game requires tick");
+	ctx.hud.leaveGame = true;
+	return 0;
+}
+
+int uiPauseSimulation(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "pausing the simulation requires tick");
+	ctx.hud.pauseSimulation = true;
+	return 0;
+}
+
 int uiText(lua_State *s) {
 	SceneUICommand &cmd = uiCommand(s, UIType::Text);
 	cmd.label = uiString(s, 1);
@@ -7671,10 +7704,55 @@ int uiFrameCamera_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiUseGameMenu_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "useGameMenu",
+		"summary": "Use script menus for this tick. Escape is passed to the script and the host network menu is hidden."
+	})");
+	return 1;
+}
+
+int uiNetworkSetup_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "networkSetup",
+		"summary": "Draw the host's network setup controls inside the current scene UI window."
+	})");
+	return 1;
+}
+
+int uiCloseNetwork_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "closeNetwork",
+		"summary": "Ask the player to close its active game connection."
+	})");
+	return 1;
+}
+
+int uiLeaveGame_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "leaveGame",
+		"summary": "Ask the standalone player to quit or VoxEdit to leave Game View."
+	})");
+	return 1;
+}
+
+int uiPauseSimulation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pauseSimulation",
+		"summary": "Skip physics and fixedTick for this update. Call again each tick until play resumes."
+	})");
+	return 1;
+}
+
 void registerUI(lua_State *s) {
 	// clang-format off
 	static const clua_Reg funcs[] = {
 		{"size", uiSize, uiSize_jsonhelp},
+		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
+		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
+		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
+		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},
+		{"pauseSimulation", uiPauseSimulation, uiPauseSimulation_jsonhelp},
 		{"setViewport", uiSetViewport, uiSetViewport_jsonhelp},
 		{"frameCamera", uiFrameCamera, uiFrameCamera_jsonhelp},
 		{"beginWindow", uiBeginWindow, uiBeginWindow_jsonhelp},

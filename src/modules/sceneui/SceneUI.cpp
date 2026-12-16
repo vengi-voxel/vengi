@@ -3,6 +3,7 @@
  */
 
 #include "SceneUI.h"
+#include "SceneNetworkMenu.h"
 #include "SceneThumbnails.h"
 #include "math/Scalar.h"
 #include "scenegraph/SceneGraph.h"
@@ -109,7 +110,10 @@ static void renderText(const char *text, int size) {
 }
 
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
-			const math::Vec2f &origin, const math::Vec2f &size) {
+			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu) {
+	if (networkMenu && runtime.hud().closeNetwork) {
+		networkMenu->reset(runtime);
+	}
 	const core::DynamicArray<scenegraph::SceneUICommand> &commands = runtime.hud().ui;
 	if (commands.empty()) {
 		return;
@@ -144,6 +148,11 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			break;
 		case Type::Text:
 			renderText(cmd.label.c_str(), cmd.style);
+			break;
+		case Type::NetworkSetup:
+			if (networkMenu) {
+				networkMenu->renderControls(runtime);
+			}
 			break;
 		case Type::Thumbnail: {
 			const ImVec2 dimensions(a.x, a.y);

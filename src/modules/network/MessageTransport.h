@@ -9,7 +9,7 @@
 
 namespace network {
 
-/** Bounded framed messages: native TCP. Peers are transport-owned. */
+/** Bounded framed messages over native TCP or the browser room relay. Peers are transport-owned. */
 class MessageTransport : public MessageChannel, public core::NonCopyable {
 	struct State;
 	core::ScopedPtr<State> _state;

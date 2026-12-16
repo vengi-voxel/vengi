@@ -1,7 +1,7 @@
 add_subdirectory(shadertool)
 add_subdirectory(formatprinter)
 
-if (SCENEGAME AND NOT EMSCRIPTEN AND NOT ANDROID)
+if (SCENEGAME AND NOT ANDROID)
 	add_subdirectory(scenegame)
 endif()
 

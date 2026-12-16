@@ -67,7 +67,7 @@ private:
 			return false;
 		}
 		if (!network::isNetworkSupported()) {
-			Log::error("Native TCP networking is unavailable on this platform");
+			Log::error("Scene networking is unavailable on this platform");
 			return false;
 		}
 		core::String address = getArgVal("--bind", "127.0.0.1");
@@ -211,6 +211,10 @@ private:
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			return false;
 		}
+		if (_runtime.hud().leaveGame) {
+			requestQuit();
+			return true;
+		}
 		const math::Vec4f view = sceneui::gameViewport(_runtime, canvas);
 		_gameCanvas = view;
 		const math::Vec2i pixels = pixelSize(view);
@@ -253,7 +257,7 @@ private:
 		ImGui::SetCursorScreenPos({view.x, view.y});
 		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
 		drawHud(view);
-		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w});
+		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu);
 		return true;
 	}
 
@@ -335,7 +339,7 @@ public:
 	bool handleSDLEvent(SDL_Event &event) override {
 		scenegraph::SceneScriptInput &input = _runtime.input();
 		if (event.type == SDL_EVENT_KEY_DOWN) {
-			if (event.key.key == SDLK_ESCAPE) {
+			if (event.key.key == SDLK_ESCAPE && !_runtime.hud().customGameMenu) {
 				requestQuit();
 				return false;
 			}
@@ -364,7 +368,7 @@ public:
 		style.setWindowBorderSize(0.0f);
 		const ImGuiWindowFlags flags =
 			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-			(network::isNetworkSupported() ? ImGuiWindowFlags_MenuBar : 0);
+			(network::isNetworkSupported() && !_runtime.hud().customGameMenu ? ImGuiWindowFlags_MenuBar : 0);
 		if (ImGui::Begin(WindowName, nullptr, flags)) {
 			if (ImGui::BeginMenuBar()) {
 				_networkMenu.render(_runtime);
@@ -404,6 +408,6 @@ public:
 int main(int argc, char *argv[]) {
 	const io::FilesystemPtr filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr timeProvider = core::make_shared<core::TimeProvider>();
-	SceneGame app(filesystem, timeProvider);
-	return app.startMainLoop(argc, argv);
+	const core::SharedPtr<SceneGame> app = core::make_shared<SceneGame>(filesystem, timeProvider);
+	return app->startMainLoop(argc, argv);
 }

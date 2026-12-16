@@ -22,6 +22,7 @@
 #include "palette/PaletteFormatDescription.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "sceneruntime/SceneScriptHud.h"
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "ui/IconsLucide.h"
@@ -1182,10 +1183,12 @@ bool MainWindow::updateGameView(double nowSeconds, bool stopRequested) {
 	if (stopRequested) {
 		return true;
 	}
-	return _gameViewport && _gameViewport->updateGame(nowSeconds, [this]() {
+	return _gameViewport && _gameViewport->updateGame(nowSeconds, _gameNetworkMenu, [this]() {
 		ImGui::TextUnformatted(_("Game View"));
 		const bool stop = ImGui::Button(_("Stop"));
-		_gameNetworkMenu.render(_sceneMgr->sceneRuntime());
+		if (!_sceneMgr->sceneRuntime().hud().customGameMenu) {
+			_gameNetworkMenu.render(_sceneMgr->sceneRuntime());
+		}
 		if (!_sceneMgr->sceneRuntime().error().empty()) {
 			ImGui::TextUnformatted(_sceneMgr->sceneRuntime().error().c_str());
 		}

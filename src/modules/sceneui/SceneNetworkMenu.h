@@ -24,6 +24,7 @@ public:
 	void reset(scenegraph::ISceneRuntime &runtime);
 	const core::String &error() const;
 	void render(scenegraph::ISceneRuntime &runtime);
+	void renderControls(scenegraph::ISceneRuntime &runtime);
 };
 
 } // namespace sceneui

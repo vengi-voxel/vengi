@@ -4,6 +4,7 @@
 
 #include "VoxEdit.h"
 #include "core/BindingContext.h"
+#include "sceneruntime/SceneScriptHud.h"
 #include "ui/dearimgui/backends/imgui_impl_sdl3.h"
 #include "util/CustomButtonNames.h"
 #include "voxedit-ui/MainWindow.h"
@@ -125,7 +126,8 @@ void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
 }
 
 bool VoxEdit::handleSDLEvent(SDL_Event &event) {
-	if (_sceneMgr->playScene() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+	if (_sceneMgr->playScene() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE &&
+		!_sceneMgr->sceneRuntime().hud().customGameMenu) {
 		_stopPlayRequested = true;
 		return false;
 	}

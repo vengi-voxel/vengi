@@ -36,10 +36,23 @@ void SceneNetworkMenu::render(scenegraph::ISceneRuntime &runtime) {
 	if (!network::isNetworkSupported() || !ImGui::BeginMenu(_("Network"))) {
 		return;
 	}
+	renderControls(runtime);
+	ImGui::EndMenu();
+}
+
+void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime) {
+	if (!network::isNetworkSupported()) {
+		ImGui::TextUnformatted(_("Network unavailable"));
+		return;
+	}
 	const bool active = _channel && _channel->active();
 	ImGui::BeginDisabled(active);
+#ifdef __EMSCRIPTEN__
+	ImGui::InputInt(_("Room code"), &_port);
+#else
 	ImGui::InputText(_("Address"), &_address);
 	ImGui::InputInt(_("Port"), &_port);
+#endif
 	ImGui::BeginDisabled(_address.empty() || _port < 1 || _port > UINT16_MAX);
 	const bool host = ImGui::Button(_("Host"));
 	ImGui::SameLine();
@@ -58,7 +71,6 @@ void SceneNetworkMenu::render(scenegraph::ISceneRuntime &runtime) {
 			_channel->close();
 		}
 	}
-	ImGui::EndMenu();
 }
 
 } // namespace sceneui

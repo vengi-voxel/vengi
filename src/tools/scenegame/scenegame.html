@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Vengi Scene Player</title>
+	<style>
+		html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10191c; color: #dcebe1; font: 16px sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+		#status { position: fixed; left: 20px; top: 12px; }
+	</style>
+</head>
+<body>
+	<div id="status" role="status">Loading scene...</div>
+	<canvas id="canvas" tabindex="0"></canvas>
+	<script>
+		const params = new URLSearchParams(location.search);
+		const scenePath = params.get("scene") || "scene.vengi";
+		const statusLine = document.getElementById("status");
+		var Module = {
+			canvas: document.getElementById("canvas"),
+			arguments: ["--scene", "/scene.vengi"],
+			preRun: [function () {
+				addRunDependency("scene-file");
+				fetch(scenePath).then(response => {
+					if (!response.ok) throw new Error("Scene HTTP " + response.status);
+					return response.arrayBuffer();
+				}).then(bytes => {
+					FS.writeFile("/scene.vengi", new Uint8Array(bytes));
+					statusLine.hidden = true;
+					removeRunDependency("scene-file");
+				}).catch(error => {
+					statusLine.textContent = error.message;
+				});
+			}],
+			onRuntimeInitialized: function () {
+				Module.canvas.focus();
+			},
+			onAbort: function (message) {
+				statusLine.hidden = false;
+				statusLine.textContent = "Game failed to start: " + message;
+			}
+		};
+		Module.canvas.addEventListener("contextmenu", event => event.preventDefault());
+	</script>
+	{{{ SCRIPT }}}
+</body>
+</html>

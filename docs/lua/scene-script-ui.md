@@ -9,8 +9,12 @@ Global: `g_ui`
 | `beginWindow(title, x, y, width, height, titleSize)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
 | `button(id, label, width, height)` | Report a click once on the next tick. |
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
+| `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
+| `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
+| `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
 | `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
@@ -22,6 +26,7 @@ Global: `g_ui`
 | `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
 | `text(text, size)` | Display unformatted text, up to 256 bytes. |
 | `thumbnail(node, width, height)` | Display a cached preview of a model or group at frame zero, including hidden models in the subtree. |
+| `useGameMenu()` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
 
 ## Detailed Documentation
 
@@ -77,6 +82,10 @@ Return the edited or current checkbox state.
 | ---- | ----------- |
 | `boolean` |  |
 
+### closeNetwork
+
+Ask the player to close its active game connection.
+
 ### endWindow
 
 Close the current panel. Pop styles pushed inside it first.
@@ -90,6 +99,18 @@ Frame a model or group with the default Game View camera when the target or view
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. |
+
+### leaveGame
+
+Ask the standalone player to quit or VoxEdit to leave Game View.
+
+### networkSetup
+
+Draw the host's network setup controls inside the current scene UI window.
+
+### pauseSimulation
+
+Skip physics and fixedTick for this update. Call again each tick until play resumes.
 
 ### popStyleColor
 
@@ -198,3 +219,7 @@ Display a cached preview of a model or group at frame zero, including hidden mod
 | `node` | [`scene-script-node`](scene-script-node.md) |  |
 | `width` | `number` | Width in UI pixels. |
 | `height` | `number` | Height in UI pixels. |
+
+### useGameMenu
+
+Use script menus for this tick. Escape is passed to the script and the host network menu is hidden.

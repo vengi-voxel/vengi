@@ -928,6 +928,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			local size = g_ui.size()
 			assert(size.x == 800 and size.y == 600)
 			if step < 3 then
+				g_ui.useGameMenu()
 				g_ui.setViewport(280, 50, 520, 550)
 				g_ui.frameCamera(g_scenegraph.getByName("Preview"))
 			end
@@ -940,12 +941,17 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			enabled = g_ui.checkbox("enabled", "Enabled", enabled)
 			g_ui.separator()
 			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
+			g_ui.networkSetup()
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
 			g_ui.text(tostring(step), 17)
 			g_ui.endWindow()
 			g_ui.popStyleVar()
+			if step == 2 then
+				g_ui.closeNetwork()
+				g_ui.leaveGame()
+			end
 		end
 	)"));
 	runtime.setScriptEnabled(graph, true);
@@ -957,6 +963,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		bool color = false;
 		bool text = false;
 		bool thumbnail = false;
+		bool network = false;
 		for (const SceneUICommand &cmd : commands) {
 			if (cmd.type == SceneUICommand::Type::BeginWindow) {
 				EXPECT_EQ(21, cmd.style);
@@ -967,6 +974,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				EXPECT_EQ(model, cmd.nodeId);
 				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, 0.0f, 0.0f), cmd.args);
 				thumbnail = true;
+			} else if (cmd.type == SceneUICommand::Type::NetworkSetup) {
+				network = true;
 			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
 				color = true;
@@ -979,25 +988,57 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		EXPECT_TRUE(color);
 		EXPECT_TRUE(text);
 		EXPECT_TRUE(thumbnail);
+		EXPECT_TRUE(network);
 	};
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	checkUI("1");
 	EXPECT_EQ(math::Vec4f(280.0f, 50.0f, 520.0f, 550.0f), runtime.hud().viewport);
 	EXPECT_EQ(model, runtime.hud().cameraTarget);
+	EXPECT_TRUE(runtime.hud().customGameMenu);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
 	uiValues.put("enabled", 1.0f);
 	uiValues.put("volume", 0.75f);
 	ASSERT_TRUE(runtime.tick(graph, Step / 2));
 	checkUI("2");
+	EXPECT_TRUE(runtime.hud().closeNetwork);
+	EXPECT_TRUE(runtime.hud().leaveGame);
 	EXPECT_TRUE(uiValues.empty());
 	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step));
 	checkUI("3");
 	EXPECT_EQ(math::Vec4f(0.0f), runtime.hud().viewport);
 	EXPECT_EQ(InvalidNodeId, runtime.hud().cameraTarget);
+	EXPECT_FALSE(runtime.hud().customGameMenu);
+	EXPECT_FALSE(runtime.hud().closeNetwork);
+	EXPECT_FALSE(runtime.hud().leaveGame);
 	EXPECT_TRUE(uiValues.empty());
 	runtime.reset();
 	EXPECT_TRUE(runtime.hud().ui.empty());
+}
+
+TEST_F(SceneGraphScriptTest, testSceneUIPauseSkipsFixedTicks) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(graph.setScript(R"(
+		local frames, steps = 0, 0
+		function tick()
+			frames = frames + 1
+			if frames <= 2 then
+				g_ui.pauseSimulation()
+			end
+		end
+		function fixedTick()
+			steps = steps + 1
+			g_scenegraph.get(0):setProperty("steps", tostring(steps))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	EXPECT_TRUE(graph.root().property("steps").empty());
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60.0)) << runtime.error().c_str();
+	EXPECT_EQ("1", graph.root().property("steps"));
 }
 
 TEST_F(SceneGraphScriptTest, testAllSceneUIStyles) {

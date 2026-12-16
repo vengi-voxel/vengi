@@ -229,7 +229,7 @@ public:
 	void update(double nowSeconds, command::CommandExecutionListener *listener);
 	bool init();
 	bool initGame();
-	bool updateGame(double nowSeconds, const core::Function<bool()> &menuBar);
+	bool updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkMenu, const core::Function<bool()> &menuBar);
 	void shutdown();
 
 	int id() const;

@@ -842,7 +842,8 @@ bool Viewport::handleGameTouch(const SDL_TouchFingerEvent &event) {
 	return _gameTouch.handle(event, {_canvasMin.x, _canvasMin.y, size.x, size.y}, _windowTitle.c_str());
 }
 
-bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuBar) {
+bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkMenu,
+						  const core::Function<bool()> &menuBar) {
 	const scenegraph::SceneGraph &graph = *_sceneMgr->playScene();
 	const ImGuiViewport &viewport = *ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport.WorkPos);
@@ -893,7 +894,8 @@ bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuB
 			_canvasMin = {min.x, min.y};
 			_canvasMax = {max.x, max.y};
 			renderSceneScriptHud();
-			sceneui::render(runtime, graph, _thumbnails, {origin.x, origin.y}, {available.x, available.y});
+			sceneui::render(runtime, graph, _thumbnails, {origin.x, origin.y}, {available.x, available.y}, &networkMenu);
+			stop = runtime.hud().leaveGame;
 		}
 	}
 	ImGui::End();
