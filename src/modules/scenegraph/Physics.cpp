@@ -17,6 +17,7 @@
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
 #include "math/Scalar.h"
+#include <float.h>
 #include <limits.h>
 
 namespace scenegraph {
@@ -29,6 +30,39 @@ constexpr float MaxAngularSpeed = 30.0f;
 bool hasHorizontalVoxelFaces(const math::Mat4f &worldToModel) {
 	return worldToModel[0].y == 0.0f && worldToModel[2].y == 0.0f &&
 		   worldToModel[1].x == 0.0f && worldToModel[1].z == 0.0f;
+}
+
+bool overlapsVoxel(const math::Vec3f &delta, const math::Mat3f &axes, const math::Vec3f &half,
+				   const math::Mat3f &voxelAxes, math::Vec3f *normal) {
+	float depth = FLT_MAX;
+	const auto separated = [&](const math::Vec3f &axis) {
+		const float d = math::dot(delta, axis);
+		const float overlap = math::dot(math::abs(axis * axes), half) +
+							  math::dot(math::abs(axis * voxelAxes), math::Vec3f(0.5f)) - math::abs(d);
+		if (overlap <= 0.0f) {
+			return axis != math::Vec3f(0.0f);
+		}
+		if (normal) {
+			const float length = math::length(axis);
+			if (length > 0.0f && overlap < depth * length) {
+				depth = overlap / length;
+				*normal = axis * ((d < 0.0f ? -1.0f : 1.0f) / length);
+			}
+		}
+		return false;
+	};
+	// Face normals and edge pairs are the separating axes, including for sheared voxels.
+	for (int i = 0; i < 3; ++i) {
+		if (separated(axes[i]) || separated(math::cross(voxelAxes[i], voxelAxes[(i + 1) % 3]))) {
+			return false;
+		}
+		for (int j = 0; j < 3; ++j) {
+			if (separated(math::cross(axes[i], voxelAxes[j]))) {
+				return false;
+			}
+		}
+	}
+	return true;
 }
 
 math::Vec3f groundContactArm(const KinematicBody &body) {
@@ -184,6 +218,34 @@ void applyTorque(KinematicBody &body, const math::Vec3f &arm, const math::Vec3f 
 	}
 }
 
+float inverseContactMass(const KinematicBody &body, const math::Vec3f &arm, const math::Vec3f &direction) {
+	const math::Vec3f twist = math::cross(arm, direction);
+	return 1.0f / body.mass + math::dot(twist, body.inverseInertia(twist));
+}
+
+void resolveEdgeContact(KinematicBody &body, const math::Vec3f &arm, const math::Vec3f &normal) {
+	const float vn = math::dot(body.velocity + math::cross(body.angularVelocity, arm), normal);
+	if (vn >= 0.0f) {
+		return;
+	}
+	const float restitution = -vn >= MinBounceSpeed ? body.restitution : 0.0f;
+	const float impulse = -(1.0f + restitution) * vn / inverseContactMass(body, arm, normal);
+	body.applyImpulse(normal * impulse);
+	applyTorque(body, arm, normal * impulse);
+
+	const math::Vec3f velocity = body.velocity + math::cross(body.angularVelocity, arm);
+	const math::Vec3f tangent = velocity - normal * math::dot(velocity, normal);
+	const float speed = math::length(tangent);
+	if (speed > math::epsilonf) {
+		const math::Vec3f dir = tangent / speed;
+		const float stopImpulse = speed / inverseContactMass(body, arm, dir);
+		const float friction = core_min((1.0f - body.frictionDecay) * impulse, stopImpulse);
+		body.applyImpulse(-dir * friction);
+		applyTorque(body, arm, -dir * friction);
+	}
+	body.velocity = math::clamp(body.velocity, math::Vec3f(-KinematicBody::MaxSpeed), math::Vec3f(KinematicBody::MaxSpeed));
+}
+
 void exchangeImpulse(KinematicBody &body, KinematicBody &other, const math::Vec3f &normal,
 					 const math::Vec3f *contactPoint = nullptr) {
 	const math::AABB<float> a = body.bounds();
@@ -199,10 +261,7 @@ void exchangeImpulse(KinematicBody &body, KinematicBody &other, const math::Vec3
 		return;
 	}
 	const float restitution = closingSpeed >= MinBounceSpeed ? core_min(body.restitution, other.restitution) : 0.0f;
-	const math::Vec3f twist = math::cross(arm, normal);
-	const math::Vec3f otherTwist = math::cross(otherArm, normal);
-	const float inverseMass = 1.0f / body.mass + 1.0f / other.mass +
-		math::dot(twist, body.inverseInertia(twist)) + math::dot(otherTwist, other.inverseInertia(otherTwist));
+	const float inverseMass = inverseContactMass(body, arm, normal) + inverseContactMass(other, otherArm, normal);
 	const math::Vec3f impulse = normal * ((1.0f + restitution) * closingSpeed / inverseMass);
 	body.applyImpulse(impulse);
 	other.applyImpulse(-impulse);
@@ -294,7 +353,7 @@ void Physics::binarySearch(const CollisionNodes &nodes, KinematicBody &body, int
 		pos[axisIdx] = mid;
 
 		Hit probe;
-		if (checkCollision(nodes, pos, body, &probe)) {
+		if (checkCollision(nodes, pos, body, &probe, axisIdx != math::getIndexForAxis(math::Axis::Y))) {
 			// Collision at the midpoint, so the actual collision is between low and mid.
 			high = mid;
 			hit = probe;
@@ -329,7 +388,7 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 	pos[axisIdx] = targetPos;
 
 	Hit hit;
-	if (!checkCollision(nodes, pos, body, &hit)) {
+	if (!checkCollision(nodes, pos, body, &hit, axis != math::Axis::Y)) {
 		if (axis == math::Axis::Y) {
 			body.supportId = -1;
 		}
@@ -379,6 +438,38 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 		return true;
 	}
 
+	if (_bodyColliders && hit.voxelCollider && !body.rounded() && axis == math::Axis::Y && speed < 0.0f &&
+		hasHorizontalVoxelFaces(hit.voxelCollider->worldToModel)) {
+		const CollisionNode &collider = *hit.voxelCollider;
+		const math::Vec3f local = collider.calcModelSpace(body.center());
+		const math::Vec3i below((int)math::floor(local.x), hit.voxel.y, (int)math::floor(local.z));
+		if (below != hit.voxel) {
+			// The first cell in scan order can be on the edge of a continuous floor.
+			if (!consumeWork()) {
+				return true;
+			}
+			if (!collider.containsPoint(below) || !voxel::isBlocked(collider.volume->voxel(below).getMaterial())) {
+				const math::Vec3f offset =
+					-boxOffset(local - math::Vec3f(hit.voxel), collider.voxelAxes, collider.orthogonalAxes);
+				const math::Mat3f axes = math::mat3_cast(body.rotation);
+				const math::Vec3f arm = axes * math::clamp(offset * axes, -body.halfExtents, body.halfExtents);
+				const math::Vec3f normal = hit.normal == math::Vec3f(0.0f) ? math::Vec3f(0, 1, 0) : hit.normal;
+				resolveEdgeContact(body, arm, normal);
+				return true;
+			}
+			hit.voxel = below;
+		}
+		if (!wasGrounded && speed <= -MinBounceSpeed) {
+			// Limit the landing friction impulse by the normal impulse of the supported face.
+			const math::Vec3f lateral(body.velocity.x, 0.0f, body.velocity.z);
+			const float slip = math::length(lateral);
+			if (slip > math::epsilonf) {
+				const float loss = (1.0f - body.frictionDecay) * (1.0f + body.restitution) * -speed;
+				body.velocity -= lateral * core_min(1.0f, loss / slip);
+			}
+		}
+	}
+
 	// Suppress rebounds at resting contact speeds.
 	body.velocity[axisIdx] = math::abs(speed) >= MinBounceSpeed ? -speed * body.restitution : 0.0f;
 	if (_bodyColliders && hit.voxelCollider) {
@@ -408,7 +499,7 @@ bool Physics::checkCollisionOnAxis(const CollisionNodes &nodes, KinematicBody &b
 }
 
 bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nextBodyPos,
-							 const KinematicBody &body, Hit *hit) const {
+							 const KinematicBody &body, Hit *hit, bool horizontalMove) const {
 	core_trace_scoped(CheckCollision);
 	const float epsilon = math::epsilonf;
 	const math::Vec3f &extents = body.extents;
@@ -443,10 +534,12 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 			return true;
 		}
 	}
-	const math::Vec3f boundsCenter = (lower + upper) * 0.5f;
-	const math::Vec3f half = (upper - lower) * 0.5f;
+	const math::Vec3f boundsCenter = body.rounded() ? (lower + upper) * 0.5f : bodyCenter;
+	const math::Vec3f half = body.rounded() ? (upper - lower) * 0.5f : extents * math::Vec3f(1.0f, 0.5f, 1.0f);
+	const bool rotated = body.rotation != math::Quatf::identity();
 	const math::Vec3f bodyAxis = body.capsuleAxis();
 	const float radius = body.roundedRadius() + epsilon;
+	const float tangentHeight = math::max(radius * 0.99f, radius - 8.0f * epsilon);
 	for (const CollisionNode &node : nodes) {
 		if (!consumeWork()) {
 			return true;
@@ -455,11 +548,12 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 			continue;
 		}
 		const voxel::Region &region = node.volume->region();
-		// Transform the entire body AABB, including scale and rotation of the voxel model.
 		const math::Vec3f center = node.calcModelSpace(boundsCenter);
 		const math::Vec3f modelHalf = node.absoluteLinear * half;
 		const math::Vec3f lowerCell = math::floor(center - modelHalf);
-		const math::Vec3f upperCell = math::floor(center + modelHalf);
+		// A box ending exactly on a cell boundary has no support from the next cell.
+		const math::Vec3f upperCell =
+			body.rounded() ? math::floor(center + modelHalf) : math::ceil(center + modelHalf) - 1.0f;
 		// Animated transforms can send a query outside the integer voxel grid.
 		if (!math::all(math::greaterThan(lowerCell, math::Vec3f((float)INT_MIN))) ||
 			!math::all(math::lessThan(upperCell, math::Vec3f((float)INT_MAX)))) {
@@ -470,7 +564,9 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		if (math::any(math::greaterThan(mins, maxs))) {
 			continue;
 		}
-		const math::Vec3f modelAxis = math::Mat3f(node.worldToModel) * bodyAxis;
+		const math::Mat4f &m = node.worldToModel;
+		const bool testBox = !body.rounded() && (rotated || !hasHorizontalVoxelFaces(m) || m[0].z != 0.0f || m[2].x != 0.0f);
+		const math::Vec3f modelAxis = math::Mat3f(m) * bodyAxis;
 		const math::Vec3f modelCenter = body.rounded() ? node.calcModelSpace(bodyCenter) : center;
 		const voxel::Voxel *data = node.volume->linearVoxels();
 		for (int z = mins.z; z <= maxs.z; z++) {
@@ -484,11 +580,25 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 					if (!voxel::isBlocked(cell.getMaterial())) {
 						continue;
 					}
-					if (body.rounded()) {
+					if (testBox) {
+						const math::Vec3f delta = node.voxelAxes * (center - (math::Vec3f(x, y, z) + 0.5f));
+						math::Vec3f normal(0.0f);
+						if (!overlapsVoxel(delta, math::mat3_cast(body.rotation), rotated ? body.halfExtents : half,
+										   node.voxelAxes, hit ? &normal : nullptr)) {
+							continue;
+						}
+						if (hit) {
+							hit->normal = normal;
+						}
+					} else if (body.rounded()) {
 						const ClosestContact contact = closestSegmentBox(bodyCenter, bodyAxis,
 							modelCenter - math::Vec3f(x, y, z), modelAxis, node.voxelAxes, node.orthogonalAxes);
 						const math::Vec3f normal = contact.first - contact.second;
 						if (math::length2(normal) > radius * radius) {
+							continue;
+						}
+						// Contact at the top or bottom of a rounded body does not block a tangent step.
+						if (horizontalMove && math::abs(normal.y) >= tangentHeight) {
 							continue;
 						}
 						if (hit) {
@@ -597,7 +707,7 @@ void Physics::update(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 		testPos.z = nextPos.z;
 
 		Hit obstacle;
-		if (checkCollision(nodes, testPos, body, &obstacle) && obstacle.voxelCollider) {
+		if (checkCollision(nodes, testPos, body, &obstacle, true) && obstacle.voxelCollider) {
 			steppedUp = tryStepUp(nodes, body, nextPos);
 		}
 	}
@@ -647,8 +757,13 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 		return;
 	}
 	const math::Vec3f previous = body.extents;
+	const float previousY = body.position.y;
 	const math::Quatf previousRotation = body.rotation;
 	body.setRotation(orientation);
+	if (!body.isGrounded()) {
+		// In flight the center of mass stays fixed as the enclosing box changes height.
+		body.position.y += (previous.y - body.extents.y) * 0.5f;
+	}
 	Hit hit;
 	if (checkCollision(nodes, body.position, body, &hit)) {
 		// If rotation widens the box against a wall, try shifting away by the amount it grew.
@@ -662,8 +777,8 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 		if (!exhausted() && math::all(math::isfinite(obstacle))) {
 			constexpr int axesByPriority[] = {0, 2, 1};
 			for (int axis : axesByPriority) {
-				const float growth = body.extents[axis] - previous[axis];
-				if (growth <= 0.0f || (axis == 1 && (body.isGrounded() || obstacle.y <= body.center().y))) {
+				const float growth = (body.extents[axis] - previous[axis]) * (axis == 1 ? 0.5f : 1.0f);
+				if (growth <= 0.0f || (axis == 1 && body.isGrounded())) {
 					continue;
 				}
 				const float direction = obstacle[axis] >= body.center()[axis] ? -1.0f : 1.0f;
@@ -677,6 +792,7 @@ void Physics::rotate(double deltaSeconds, const CollisionNodes &nodes, Kinematic
 			}
 		}
 		body.extents = previous;
+		body.position.y = previousY;
 		body.rotation = previousRotation;
 		body.angularVelocity *= math::pow(0.02f, (float)deltaSeconds);
 	}

@@ -154,7 +154,7 @@ protected:
 	 * @return @c true if a collision occurred at the given position, @c false otherwise.
 	 */
 	bool checkCollision(const CollisionNodes &nodes, const math::Vec3f &pos, const KinematicBody &body,
-						Hit *hit = nullptr) const;
+						Hit *hit = nullptr, bool horizontalMove = false) const;
 
 	/**
 	 * @brief Attempts to step up when horizontal movement is blocked by a low obstacle.

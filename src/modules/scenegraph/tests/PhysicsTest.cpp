@@ -10,6 +10,7 @@
 #include "scenegraph/SceneUtil.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include "math/Mat4Ops.h"
 #include "math/QuatOps.h"
 #include "math/Scalar.h"
 #include "math/Vec3f.h"
@@ -86,6 +87,31 @@ TEST_F(PhysicsTest, testRestingBodyReusesHorizontalSupportContact) {
 	EXPECT_FALSE(body.isGrounded());
 }
 
+TEST_F(PhysicsTest, testSphereCanMoveAlongFloorContact) {
+	voxel::RawVolume floor(voxel::Region(0, 0, 0, 3, 0, 3));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int z = 0; z < 4; ++z) {
+		for (int x = 0; x < 4; ++x) {
+			floor.setVoxel(x, 0, z, solid);
+		}
+	}
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+	KinematicBody ball;
+	ball.shape = PhysicsColliderShape::Sphere;
+	ball.halfExtents = math::Vec3f(0.5f);
+	ball.setRotation(math::Quatf::identity());
+	ball.position = math::Vec3f(1.5f, 1.0f, 1.5f);
+	ball.velocity = math::Vec3f(2.0f, 0.0f, 1.0f);
+	ball.stepUp = false;
+	Physics().update(1.0 / 60.0, nodes, ball, 9.8f);
+	EXPECT_TRUE(ball.isGrounded());
+	EXPECT_FALSE(ball.collidedX);
+	EXPECT_FALSE(ball.collidedZ);
+	EXPECT_GT(ball.position.x, 1.5f);
+	EXPECT_GT(ball.position.z, 1.5f);
+}
+
 TEST_F(PhysicsTest, testTiltedBodyRocksAfterLandingOnStaticFloor) {
 	voxel::RawVolume floor(voxel::Region(-1, 0, -1, 1, 0, 1));
 	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
@@ -103,10 +129,12 @@ TEST_F(PhysicsTest, testTiltedBodyRocksAfterLandingOnStaticFloor) {
 
 	constexpr double Step = 1.0 / 60.0;
 	KinematicBody body;
-	body.position = math::Vec3f(0.5f, 1.01f, 0.5f);
+	const math::Vec3f center = body.center();
 	body.angularVelocity.z = 12.0f;
 	physics.rotate(Step, noColliders, body);
+	EXPECT_NEAR(center.y, body.center().y, math::epsilonf);
 	const math::Quatf initial = body.rotation;
+	body.position = math::Vec3f(0.5f, 1.01f, 0.5f);
 	body.angularVelocity.z = 0.0f;
 	body.velocity.y = -2.0f;
 
@@ -217,6 +245,87 @@ TEST_F(PhysicsTest, testGroundedBodyDoesNotStepOntoAnotherBody) {
 	EXPECT_TRUE(body.isGrounded());
 	EXPECT_LT(body.position.y, 1.01f);
 	EXPECT_GT(other.velocity.x, 0.0f);
+}
+
+TEST_F(PhysicsTest, testRotatedBoxVoxelContacts) {
+	voxel::RawVolume volume(voxel::Region(0, 0));
+	volume.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	const math::Mat4f centered = math::translate(math::Mat4f::identity(), math::Vec3f(0.5f));
+	nodes.emplace_back(&volume, centered * math::eulerAngleY(math::radians(45.0f)));
+	KinematicBody body;
+	body.halfExtents = math::Vec3f(0.5f);
+	body.setRotation(math::Quatf::identity());
+	body.position = {0.0f, -0.5f, 1.3f};
+	EXPECT_FALSE(Physics().overlaps(nodes, body));
+	body.position.z = 1.2f;
+	EXPECT_TRUE(Physics().overlaps(nodes, body));
+
+	nodes[0] = CollisionNode(&volume, centered);
+	body.setRotation(math::angleAxis(math::radians(45.0f), math::Vec3f(0, 1, 0)));
+	body.position = {1.0f, -0.5f, 1.0f};
+	EXPECT_FALSE(Physics().overlaps(nodes, body));
+	body.position.x = 0.6f;
+	EXPECT_TRUE(Physics().overlaps(nodes, body));
+}
+
+TEST_F(PhysicsTest, testBoxFallsPastRotatedLedge) {
+	voxel::RawVolume volume(voxel::Region(0, 0, 0, 0, 0, 1));
+	volume.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	volume.setVoxel(0, 0, 1, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	const math::Mat4f centered = math::translate(math::Mat4f::identity(), math::Vec3f(0.5f));
+	nodes.emplace_back(&volume, centered * math::eulerAngleY(math::radians(36.6f)));
+	nodes[0].physicsNodeId = 1;
+	core::DynamicArray<KinematicBody *> candidates;
+	const Physics physics(65536, &candidates);
+	KinematicBody body;
+	body.halfExtents = math::Vec3f(0.5f);
+	body.setRotation(math::Quatf::identity());
+	body.position = {0.34f, 0.6f, 1.47f};
+	body.velocity.y = -10.0f;
+	body.frictionDecay = 0.75f;
+	body.stepUp = false;
+	constexpr double Step = 1.0 / 60.0;
+	physics.update(Step, nodes, body, 9.8f);
+	ASSERT_TRUE(body.collidedY);
+	EXPECT_LT(body.velocity.y, 0.0f);
+	EXPECT_LT(body.angularVelocity.z, 0.0f);
+	EXPECT_EQ(-1, body.supportId);
+	for (int i = 0; i < 180; ++i) {
+		physics.rotate(Step, nodes, body);
+		physics.update(Step, nodes, body, 9.8f);
+	}
+	EXPECT_LT(body.center().y, -1.0f);
+	EXPECT_FALSE(body.isGrounded());
+	EXPECT_FALSE(physics.exhausted());
+}
+
+TEST_F(PhysicsTest, testBoxLandingAcrossVoxelSeam) {
+	voxel::RawVolume floor(voxel::Region(0, 0, 0, 1, 0, 0));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	floor.setVoxel(0, 0, 0, solid);
+	CollisionNodes nodes;
+	nodes.emplace_back(&floor, math::Mat4f::identity());
+	nodes[0].physicsNodeId = 1;
+	core::DynamicArray<KinematicBody *> candidates;
+	const Physics physics(256, &candidates);
+	KinematicBody body;
+	body.halfExtents = math::Vec3f(0.5f);
+	body.setRotation(math::Quatf::identity());
+	body.position = {1.5f, 0.9f, 0.5f};
+	EXPECT_FALSE(physics.overlaps(nodes, body));
+
+	// The first occupied cell touches the box, but the next one supports its center.
+	floor.setVoxel(1, 0, 0, solid);
+	body.position = {1.2f, 1.01f, 0.5f};
+	body.velocity = {2.0f, -4.0f, 0.0f};
+	body.frictionDecay = 0.75f;
+	physics.update(1.0 / 60.0, nodes, body, 0.0f);
+	ASSERT_TRUE(body.isGrounded());
+	EXPECT_EQ(math::Vec3i(1, 0, 0), body.supportVoxel);
+	EXPECT_FLOAT_EQ(1.0f, body.velocity.x);
+	EXPECT_EQ(math::Vec3f(0.0f), body.angularVelocity);
 }
 
 TEST_F(PhysicsTest, testRoundedCollidersRejectBoxCornerContacts) {
