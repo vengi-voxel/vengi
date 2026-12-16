@@ -76,6 +76,31 @@ TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
 	EXPECT_EQ(PhysicsBodyType::Kinematic, graph.node(id).physicsBodyType());
 }
 
+TEST(SceneGraphSimulationTest, testCustomColliderBounds) {
+	SceneGraph graph;
+	SceneGraphNode mover(SceneGraphNodeType::Model);
+	mover.createVolume(voxel::Region(0, 0));
+	mover.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	mover.setProperty(PropPhysicsColliderShape, "capsule");
+	mover.setProperty(PropPhysicsColliderBounds, "-0.25 0 -0.25 0.25 2 0.25");
+	const int id = graph.emplace(core::move(mover));
+	graph.updateTransforms();
+	graph.physics().setEnabled(true);
+	graph.physics().syncBodies(0);
+	const KinematicBody *body = graph.physics().body(id);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FLOAT_EQ(0.25f, body->roundedRadius());
+	EXPECT_FLOAT_EQ(0.75f, body->capsuleAxis().y);
+	EXPECT_FLOAT_EQ(1.0f, body->originToCenter.y);
+	graph.node(id).setProperty(PropPhysicsColliderBounds, "-1 -1 -1 1 1 1");
+	graph.physics().syncBodies(0);
+	EXPECT_FLOAT_EQ(1.0f, body->roundedRadius());
+	EXPECT_EQ(math::Vec3f(0.0f), body->modelOrigin());
+	graph.node(id).setProperty(PropPhysicsColliderBounds, "0 0 0 -1 2 3");
+	graph.physics().syncBodies(0);
+	EXPECT_FLOAT_EQ(0.5f, body->roundedRadius());
+}
+
 TEST(SceneGraphSimulationTest, testPhysicsBodyTypesControlCollisions) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
@@ -434,6 +459,45 @@ public:
 		palette::FormatConfig::init();
 	}
 };
+
+TEST_F(SceneGraphTest, testStaticBoxAndTriggerOutsideVoxels) {
+	for (int variant = 0; variant < 3; ++variant) {
+		const auto type = variant == 1 ? PhysicsBodyType::Trigger : PhysicsBodyType::Static;
+		SceneGraph graph;
+		SceneGraphNode mover(SceneGraphNodeType::Model);
+		mover.createVolume(voxel::Region(0, 0));
+		mover.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		mover.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+		mover.transform().setLocalTranslation(math::Vec3f(0.5f, 0.1f, 0.5f));
+		const int id = graph.emplace(core::move(mover));
+		SceneGraphNode obstacle(variant == 2 ? SceneGraphNodeType::Group : SceneGraphNodeType::Model);
+		if (!obstacle.isGroupNode()) {
+			obstacle.createVolume(voxel::Region(0, 0));
+		}
+		obstacle.setPhysicsBodyType(type);
+		obstacle.setProperty(PropPhysicsColliderBounds, "2 -2 0 3 3 2");
+		graph.emplace(core::move(obstacle));
+		graph.updateTransforms();
+		graph.physics().setEnabled(true);
+		graph.physics().syncBodies(0);
+		ASSERT_TRUE(graph.physics().applyImpulse(id, math::Vec3f(120.0f, 0.0f, 0.0f)));
+		ASSERT_TRUE(graph.physics().step(0, 1.0 / 60.0));
+		if (type == PhysicsBodyType::Static) {
+			EXPECT_NEAR(1.5f, graph.physics().body(id)->position.x, 0.001f);
+			CollisionNodes nodes;
+			graph.getCollisionNodes(nodes, 0, math::AABB<float>(2.0f, 0.0f, 0.0f, 3.0f, 1.0f, 1.0f));
+			bool found = false;
+			for (const CollisionNode &node : nodes) {
+				found |= node.volume && math::length(node.calcModelSpace(math::Vec3f(2.5f, 0.5f, 1.0f)) - math::Vec3f(0.5f)) < 0.0001f;
+			}
+			EXPECT_TRUE(found);
+		} else {
+			EXPECT_GT(graph.physics().body(id)->position.x, 2.0f);
+			ASSERT_FALSE(graph.physics().triggerEvents().empty());
+			EXPECT_TRUE(graph.physics().triggerEvents().front().entered);
+		}
+	}
+}
 
 TEST_F(SceneGraphTest, testSize) {
 	SceneGraph sceneGraph;

@@ -6159,6 +6159,31 @@ int physicsMass(lua_State *s) {
 	return physicsSetting(s, PropPhysicsMass, &SceneGraphNode::physicsMass, KinematicBody::MinMass, KinematicBody::MaxMass);
 }
 
+int physicsColliderBounds(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s);
+	if (lua_gettop(s) == 2 && lua_isnil(s, 2)) {
+		setNodePropertyValue(s, node, PropPhysicsColliderBounds, "");
+	} else if (lua_gettop(s) != 1) {
+		luaL_argcheck(s, lua_gettop(s) == 7, 2, "expected six local bounds coordinates or nil");
+		const math::Vec3f mins = checkedPoint(s, 2, "invalid collider minimum");
+		const math::Vec3f maxs = checkedPoint(s, 5, "invalid collider maximum");
+		luaL_argcheck(s, math::all(math::lessThan(mins, maxs)), 5, "collider size must be positive");
+		setNodePropertyValue(s, node, PropPhysicsColliderBounds, SceneGraphNode::encodeColliderBounds({mins, maxs}));
+	}
+	math::AABB<float> bounds;
+	if (!node.physicsColliderBounds(bounds)) {
+		lua_pushnil(s);
+		return 1;
+	}
+	for (int axis = 0; axis < 3; ++axis) {
+		lua_pushnumber(s, bounds.mins()[axis]);
+	}
+	for (int axis = 0; axis < 3; ++axis) {
+		lua_pushnumber(s, bounds.maxs()[axis]);
+	}
+	return 6;
+}
+
 int physicsColliderShape(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
@@ -6847,12 +6872,35 @@ int physicsFriction_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsColliderBounds_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsColliderBounds",
+		"summary": "Get or set local collider bounds before pivot and scale. Pass nil to restore automatic fitting. A capsule uses radius r for X/Z half-size and length/2 + r for Y half-size.",
+		"parameters": [
+			{"name": "minX", "type": "number", "description": "Minimum X, or nil to reset.", "optional": true},
+			{"name": "minY", "type": "number", "description": "Minimum Y.", "optional": true},
+			{"name": "minZ", "type": "number", "description": "Minimum Z.", "optional": true},
+			{"name": "maxX", "type": "number", "description": "Maximum X.", "optional": true},
+			{"name": "maxY", "type": "number", "description": "Maximum Y.", "optional": true},
+			{"name": "maxZ", "type": "number", "description": "Maximum Z.", "optional": true}
+		],
+		"returns": [
+			{"type": "number", "description": "Minimum X, or nil for automatic fitting."},
+			{"type": "number", "description": "Minimum Y."},
+			{"type": "number", "description": "Minimum Z."},
+			{"type": "number", "description": "Maximum X."},
+			{"type": "number", "description": "Maximum Y."},
+			{"type": "number", "description": "Maximum Z."}
+		]})");
+	return 1;
+}
+
 int physicsColliderShape_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsColliderShape",
 		"summary": "Get or set the shape of the model's kinematic collider.",
 		"parameters": [
-			{"name": "shape", "type": "string", "description": "box, sphere or capsule. A sphere uses half of the largest solid model dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius.", "optional": true}
+			{"name": "shape", "type": "string", "description": "box, sphere or capsule. A sphere uses half of the largest collider dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius.", "optional": true}
 		],
 		"returns": [
 			{"type": "string", "description": "Current collider shape."}
@@ -7679,6 +7727,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"physicsContacts", physicsContacts, physicsContacts_jsonhelp},
 		{"physicsTrajectory", physicsTrajectory, physicsTrajectory_jsonhelp},
 		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},
+		{"physicsColliderBounds", physicsColliderBounds, physicsColliderBounds_jsonhelp},
 		{"physicsColliderShape", physicsColliderShape, physicsColliderShape_jsonhelp},
 		{"physicsMass", physicsMass, physicsMass_jsonhelp},
 		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},

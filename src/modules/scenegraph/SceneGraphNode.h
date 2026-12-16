@@ -18,6 +18,7 @@
 #include "scenegraph/SceneGraphNodeProperties.h"
 #include "scenegraph/IKConstraint.h"
 #include "voxel/Region.h"
+#include "math/AABB.h"
 #include "math/Quatf.h"
 #include "math/Vec3f.h"
 
@@ -257,6 +258,9 @@ public:
 	PhysicsBodyType physicsBodyType() const;
 	void setPhysicsBodyType(PhysicsBodyType type);
 	PhysicsColliderShape physicsColliderShape() const;
+	/** Optional model-space bounds, before pivot and scale. */
+	bool physicsColliderBounds(math::AABB<float> &bounds) const;
+	static core::String encodeColliderBounds(const math::AABB<float> &bounds);
 	float physicsFriction() const;
 	float physicsMass() const;
 	float physicsBounciness() const;

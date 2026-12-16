@@ -635,6 +635,41 @@ PhysicsColliderShape SceneGraphNode::physicsColliderShape() const {
 	return PhysicsColliderShape::Box;
 }
 
+core::String SceneGraphNode::encodeColliderBounds(const math::AABB<float> &bounds) {
+	const math::Vec3f mins = bounds.mins();
+	const math::Vec3f maxs = bounds.maxs();
+	if (!math::all(math::lessThan(mins, maxs)) || !math::all(math::greaterThanEqual(mins, math::Vec3f(-1048576.0f))) ||
+		!math::all(math::lessThanEqual(maxs, math::Vec3f(1048576.0f)))) {
+		return "";
+	}
+	return core::String::format("%.9g %.9g %.9g %.9g %.9g %.9g", mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z);
+}
+
+bool SceneGraphNode::physicsColliderBounds(math::AABB<float> &bounds) const {
+	const core::String value = property(PropPhysicsColliderBounds);
+	if (value.empty() || value.size() > 128) {
+		return false;
+	}
+	core::DynamicArray<core::String> fields;
+	core::string::splitString(value, fields);
+	if (fields.size() != 6) {
+		return false;
+	}
+	math::Vec3f corners[2];
+	for (int i = 0; i < 6; ++i) {
+		double n;
+		if (!core::string::parseDouble(fields[i], n) || !(math::abs(n) <= 1048576.0)) {
+			return false;
+		}
+		corners[i / 3][i % 3] = (float)n;
+	}
+	if (!math::all(math::lessThan(corners[0], corners[1]))) {
+		return false;
+	}
+	bounds = math::AABB<float>(corners[0], corners[1]);
+	return true;
+}
+
 static float physicsProperty(const SceneGraphNode &node, const char *key, double min, double max, float fallback) {
 	double value;
 	if (core::string::parseDouble(node.property(key), value) && value >= min && value <= max) {

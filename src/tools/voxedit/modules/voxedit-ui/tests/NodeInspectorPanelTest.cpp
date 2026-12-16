@@ -37,6 +37,27 @@ void NodeInspectorPanel::registerUITests(ImGuiTestEngine *engine, const char *id
 		ctx->MenuClick("Tools/Reset transforms");
 	};
 
+	IM_REGISTER_TEST(engine, testCategory(), "custom capsule")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		IM_CHECK(focusWindow(ctx, id));
+		auto *node = _sceneMgr->sceneGraphModelNodeByUUID(_sceneMgr->activeNodeUUID());
+		IM_CHECK(node != nullptr);
+		node->setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
+		node->setProperty(scenegraph::PropPhysicsColliderShape, "capsule");
+		ctx->Yield();
+		ctx->ItemOpen("**/Physics");
+		ctx->ItemClick("**/Custom collider");
+		ctx->ItemInputValue("**/Collider radius", 2.0f);
+		ctx->ItemInputValue("**/Capsule length", 5.0f);
+		math::AABB<float> bounds;
+		IM_CHECK(node->physicsColliderBounds(bounds));
+		IM_CHECK_EQ(bounds.getWidth().x, 4.0f);
+		IM_CHECK_EQ(bounds.getWidth().y, 9.0f);
+		ctx->ItemClick("**/Custom collider");
+		IM_CHECK(!node->physicsColliderBounds(bounds));
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "sizes")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		util::ScopedVarChange scoped(cfg::VoxEditRegionSizes, "3 3 3,2 2 2,1 1 1");

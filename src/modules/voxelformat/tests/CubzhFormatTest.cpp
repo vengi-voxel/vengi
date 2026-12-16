@@ -89,6 +89,43 @@ TEST_F(CubzhFormatTest, testV5BlocksBeforeSize) {
 	EXPECT_EQ(model->id(), graph.parentId(*point));
 }
 
+TEST_F(CubzhFormatTest, testStaticCollisionBox) {
+	// Box before size, with a fractional minimum and an upper face outside the model.
+	// clang-format off
+	const uint8_t bytes[] = {
+		'C','U','B','Z','H','!',6,0,0,0,0,57,0,0,0,
+		3,47,0,0,0,0,47,0,0,0,
+		23,24,0,0,0,
+		0,0,0,63, 0,0,128,191, 0,0,0,0,
+		0,0,64,64, 0,0,128,63, 0,0,128,63,
+		4,6,0,0,0,2,0,1,0,1,0,
+		5,2,0,0,0,1,1
+	};
+	// clang-format on
+	auto archive = io::openMemoryArchive();
+	ASSERT_TRUE(archive->add("original.3zh", bytes, sizeof(bytes)));
+	CubzhFormat format;
+	scenegraph::SceneGraph graph;
+	ASSERT_TRUE(format.load("original.3zh", archive, graph, testLoadCtx));
+	ASSERT_TRUE(format.save(graph, "saved.3zh", archive, testSaveCtx));
+	scenegraph::SceneGraph saved;
+	ASSERT_TRUE(format.load("saved.3zh", archive, saved, testLoadCtx));
+	for (const auto *model : {graph.firstModelNode(), saved.firstModelNode()}) {
+		ASSERT_NE(nullptr, model);
+		EXPECT_EQ(scenegraph::PhysicsBodyType::Static, model->physicsBodyType());
+		math::AABB<float> bounds;
+		ASSERT_TRUE(model->physicsColliderBounds(bounds));
+		EXPECT_EQ(math::Vec3f(-1, -1, 0), bounds.mins());
+		EXPECT_EQ(math::Vec3f(1.5f, 1, 1), bounds.maxs());
+	}
+	graph.firstModelNode()->setPhysicsBodyType(scenegraph::PhysicsBodyType::Trigger);
+	ASSERT_TRUE(format.save(graph, "trigger.3zh", archive, testSaveCtx));
+	scenegraph::SceneGraph trigger;
+	ASSERT_TRUE(format.load("trigger.3zh", archive, trigger, testLoadCtx));
+	ASSERT_NE(nullptr, trigger.firstModelNode());
+	EXPECT_EQ(scenegraph::PhysicsBodyType::None, trigger.firstModelNode()->physicsBodyType());
+}
+
 TEST_F(CubzhFormatTest, testDefaultPalettes) {
 	// clang-format off
 	uint8_t bytes[] = {

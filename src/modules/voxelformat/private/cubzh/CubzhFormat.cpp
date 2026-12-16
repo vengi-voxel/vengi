@@ -262,6 +262,11 @@ static math::Vec3f toCubzh(const math::Quatf &rotation) {
 	return math::Vec3f(pitch, -math::atan(m[2][0], m[2][2]), -math::atan(m[0][1], m[1][1]));
 }
 
+// Reflect the continuous box faces in model space. The node transform handles the pivot.
+static math::AABB<float> mirrorCollider(const math::Vec3f &mins, const math::Vec3f &maxs, float width) {
+	return {width - maxs.x, mins.y, mins.z, width - mins.x, maxs.y, maxs.z};
+}
+
 bool CubzhFormat::loadShape(const core::String &filename, const Header &header, CubzhReadStream &stream,
 							scenegraph::SceneGraph *sceneGraph, palette::Palette &palette,
 							core::DynamicArray<int> &shapes) const {
@@ -270,6 +275,8 @@ bool CubzhFormat::loadShape(const core::String &filename, const Header &header, 
 	math::Vec3f pivot{0}, pos{0}, angles{0}, scale{1};
 	bool hasPivot = false, hasSize = false, hasBlocks = false, hasName = false;
 	uint8_t hidden = 0;
+	math::Vec3f colliderMins, colliderMaxs;
+	bool hasCollider = false;
 	core::String name = core::string::extractFilename(filename);
 	palette::Palette nodePalette = palette;
 	core::Buffer<uint8_t> blocks;
@@ -331,6 +338,14 @@ bool CubzhFormat::loadShape(const core::String &filename, const Header &header, 
 			if (shapes.empty()) {
 				palette = nodePalette;
 			}
+			break;
+		case priv::CHUNK_ID_OBJECT_COLLISION_BOX_V6:
+			if (sub.chunkSize != 24) {
+				return false;
+			}
+			wrapBool(io::readVec3(stream, colliderMins))
+			wrapBool(io::readVec3(stream, colliderMaxs))
+			hasCollider = true;
 			break;
 		case priv::CHUNK_ID_OBJECT_IS_HIDDEN_V6:
 			wrap(stream.readUInt8(hidden))
@@ -438,6 +453,21 @@ bool CubzhFormat::loadShape(const core::String &filename, const Header &header, 
 	const math::Vec3f size(width, height, depth);
 	if (!hasPivot) {
 		pivot = size * 0.5f;
+	}
+	if (hasCollider) {
+		if (group) {
+			// A group has no volume to carry the normalized pivot.
+			colliderMins -= pivot;
+			colliderMaxs -= pivot;
+		}
+		const auto bounds = mirrorCollider(colliderMins, colliderMaxs, size.x);
+		const core::String value = scenegraph::SceneGraphNode::encodeColliderBounds(bounds);
+		if (!value.empty()) {
+			node.setProperty(scenegraph::PropPhysicsColliderBounds, value);
+			node.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+		} else {
+			Log::warn("Ignoring invalid collision box in %s", filename.c_str());
+		}
 	}
 	if (!group) {
 		node.createVolume(voxel::Region(0, 0, 0, width - 1, height - 1, depth - 1));
@@ -675,6 +705,18 @@ bool CubzhFormat::saveModelNode(const scenegraph::SceneGraph &sceneGraph, const 
 		wrapBool(sub.writeFloat(pivot.x))
 		wrapBool(sub.writeFloat(pivot.y))
 		wrapBool(sub.writeFloat(pivot.z))
+	}
+	// Blip creates a static body whenever this optional chunk is present.
+	math::AABB<float> bounds;
+	if (node.physicsBodyType() == scenegraph::PhysicsBodyType::Static && node.physicsColliderBounds(bounds)) {
+		const math::Vec3f origin = volume ? volume->region().getLowerCornerf() : math::Vec3f(0.0f);
+		const auto box = mirrorCollider(bounds.mins() - origin, bounds.maxs() - origin, (float)dimensions.x);
+		WriteSubChunkStream sub(priv::CHUNK_ID_OBJECT_COLLISION_BOX_V6, ws);
+		for (const math::Vec3f &corner : {box.mins(), box.maxs()}) {
+			wrapBool(sub.writeFloat(corner.x))
+			wrapBool(sub.writeFloat(corner.y))
+			wrapBool(sub.writeFloat(corner.z))
+		}
 	}
 	if (volume) {
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_PALETTE_V6, ws);

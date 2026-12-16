@@ -3,6 +3,8 @@
  */
 
 #include "SceneUtil.h"
+#include "SceneGraphNode.h"
+#include "voxel/RawVolume.h"
 #include "math/Mat4f.h"
 #include "math/Mat3f.h"
 #include "math/Vec4f.h"
@@ -11,6 +13,19 @@
 #include "math/Mat4Ops.h"
 
 namespace scenegraph {
+
+// Reuse the voxel contact, trigger and support tests by mapping one solid cell onto the box.
+const voxel::RawVolume *colliderVolume(const SceneGraphNode &node, const voxel::RawVolume *volume,
+									 math::Mat4f &modelToWorld) {
+	math::AABB<float> bounds;
+	if (!node.physicsColliderBounds(bounds)) {
+		return volume;
+	}
+	static const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	static const voxel::RawVolume cell(&solid, voxel::Region(0, 0));
+	modelToWorld = math::scale(math::translate(modelToWorld, bounds.mins()), bounds.getWidth());
+	return &cell;
+}
 
 bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &worldToModel) {
 	const float determinant = math::determinant(modelToWorld);

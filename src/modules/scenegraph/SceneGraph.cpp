@@ -592,6 +592,10 @@ void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, con
 	cnodes.reserve(nodes().size());
 	for (const auto &e : nodes()) {
 		const scenegraph::SceneGraphNode &node = e->second;
+		if (node.visible() && node.isGroupNode() && node.physicsBodyType() == PhysicsBodyType::Static) {
+			cnodes.push_back(&node);
+			continue;
+		}
 		if (!node.visible() || !node.isAnyModelNode() || node.physicsBodyType() == PhysicsBodyType::Trigger) {
 			continue;
 		}
@@ -609,19 +613,26 @@ void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, con
 	app::for_parallel(0, (int)cnodes.size(), [&](int begin, int end) {
 		for (int i = begin; i < end; ++i) {
 			const scenegraph::SceneGraphNode &node = *cnodes[i];
-			const voxel::RawVolume *volume = resolveVolume(node);
-			const math::Mat4f &worldMat = worldMatrix(node, frameIdx, true);
+			const voxel::RawVolume *volume = node.isGroupNode() ? nullptr : resolveVolume(node);
+			math::Mat4f worldMat = node.isGroupNode() ? transformForFrame(node, frameIdx).worldMatrix() : worldMatrix(node, frameIdx, true);
+			const voxel::RawVolume *collider = node.physicsBodyType() == PhysicsBodyType::Static
+				? colliderVolume(node, volume, worldMat) : volume;
+			if (!collider) {
+				continue;
+			}
 			math::Vec3f transformedMins;
 			math::Vec3f transformedMaxs;
-			volume->region().transformArvo(worldMat, transformedMins, transformedMaxs);
+			(collider == volume ? volume->region() : voxel::Region(0, 1)).transformArvo(worldMat, transformedMins, transformedMaxs);
 			if (transformedMaxs.x < queryMins.x || transformedMins.x > queryMaxs.x ||
 				transformedMaxs.y < queryMins.y || transformedMins.y > queryMaxs.y ||
 				transformedMaxs.z < queryMins.z || transformedMins.z > queryMaxs.z) {
 				continue;
 			}
 
-			const math::Mat4f &worldToModel = math::inverse(worldMat);
-			out[i] = CollisionNode(volume, worldToModel);
+			math::Mat4f worldToModel;
+			if (inverseCollisionTransform(worldMat, worldToModel)) {
+				out[i] = CollisionNode(collider, worldToModel);
+			}
 		}
 	});
 }

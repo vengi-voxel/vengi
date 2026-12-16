@@ -42,6 +42,7 @@ static constexpr const char *PhysicsBodyTypeNames[] = {"none", "static", "kinema
 static constexpr const char *PhysicsColliderShapeNames[] = {"box", "sphere", "capsule", nullptr};
 static constexpr const char *PropPhysicsBodyType = "physics_bodytype";
 static constexpr const char *PropPhysicsColliderShape = "physics_collider_shape";
+static constexpr const char *PropPhysicsColliderBounds = "physics_collider_bounds";
 static constexpr const char *PropPhysicsFriction = "physics_friction";
 static constexpr const char *PropPhysicsMass = "physics_mass";
 static constexpr const char *PropPhysicsBounciness = "physics_bounciness";

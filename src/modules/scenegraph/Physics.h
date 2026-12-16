@@ -34,6 +34,7 @@ struct KinematicBody {
 	math::Vec3f velocity{0.0f};
 	math::Vec3f extents = DefaultExtents;
 	math::Vec3f halfExtents = DefaultHalfExtents;
+	math::AABB<float> customBounds{math::Vec3f(0.0f), math::Vec3f(0.0f)};
 	math::Vec3f originToCenter = DefaultOriginToCenter;
 	math::Quatf rotation = math::Quatf::identity();
 	math::Quatf initialRotation = math::Quatf::identity();

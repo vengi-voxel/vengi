@@ -3,6 +3,7 @@
  */
 
 #include "NodeInspectorPanel.h"
+#include "scenegraph/SceneUtil.h"
 #include "SunAngleSettings.h"
 #include "math/Mat4Ops.h"
 #include "core/TraceScoped.h"
@@ -610,7 +611,7 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 
 	keyFrameInterpolationSettings(node, keyFrameIdx);
 
-	if (node.isAnyModelNode()) {
+	if (node.isAnyModelNode() || (node.isGroupNode() && node.physicsBodyType() == scenegraph::PhysicsBodyType::Static)) {
 		physicsSettings(node);
 	}
 	if (core::getVar(cfg::VoxEditShowAnimationSettings)->boolVal()) {
@@ -657,7 +658,7 @@ void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
 
 	const char *bodyTypes[] = {_("None"), _("Static"), _("Kinematic"), _("Trigger")};
 	int bodyType = (int)node.physicsBodyType();
-	if (ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
+	if (!node.isGroupNode() && ImGui::Combo(_("Physics body type"), &bodyType, bodyTypes, lengthof(bodyTypes))) {
 		_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsBodyType, scenegraph::PhysicsBodyTypeNames[bodyType]);
 	}
 	ImGui::TooltipTextUnformatted(_("Trigger volumes detect overlaps without blocking bodies, even when hidden."));
@@ -685,6 +686,49 @@ void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
 			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsColliderShape,
 									   scenegraph::PhysicsColliderShapeNames[shape]);
 		}
+	}
+	if (bodyType != (int)scenegraph::PhysicsBodyType::None) {
+		math::AABB<float> bounds;
+		bool custom = node.physicsColliderBounds(bounds);
+		const bool changed = ImGui::Checkbox(_("Custom collider"), &custom);
+		if (changed && !custom) {
+			_sceneMgr->nodeRemoveProperty(node.uuid(), scenegraph::PropPhysicsColliderBounds);
+		}
+		if (custom) {
+			if (changed) {
+				bounds = scenegraph::toAABB(node.isGroupNode() ? voxel::Region(0, 0) : _sceneMgr->sceneGraph().resolveRegion(node));
+			}
+			const auto shape = bodyType == (int)scenegraph::PhysicsBodyType::Kinematic
+				? node.physicsColliderShape() : scenegraph::PhysicsColliderShape::Box;
+			math::Vec3f center = bounds.getCenter();
+			math::Vec3f size = bounds.getWidth();
+			bool edited = ImGui::DragFloat3(_("Collider center"), &center.x, 0.05f);
+			if (shape == scenegraph::PhysicsColliderShape::Box) {
+				edited |= ImGui::DragFloat3(_("Collider size"), &size.x, 0.05f, 0.001f, 1048576.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			} else {
+				const bool capsule = shape == scenegraph::PhysicsColliderShape::Capsule;
+				float radius = 0.5f * core_max(size.x, size.z);
+				if (!capsule) {
+					radius = core_max(radius, size.y * 0.5f);
+				}
+				float length = core_max(0.0f, size.y - radius * 2.0f);
+				edited |= ImGui::DragFloat(_("Collider radius"), &radius, 0.05f, 0.001f, 524288.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+				size = math::Vec3f(radius * 2.0f);
+				if (capsule) {
+					edited |= ImGui::DragFloat(_("Capsule length"), &length, 0.05f, 0.0f, 1048576.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+					ImGui::TooltipTextUnformatted(_("Length of the straight section along local Y, excluding both rounded ends."));
+					size.y += length;
+				}
+			}
+			if (changed || edited) {
+				const core::String value = scenegraph::SceneGraphNode::encodeColliderBounds({center - size * 0.5f, center + size * 0.5f});
+				if (!value.empty()) {
+					_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsColliderBounds, value);
+				}
+			}
+		}
+	}
+	if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
 		float mass = node.physicsMass();
 		if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
 							 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {

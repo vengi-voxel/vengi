@@ -8,6 +8,11 @@ The **Game mode** panel has two independent controls.
   outside the simulation, **Static** for solid scenery, or **Kinematic** for
   bodies that move and collide. Approved scene scripts can apply impulses
   during [scene simulation](../../LUAScript.md#scene-simulation).
+  Enable **Custom collider** to set the center and size in model coordinates.
+  Static bodies and triggers then use a solid box. For kinematic bodies, choose
+  a box, sphere or capsule. **Capsule length** measures the straight section
+  along local Y. The total height includes twice the **Collider radius**.
+  Disable **Custom collider** to restore automatic fitting.
   Set **Ground friction** on a kinematic body to control how quickly it
   slows down on the ground. `0` keeps horizontal speed and `1` stops it on
   sustained ground contact. **Mass** controls the change in speed from an

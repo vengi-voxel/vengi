@@ -14,7 +14,15 @@
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
+namespace voxel {
+class RawVolume;
+}
+
 namespace scenegraph {
+
+class SceneGraphNode;
+const voxel::RawVolume *colliderVolume(const SceneGraphNode &node, const voxel::RawVolume *volume,
+									 math::Mat4f &modelToWorld);
 
 bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &worldToModel);
 

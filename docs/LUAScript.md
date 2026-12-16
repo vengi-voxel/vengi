@@ -368,6 +368,18 @@ without a Lua script. Set **Physics body type** in VoxEdit's Node Inspector or u
 - `"static"` uses the model's solid voxels as a collider at its scene transform.
 - `"kinematic"` creates a body that responds to gravity, impulses and collisions.
 
+Use [physicsColliderBounds](lua/scene-script-node.md#physicscolliderbounds) to override the
+automatic collider in model coordinates. A static body or trigger uses a solid box
+instead of individual voxels. For a kinematic capsule centered at the origin with
+radius 0.5 and a straight section of length 2, use the following settings.
+
+```lua
+node:physicsColliderShape("capsule")
+node:physicsColliderBounds(-0.5, -1.5, -0.5, 0.5, 1.5, 0.5)
+```
+
+Call `node:physicsColliderBounds(nil)` to restore automatic fitting.
+
 Approved scene scripts support three optional callbacks.
 
 - `init()` runs once when the script starts or resets.

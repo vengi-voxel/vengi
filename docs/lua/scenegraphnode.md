@@ -36,6 +36,7 @@
 | `parentId()` | Get the numeric ID of the parent node. |
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsColliderBounds(minX, minY, minZ, maxX, maxY, maxZ)` | Get or set local collider bounds before pivot and scale. Pass nil to restore automatic fitting. A capsule uses radius r for X/Z half-size and length/2 + r for Y half-size. |
 | `physicsColliderShape(shape)` | Get or set the shape of the model's kinematic collider. |
 | `physicsCollisionGroup(group)` | Get or set a collision exclusion group. Bodies with the same nonzero group do not collide. |
 | `physicsCollisionLayers(layers)` | Get or set which of the 16 collision layers this body belongs to. |
@@ -435,6 +436,32 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 | ---- | ----------- |
 | `number` | Current bounciness. |
 
+### physicsColliderBounds
+
+Get or set local collider bounds before pivot and scale. Pass nil to restore automatic fitting. A capsule uses radius r for X/Z half-size and length/2 + r for Y half-size.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `minX` | `number` | Minimum X, or nil to reset. |
+| `minY` | `number` | Minimum Y. |
+| `minZ` | `number` | Minimum Z. |
+| `maxX` | `number` | Maximum X. |
+| `maxY` | `number` | Maximum Y. |
+| `maxZ` | `number` | Maximum Z. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Minimum X, or nil for automatic fitting. |
+| `number` | Minimum Y. |
+| `number` | Minimum Z. |
+| `number` | Maximum X. |
+| `number` | Maximum Y. |
+| `number` | Maximum Z. |
+
 ### physicsColliderShape
 
 Get or set the shape of the model's kinematic collider.
@@ -443,7 +470,7 @@ Get or set the shape of the model's kinematic collider.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `shape` | `string` | box, sphere or capsule. A sphere uses half of the largest solid model dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius. |
+| `shape` | `string` | box, sphere or capsule. A sphere uses half of the largest collider dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius. |
 
 **Returns:**
 

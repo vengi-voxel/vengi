@@ -48,8 +48,26 @@ struct StaticCollider {
 	CollisionFilter filter;
 };
 
-math::AABB<float> worldBounds(const voxel::Region &region, const math::Mat4f &matrix) {
-	const math::AABB<float> local = toAABB(region);
+const voxel::RawVolume *staticVolume(const SceneGraph &graph, const SceneGraphNode &node, FrameIndex frame,
+									 math::Mat4f &modelToWorld) {
+	const bool trigger = node.physicsBodyType() == PhysicsBodyType::Trigger;
+	if (node.property("collision") == "false" ||
+		(!trigger && (!graph.visibleForFrame(node, frame) || node.opacity() <= 0.0f))) {
+		return nullptr;
+	}
+	if (node.isGroupNode()) {
+		modelToWorld = graph.transformForFrame(node, frame).worldMatrix();
+		return colliderVolume(node, nullptr, modelToWorld);
+	}
+	const voxel::RawVolume *volume = node.isAnyModelNode() ? graph.resolveVolume(node) : nullptr;
+	if (!volume || !volume->valid()) {
+		return nullptr;
+	}
+	modelToWorld = graph.worldMatrix(node, frame);
+	return colliderVolume(node, volume, modelToWorld);
+}
+
+math::AABB<float> worldBounds(const math::AABB<float> &local, const math::Mat4f &matrix) {
 	const math::Vec3f center(matrix * math::Vec4f(local.getCenter(), 1.0f));
 	const math::Vec3f half = local.getWidth() * 0.5f;
 	const math::Mat3f linear(matrix);
@@ -58,7 +76,7 @@ math::AABB<float> worldBounds(const voxel::Region &region, const math::Mat4f &ma
 }
 
 bool fitBody(const SceneGraphNode &node, const FrameTransform &transform, const voxel::Region &region,
-			 const voxel::Region &solidRegion, KinematicBody &body) {
+			 const math::AABB<float> &solidBounds, KinematicBody &body) {
 	body.shape = node.physicsColliderShape();
 	const math::Vec3f origin = transform.worldTranslation();
 	math::Vec3f scale, translation, skew;
@@ -73,7 +91,7 @@ bool fitBody(const SceneGraphNode &node, const FrameTransform &transform, const 
 	math::Mat4f modelToWorld = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
 	modelToWorld[3] -= math::Vec4f(origin, 0.0f);
 	const math::Mat4f worldToBody = math::mat4_cast(math::conjugate(body.initialRotation));
-	const math::AABB<float> local = worldBounds(solidRegion, worldToBody * modelToWorld);
+	const math::AABB<float> local = worldBounds(solidBounds, worldToBody * modelToWorld);
 	const math::Vec3f half = local.getWidth() * 0.5f;
 	if (!math::all(math::isfinite(half)) || !math::all(math::lessThanEqual(half, math::Vec3f(MaxStartCoordinate)))) {
 		return false;
@@ -388,8 +406,13 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 	core::DynamicMap<const voxel::RawVolume *, voxel::Region, 251> modelBounds;
 	for (const auto *entry : _graph.nodes()) {
 		const SceneGraphNode &node = entry->value;
-		if (node.physicsBodyType() != PhysicsBodyType::Kinematic || !node.isAnyModelNode() ||
-			_simulationBodies.find(node.id()) != _simulationBodies.end()) {
+		if (node.physicsBodyType() != PhysicsBodyType::Kinematic || !node.isAnyModelNode()) {
+			continue;
+		}
+		KinematicBody body;
+		const bool custom = node.physicsColliderBounds(body.customBounds);
+		auto active = _simulationBodies.find(node.id());
+		if (active != _simulationBodies.end() && active->value.customBounds == body.customBounds) {
 			continue;
 		}
 		const voxel::RawVolume *volume = _graph.resolveVolume(node);
@@ -398,16 +421,25 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 		}
 		const voxel::Region &region = volume->region();
 		voxel::Region solidRegion = region;
-		if (region.voxels() > 1 && !modelBounds.get(volume, solidRegion)) {
+		if (!custom && region.voxels() > 1 && !modelBounds.get(volume, solidRegion)) {
 			math::Vec3i mins, maxs;
 			if (voxelutil::computeSolidBounds(volume, mins, maxs)) {
 				solidRegion = voxel::Region(mins, maxs);
 			}
 			modelBounds.put(volume, solidRegion);
 		}
-		KinematicBody body;
-		if (fitBody(node, _graph.transformForFrame(node, frame), region, solidRegion, body)) {
+		const math::AABB<float> bounds = custom ? body.customBounds : toAABB(solidRegion);
+		if (!fitBody(node, _graph.transformForFrame(node, frame), region, bounds, body)) {
+			continue;
+		}
+		if (active == _simulationBodies.end()) {
 			_simulationBodies.emplace(node.id(), core::move(body));
+		} else {
+			// Resize around the simulated model origin without restarting motion.
+			body.initialRotation = active->value.initialRotation;
+			body.velocity = active->value.velocity;
+			body.angularVelocity = active->value.angularVelocity;
+			active->value = body;
 		}
 	}
 }
@@ -427,13 +459,13 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 			return false;
 		}
 		const voxel::Region &region = volume->region();
-		voxel::Region solidRegion = region;
-		math::Vec3i mins, maxs;
-		remainingWork -= (size_t)region.voxels();
-		if (voxelutil::computeSolidBounds(volume, mins, maxs)) {
-			solidRegion = voxel::Region(mins, maxs);
+		math::AABB<float> bounds;
+		if (!node.physicsColliderBounds(bounds)) {
+			math::Vec3i mins, maxs;
+			remainingWork -= (size_t)region.voxels();
+			bounds = toAABB(voxelutil::computeSolidBounds(volume, mins, maxs) ? voxel::Region(mins, maxs) : region);
 		}
-		if (!fitBody(node, _graph.transformForFrame(node, frame), region, solidRegion, predicted)) {
+		if (!fitBody(node, _graph.transformForFrame(node, frame), region, bounds, predicted)) {
 			return false;
 		}
 		// Replicas have a sampled pose in place of a simulated support contact.
@@ -465,11 +497,11 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		while (owner && owner->id() != nodeId && !body(owner->id())) {
 			owner = _graph.parentNode(*owner);
 		}
-		const voxel::RawVolume *volume = _graph.solidQueryVolume(model, frame);
+		math::Mat4f modelToWorld;
+		const voxel::RawVolume *volume = staticVolume(_graph, model, frame, modelToWorld);
 		if (!volume || (owner && owner->id() == nodeId)) {
 			continue;
 		}
-		const math::Mat4f modelToWorld = _graph.worldMatrix(model, frame);
 		math::Mat4f worldToModel;
 		if (!inverseCollisionTransform(modelToWorld, worldToModel)) {
 			continue;
@@ -480,7 +512,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		if (cached != _staticPhysicsTransforms.end() && cached->value.modelToWorld == modelToWorld) {
 			collider.physicsRevision = cached->value.revision;
 		}
-		statics.push_back({collider, worldBounds(volume->region(), modelToWorld), InvalidNodeId, otherFilter});
+		statics.push_back({collider, worldBounds(toAABB(volume->region()), modelToWorld), InvalidNodeId, otherFilter});
 	}
 	core::DynamicArray<KinematicBody> bodies;
 	for (const auto *entry : _simulationBodies) {
@@ -548,16 +580,14 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 	for (const auto *entry : _graph.nodes()) {
 		const SceneGraphNode &model = entry->value;
 		const PhysicsBodyType type = model.physicsBodyType();
-		const voxel::RawVolume *volume = nullptr;
-		if (type == PhysicsBodyType::Static) {
-			volume = _graph.solidQueryVolume(model, frame);
-		} else if (type == PhysicsBodyType::Trigger && model.isAnyModelNode() && model.property("collision") != "false") {
-			volume = _graph.resolveVolume(model);
-		}
-		if (!volume || !volume->valid()) {
+		if (type != PhysicsBodyType::Static && type != PhysicsBodyType::Trigger) {
 			continue;
 		}
-		const math::Mat4f modelToWorld = _graph.worldMatrix(model, frame);
+		math::Mat4f modelToWorld;
+		const voxel::RawVolume *volume = staticVolume(_graph, model, frame, modelToWorld);
+		if (!volume) {
+			continue;
+		}
 		auto cached = _staticPhysicsTransforms.find(model.id());
 		if (cached == _staticPhysicsTransforms.end() || cached->value.modelToWorld != modelToWorld) {
 			math::Mat4f worldToModel;
@@ -575,7 +605,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		CollisionNode collider(volume, cached->value.worldToModel);
 		collider.physicsNodeId = model.id();
 		collider.physicsRevision = cached->value.revision;
-		const StaticCollider entryCollider{collider, worldBounds(volume->region(), modelToWorld),
+		const StaticCollider entryCollider{collider, worldBounds(toAABB(volume->region()), modelToWorld),
 										   owner ? owner->id() : InvalidNodeId, CollisionFilter(model)};
 		if (type == PhysicsBodyType::Trigger) {
 			triggers.push_back(entryCollider);
