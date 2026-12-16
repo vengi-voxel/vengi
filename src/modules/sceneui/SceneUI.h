@@ -4,7 +4,9 @@
 #pragma once
 
 #include "math/Vec2f.h"
+#include "math/Vec2i.h"
 #include "math/Vec4f.h"
+#include "scenegraph/SceneGraphAnimation.h"
 
 namespace scenegraph {
 class ISceneRuntime;
@@ -19,8 +21,16 @@ namespace sceneui {
 
 class SceneThumbnails;
 
-void orientGameCamera(video::Camera &camera);
+struct GameCameraState {
+	bool initialized = false;
+	int target = InvalidNodeId;
+};
+
+/** Returns whether the camera can be navigated by the player. */
+bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
+					  scenegraph::FrameIndex frame, int target, const math::Vec2i &size);
 void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas);
+void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
 			const math::Vec2f &origin, const math::Vec2f &size);

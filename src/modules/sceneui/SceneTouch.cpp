@@ -1,0 +1,149 @@
+/**
+ * @file
+ */
+#include "SceneTouch.h"
+#include "SceneUI.h"
+#include "math/Scalar.h"
+#include "sceneruntime/SceneScriptInput.h"
+#include "ui/IMGUIEx.h"
+#include "ui/dearimgui/imgui_internal.h"
+#include "video/Camera.h"
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
+#include <SDL3/SDL_video.h>
+
+namespace sceneui {
+
+static bool contains(const math::Vec4f &canvas, const math::Vec2f &point) {
+	return point.x >= canvas.x && point.x < canvas.x + canvas.z &&
+		   point.y >= canvas.y && point.y < canvas.y + canvas.w;
+}
+
+bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &canvas, const char *windowName) {
+	if (event.touchID == SDL_PEN_TOUCHID || event.touchID == SDL_MOUSE_TOUCHID) {
+		return false;
+	}
+	const SDL_TouchDeviceType type = SDL_GetTouchDeviceType(event.touchID);
+	if (type == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE || type == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) {
+		return false;
+	}
+	if (_count && (_device != event.touchID || _window != event.windowID)) {
+		return false;
+	}
+	SDL_Window *window = SDL_GetWindowFromID(event.windowID);
+	int width, height;
+	if (!window || !SDL_GetWindowSize(window, &width, &height)) {
+		return false;
+	}
+	math::Vec2f position(event.x * width, event.y * height);
+	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+		int x, y;
+		if (SDL_GetWindowPosition(window, &x, &y)) {
+			position += math::Vec2f(x, y);
+		}
+	}
+	int index = 0;
+	while (index < _count && _contacts[index].id != event.fingerID) {
+		++index;
+	}
+	if (event.type == SDL_EVENT_FINGER_DOWN) {
+		if (index < _count) {
+			return true;
+		}
+		if (_count == 0) {
+			if (!windowName || !contains(canvas, position) || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+				return false;
+			}
+			ImGuiWindow *hovered = nullptr;
+			ImGuiWindow *underMoving = nullptr;
+			ImGui::FindHoveredWindowEx({position.x, position.y}, true, &hovered, &underMoving);
+			if (!hovered || hovered != ImGui::FindWindowByName(windowName)) {
+				return false;
+			}
+			_device = event.touchID;
+			_window = event.windowID;
+			_pointer = position;
+			_pressed = true;
+			_gesture = false;
+		} else if (_count == 1) {
+			_gesture = true;
+			_canceled = true;
+			_pressed = false;
+		}
+		if (_count < 2) {
+			_contacts[_count++] = {event.fingerID, position};
+		}
+		return true;
+	}
+	if (index == _count) {
+		return _count > 0;
+	}
+	if (event.type == SDL_EVENT_FINGER_CANCELED) {
+		cancel();
+	} else if (event.type == SDL_EVENT_FINGER_UP) {
+		_pointer = position;
+		_released = !_gesture && contains(canvas, position);
+		_canceled = _canceled || (!_gesture && !_released);
+		_contacts[index] = _contacts[--_count];
+	} else if (event.type == SDL_EVENT_FINGER_MOTION) {
+		math::Vec2f &previous = _contacts[index].position;
+		if (_count == 2) {
+			const math::Vec2f other = _contacts[1 - index].position;
+			const float before = math::length(previous - other);
+			const float after = math::length(position - other);
+			if (before > 1.0f && after > 1.0f) {
+				_zoom += math::log(after / before) * 9.0f;
+			}
+			_orbit += (position - previous) * 0.5f;
+		} else if (!_gesture) {
+			_pointer = position;
+			if (!contains(canvas, position)) {
+				_gesture = true;
+				_canceled = true;
+			}
+		}
+		previous = position;
+	}
+	return true;
+}
+
+bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camera &camera,
+						 const math::Vec4f &canvas) {
+	if (!_count && !_pressed && !_released && !_canceled) {
+		return false;
+	}
+	const uint32_t left = SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
+	input.mouseInViewport = !_gesture && !_canceled && contains(canvas, _pointer);
+	input.hasViewportRay = input.mouseInViewport && camera.mouseRay(canvas, _pointer, input.viewportRay);
+	input.mousePosition = _pointer - math::Vec2f(canvas.x, canvas.y);
+	input.mouseButtons = input.mouseInViewport && _count > 0 ? left : 0;
+	input.mousePressed |= input.mouseInViewport && _pressed ? left : 0;
+	input.mouseReleased |= input.mouseInViewport && _released ? left : 0;
+	if (_canceled) {
+		input.mousePressed |= SDL_BUTTON_MASK(SDL_BUTTON_RIGHT);
+	}
+	_pressed = _released = _canceled = false;
+	return true;
+}
+
+void SceneTouch::navigate(video::Camera &camera) {
+	if (_orbit != math::Vec2f(0.0f)) {
+		rotateGameCamera(camera, _orbit);
+	}
+	if (_zoom != 0.0f) {
+		camera.zoom(-_zoom);
+	}
+	_orbit = math::Vec2f(0.0f);
+	_zoom = 0.0f;
+}
+
+void SceneTouch::cancel() {
+	_canceled = _count > 0 || _pressed || _released;
+	_count = 0;
+	_pressed = _released = false;
+	_gesture = true;
+	_orbit = math::Vec2f(0.0f);
+	_zoom = 0.0f;
+}
+
+} // namespace sceneui

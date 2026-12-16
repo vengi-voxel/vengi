@@ -16,6 +16,7 @@
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
 #include "sceneui/SceneNetworkMenu.h"
+#include "sceneui/SceneTouch.h"
 #include "sceneui/SceneThumbnails.h"
 #include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
@@ -26,7 +27,6 @@
 #include "voxelformat/FormatConfig.h"
 #include "voxelformat/VolumeFormat.h"
 #include "voxelrender/RenderContext.h"
-#include "voxelrender/RenderUtil.h"
 #include "voxelrender/SceneGraphRenderer.h"
 
 #undef SDL_MAIN_HANDLED
@@ -37,6 +37,7 @@
  */
 class SceneGame : public ui::IMGUIApp {
 private:
+	static constexpr const char *WindowName = "Scene Player###app";
 	using Super = ui::IMGUIApp;
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
@@ -50,7 +51,9 @@ private:
 	core::DynamicArray<sound::SoundHandle> _voices;
 	particle::ParticleSystem _particles;
 	particle::ParticleRenderer _particleRenderer;
-	bool _cameraReady = false;
+	sceneui::GameCameraState _cameraState;
+	sceneui::SceneTouch _touch;
+	math::Vec4f _gameCanvas{0.0f};
 	bool _rendererReady = false;
 
 	bool configureNetwork() {
@@ -89,24 +92,6 @@ private:
 			return false;
 		}
 		return true;
-	}
-
-	void updateCamera(const math::Vec2i &size, const math::Vec4f &canvas) {
-		const scenegraph::SceneGraph::iterator cameraNode = _scene.begin(scenegraph::SceneGraphNodeType::Camera);
-		if (cameraNode != _scene.end()) {
-			_camera = voxelrender::toCamera(size, _scene, scenegraph::toCameraNode(*cameraNode), 0);
-		} else {
-			_camera.setSize(size);
-			if (!_cameraReady) {
-				const voxel::Region region = _scene.sceneRegion(0, true);
-				voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
-											 voxelrender::SceneCameraMode::Top, 1024.0f);
-				sceneui::orientGameCamera(_camera);
-				_cameraReady = true;
-			}
-			sceneui::navigateGameCamera(_camera, canvas);
-		}
-		_camera.update(0.0);
 	}
 
 	void collectMouse(const math::Vec4f &canvas) {
@@ -209,29 +194,28 @@ private:
 			return math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(view.z, view.w) * scale));
 		};
 		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
-		const bool firstCameraFrame = !_cameraReady;
-		updateCamera(pixelSize(previous), previous);
+		const bool firstCameraFrame = !_cameraState.initialized;
+		const int previousTarget = _runtime.hud().cameraTarget;
+		if (sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, previousTarget,
+									  pixelSize(previous))) {
+			sceneui::navigateGameCamera(_camera, previous);
+			_touch.navigate(_camera);
+			_camera.update(0.0);
+		}
 		if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
 			_runtime.input().clearControls();
-		} else {
+			_touch.cancel();
+		} else if (!_touch.collect(_runtime.input(), _camera, previous)) {
 			collectMouse(previous);
 		}
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			return false;
 		}
 		const math::Vec4f view = sceneui::gameViewport(_runtime, canvas);
+		_gameCanvas = view;
 		const math::Vec2i pixels = pixelSize(view);
 		if (_target.frameBuffer.dimension() != pixels && !_target.resize(pixels)) {
 			return false;
-		}
-		if (_camera.size() != pixels) {
-			if (firstCameraFrame) {
-				_cameraReady = false;
-				updateCamera(pixels, view);
-			} else {
-				_camera.setSize(pixels);
-				_camera.update(0.0);
-			}
 		}
 		for (const auto *change : _runtime.changes()) {
 			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
@@ -239,6 +223,13 @@ private:
 			}
 		}
 		_scene.updateTransforms();
+		const int target = _runtime.hud().cameraTarget;
+		if (pixels != _camera.size() || previousTarget != target) {
+			if (firstCameraFrame) {
+				_cameraState.initialized = false;
+			}
+			sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, target, pixels);
+		}
 		updateEffects();
 
 		video::ScopedState depth(video::State::DepthTest, true);
@@ -353,8 +344,13 @@ public:
 		} else if (event.type == SDL_EVENT_KEY_UP) {
 			input.keys.remove(event.key.key);
 			input.modifiers = event.key.mod;
-		} else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_HIDDEN) {
+		} else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_HIDDEN ||
+				   event.type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
 			input.clear();
+			_touch.cancel();
+		} else if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION ||
+				   event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
+			_touch.handle(event.tfinger, _gameCanvas, WindowName);
 		}
 		return Super::handleSDLEvent(event);
 	}
@@ -369,7 +365,7 @@ public:
 		const ImGuiWindowFlags flags =
 			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
 			(network::isNetworkSupported() ? ImGuiWindowFlags_MenuBar : 0);
-		if (ImGui::Begin("Scene Player###app", nullptr, flags)) {
+		if (ImGui::Begin(WindowName, nullptr, flags)) {
 			if (ImGui::BeginMenuBar()) {
 				_networkMenu.render(_runtime);
 				ImGui::EndMenuBar();

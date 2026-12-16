@@ -837,6 +837,11 @@ bool Viewport::initGame() {
 	return true;
 }
 
+bool Viewport::handleGameTouch(const SDL_TouchFingerEvent &event) {
+	const math::Vec2f size = _canvasMax - _canvasMin;
+	return _gameTouch.handle(event, {_canvasMin.x, _canvasMin.y, size.x, size.y}, _windowTitle.c_str());
+}
+
 bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuBar) {
 	const scenegraph::SceneGraph &graph = *_sceneMgr->playScene();
 	const ImGuiViewport &viewport = *ImGui::GetMainViewport();
@@ -863,27 +868,22 @@ bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuB
 		scenegraph::ISceneRuntime &runtime = _sceneMgr->sceneRuntime();
 		runtime.input().uiSize = {available.x, available.y};
 		if (!stop && available.x >= 1.0f && available.y >= 1.0f) {
+			const math::Vec2f previousSize = _canvasMax - _canvasMin;
+			if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+				_gameTouch.cancel();
+			}
+			_gameTouch.collect(runtime.input(), _camera, {_canvasMin.x, _canvasMin.y, previousSize.x, previousSize.y});
 			_sceneMgr->updatePlay(nowSeconds);
 			const math::Vec4f view = sceneui::gameViewport(runtime, {origin.x, origin.y, available.x, available.y});
 			const math::Vec2i size(view.z, view.w);
 			const math::Vec2i pixels = math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(size) * dpiScale()));
 			_renderContext.resize(pixels);
 			const scenegraph::FrameIndex frame = _sceneMgr->playFrame();
-			const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
-			if (cameraNode != graph.end()) {
-				_camera = voxelrender::toCamera(pixels, graph, scenegraph::toCameraNode(*cameraNode), frame);
-			} else {
-				_camera.setSize(pixels);
-				if (!_gameCameraReady) {
-					const voxel::Region region = graph.sceneRegion(frame, true);
-					voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
-												 voxelrender::SceneCameraMode::Top, 1024.0f);
-					sceneui::orientGameCamera(_camera);
-					_gameCameraReady = true;
-				}
+			if (sceneui::updateGameCamera(_camera, _gameCameraState, graph, frame, runtime.hud().cameraTarget, pixels)) {
 				sceneui::navigateGameCamera(_camera, view);
+				_gameTouch.navigate(_camera);
+				_camera.update(0.0);
 			}
-			_camera.update(0.0);
 			video::clearColor(color::Clear());
 			_sceneMgr->renderPlay(_renderContext, _camera);
 			ImGui::SetCursorScreenPos({view.x, view.y});

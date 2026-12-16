@@ -7354,6 +7354,15 @@ int uiSetViewport(lua_State *s) {
 	return 0;
 }
 
+int uiFrameCamera(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "camera framing requires tick");
+	const SceneGraphNode &node = getNode(s);
+	luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
+	ctx.hud.cameraTarget = node.id();
+	return 0;
+}
+
 int uiEndWindow(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	if (!ctx.inWindow || ctx.styleVars != ctx.windowVars || ctx.styleColors != ctx.windowColors) {
@@ -7652,11 +7661,22 @@ int uiSetViewport_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiFrameCamera_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "frameCamera",
+		"summary": "Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick.",
+		"parameters": [
+			{"name": "node", "type": "scene-script-node", "description": "Model or group to frame."}
+		]})");
+	return 1;
+}
+
 void registerUI(lua_State *s) {
 	// clang-format off
 	static const clua_Reg funcs[] = {
 		{"size", uiSize, uiSize_jsonhelp},
 		{"setViewport", uiSetViewport, uiSetViewport_jsonhelp},
+		{"frameCamera", uiFrameCamera, uiFrameCamera_jsonhelp},
 		{"beginWindow", uiBeginWindow, uiBeginWindow_jsonhelp},
 		{"endWindow", uiEndWindow, uiEndWindow_jsonhelp},
 		{"text", uiText, uiText_jsonhelp},

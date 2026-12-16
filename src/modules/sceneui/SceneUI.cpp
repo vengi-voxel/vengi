@@ -5,10 +5,12 @@
 #include "SceneUI.h"
 #include "SceneThumbnails.h"
 #include "math/Scalar.h"
+#include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
 #include "ui/IMGUIEx.h"
 #include "video/Camera.h"
+#include "voxelrender/RenderUtil.h"
 
 namespace sceneui {
 
@@ -22,9 +24,44 @@ static void orbitGameCamera(video::Camera &camera, float yaw, float pitch) {
 	camera.lookAt(target);
 }
 
-void orientGameCamera(video::Camera &camera) {
-	camera.setTargetDistance(camera.targetDistance() * 1.15f);
-	orbitGameCamera(camera, 0.65f, 0.87f);
+bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
+					  scenegraph::FrameIndex frame, int target, const math::Vec2i &size) {
+	const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
+	if (cameraNode != graph.end()) {
+		camera = voxelrender::toCamera(size, graph, scenegraph::toCameraNode(*cameraNode), frame);
+		state.initialized = false;
+		camera.update(0.0);
+		return false;
+	}
+	const bool resized = camera.size() != size;
+	camera.setSize(size);
+	if (!state.initialized || state.target != target || (resized && target != InvalidNodeId)) {
+		const scenegraph::SceneGraphNode *node = graph.hasNode(target) ? &graph.node(target) : nullptr;
+		const voxel::Region region = node ? graph.sceneRegion(*node, frame) : graph.sceneRegion(frame, true);
+		voxelrender::configureCamera(camera, region.isValid() ? region : voxel::Region(0, 1),
+									 voxelrender::SceneCameraMode::Top, 1024.0f);
+		float distance = camera.targetDistance() * 1.15f;
+		if (node && region.isValid()) {
+			const float radius = 0.5f * math::length(math::Vec3f(region.getDimensionsInVoxels()));
+			const float vertical = math::radians(camera.fieldOfView()) * 0.5f;
+			const float horizontal = math::atan(math::tan(vertical) * (float)size.x / (float)size.y);
+			distance = 1.05f * radius / math::sin(math::min(vertical, horizontal));
+			camera.setFarPlane(math::max(camera.farPlane(), distance + radius));
+		}
+		camera.setTargetDistance(distance);
+		orbitGameCamera(camera, 0.65f, 0.87f);
+		state.initialized = true;
+		state.target = target;
+	}
+	camera.update(0.0);
+	return true;
+}
+
+void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels) {
+	const math::Vec3f offset = camera.worldPosition() - camera.target();
+	const float yaw = math::atan(offset.x, offset.z) - pixels.x * 0.008f;
+	const float pitch = math::atan(offset.y, math::length(math::Vec2f(offset.x, offset.z))) + pixels.y * 0.006f;
+	orbitGameCamera(camera, yaw, math::clamp(pitch, 0.25f, 1.45f));
 }
 
 void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas) {
@@ -43,11 +80,7 @@ void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas) {
 		const math::Vec3f vertical(-math::sin(yaw), 0.0f, -math::cos(yaw));
 		camera.setTarget(camera.target() + (vertical * io.MouseDelta.y - horizontal * io.MouseDelta.x) * units);
 	} else if (right) {
-		const math::Vec3f offset = camera.worldPosition() - camera.target();
-		const float yaw = math::atan(offset.x, offset.z) - io.MouseDelta.x * 0.008f;
-		const float pitch =
-			math::atan(offset.y, math::length(math::Vec2f(offset.x, offset.z))) + io.MouseDelta.y * 0.006f;
-		orbitGameCamera(camera, yaw, math::clamp(pitch, 0.25f, 1.45f));
+		rotateGameCamera(camera, {io.MouseDelta.x, io.MouseDelta.y});
 	}
 	if (io.MouseWheel != 0.0f) {
 		camera.zoom(-io.MouseWheel);

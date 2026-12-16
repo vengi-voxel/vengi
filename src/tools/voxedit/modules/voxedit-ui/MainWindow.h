@@ -225,6 +225,7 @@ public:
 	Viewport *visibleViewport();
 	Viewport *activeViewport() const;
 	const Viewport *focusedSceneViewport() const;
+	Viewport *gameViewport() { return _gameViewport; }
 	bool isRenderPanelHovered() const;
 	bool isParticlePanelHovered() const {
 		return _particlePanel.isHovered();

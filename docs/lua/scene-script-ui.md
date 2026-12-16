@@ -10,6 +10,7 @@ Global: `g_ui`
 | `button(id, label, width, height)` | Report a click once on the next tick. |
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
+| `frameCamera(node)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
 | `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
@@ -79,6 +80,16 @@ Return the edited or current checkbox state.
 ### endWindow
 
 Close the current panel. Pop styles pushed inside it first.
+
+### frameCamera
+
+Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. |
 
 ### popStyleColor
 

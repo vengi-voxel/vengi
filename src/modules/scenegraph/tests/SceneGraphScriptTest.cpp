@@ -929,6 +929,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			assert(size.x == 800 and size.y == 600)
 			if step < 3 then
 				g_ui.setViewport(280, 50, 520, 550)
+				g_ui.frameCamera(g_scenegraph.getByName("Preview"))
 			end
 			g_ui.pushStyleVar("WindowPadding", 8, 6)
 			g_ui.beginWindow("Audio", 10, 20, 200, 150, 21)
@@ -982,6 +983,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	checkUI("1");
 	EXPECT_EQ(math::Vec4f(280.0f, 50.0f, 520.0f, 550.0f), runtime.hud().viewport);
+	EXPECT_EQ(model, runtime.hud().cameraTarget);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
 	uiValues.put("enabled", 1.0f);
@@ -992,6 +994,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step));
 	checkUI("3");
 	EXPECT_EQ(math::Vec4f(0.0f), runtime.hud().viewport);
+	EXPECT_EQ(InvalidNodeId, runtime.hud().cameraTarget);
 	EXPECT_TRUE(uiValues.empty());
 	runtime.reset();
 	EXPECT_TRUE(runtime.hud().ui.empty());

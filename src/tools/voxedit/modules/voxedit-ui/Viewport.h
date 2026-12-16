@@ -9,6 +9,8 @@
 #include "image/CaptureTool.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "sceneui/SceneThumbnails.h"
+#include "sceneui/SceneTouch.h"
+#include "sceneui/SceneUI.h"
 #include "ui/IMGUIEx.h"
 #include "ui/Panel.h"
 #include "video/Camera.h"
@@ -91,7 +93,8 @@ private:
 	math::Vec2i _resizeRequestSize{0, 0};
 	math::Vec2i _pos{0};
 	math::Vec2f _canvasMin{0.0f};
-	bool _gameCameraReady = false;
+	sceneui::GameCameraState _gameCameraState;
+	sceneui::SceneTouch _gameTouch;
 	sceneui::SceneThumbnails _thumbnails;
 	math::Vec2f _canvasMax{0.0f};
 	ImVec2 _sliceControlsMax{0.0f, 0.0f};
@@ -214,6 +217,8 @@ public:
 	bool containsCanvas(const char *windowName, const math::Vec2f &position) const;
 	math::Vec2f canvasPosition(const math::Vec2f &position) const;
 	bool canvasRay(const math::Vec2f &position, math::Ray &ray) const;
+	bool handleGameTouch(const SDL_TouchFingerEvent &event);
+	void cancelGameTouch() { _gameTouch.cancel(); }
 	void updateCanvasInput(const math::Vec2f &position);
 	bool isVisible() const;
 	void renderHud();

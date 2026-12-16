@@ -10,6 +10,7 @@
 #include "math/Vec2f.h"
 #include "math/Vec3f.h"
 #include "math/Vec4f.h"
+#include "scenegraph/SceneGraphAnimation.h"
 
 namespace scenegraph {
 
@@ -29,9 +30,11 @@ struct SceneScriptHud {
 
 	core::DynamicArray<SceneUICommand> ui;
 	math::Vec4f viewport{0.0f};
+	int cameraTarget = InvalidNodeId;
 
 	void clear() {
 		viewport = math::Vec4f(0.0f);
+		cameraTarget = InvalidNodeId;
 		ui.clear();
 		texts.clear();
 		worldLines.clear();

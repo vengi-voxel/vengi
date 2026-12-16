@@ -158,13 +158,20 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	case SDL_EVENT_FINGER_MOTION:
 	case SDL_EVENT_FINGER_UP:
 	case SDL_EVENT_FINGER_CANCELED:
-		if (_mainWindow != nullptr && _penId == 0 && !_sceneMgr->playScene()) {
+		if (_mainWindow != nullptr && _penId == 0) {
+			voxedit::Viewport *game = _mainWindow->gameViewport();
+			if (game && _touchContacts.empty() && game->handleGameTouch(event.tfinger)) {
+				return false;
+			}
 			handleTouch(event.tfinger);
 		}
 		return false;
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 	case SDL_EVENT_WINDOW_HIDDEN:
 		sceneScriptInput().clear();
+		if (_mainWindow && _mainWindow->gameViewport()) {
+			_mainWindow->gameViewport()->cancelGameTouch();
+		}
 		if (_touchWindow == event.window.windowID) {
 			cancelTouch();
 		}
@@ -177,6 +184,9 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 		break;
 	case SDL_EVENT_WILL_ENTER_BACKGROUND:
 		sceneScriptInput().clear();
+		if (_mainWindow && _mainWindow->gameViewport()) {
+			_mainWindow->gameViewport()->cancelGameTouch();
+		}
 		cancelTouch();
 		if (_penId != 0) {
 			endPen({}, true);
@@ -284,7 +294,7 @@ void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
 		if (_touchContacts.empty()) {
 			_touchWindow = event.windowID;
 			_touchDevice = event.touchID;
-			_touchViewport = _mainWindow->viewportAt(position);
+			_touchViewport = _sceneMgr->playScene() ? nullptr : _mainWindow->viewportAt(position);
 			_touchOrigin = position;
 			_touchPanRemainder = math::Vec2f(0.0f);
 			_touchMultiple = false;
