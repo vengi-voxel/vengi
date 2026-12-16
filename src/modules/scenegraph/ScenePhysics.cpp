@@ -447,6 +447,35 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 	}
 }
 
+bool ScenePhysics::bodyForFrame(const SceneGraphNode &node, FrameIndex frame, KinematicBody &result,
+								size_t *remainingWork) const {
+	if (const KinematicBody *active = body(node.id())) {
+		result = *active;
+	} else {
+		const voxel::RawVolume *volume = _graph.solidQueryVolume(node, frame);
+		if (!volume || (remainingWork && (size_t)volume->region().voxels() > *remainingWork)) {
+			return false;
+		}
+		const voxel::Region &region = volume->region();
+		result = KinematicBody{};
+		math::AABB<float> bounds;
+		if (!node.physicsColliderBounds(bounds)) {
+			math::Vec3i mins, maxs;
+			if (remainingWork) {
+				*remainingWork -= (size_t)region.voxels();
+			}
+			bounds = toAABB(voxelutil::computeSolidBounds(volume, mins, maxs) ? voxel::Region(mins, maxs) : region);
+		}
+		if (!fitBody(node, _graph.transformForFrame(node, frame), region, bounds, result)) {
+			return false;
+		}
+		// Replicas have a sampled pose in place of a simulated support contact.
+		result.collidedY = true;
+	}
+	updateBodySettings(result, node);
+	return true;
+}
+
 bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f &impulse, int steps,
 								core::DynamicArray<math::Vec3f> &points, size_t &remainingWork) const {
 	if (!_graph.hasNode(nodeId) || !math::all(math::lessThanEqual(math::abs(impulse), math::Vec3f(MaxBodySpeed)))) {
@@ -454,27 +483,9 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 	}
 	const SceneGraphNode &node = _graph.node(nodeId);
 	KinematicBody predicted;
-	if (const KinematicBody *active = body(nodeId)) {
-		predicted = *active;
-	} else {
-		const voxel::RawVolume *volume = _graph.solidQueryVolume(node, frame);
-		if (!volume || (size_t)volume->region().voxels() > remainingWork) {
-			return false;
-		}
-		const voxel::Region &region = volume->region();
-		math::AABB<float> bounds;
-		if (!node.physicsColliderBounds(bounds)) {
-			math::Vec3i mins, maxs;
-			remainingWork -= (size_t)region.voxels();
-			bounds = toAABB(voxelutil::computeSolidBounds(volume, mins, maxs) ? voxel::Region(mins, maxs) : region);
-		}
-		if (!fitBody(node, _graph.transformForFrame(node, frame), region, bounds, predicted)) {
-			return false;
-		}
-		// Replicas have a sampled pose in place of a simulated support contact.
-		predicted.collidedY = true;
+	if (!bodyForFrame(node, frame, predicted, &remainingWork)) {
+		return false;
 	}
-	updateBodySettings(predicted, node);
 	predicted.exchangedImpulse = false;
 	predicted.applyImpulse(impulse);
 	const math::Vec3f speedLimit(MaxBodySpeed);

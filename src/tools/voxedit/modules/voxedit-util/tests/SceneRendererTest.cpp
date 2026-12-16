@@ -4,7 +4,9 @@
 
 #include "voxedit-util/SceneRenderer.h"
 #include "scenegraph/SceneGraph.h"
+#include "util/VarUtil.h"
 #include "video/Camera.h"
+#include "video/Renderer.h"
 #include "video/tests/AbstractGLTest.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/modifier/ModifierRenderer.h"
@@ -48,6 +50,7 @@ protected:
 		core::Var::registerVar(voxRenderMeshMode);
 		const core::VarDef voxEditShowaabb(cfg::VoxEditShowaabb, "", "", "");
 		core::Var::registerVar(voxEditShowaabb);
+		core::Var::registerVar(core::VarDef(cfg::VoxEditShowColliders, false, "", ""));
 		const core::VarDef voxEditShowBones(cfg::VoxEditShowBones, "", "", "");
 		core::Var::registerVar(voxEditShowBones);
 		const core::VarDef voxEditGrayInactive(cfg::VoxEditGrayInactive, "", "", "");
@@ -68,6 +71,62 @@ protected:
 
 TEST_F(SceneRendererTest, testInit) {
 	// empty to test init and shutdown
+}
+
+TEST_F(SceneRendererTest, testColliderOverlay) {
+	util::ScopedVarChange boxes(cfg::VoxEditShowaabb, 0);
+	util::ScopedVarChange colliders(cfg::VoxEditShowColliders, 0);
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 7));
+	model.setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
+	model.setProperty(scenegraph::PropPhysicsColliderShape, "capsule");
+	model.setProperty(scenegraph::PropPhysicsColliderBounds, "1 0 1 5 8 5");
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	voxelrender::RenderContext context;
+	ASSERT_TRUE(context.init(math::Vec2i(64)));
+	context.sceneGraph = &scene;
+	context.renderMode = voxelrender::RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize(math::Vec2i(64));
+	camera.setWorldPosition(math::Vec3f(16));
+	camera.lookAt(math::Vec3f(4));
+	camera.update(0);
+	const auto draw = [&]() {
+		_sceneRenderer.update();
+		context.beginFrame();
+		const int before = video::drawCalls();
+		_sceneRenderer.renderUI(context, camera);
+		const int calls = video::drawCalls() - before;
+		context.endFrame();
+		return calls;
+	};
+	const int baseline = draw();
+	core::getVar(cfg::VoxEditShowColliders)->setVal(true);
+	EXPECT_EQ(draw(), baseline + 1);
+	scenegraph::SceneGraphNode box(scenegraph::SceneGraphNodeType::Model);
+	box.createVolume(voxel::Region(0, 0));
+	box.setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
+	const int boxId = scene.emplace(core::move(box));
+	scene.updateTransforms();
+	scene.physics().setEnabled(true);
+	scene.physics().syncBodies(0);
+	_sceneRenderer.markDirty();
+	const int mixed = draw();
+	EXPECT_EQ(mixed, baseline + (video::hasFeature(video::Feature::InstancedArrays) ? 2 : 1));
+	ASSERT_TRUE(scene.physics().step(0, 1.0 / 60.0));
+	EXPECT_EQ(draw(), mixed);
+	scene.node(id).setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+	_sceneRenderer.markDirty();
+	EXPECT_EQ(draw(), baseline + 1);
+	scene.node(boxId).setPhysicsBodyType(scenegraph::PhysicsBodyType::None);
+	_sceneRenderer.markDirty();
+	EXPECT_EQ(draw(), baseline + 1);
+	scene.node(id).setPhysicsBodyType(scenegraph::PhysicsBodyType::None);
+	_sceneRenderer.markDirty();
+	EXPECT_EQ(draw(), baseline);
+	context.shutdown();
 }
 
 TEST_F(SceneRendererTest, testUnchangedBrushPreviewDoesNotQueueExtractionAgain) {

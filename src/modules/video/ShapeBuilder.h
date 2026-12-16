@@ -181,6 +181,8 @@ public:
 	void sphere(int numSlices, int numStacks, float radius);
 	/** @brief Draws a wireframe bulb with a unit-radius globe in the current color. */
 	void wireSpeaker();
+	/** @brief Y-axis capsule, or a sphere when halfLength is zero. */
+	void wireCapsule(float radius, float halfLength);
 	void wireLightBulb(const math::Vec4f &baseColor);
 	void axis(float scale) { axis(math::Vec3f(scale)); }
 	void axis(const math::Vec3f& scale);

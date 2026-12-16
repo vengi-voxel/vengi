@@ -788,6 +788,27 @@ void ShapeBuilder::camera(const Camera& camera) {
 	}
 }
 
+void ShapeBuilder::wireCapsule(float radius, float halfLength) {
+	constexpr int slices = 32;
+	const math::Vec3f axis(0.0f, halfLength, 0.0f);
+	for (int i = 0; i < slices; ++i) {
+		const float a = math::twoPi * i / slices;
+		const float b = math::twoPi * (i + 1) / slices;
+		const float x = radius * math::cos(a), y = radius * math::sin(a);
+		const float u = radius * math::cos(b), v = radius * math::sin(b);
+		const math::Vec3f cap = i < slices / 2 ? axis : -axis;
+		line(cap + math::Vec3f(x, y, 0), cap + math::Vec3f(u, v, 0));
+		line(cap + math::Vec3f(0, y, x), cap + math::Vec3f(0, v, u));
+		line({x, halfLength, y}, {u, halfLength, v});
+		if (halfLength > 0.0f) {
+			line({x, -halfLength, y}, {u, -halfLength, v});
+			if (i % (slices / 4) == 0) {
+				line({x, -halfLength, y}, {x, halfLength, y});
+			}
+		}
+	}
+}
+
 void ShapeBuilder::wireSpeaker() {
 	obb(math::OBBF({-0.65f, -1.0f, -0.5f}, {0.65f, 1.0f, 0.5f}));
 	constexpr int slices = 16;

@@ -13,6 +13,10 @@ The **Game mode** panel has two independent controls.
   a box, sphere or capsule. **Capsule length** measures the straight section
   along local Y. The total height includes twice the **Collider radius**.
   Disable **Custom collider** to restore automatic fitting.
+  In scene mode, toggle **View > Collision shapes** independently of **Bounding box**.
+  Cyan shows kinematic bodies, green shows custom static boxes and orange shows
+  custom trigger boxes. Static bodies and triggers without a custom box use
+  the voxels themselves and have no separate wireframe.
   Set **Ground friction** on a kinematic body to control how quickly it
   slows down on the ground. `0` keeps horizontal speed and `1` stops it on
   sustained ground contact. **Mass** controls the change in speed from an

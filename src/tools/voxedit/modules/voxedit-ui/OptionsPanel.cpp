@@ -67,8 +67,8 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 		return matchesFilter(_("Reset layout"));
 	case OptionCategory::Display:
 		return matchesVarFilter(cfg::VoxEditShowaxis) || matchesVarFilter(cfg::VoxEditShowlockedaxis) ||
-			   matchesVarFilter(cfg::VoxEditShowaabb) || matchesVarFilter(cfg::VoxEditShowBones) ||
-			   matchesVarFilter(cfg::VoxEditShowPlane) ||
+			   matchesVarFilter(cfg::VoxEditShowaabb) || matchesVarFilter(cfg::VoxEditShowColliders) ||
+			   matchesVarFilter(cfg::VoxEditShowBones) || matchesVarFilter(cfg::VoxEditShowPlane) ||
 			   matchesVarFilter(cfg::VoxEditPlaneSize) || matchesVarFilter(cfg::VoxEditShapeFaceCursor);
 	case OptionCategory::Rendering:
 		return matchesVarFilter(cfg::RenderOutline) || matchesVarFilter(cfg::RenderSelectionTint) ||
@@ -255,6 +255,9 @@ void OptionsPanel::renderDisplay() {
 	}
 	if (matchesVarFilter(cfg::VoxEditShowaabb)) {
 		ImGui::IconCheckboxVar(ICON_LC_BOX, cfg::VoxEditShowaabb);
+	}
+	if (matchesVarFilter(cfg::VoxEditShowColliders)) {
+		ImGui::IconCheckboxVar(ICON_LC_BOXES, cfg::VoxEditShowColliders);
 	}
 	if (matchesVarFilter(cfg::VoxEditShowBones)) {
 		ImGui::IconCheckboxVar(ICON_LC_BONE, cfg::VoxEditShowBones);

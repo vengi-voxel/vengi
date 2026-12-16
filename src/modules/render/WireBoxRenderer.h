@@ -38,6 +38,7 @@ public:
 	}
 
 	void clear(size_t reserve);
+	void add(const math::Vec3f &origin, const math::Vec3f &half, const math::Mat3f &axes, const math::Vec4f &color);
 	void add(const math::OBBF &box, const math::Vec4f &color);
 	bool update();
 	bool render(const video::Camera &camera);

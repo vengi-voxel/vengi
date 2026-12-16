@@ -398,11 +398,11 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		const core::String vid = Viewport::viewportId(viewportId);
 
 		// toggle each rendering option on and off individually via the View menu
-		const char *checkboxItems[] = {"Grid", "Show gizmo", "Show locked axis", "Bounding box",
+		const char *checkboxItems[] = {"Grid", "Show gizmo", "Show locked axis", "Bounding box", "Collision shapes",
 									   "Bones", "Plane", "Outlines", "Checkerboard", "Bloom"};
 		const char *checkboxCvars[] = {cfg::VoxEditShowgrid, cfg::VoxEditShowaxis, cfg::VoxEditShowlockedaxis,
-									   cfg::VoxEditShowaabb, cfg::VoxEditShowBones, cfg::VoxEditShowPlane,
-									   cfg::RenderOutline, cfg::RenderCheckerBoard, cfg::ClientBloom};
+									   cfg::VoxEditShowaabb, cfg::VoxEditShowColliders, cfg::VoxEditShowBones,
+									   cfg::VoxEditShowPlane, cfg::RenderOutline, cfg::RenderCheckerBoard, cfg::ClientBloom};
 
 		for (int i = 0; i < (int)lengthof(checkboxItems); ++i) {
 			const core::VarPtr &var = core::getVar(checkboxCvars[i]);

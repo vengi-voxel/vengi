@@ -36,8 +36,10 @@ private:
 	video::ShapeBuilder _shapeBuilder;
 	render::ShapeRenderer _shapeRenderer;
 	render::WireBoxRenderer _wireBoxes;
+	render::WireBoxRenderer _colliderBoxes;
 
 	core::VarPtr _showAABB;
+	core::VarPtr _showColliders;
 	core::VarPtr _showBones;
 	core::VarPtr _renderShadow;
 	core::VarPtr _shadingMode;
@@ -48,6 +50,7 @@ private:
 	struct ShapeIndices {
 		/** @brief for the global scene or node bounding box. */
 		int32_t aabb = -1;
+		int32_t colliders = -1;
 		/** @brief for the skeletal bone connections. */
 		int32_t bone = -1;
 		/** @brief for visualizing the active slice region. */
@@ -70,6 +73,9 @@ private:
 	struct Cache {
 		/** @brief Flag indicating if the AABB visualization mesh needs to be rebuilt. */
 		bool aabbDirty = true;
+		bool collidersDirty = true;
+		scenegraph::FrameIndex lastColliderFrame = InvalidFrame;
+		uint64_t lastColliderRevision = 0;
 		/** @brief Flag indicating if the skeletal bone visualization mesh needs to be rebuilt. */
 		bool boneDirty = true;
 		/** @brief Flag indicating if the particle emitter visualization mesh needs to be rebuilt. */
@@ -92,6 +98,7 @@ private:
 		AddNodePreview lastAddNodePreview;
 	} _cache;
 
+	void updateColliderMesh(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame);
 	void doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frameIdx);
 	void doUpdateBoneMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph, scenegraph::FrameIndex frameIdx);
 	void doUpdateParticleEmitterMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,

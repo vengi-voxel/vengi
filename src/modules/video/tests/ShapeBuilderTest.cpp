@@ -19,6 +19,21 @@ TEST_F(ShapeBuilderTest, testOBB) {
 	EXPECT_EQ(24u, shapeBuilder.getIndices().size());
 }
 
+TEST_F(ShapeBuilderTest, testWireCapsule) {
+	for (float length : {0.0f, 3.0f}) {
+		ShapeBuilder builder;
+		builder.wireCapsule(2.0f, length);
+		EXPECT_EQ(Primitive::Lines, builder.primitive());
+		math::Vec3f extent(0.0f);
+		for (const math::Vec3f &vertex : builder.getVertices()) {
+			extent = math::max(extent, math::abs(vertex));
+			const float y = core_max(math::abs(vertex.y) - length, 0.0f);
+			EXPECT_NEAR(4.0f, vertex.x * vertex.x + y * y + vertex.z * vertex.z, 0.00001f);
+		}
+		EXPECT_EQ(math::Vec3f(2, 2 + length, 2), extent);
+	}
+}
+
 TEST_F(ShapeBuilderTest, testWireSpeaker) {
 	ShapeBuilder builder(256);
 	builder.wireSpeaker();

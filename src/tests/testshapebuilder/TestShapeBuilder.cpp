@@ -47,6 +47,16 @@ app::AppState TestShapeBuilder::onInit() {
 	_shapeBuilder.clear();
 
 	_shapeBuilder.setColor({0.4f, 0.9f, 0.7f, 1.0f});
+	_shapeBuilder.wireCapsule(2.0f, 3.0f);
+	_position[_meshCount] = {23, 12, 0};
+	if (_wireBoxes.init()) {
+		_wireBoxes.clear(1);
+		_wireBoxes.add(math::Vec3f(_position[_meshCount]), {2, 5, 2}, math::Mat3f(math::eulerAngleY(0.5f)),
+					   {1.0f, 0.6f, 0.1f, 1.0f});
+		_wireBoxes.update();
+	}
+	_meshes[_meshCount++] = _shapeRenderer.create(_shapeBuilder);
+	_shapeBuilder.clear();
 	_shapeBuilder.wireSpeaker();
 	_position[_meshCount] = {12, 12, 0};
 	_scale[_meshCount] = math::Vec3f(6.0f);
@@ -62,6 +72,7 @@ void TestShapeBuilder::doRender() {
 		const math::Mat4f &model = math::scale(math::translate(math::Mat4f(1.0f), math::Vec3f(_position[i])), _scale[i]);
 		_shapeRenderer.render(_meshes[i], camera(), model);
 	}
+	_wireBoxes.render(camera());
 }
 
 void TestShapeBuilder::onRenderUI() {
@@ -224,11 +235,14 @@ void TestShapeBuilder::onRenderUI() {
 			_meshes[i] = -1;
 		}
 		_meshCount = 0;
+		_wireBoxes.clear(0);
+		_wireBoxes.update();
 	}
 	ImGui::End();
 }
 
 app::AppState TestShapeBuilder::onCleanup() {
+	_wireBoxes.shutdown();
 	_shapeRenderer.shutdown();
 	return Super::onCleanup();
 }

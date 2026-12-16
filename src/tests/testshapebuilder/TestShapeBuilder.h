@@ -6,6 +6,7 @@
 
 #include "testcore/TestApp.h"
 #include "render/ShapeRenderer.h"
+#include "render/WireBoxRenderer.h"
 #include "video/ShapeBuilder.h"
 #include "math/Vec4f.h"
 #include "math/Vec3i.h"
@@ -16,6 +17,7 @@ private:
 	using Super = TestApp;
 	mutable video::ShapeBuilder _shapeBuilder;
 	render::ShapeRenderer _shapeRenderer;
+	render::WireBoxRenderer _wireBoxes;
 	int _meshCount = 0;
 	math::Vec3i _position[render::ShapeRenderer::MAX_MESHES] {};
 	math::Vec3f _scale[render::ShapeRenderer::MAX_MESHES] {};

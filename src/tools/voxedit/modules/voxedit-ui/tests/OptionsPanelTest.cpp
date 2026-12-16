@@ -110,6 +110,16 @@ void OptionsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->Yield();
 		IM_CHECK_EQ(showAabb->boolVal(), aabbBefore);
 
+		const core::VarPtr &colliders = core::getVar(cfg::VoxEditShowColliders);
+		const bool collidersBefore = colliders->boolVal();
+		ctx->ItemClick("Collision shapes");
+		ctx->Yield();
+		IM_CHECK_EQ(colliders->boolVal(), !collidersBefore);
+		IM_CHECK_EQ(showAabb->boolVal(), aabbBefore);
+		ctx->ItemClick("Collision shapes");
+		ctx->Yield();
+		IM_CHECK_EQ(colliders->boolVal(), collidersBefore);
+
 		// Toggle bones
 		const bool bonesBefore = showBones->boolVal();
 		ctx->ItemClick("Bones");

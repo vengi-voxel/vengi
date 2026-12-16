@@ -26,6 +26,7 @@
 #include "voxelrender/SceneGraphRenderer.h"
 #include "math/Mat4f.h"
 #include "math/Mat4Ops.h"
+#include "math/QuatOps.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 
@@ -42,6 +43,7 @@ void SceneRenderer::construct() {
 
 bool SceneRenderer::init() {
 	_showAABB = core::getVar(cfg::VoxEditShowaabb);
+	_showColliders = core::getVar(cfg::VoxEditShowColliders);
 	_showBones = core::getVar(cfg::VoxEditShowBones);
 	_renderShadow = core::getVar(cfg::VoxEditRendershadow);
 	const core::VarDef voxEditShadingMode(cfg::VoxEditShadingMode, 1, 0, LegacyShadowsAndLightsMode, N_("Shading mode"),
@@ -73,6 +75,7 @@ bool SceneRenderer::init() {
 		return false;
 	}
 	_wireBoxes.init();
+	_colliderBoxes.init();
 	_shapeBuilder.clear();
 	_shapeBuilder.setColor({1.0f, 0.83f, 0.28f, 1.0f});
 	_shapeBuilder.wireLightBulb({0.6f, 0.64f, 0.69f, 1.0f});
@@ -153,11 +156,13 @@ void SceneRenderer::shutdown() {
 	(void)_meshState->shutdown();
 
 	_wireBoxes.shutdown();
+	_colliderBoxes.shutdown();
 	_shapeRenderer.shutdown();
 	_shapeBuilder.shutdown();
 
 	_indices.sliceRegion = -1;
 	_indices.aabb = -1;
+	_indices.colliders = -1;
 	_indices.bone = -1;
 	_indices.addNodeFace = -1;
 	_indices.addNodePreview = -1;
@@ -189,6 +194,78 @@ static const scenegraph::SceneGraphNode *sceneGraphModelNode(const scenegraph::S
 	return nullptr;
 }
 
+void SceneRenderer::updateColliderMesh(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame) {
+	const uint64_t revision = graph.physics().transformRevision();
+	if (!_cache.collidersDirty && _cache.lastColliderFrame == frame && _cache.lastColliderRevision == revision) {
+		return;
+	}
+	core_trace_scoped(UpdateColliderMesh);
+	const bool instanced = _colliderBoxes.available();
+	if (instanced) {
+		_colliderBoxes.clear(graph.nodes().size());
+	}
+	const auto addBox = [&](const math::Vec3f &center, const math::Vec3f &half, const math::Mat3f &axes,
+							const math::Vec4f &color) {
+		if (instanced) {
+			_colliderBoxes.add(center, half, axes, color);
+		} else {
+			_shapeBuilder.setColor(color);
+			_shapeBuilder.setPosition(center);
+			_shapeBuilder.setRotation(axes);
+			_shapeBuilder.aabb(-half, half);
+		}
+	};
+	_shapeBuilder.clear();
+	for (const auto *entry : graph.nodes()) {
+		const scenegraph::SceneGraphNode &node = entry->value;
+		const scenegraph::PhysicsBodyType type = node.physicsBodyType();
+		if (type == scenegraph::PhysicsBodyType::None) {
+			continue;
+		}
+		if (type == scenegraph::PhysicsBodyType::Kinematic) {
+			scenegraph::KinematicBody body;
+			if (!graph.physics().bodyForFrame(node, frame, body)) {
+				continue;
+			}
+			const math::Vec4f color(0.1f, 0.9f, 1.0f, 1.0f);
+			const math::Mat3f axes = math::mat3_cast(body.rotation);
+			if (body.rounded()) {
+				_shapeBuilder.setColor(color);
+				_shapeBuilder.setPosition(body.center());
+				_shapeBuilder.setRotation(axes);
+				_shapeBuilder.wireCapsule(body.roundedRadius(), math::length(body.capsuleAxis()));
+			} else {
+				addBox(body.center(), body.halfExtents, axes, color);
+			}
+			continue;
+		}
+		const bool trigger = type == scenegraph::PhysicsBodyType::Trigger;
+		math::AABB<float> bounds;
+		if (!node.physicsColliderBounds(bounds) || !node.collisionEnabled() ||
+			(!trigger && (!graph.visibleForFrame(node, frame) || node.opacity() <= 0.0f)) ||
+			(!node.isGroupNode() && (!node.isAnyModelNode() || !graph.resolveRegion(node).isValid()))) {
+			continue;
+		}
+		const math::Mat4f matrix =
+			node.isGroupNode() ? graph.transformForFrame(node, frame).worldMatrix() : graph.worldMatrix(node, frame);
+		const math::Vec3f center(matrix * math::Vec4f(bounds.getCenter(), 1.0f));
+		addBox(center, bounds.getWidth() * 0.5f, math::Mat3f(matrix),
+			   trigger ? math::Vec4f(1.0f, 0.6f, 0.1f, 1.0f) : math::Vec4f(0.3f, 1.0f, 0.3f, 1.0f));
+	}
+	if (instanced && !_colliderBoxes.update()) {
+		return;
+	}
+	if (!_shapeBuilder.getVertices().empty()) {
+		_shapeRenderer.createOrUpdate(_indices.colliders, _shapeBuilder);
+	} else if (_indices.colliders >= 0) {
+		_shapeRenderer.deleteMesh(_indices.colliders);
+		_indices.colliders = -1;
+	}
+	_cache.collidersDirty = false;
+	_cache.lastColliderFrame = frame;
+	_cache.lastColliderRevision = revision;
+}
+
 void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGraph &sceneGraph,
 									 scenegraph::FrameIndex frameIdx) {
 	if (!sceneMode || (!_showAABB->boolVal() && !_addNodePreview.active)) {
@@ -212,15 +289,22 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 	} else {
 		_shapeBuilder.clear();
 	}
-	const auto addBox = [&](const math::OBBF &box, const math::Vec4f &color) {
+	const auto addModelBox = [&](const scenegraph::SceneGraphNode &node, const voxel::Region &region,
+								 const math::Vec4f &color) {
+		const scenegraph::FrameTransform transform = sceneGraph.transformForFrame(node, frameIdx);
 		if (instanced) {
-			_wireBoxes.add(box, color);
+			// Drawing only needs the forward transform, so avoid building an OBB and its inverse.
+			const math::Vec3f dimensions = region.getDimensionsInVoxels();
+			const math::Mat4f matrix = transform.calculateWorldMatrix(node.pivot(), dimensions);
+			_wireBoxes.add(math::Vec3f(matrix * math::Vec4f(region.calcCenterf(), 1.0f)),
+						   scenegraph::calculateExtents(dimensions), math::Mat3f(matrix), color);
 		} else {
 			_shapeBuilder.setColor(color);
-			_shapeBuilder.obb(box);
+			_shapeBuilder.obb(scenegraph::toOBB(true, region, node.pivot(), transform));
 		}
 	};
 	const bool activeNodeLocked = activeNode.locked();
+	const math::Vec4f &inactiveColor = style::color(style::ColorInactiveNode);
 	int modelNodes = 0;
 	for (auto entry : sceneGraph.nodes()) {
 		const scenegraph::SceneGraphNode &node = entry->second;
@@ -233,7 +317,7 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 		if (node.uuid() == activeNodeUUID) {
 			continue;
 		}
-		math::Vec4f boxColor = style::color(style::ColorInactiveNode);
+		math::Vec4f boxColor = inactiveColor;
 		if (activeNodeLocked && node.locked()) {
 			boxColor = style::color(style::ColorLockedNode);
 		} else if (node.isReferenceNode()) {
@@ -245,24 +329,26 @@ void SceneRenderer::doUpdateAABBMesh(bool sceneMode, const scenegraph::SceneGrap
 					   (int)node.type());
 			continue;
 		}
-		const math::Vec3f pivot = node.pivot();
-		const scenegraph::FrameTransform &transform = sceneGraph.transformForFrame(node, frameIdx);
-		addBox(scenegraph::toOBB(true, region, pivot, transform), boxColor);
+		addModelBox(node, region, boxColor);
 		++modelNodes;
 	}
 
 	if (activeNode.isAnyModelNode() && activeNode.visible()) {
 		const voxel::RawVolume *v = sceneGraph.resolveVolume(activeNode);
 		core_assert(v != nullptr);
-		const voxel::Region &region = v->region();
-		const scenegraph::FrameTransform &transform = sceneGraph.transformForFrame(activeNode, frameIdx);
-		addBox(scenegraph::toOBB(sceneMode, region, activeNode.pivot(), transform), style::color(style::ColorActiveNode));
+		addModelBox(activeNode, v->region(), style::color(style::ColorActiveNode));
 	}
 
 	if (modelNodes > 1 && !activeNode.children().empty()) {
 		const math::AABB<float> &aabb = sceneGraph.calculateGroupAABB(activeNode, frameIdx);
 		if (aabb.isValid()) {
-			addBox(math::OBBF(aabb.mins(), aabb.maxs()), style::color(style::ColorGroupNode));
+			const math::Vec4f &color = style::color(style::ColorGroupNode);
+			if (instanced) {
+				_wireBoxes.add(aabb.getCenter(), aabb.getWidth() * 0.5f, math::Mat3f::identity(), color);
+			} else {
+				_shapeBuilder.setColor(color);
+				_shapeBuilder.obb(math::OBBF(aabb.mins(), aabb.maxs()));
+			}
 		}
 	}
 
@@ -455,6 +541,7 @@ void SceneRenderer::handleCommandBuffer() {
 				math::Vec3i(cmd.nodeRegion.regionMaxs[0], cmd.nodeRegion.regionMaxs[1], cmd.nodeRegion.regionMaxs[2]));
 			_sceneGraphRenderer.scheduleRegionExtraction(_meshState, uuid, region);
 			_cache.aabbDirty = true;
+			_cache.collidersDirty = true;
 			_cache.boneDirty = true;
 			break;
 		}
@@ -470,6 +557,7 @@ void SceneRenderer::handleCommandBuffer() {
 			const core::UUID uuid(cmd.node.uuid[0], cmd.node.uuid[1]);
 			_sceneGraphRenderer.nodeRemove(_meshState, uuid);
 			_cache.aabbDirty = true;
+			_cache.collidersDirty = true;
 			_cache.boneDirty = true;
 			_cache.particleEmittersDirty = true;
 			break;
@@ -486,12 +574,14 @@ void SceneRenderer::handleCommandBuffer() {
 		case CommandType::Clear: {
 			_sceneGraphRenderer.clear(_meshState);
 			_cache.aabbDirty = true;
+			_cache.collidersDirty = true;
 			_cache.boneDirty = true;
 			_cache.particleEmittersDirty = true;
 			break;
 		}
 		case CommandType::MarkDirty: {
 			_cache.aabbDirty = true;
+			_cache.collidersDirty = true;
 			_cache.boneDirty = true;
 			_cache.particleEmittersDirty = true;
 			break;
@@ -728,6 +818,14 @@ void SceneRenderer::renderUI(voxelrender::RenderContext &renderContext, const vi
 				_wireBoxes.render(camera);
 			} else {
 				_shapeRenderer.render(_indices.aabb, camera);
+			}
+		}
+		if (_showColliders->boolVal() && !renderContext.onlyModels) {
+			updateColliderMesh(sceneGraph, renderContext.frame);
+			video::ScopedState depth(video::State::DepthTest, false);
+			_colliderBoxes.render(camera);
+			if (_indices.colliders >= 0) {
+				_shapeRenderer.render(_indices.colliders, camera);
 			}
 		}
 		if (_indices.particleEmitters >= 0) {

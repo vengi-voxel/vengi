@@ -67,11 +67,13 @@ void WireBoxRenderer::clear(size_t reserve) {
 	_instances.reserve(reserve);
 }
 
+void WireBoxRenderer::add(const math::Vec3f &origin, const math::Vec3f &half, const math::Mat3f &axes,
+						  const math::Vec4f &color) {
+	_instances.push_back(Instance{origin, axes[0] * half.x, axes[1] * half.y, axes[2] * half.z, color});
+}
+
 void WireBoxRenderer::add(const math::OBBF &box, const math::Vec4f &color) {
-	const math::Mat4f &rotation = box.rotation();
-	const math::Vec3f &half = box.extents();
-	_instances.push_back(Instance{box.origin(), math::Vec3f(rotation[0]) * half.x,
-								 math::Vec3f(rotation[1]) * half.y, math::Vec3f(rotation[2]) * half.z, color});
+	add(box.origin(), box.extents(), math::Mat3f(box.rotation()), color);
 }
 
 bool WireBoxRenderer::update() {

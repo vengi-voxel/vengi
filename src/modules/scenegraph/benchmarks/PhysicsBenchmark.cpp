@@ -18,6 +18,26 @@ protected:
 	scenegraph::CollisionNodes _nodes;
 	voxel::RawVolume *_volume = nullptr;
 
+	int createVoxelBodies(int count) {
+		const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+		scenegraph::SceneGraphNode floor(scenegraph::SceneGraphNodeType::Model);
+		floor.createVolume(voxel::Region(-3, 0, -3, 75, 0, 3 * ((count + 24) / 25)));
+		floor.volume()->fill(solid);
+		floor.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+		_sceneGraph.emplace(core::move(floor));
+		int id = InvalidNodeId;
+		for (int i = 0; i < count; ++i) {
+			scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+			node.createVolume(voxel::Region(0, 0));
+			node.volume()->setVoxel(0, 0, 0, solid);
+			node.setPhysicsBodyType(scenegraph::PhysicsBodyType::Kinematic);
+			node.setTranslation({3.0f * (i % 25), 2.0f + i % 13, 3.0f * (i / 25)});
+			id = _sceneGraph.emplace(core::move(node));
+		}
+		_sceneGraph.updateTransforms();
+		return id;
+	}
+
 	void createGroundPlane() {
 		_volume = new voxel::RawVolume(voxel::Region(0, 0, 0, 31, 31, 31));
 		const voxel::Voxel solidVoxel = voxel::createVoxel(voxel::VoxelType::Generic, 1);
@@ -196,13 +216,16 @@ BENCHMARK_DEFINE_F(PhysicsBenchmark, RepeatedFall)(benchmark::State &state) {
 	const double deltaTime = 0.016;
 
 	for (auto _ : state) {
-		body.position = math::Vec3f(15.0f, 12.0f, 15.0f);
+		body.position = math::Vec3f(15.0f, 4.0f, 15.0f);
 		body.velocity = math::Vec3f(0.0f, 0.0f, 0.0f);
 		body.collidedX = body.collidedY = body.collidedZ = false;
 		for (int i = 0; i < 45; ++i) {
 			_physics.update(deltaTime, _nodes, body, gravity);
 		}
 		benchmark::DoNotOptimize(body.position);
+	}
+	if (!body.isGrounded()) {
+		state.SkipWithError("Fall did not reach the ground");
 	}
 }
 
@@ -250,6 +273,74 @@ BENCHMARK_DEFINE_F(PhysicsBenchmark, PillarFieldTraverse)(benchmark::State &stat
 	}
 }
 
+BENCHMARK_DEFINE_F(PhysicsBenchmark, StepVoxelBodies)(benchmark::State &state) {
+	createVoxelBodies((int)state.range(0));
+	scenegraph::ScenePhysics &physics = _sceneGraph.physics();
+	physics.setEnabled(true);
+	physics.syncBodies(0);
+	int frame = 0;
+	for (auto _ : state) {
+		// Replay the fall and impacts before the whole scene goes to sleep.
+		if (frame == 120) {
+			state.PauseTiming();
+			physics.reset();
+			physics.syncBodies(0);
+			frame = 0;
+			state.ResumeTiming();
+		}
+		if (!physics.step(0, 1.0 / 60.0)) {
+			state.SkipWithError("Physics work budget exceeded");
+			break;
+		}
+		++frame;
+	}
+}
+
+BENCHMARK_DEFINE_F(PhysicsBenchmark, ColliderBodiesForFrame)(benchmark::State &state) {
+	createVoxelBodies((int)state.range(0));
+	scenegraph::ScenePhysics &physics = _sceneGraph.physics();
+	if (state.range(1)) {
+		physics.setEnabled(true);
+		physics.syncBodies(0);
+	}
+	_sceneGraph.buildFrameTransforms(0);
+	for (auto _ : state) {
+		for (const auto *entry : _sceneGraph.nodes()) {
+			if (entry->value.physicsBodyType() != scenegraph::PhysicsBodyType::Kinematic) {
+				continue;
+			}
+			scenegraph::KinematicBody body;
+			if (!physics.bodyForFrame(entry->value, 0, body)) {
+				state.SkipWithError("Missing collider");
+				return;
+			}
+			benchmark::DoNotOptimize(body);
+		}
+	}
+}
+
+BENCHMARK_DEFINE_F(PhysicsBenchmark, SphereTrajectory)(benchmark::State &state) {
+	const int id = createVoxelBodies(1);
+	_sceneGraph.node(id).setProperty(scenegraph::PropPhysicsColliderShape, "sphere");
+	scenegraph::ScenePhysics &physics = _sceneGraph.physics();
+	physics.setEnabled(true);
+	physics.syncBodies(0);
+	core::DynamicArray<math::Vec3f> points;
+	for (auto _ : state) {
+		points.clear();
+		size_t work = 65536;
+		if (!physics.traceImpulse(id, 0, {20.0f, 6.5f, 0.0f}, (int)state.range(0), points, work) || points.size() < 3) {
+			state.SkipWithError("Incomplete trajectory");
+			break;
+		}
+		benchmark::DoNotOptimize(points.back());
+	}
+}
+
+BENCHMARK_REGISTER_F(PhysicsBenchmark, StepVoxelBodies)->Arg(100)->Arg(1000);
+BENCHMARK_REGISTER_F(PhysicsBenchmark, ColliderBodiesForFrame)->ArgNames({"bodies", "simulating"})
+	->Args({100, 0})->Args({100, 1})->Args({1000, 0})->Args({1000, 1});
+BENCHMARK_REGISTER_F(PhysicsBenchmark, SphereTrajectory)->Arg(30)->Arg(144);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, UpdateGravityOnly);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, UpdateWithHorizontalMovement);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, UpdateWithStairClimbing);

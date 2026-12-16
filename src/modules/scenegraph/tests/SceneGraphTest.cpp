@@ -122,10 +122,16 @@ TEST(SceneGraphSimulationTest, testCustomColliderBounds) {
 	mover.setProperty(PropPhysicsColliderBounds, "-0.25 0 -0.25 0.25 2 0.25");
 	const int id = graph.emplace(core::move(mover));
 	graph.updateTransforms();
+	KinematicBody preview;
+	ASSERT_TRUE(graph.physics().bodyForFrame(graph.node(id), 0, preview));
+	EXPECT_EQ(nullptr, graph.physics().body(id));
 	graph.physics().setEnabled(true);
 	graph.physics().syncBodies(0);
 	const KinematicBody *body = graph.physics().body(id);
 	ASSERT_NE(nullptr, body);
+	EXPECT_EQ(preview.center(), body->center());
+	EXPECT_EQ(preview.capsuleAxis(), body->capsuleAxis());
+	EXPECT_EQ(preview.roundedRadius(), body->roundedRadius());
 	EXPECT_FLOAT_EQ(0.25f, body->roundedRadius());
 	EXPECT_FLOAT_EQ(0.75f, body->capsuleAxis().y);
 	EXPECT_FLOAT_EQ(1.0f, body->originToCenter.y);

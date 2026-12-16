@@ -32,6 +32,7 @@ void MenuBar::viewportOptions(SceneManager &sceneMgr) {
 	ImGui::IconCheckboxVar(ICON_LC_ROTATE_3D, cfg::VoxEditShowaxis);
 	ImGui::IconCheckboxVar(ICON_LC_LOCK, cfg::VoxEditShowlockedaxis);
 	ImGui::IconCheckboxVar(ICON_LC_BOX, cfg::VoxEditShowaabb);
+	ImGui::IconCheckboxVar(ICON_LC_BOXES, cfg::VoxEditShowColliders);
 	ImGui::IconCheckboxVar(ICON_LC_BONE, cfg::VoxEditShowBones);
 	ImGui::IconCheckboxVar(ICON_LC_FRAME, cfg::VoxEditShowPlane);
 	ImGui::IconSliderVarInt(ICON_LC_GRIP, cfg::VoxEditPlaneSize);

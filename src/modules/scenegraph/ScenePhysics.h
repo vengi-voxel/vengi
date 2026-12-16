@@ -13,6 +13,7 @@
 namespace scenegraph {
 
 class SceneGraph;
+class SceneGraphNode;
 
 struct PhysicsTriggerEvent {
 	int triggerId;
@@ -54,6 +55,9 @@ public:
 	const core::DynamicArray<PhysicsTriggerEvent> &triggerEvents() const { return _triggerEvents; }
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
 	bool resetBody(int nodeId, const math::Vec3f &worldOrigin);
+	/** @brief Get the simulated pose or fit a preview to the model at this frame. */
+	bool bodyForFrame(const SceneGraphNode &node, FrameIndex frame, KinematicBody &result,
+					  size_t *remainingWork = nullptr) const;
 	bool traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f &impulse, int steps,
 					  core::DynamicArray<math::Vec3f> &points, size_t &remainingWork) const;
 };
