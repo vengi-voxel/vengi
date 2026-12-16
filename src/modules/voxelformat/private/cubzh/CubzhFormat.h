@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/Log.h"
+#include "core/collection/DynamicArray.h"
 #include "io/Stream.h"
 #include "voxelformat/Format.h"
 
@@ -305,54 +306,39 @@ protected:
 		io::ReadStream *_stream;
 		uint32_t _pos;
 		uint32_t _size;
+
 	public:
-		CubzhReadStream(const Header &header, const Chunk &chunk, io::SeekableReadStream &forward);
+		CubzhReadStream(const Chunk &chunk, io::SeekableReadStream &forward);
 		~CubzhReadStream() override;
 		int read(void *dataPtr, size_t dataSize) override;
 		bool eos() const override;
 		int64_t size() const;
 		int64_t pos() const;
 		int64_t remaining() const;
-		bool empty() const;
 	};
 
 	bool loadGroupsPalette(const core::String &filename, const io::ArchivePtr &archive,
 						   scenegraph::SceneGraph &sceneGraph, palette::Palette &palette,
 						   const LoadContext &ctx) override;
-	bool loadAnimations(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
-						const LoadContext &ctx) const;
 	bool loadChunkHeader(const Header &header, io::ReadStream &stream, Chunk &chunk) const;
 	bool loadSubChunkHeader(const Header &header, io::ReadStream &stream, Chunk &chunk) const;
 	bool loadHeader(io::SeekableReadStream &stream, Header &header) const;
-	bool loadSkipChunk(const Header &header, const Chunk &chunk, io::ReadStream &stream) const;
-	bool loadSkipSubChunk(const Chunk &chunk, io::ReadStream &stream) const;
 
 	bool saveModelNode(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
-					   io::SeekableWriteStream *stream) const;
+					   io::SeekableWriteStream &stream, uint16_t shapeId, uint16_t parentId) const;
+	bool saveChildren(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &parent,
+					  io::SeekableWriteStream &stream, uint16_t parentId, uint16_t &lastId) const;
 	bool savePointNodes(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
-						io::SeekableWriteStream &stream) const;
+						io::SeekableWriteStream &stream, const math::Vec3f &pivot) const;
 	bool saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
 					const io::ArchivePtr &archive, const SaveContext &ctx) override;
 
-	bool saveAnimations(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
-					const io::ArchivePtr &archive, const SaveContext &ctx) const;
 
-	bool loadVersion6(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-					  scenegraph::SceneGraph &sceneGraph, palette::Palette &palette, const LoadContext &ctx) const;
-	bool loadShape6(const core::String &filename, const Header &header, const Chunk &chunk, CubzhReadStream &stream,
-					scenegraph::SceneGraph &sceneGraph, const palette::Palette &palette, const LoadContext &ctx) const;
-
-	bool loadVersion5(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-					  scenegraph::SceneGraph &sceneGraph, palette::Palette &palette, const LoadContext &ctx) const;
-
-	bool loadPalette5(io::ReadStream &stream, palette::Palette &palette, int version) const;
-	bool loadShape5(const core::String &filename, const Header &header, const Chunk &chunk, io::SeekableReadStream &stream,
-					scenegraph::SceneGraph &sceneGraph, const palette::Palette &palette, const LoadContext &ctx) const;
-	bool loadPalette6(io::ReadStream &stream, palette::Palette &palette) const;
-	bool loadPalettePCubes(io::ReadStream &stream, palette::Palette &palette) const;
-
-	bool loadPCubes(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-					scenegraph::SceneGraph &sceneGraph, palette::Palette &palette, const LoadContext &ctx) const;
+	bool loadChunks(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
+					scenegraph::SceneGraph *sceneGraph, palette::Palette &palette) const;
+	bool loadShape(const core::String &filename, const Header &header, CubzhReadStream &stream,
+				   scenegraph::SceneGraph *sceneGraph, palette::Palette &palette,
+				   core::DynamicArray<int> &shapes) const;
 
 public:
 	size_t loadPalette(const core::String &filename, const io::ArchivePtr &archive, palette::Palette &palette,
@@ -367,11 +353,11 @@ public:
 
 	static const io::FormatDescription &format() {
 		static io::FormatDescription f{"Cubzh",
-									"",
-									{"3zh"},
-									{"CUBZH!"},
-									VOX_FORMAT_FLAG_PALETTE_EMBEDDED | VOX_FORMAT_FLAG_SCREENSHOT_EMBEDDED |
-										FORMAT_FLAG_SAVE};
+									   "",
+									   {"3zh"},
+									   {"CUBZH!"},
+									   VOX_FORMAT_FLAG_PALETTE_EMBEDDED | VOX_FORMAT_FLAG_SCREENSHOT_EMBEDDED |
+										   FORMAT_FLAG_SAVE};
 		return f;
 	}
 };

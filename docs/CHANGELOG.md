@@ -29,6 +29,7 @@ General:
    - Improved sandbox `vxm` support
    - Added data node support to embed e.g. sound, lua or image files in the scene
    - Added support for Universal Scene Description `usd`
+   - Fixed Cubzh `.3zh` palettes, points, nested shapes, rotations and v5 imports
 
 VoxEdit:
 

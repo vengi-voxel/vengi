@@ -2,7 +2,6 @@
  * @file
  */
 
-#include "voxelformat/FormatThumbnail.h"
 #include "CubzhFormat.h"
 #include "CubzhShared.h"
 #include "core/Log.h"
@@ -12,19 +11,19 @@
 #include "io/Archive.h"
 #include "io/StreamUtil.h"
 #include "io/ZipReadStream.h"
+#include "math/Mat4Ops.h"
+#include "math/QuatOps.h"
+#include "math/Quatf.h"
+#include "math/Vec2i.h"
+#include "math/Vec3f.h"
+#include "math/Vec3i.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
-#include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphTransform.h"
 #include "voxel/RawVolume.h"
-#include "json/JSON.h"
-#include "math/Quatf.h"
-#include "math/Vec3i.h"
-#include "math/Vec3f.h"
-#include "math/Vec2i.h"
-#include "math/QuatOps.h"
+#include "voxelformat/FormatThumbnail.h"
 
 namespace voxelformat {
 
@@ -46,9 +45,8 @@ bool CubzhFormat::Chunk::supportsCompression() const {
 	return priv::supportsCompression(chunkId);
 }
 
-CubzhFormat::CubzhReadStream::CubzhReadStream(const Header &header, const Chunk &chunk,
-											  io::SeekableReadStream &forward) {
-	if (header.compressionType == 1 && chunk.compressed != 0) {
+CubzhFormat::CubzhReadStream::CubzhReadStream(const Chunk &chunk, io::SeekableReadStream &forward) {
+	if (chunk.compressed != 0) {
 		Log::debug("load compressed chunk with id %d and size %d", chunk.chunkId, chunk.chunkSize);
 		_stream = new io::ZipReadStream(forward, chunk.chunkSize);
 		_forwarded = true;
@@ -70,7 +68,7 @@ CubzhFormat::CubzhReadStream::~CubzhReadStream() {
 
 int CubzhFormat::CubzhReadStream::read(void *dataPtr, size_t dataSize) {
 	if (dataSize > (size_t)remaining()) {
-		Log::debug("requested to read %d bytes, but only %d are left", (int)dataSize, (int)remaining());
+		return -1;
 	}
 	const int bytes = _stream->read(dataPtr, dataSize);
 	if (bytes > 0) {
@@ -95,24 +93,6 @@ int64_t CubzhFormat::CubzhReadStream::remaining() const {
 	return size() - pos();
 }
 
-bool CubzhFormat::CubzhReadStream::empty() const {
-	return size() == 0;
-}
-
-bool CubzhFormat::loadSkipChunk(const Header &header, const Chunk &chunk, io::ReadStream &stream) const {
-	Log::debug("skip chunk %u with size %d", chunk.chunkId, (int)chunk.chunkSize);
-	if (header.version == 6u && chunk.supportsCompression()) {
-		Log::debug("skip additional header bytes for compressed chunk");
-		// stream.skipDelta(5); // iscompressed byte and uncompressed size uint32
-	}
-	return stream.skipDelta(chunk.chunkSize) == 0;
-}
-
-bool CubzhFormat::loadSkipSubChunk(const Chunk &chunk, io::ReadStream &stream) const {
-	Log::debug("skip subchunk %u", chunk.chunkId);
-	return stream.skipDelta(chunk.chunkSize) == 0;
-}
-
 bool CubzhFormat::loadHeader(io::SeekableReadStream &stream, Header &header) const {
 	uint8_t magic[6];
 	if (stream.read(magic, sizeof(magic)) != (int)sizeof(magic)) {
@@ -125,7 +105,10 @@ bool CubzhFormat::loadHeader(io::SeekableReadStream &stream, Header &header) con
 		Log::debug("Found cubzh file");
 	} else if (!memcmp(magic, "PARTIC", sizeof(magic))) {
 		header.legacy = true;
-		stream.skip(5); // UBES!
+		char suffix[5];
+		if (stream.read(suffix, 5) != 5 || memcmp(suffix, "UBES!", 5) != 0) {
+			return false;
+		}
 		Log::debug("Found particubes file");
 	} else {
 		Log::error("Could not load 3zh file: Invalid magic");
@@ -135,10 +118,14 @@ bool CubzhFormat::loadHeader(io::SeekableReadStream &stream, Header &header) con
 	wrap(stream.readUInt32(header.version))
 	if (header.version != 5u && header.version != 6u) {
 		Log::warn("Unsupported version %d", header.version);
+		return false;
 	} else {
 		Log::debug("Found version %d", header.version);
 	}
-	wrap(stream.readUInt8(header.compressionType));
+	wrap(stream.readUInt8(header.compressionType))
+	if (header.compressionType > 1) {
+		return false;
+	}
 	wrap(stream.readUInt32(header.totalSize))
 
 	if (header.version == 5) {
@@ -152,284 +139,84 @@ bool CubzhFormat::loadHeader(io::SeekableReadStream &stream, Header &header) con
 	return true;
 }
 
-bool CubzhFormat::loadPalettePCubes(io::ReadStream &stream, palette::Palette &palette) const {
-	uint8_t colorCount;
-	Log::debug("Found legacy palette");
-	// rowCount
-	// columnCount
-	stream.skipDelta(2);
-	uint16_t colorCount16;
-	wrap(stream.readUInt16(colorCount16))
-	colorCount = colorCount16;
-	// default color
-	// default background color
-	stream.skipDelta(2);
-	Log::debug("Palette with %d colors", colorCount);
+static bool defaultPalette(uint8_t id, palette::Palette &palette) {
+	static const uint32_t colors2021[] = {
+		0x3d0055, 0x8800fc, 0xad31ff, 0xb67ae9, 0xc9a2ff, 0xcabae0, 0xedd7ff, 0x6b0044, 0xb20071, 0xff0078, 0xff0cec,
+		0xff69f3, 0xff9ddb, 0xf8cbe7, 0x460500, 0x62201b, 0xb80d00, 0xff1200, 0xff5f53, 0xff759c, 0xffafc6, 0x612700,
+		0x7f4132, 0xbc4b00, 0xfd6e0e, 0xfb911f, 0xfdae4e, 0xffc081, 0x785a00, 0xba9e00, 0xffbf00, 0xffe03a, 0xffdd78,
+		0xfffba6, 0xfffdd3, 0x1e3d00, 0x3b7500, 0x60d600, 0x84ff20, 0xb3ff61, 0xd1ffa0, 0xe9ffbd, 0x0d3000, 0x025300,
+		0x14a011, 0x06ee00, 0x6aff85, 0x98da97, 0xbef5c8, 0x224339, 0x3c895a, 0x0b9f73, 0x04e5a2, 0x84ffe2, 0x92e5cf,
+		0xbaffef, 0x052c38, 0x00517b, 0x118bae, 0x00c6ff, 0x4cd7ff, 0x82c4d7, 0xa4faff, 0x001747, 0x002f8e, 0x0051ad,
+		0x0078ff, 0x2a8fff, 0x9ebdff, 0xd3dfff, 0x000000, 0x2b2b2b, 0x545454, 0x808080, 0xa8a8a8, 0xd4d4d4, 0xffffff,
+		0x563317, 0x815836, 0xea9f62, 0xe6c6aa, 0xffdcbf, 0xfff0c5, 0xfff7ed};
+	static const uint32_t pico8[] = {
+		0x000000, 0x1e2c51, 0x7d2753, 0x118452, 0xa9523a, 0x5f564f, 0xc2c3c7, 0xfff1e9, 0xfb1150, 0xfda228, 0xfeea41,
+		0x24e243, 0x34affc, 0x82779b, 0xfd79a9, 0xfdccab, 0x2a2a2a, 0x304b76, 0x9f0e65, 0x02643e, 0x822d1b, 0x725742,
+		0x5e4a4b, 0x990027, 0xea0019, 0xff7200, 0xffd240, 0x1cc23d, 0x3588fe, 0x756883, 0xfe5c8d, 0xff7f7e, 0x545454,
+		0x520064, 0x721780, 0x01512e, 0x562e17, 0x4d4135, 0x47373a, 0x511c30, 0xb80027, 0xc34b29, 0xd6a143, 0x259a3e,
+		0x347ab5, 0x614d66, 0xff0076, 0xfe4e6b, 0x7e7e7e, 0x1e1729, 0x2f2641, 0x454964, 0x5c6c85, 0x9aa9bc, 0xcad2e9,
+		0xede8ff, 0x7d0028, 0x84492c, 0xa17a43, 0x037c30, 0x3a5d95, 0xbb25a2, 0xffa5a5, 0xfebfc7, 0xa8a8a8, 0xd2d2d2,
+		0xffffff, 0x94453e, 0xba5f42, 0xd6826a, 0xfeae89, 0xfedfc3, 0xffaa57, 0x26b280, 0x1de188, 0xabf773, 0x8214d4,
+		0xed00a8, 0xd187ff, 0xff8cdf, 0x8e695f, 0xa97c7f, 0xba938c, 0xceaa9c, 0xe1c8b4, 0xf5e5d8, 0x6d5958, 0x7d6c65,
+		0x918378, 0xa69b88, 0xbcb49d, 0xd9cdc1, 0xffe888, 0x71f7b2, 0xccffd2, 0x9ad0ff, 0xffffff, 0x1e2c51, 0x7d2753,
+		0x118452, 0xa9523a, 0x5f564f, 0xc2c3c7, 0xfff1e9, 0xfb1150, 0xfda228, 0xfeea41, 0x24e243, 0x34affc, 0x82779b,
+		0xfd79a9, 0xfdccab};
 
-	palette.setSize(colorCount);
-	for (uint8_t i = 0; i < colorCount; ++i) {
-		uint8_t r, g, b, a;
-		wrap(stream.readUInt8(r))
-		wrap(stream.readUInt8(g))
-		wrap(stream.readUInt8(b))
-		wrap(stream.readUInt8(a))
-		palette.setColor(i, color::RGBA(r, g, b, a));
-	}
-	for (uint8_t i = 0; i < colorCount; ++i) {
-		const bool emissive = stream.readBool();
-		if (emissive) {
-			palette.setEmit(i, 1.0f);
-		}
-	}
-	return true;
-}
-
-bool CubzhFormat::loadPalette5(io::ReadStream &stream, palette::Palette &palette, int version) const {
-	uint8_t colorCount;
-	Log::debug("Found v5 palette");
-	if (version == 5) {
-		uint8_t colorEncoding;
-		wrap(stream.readUInt8(colorEncoding))
-		if (colorEncoding != 1) {
-			Log::error("Unsupported color encoding %d", colorEncoding);
-			return false;
-		}
-	}
-	uint8_t rowCount;
-	wrap(stream.readUInt8(rowCount))
-	uint8_t columnCount;
-	wrap(stream.readUInt8(columnCount))
-	uint16_t colorCount16;
-	wrap(stream.readUInt16(colorCount16))
-	colorCount = colorCount16;
-
-	if (colorCount16 != ((uint16_t)rowCount * (uint16_t)columnCount)) {
-		Log::error("Invalid color count %d", colorCount16);
-		return 0;
-	}
-
-	if (version == 5) {
-		uint8_t defaultColor;
-		wrap(stream.readUInt8(defaultColor))
-		uint8_t defaultBackgroundColor;
-		wrap(stream.readUInt8(defaultBackgroundColor))
-	}
-
-	palette.setSize(colorCount);
-	for (uint8_t i = 0; i < colorCount; ++i) {
-		uint8_t r, g, b, a;
-		wrap(stream.readUInt8(r))
-		wrap(stream.readUInt8(g))
-		wrap(stream.readUInt8(b))
-		wrap(stream.readUInt8(a))
-		palette.setColor(i, color::RGBA(r, g, b, a));
-	}
-	// default color
-	// default background color
-	stream.skipDelta(2);
-	Log::debug("Palette with %d colors", colorCount);
-
-	return true;
-}
-
-bool CubzhFormat::loadPalette6(io::ReadStream &stream, palette::Palette &palette) const {
-	uint8_t colorCount = 0;
-	wrap(stream.readUInt8(colorCount))
-	Log::debug("Palette with %d colors", colorCount);
-
-	palette.setSize(colorCount);
-	for (uint8_t i = 0; i < colorCount; ++i) {
-		uint8_t r, g, b, a;
-		wrap(stream.readUInt8(r))
-		wrap(stream.readUInt8(g))
-		wrap(stream.readUInt8(b))
-		wrap(stream.readUInt8(a))
-		palette.setColor(i, color::RGBA(r, g, b, a));
-	}
-	for (uint8_t i = 0; i < colorCount; ++i) {
-		const bool emissive = stream.readBool();
-		if (emissive) {
-			palette.setEmit(i, 1.0f);
-		}
-	}
-	return true;
-}
-
-bool CubzhFormat::loadShape5(const core::String &filename, const Header &header, const Chunk &chunk,
-							 io::SeekableReadStream &stream, scenegraph::SceneGraph &sceneGraph,
-							 const palette::Palette &palette, const LoadContext &ctx) const {
-	uint16_t width = 0, depth = 0, height = 0;
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
-
-	int64_t startPos = stream.pos();
-	while (stream.pos() < startPos + chunk.chunkSize - 5) {
-		Chunk subChunk;
-		wrapBool(loadSubChunkHeader(header, stream, subChunk))
-		core::Buffer<uint8_t> volumeBuffer; // used in case the size chunk is late
-		switch (subChunk.chunkId) {
-		case priv::CHUNK_ID_SHAPE_SIZE_V5:
-			wrap(stream.readUInt16(width))
-			wrap(stream.readUInt16(height))
-			wrap(stream.readUInt16(depth))
-			Log::debug("Found size chunk: %i:%i:%i", width, height, depth);
-
-			if (!volumeBuffer.empty()) {
-				const voxel::Region region(0, 0, 0, (int)width - 1, (int)height - 1, (int)depth - 1);
-				if (!region.isValid()) {
-					Log::error("Invalid region: %i:%i:%i", width, height, depth);
-					return false;
-				}
-
-				voxel::RawVolume *volume = new voxel::RawVolume(region);
-				node.setVolume(volume);
-				int i = 0;
-				if ((int64_t)width * height * depth > (int64_t)volumeBuffer.size()) {
-					Log::error("invalid blocks chunk");
-					return false;
-				}
-				voxel::RawVolume::Sampler sampler(volume);
-				sampler.setPosition(width - 1, 0, 0);
-				for (uint16_t x = 0; x < width; x++) {
-					voxel::RawVolume::Sampler sampler2 = sampler;
-					for (uint16_t y = 0; y < height; y++) {
-						voxel::RawVolume::Sampler sampler3 = sampler2;
-						for (uint16_t z = 0; z < depth; z++) {
-							const uint8_t index = volumeBuffer[i++];
-							if (index == emptyPaletteIndex()) {
-								continue;
-							}
-							const voxel::Voxel &voxel = voxel::createVoxel(palette, index);
-							sampler3.setVoxel(voxel);
-							sampler3.movePositiveZ();
-						}
-						sampler2.movePositiveY();
-					}
-					sampler.moveNegativeX();
-				}
-			}
-			break;
-		case priv::CHUNK_ID_SHAPE_BLOCKS_V5: {
-			Log::debug("Shape with %u voxels found", subChunk.chunkSize);
-			if (width == 0) {
-				volumeBuffer.reserve(subChunk.chunkSize);
-				for (uint32_t i = 0; i < subChunk.chunkSize; ++i) {
-					uint8_t index;
-					wrap(stream.readUInt8(index))
-					volumeBuffer.push_back(index);
-				}
-				break;
-			}
-			uint32_t voxelCount = (uint32_t)width * (uint32_t)height * (uint32_t)depth;
-			if (voxelCount * sizeof(uint8_t) != subChunk.chunkSize) {
-				Log::error("Invalid size for blocks chunk: %i", subChunk.chunkSize);
-				return false;
-			}
-			const voxel::Region region(0, 0, 0, (int)width - 1, (int)height - 1, (int)depth - 1);
-			if (!region.isValid()) {
-				Log::error("Invalid region: %i:%i:%i", width, height, depth);
-				return false;
-			}
-
-			voxel::RawVolume *volume = new voxel::RawVolume(region);
-			node.setVolume(volume);
-			voxel::RawVolume::Sampler sampler(volume);
-			sampler.setPosition(width - 1, 0, 0);
-			for (uint16_t x = 0; x < width; x++) {
-				voxel::RawVolume::Sampler sampler2 = sampler;
-				for (uint16_t y = 0; y < height; y++) {
-					voxel::RawVolume::Sampler sampler3 = sampler2;
-					for (uint16_t z = 0; z < depth; z++) {
-						uint8_t index;
-						wrap(stream.readUInt8(index))
-						if (index == emptyPaletteIndex()) {
-							sampler3.movePositiveZ();
-							continue;
-						}
-						const voxel::Voxel &voxel = voxel::createVoxel(palette, index);
-						sampler3.setVoxel(voxel);
-						sampler3.movePositiveZ();
-					}
-					sampler2.movePositiveY();
-				}
-				sampler.moveNegativeX();
-			}
-			break;
-		}
-		case priv::CHUNK_ID_SHAPE_POINT_V5: {
-			core::String name;
-			wrapBool(stream.readString(subChunk.chunkSize, name))
-			float f3x, f3y, f3z;
-			wrap(stream.readFloat(f3x))
-			wrap(stream.readFloat(f3y))
-			wrap(stream.readFloat(f3z))
-			node.setProperty(name, core::String::format("%f:%f:%f", f3x, f3y, f3z));
-			break;
-		}
-		default:
-			wrapBool(loadSkipSubChunk(subChunk, stream))
-			break;
-		}
-	}
-	if (node.volume() == nullptr) {
-		Log::error("No volume found in v5 file");
+	if (id != 1 && id != 2) {
 		return false;
 	}
-	node.setName(core::string::extractFilename(filename));
-	node.setPalette(palette);
-	return sceneGraph.emplace(core::move(node)) != InvalidNodeId;
-}
-
-bool CubzhFormat::loadVersion5(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-							   scenegraph::SceneGraph &sceneGraph, palette::Palette &palette,
-							   const LoadContext &ctx) const {
-	while (!stream.eos()) {
-		Chunk chunk;
-		wrapBool(loadChunkHeader(header, stream, chunk))
-		ChunkChecker check(stream, chunk);
-		switch (chunk.chunkId) {
-		case priv::CHUNK_ID_PALETTE_V5:
-			if (!loadPalette5(stream, palette, 5)) {
-				return false;
-			}
-			break;
-		case priv::CHUNK_ID_SHAPE_V5:
-			if (!loadShape5(filename, header, chunk, stream, sceneGraph, palette, ctx)) {
-				return false;
-			}
-			break;
-		default:
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
-		}
+	const int count = id == 1 ? lengthof(pico8) : 3 * lengthof(colors2021);
+	const uint8_t alpha[] = {255, 191, 128};
+	palette.setSize(count);
+	for (int i = 0; i < count; ++i) {
+		const uint32_t rgb = id == 1 ? pico8[i] : colors2021[i / 3];
+		palette.setColor(i, color::RGBA((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb,
+										id == 1 ? (uint8_t)255 : alpha[i % 3]));
 	}
-
 	return true;
 }
 
-bool CubzhFormat::loadPCubes(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-							 scenegraph::SceneGraph &sceneGraph, palette::Palette &palette,
-							 const LoadContext &ctx) const {
-	while (!stream.eos()) {
-		Chunk chunk;
-		wrapBool(loadChunkHeader(header, stream, chunk))
-		ChunkChecker check(stream, chunk);
-		switch (chunk.chunkId) {
-		case priv::CHUNK_ID_PALETTE_LEGACY_V6: {
-			Log::debug("load palette");
-			CubzhReadStream zhs(header, chunk, stream);
-			wrapBool(loadPalettePCubes(zhs, palette))
-			break;
+static bool readPalette(io::ReadStream &stream, palette::Palette &palette, bool v5, bool legacy) {
+	uint16_t count;
+	if (legacy) {
+		if (v5) {
+			uint8_t encoding;
+			wrap(stream.readUInt8(encoding))
+			if (encoding != 1) {
+				return false;
+			}
 		}
-		case priv::CHUNK_ID_SHAPE_V6: {
-			Log::debug("load shape");
-			CubzhReadStream zhs(header, chunk, stream);
-			wrapBool(loadShape6(filename, header, chunk, zhs, sceneGraph, palette, ctx))
-			break;
+		uint8_t rows, columns;
+		wrap(stream.readUInt8(rows))
+		wrap(stream.readUInt8(columns))
+		wrap(stream.readUInt16(count))
+		if (count > 256 || (v5 && count != rows * columns)) {
+			return false;
 		}
-		default:
-			Log::debug("Skip chunk %d", chunk.chunkId);
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
+		if (!v5) {
+			wrap(stream.skipDelta(2))
+		}
+	} else {
+		uint8_t n;
+		wrap(stream.readUInt8(n))
+		count = n;
+	}
+	palette.setSize(count);
+	for (uint16_t i = 0; i < count; ++i) {
+		uint8_t r, g, b, a;
+		wrap(stream.readUInt8(r))
+		wrap(stream.readUInt8(g))
+		wrap(stream.readUInt8(b))
+		wrap(stream.readUInt8(a))
+		palette.setColor(i, color::RGBA(r, g, b, a));
+	}
+	if (v5) {
+		wrap(stream.skipDelta(2))
+	} else {
+		for (uint16_t i = 0; i < count; ++i) {
+			uint8_t emit;
+			wrap(stream.readUInt8(emit))
+			palette.setEmit(i, emit ? 1.0f : 0.0f);
 		}
 	}
 	return true;
@@ -460,331 +247,275 @@ bool CubzhFormat::loadSubChunkHeader(const Header &header, io::ReadStream &strea
 	return true;
 }
 
-bool CubzhFormat::loadShape6(const core::String &filename, const Header &header, const Chunk &chunk,
-							 CubzhReadStream &stream, scenegraph::SceneGraph &sceneGraph,
-							 const palette::Palette &palette, const LoadContext &ctx) const {
-	uint16_t width = 0, depth = 0, height = 0;
-	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
-	node.setName(core::string::extractFilename(filename));
-	uint16_t shapeId = 1;
-	uint16_t parentShapeId = 0;
-	math::Vec3f pivot{0.5f}; // default is center of shape
-	math::Vec3f pos{0};
-	math::Vec3f eulerAngles{0};
-	math::Vec3f scale{1};
+// Blip composes yaw, pitch and roll. Reflection across X reverses yaw and roll.
+static math::Quatf fromCubzh(const math::Vec3f &angles) {
+	return math::Quatf(math::eulerAngleYXZ(-angles.y, angles.x, -angles.z));
+}
+
+static math::Vec3f toCubzh(const math::Quatf &rotation) {
+	const math::Mat3f m = math::mat3_cast(rotation);
+	const float cosPitch = math::sqrt(m[2][0] * m[2][0] + m[2][2] * m[2][2]);
+	const float pitch = math::atan(-m[2][1], cosPitch);
+	if (cosPitch < 0.000001f) {
+		return math::Vec3f(pitch, math::atan(m[0][2], m[0][0]), 0.0f);
+	}
+	return math::Vec3f(pitch, -math::atan(m[2][0], m[2][2]), -math::atan(m[0][1], m[1][1]));
+}
+
+bool CubzhFormat::loadShape(const core::String &filename, const Header &header, CubzhReadStream &stream,
+							scenegraph::SceneGraph *sceneGraph, palette::Palette &palette,
+							core::DynamicArray<int> &shapes) const {
+	const bool v5 = header.version == 5;
+	uint16_t width = 0, height = 0, depth = 0, shapeId = 0, parentId = 0;
+	math::Vec3f pivot{0}, pos{0}, angles{0}, scale{1};
+	bool hasPivot = false, hasSize = false, hasBlocks = false, hasName = false;
+	uint8_t hidden = 0;
+	core::String name = core::string::extractFilename(filename);
 	palette::Palette nodePalette = palette;
-	bool hasPivot = false;
-	bool sizeChunkFound = false;
-	bool paletteFound = false;
-	bool nameFound = false;
+	core::Buffer<uint8_t> blocks;
+	core::DynamicArray<scenegraph::SceneGraphNode> points;
+	int64_t missingRotationBytes = 0;
 	while (!stream.eos()) {
-		if (stream.remaining() == 4 && nameFound) {
-			// there is a bug in the calculation of the uncompressed size in cubzh that writes a few bytes
-			// too much for the size of the name chunk
+		// Blip includes four unused bytes in the size of named shapes.
+		if (hasName && stream.remaining() == 4) {
+			wrap(stream.skipDelta(4))
 			break;
 		}
-		Log::debug("Remaining sub stream data: %d", (int)stream.remaining());
-		Chunk subChunk;
-		wrapBool(loadSubChunkHeader(header, stream, subChunk))
-		core::Buffer<uint8_t> volumeBuffer; // used in case the size chunk is late
-		switch (subChunk.chunkId) {
+		const int64_t remaining = stream.remaining();
+		Chunk sub;
+		wrapBool(loadSubChunkHeader(header, stream, sub))
+		// Some old files reserve a rotation for every point but leave the unused tail uninitialized.
+		if (!v5 && hasBlocks && remaining == missingRotationBytes &&
+			(sub.chunkId == 0 || sub.chunkId > priv::CHUNK_ID_MAX_V6)) {
+			wrap(stream.skipDelta(stream.remaining()))
+			break;
+		}
+		if (sub.chunkSize > stream.remaining()) {
+			return false;
+		}
+		const int64_t end = stream.pos() + sub.chunkSize;
+		if (v5) {
+			switch (sub.chunkId) {
+			case priv::CHUNK_ID_SHAPE_SIZE_V5:
+				sub.chunkId = priv::CHUNK_ID_SHAPE_SIZE_V6;
+				break;
+			case priv::CHUNK_ID_SHAPE_BLOCKS_V5:
+				sub.chunkId = priv::CHUNK_ID_SHAPE_BLOCKS_V6;
+				break;
+			case priv::CHUNK_ID_SHAPE_POINT_V5:
+				sub.chunkId = priv::CHUNK_ID_SHAPE_POINT_V6;
+				break;
+			default:
+				wrap(stream.skipDelta(sub.chunkSize))
+				continue;
+			}
+		}
+		switch (sub.chunkId) {
 		case priv::CHUNK_ID_SHAPE_ID_V6:
 			wrap(stream.readUInt16(shapeId))
-			Log::debug("Load shape id %u", shapeId);
-			node.setProperty("shapeId", core::String::format("%d", shapeId));
 			break;
 		case priv::CHUNK_ID_SHAPE_PARENT_ID_V6:
-			wrap(stream.readUInt16(parentShapeId))
-			Log::debug("Load parent id %u", parentShapeId);
+			wrap(stream.readUInt16(parentId))
 			break;
-		case priv::CHUNK_ID_SHAPE_TRANSFORM_V6: {
-			Log::debug("Load local transform");
+		case priv::CHUNK_ID_SHAPE_TRANSFORM_V6:
 			wrapBool(io::readVec3(stream, pos))
-			wrapBool(io::readVec3(stream, eulerAngles))
+			wrapBool(io::readVec3(stream, angles))
 			wrapBool(io::readVec3(stream, scale))
 			break;
-		}
-		case priv::CHUNK_ID_SHAPE_PIVOT_V6: {
-			Log::debug("Load pivot");
+		case priv::CHUNK_ID_SHAPE_PIVOT_V6:
 			wrapBool(io::readVec3(stream, pivot))
 			hasPivot = true;
-			Log::debug("pivot: %f:%f:%f", pivot.x, pivot.y, pivot.z);
 			break;
-		}
-		case priv::CHUNK_ID_SHAPE_PALETTE_V6: {
-			wrapBool(loadPalette6(stream, nodePalette))
-			paletteFound = true;
-			break;
-		}
-		case priv::CHUNK_ID_OBJECT_COLLISION_BOX_V6: {
-			Log::debug("Load collision box");
-			math::Vec3f mins;
-			wrapBool(io::readVec3(stream, mins))
-			math::Vec3f maxs;
-			wrapBool(io::readVec3(stream, maxs))
-			break;
-		}
-		case priv::CHUNK_ID_OBJECT_IS_HIDDEN_V6: {
-			Log::debug("Load hidden state");
-			node.setVisible(!stream.readBool());
-			break;
-		}
-		case priv::CHUNK_ID_SHAPE_NAME_V6: {
-			core::String name;
-			wrapBool(stream.readString(subChunk.chunkSize, name));
-			if (!name.empty()) {
-				node.setName(name);
+		case priv::CHUNK_ID_SHAPE_PALETTE_V6:
+			wrapBool(readPalette(stream, nodePalette, false, false))
+			if (shapes.empty()) {
+				palette = nodePalette;
 			}
-			nameFound = true;
-			Log::debug("Load node name: %s", name.c_str());
+			break;
+		case priv::CHUNK_ID_OBJECT_IS_HIDDEN_V6:
+			wrap(stream.readUInt8(hidden))
+			break;
+		case priv::CHUNK_ID_SHAPE_NAME_V6: {
+			core::String shapeName;
+			wrapBool(stream.readString(sub.chunkSize, shapeName))
+			if (!shapeName.empty()) {
+				name = shapeName;
+			}
+			hasName = true;
 			break;
 		}
 		case priv::CHUNK_ID_SHAPE_SIZE_V6:
-			Log::debug("Load shape size");
 			wrap(stream.readUInt16(width))
 			wrap(stream.readUInt16(height))
 			wrap(stream.readUInt16(depth))
-			Log::debug("Found size chunk: %i:%i:%i", width, height, depth);
-			sizeChunkFound = width > 0 && height > 0 && depth > 0;
-			if (!sizeChunkFound) {
-				Log::warn("Invalid size chunk: %i:%i:%i", width, height, depth);
-			}
-
-			if (!volumeBuffer.empty()) {
-				const voxel::Region region(0, 0, 0, (int)width - 1, (int)height - 1, (int)depth - 1);
-				if (!region.isValid()) {
-					Log::error("Invalid region: %i:%i:%i", width, height, depth);
-					return false;
-				}
-
-				voxel::RawVolume *volume = new voxel::RawVolume(region);
-				node.setVolume(volume);
-				int i = 0;
-				if ((int64_t)width * height * depth > (int64_t)volumeBuffer.size()) {
-					Log::error("invalid blocks chunk");
-					return false;
-				}
-				voxel::RawVolume::Sampler sampler(volume);
-				sampler.setPosition(width - 1, 0, 0);
-				for (uint16_t x = 0; x < width; x++) {
-					voxel::RawVolume::Sampler sampler2 = sampler;
-					for (uint16_t y = 0; y < height; y++) {
-						voxel::RawVolume::Sampler sampler3 = sampler2;
-						for (uint16_t z = 0; z < depth; z++) {
-							const uint8_t index = volumeBuffer[i++];
-							if (index == emptyPaletteIndex()) {
-								sampler3.movePositiveZ();
-								continue;
-							}
-							const voxel::Voxel &voxel = voxel::createVoxel(nodePalette, index);
-							sampler3.setVoxel(voxel);
-							sampler3.movePositiveZ();
-						}
-						sampler2.movePositiveY();
-					}
-					sampler.moveNegativeX();
-				}
-			}
+			hasSize = true;
 			break;
 		case priv::CHUNK_ID_SHAPE_BLOCKS_V6: {
-			Log::debug("Shape with %u voxels found", subChunk.chunkSize);
-			if (width == 0) {
-				volumeBuffer.reserve(subChunk.chunkSize);
-				for (uint32_t i = 0; i < subChunk.chunkSize; ++i) {
-					uint8_t index;
-					wrap(stream.readUInt8(index))
-					volumeBuffer.push_back(index);
-				}
+			// Blocks may precede the dimensions and palette. Grow only as data arrives.
+			if (hasBlocks) {
+				return false;
+			}
+			hasBlocks = true;
+			if (!sceneGraph) {
+				wrap(stream.skipDelta(sub.chunkSize))
 				break;
 			}
-			uint32_t voxelCount = (uint32_t)width * (uint32_t)height * (uint32_t)depth;
-			if (voxelCount * sizeof(uint8_t) != subChunk.chunkSize) {
-				Log::error("Invalid size for blocks chunk: %i", subChunk.chunkSize);
-				return false;
-			}
-			const voxel::Region region(0, 0, 0, (int)width - 1, (int)height - 1, (int)depth - 1);
-			if (!region.isValid()) {
-				Log::error("Invalid region: %i:%i:%i", width, height, depth);
-				return false;
-			}
-
-			voxel::RawVolume *volume = new voxel::RawVolume(region);
-			node.setVolume(volume);
-			voxel::RawVolume::Sampler sampler(volume);
-			sampler.setPosition(width - 1, 0, 0);
-			for (uint16_t x = 0; x < width; x++) {
-				voxel::RawVolume::Sampler sampler2 = sampler;
-				for (uint16_t y = 0; y < height; y++) {
-					voxel::RawVolume::Sampler sampler3 = sampler2;
-					for (uint16_t z = 0; z < depth; z++) {
-						uint8_t index;
-						wrap(stream.readUInt8(index))
-						if (index == emptyPaletteIndex()) {
-							sampler3.movePositiveZ();
-							continue;
-						}
-						const voxel::Voxel &voxel = voxel::createVoxel(nodePalette, index);
-						sampler3.setVoxel(voxel);
-						sampler3.movePositiveZ();
-					}
-					sampler2.movePositiveY();
+			while (stream.pos() < end) {
+				const int n = (int)core_min(end - stream.pos(), 65536);
+				const size_t offset = blocks.size();
+				if (offset + n > blocks.capacity()) {
+					blocks.reserve(core_min((size_t)sub.chunkSize, core_max(offset * 2, offset + n)));
 				}
-				sampler.moveNegativeX();
+				blocks.resize(offset + n);
+				if (stream.read(blocks.data() + offset, n) != n) {
+					return false;
+				}
 			}
 			break;
 		}
-		case priv::CHUNK_ID_SHAPE_POINT_V6: {
-			Log::debug("Load shape point position");
-			core::String name;
-			wrapBool(stream.readPascalStringUInt8(name))
-			math::Vec3f poiPos;
-			wrapBool(io::readVec3(stream, poiPos))
-			if (scenegraph::SceneGraphNode *existingNode = sceneGraph.findNodeByName(name)) {
-				scenegraph::SceneGraphTransform &transform = existingNode->transform(0);
-				transform.setLocalTranslation(poiPos);
-			} else {
-				scenegraph::SceneGraphNode pointNode(scenegraph::SceneGraphNodeType::Point);
-				pointNode.setName(name);
-				scenegraph::SceneGraphTransform transform;
-				transform.setLocalTranslation(poiPos);
-				pointNode.setTransform(0, transform);
-				sceneGraph.emplace(core::move(pointNode), node.id());
-			}
-			break;
-		}
+		case priv::CHUNK_ID_SHAPE_POINT_V6:
 		case priv::CHUNK_ID_SHAPE_POINT_ROTATION_V6: {
-			Log::debug("Load shape point rotation");
-			core::String name;
-			wrapBool(stream.readPascalStringUInt8(name))
-			math::Vec3f poiAngles;
-			wrapBool(io::readVec3(stream, poiAngles))
-			if (scenegraph::SceneGraphNode *existingNode = sceneGraph.findNodeByName(name)) {
-				scenegraph::SceneGraphTransform &transform = existingNode->transform(0);
-				transform.setLocalOrientation(math::Quatf(poiAngles));
+			const int64_t pointBytes = remaining - stream.remaining() + sub.chunkSize;
+			missingRotationBytes += sub.chunkId == priv::CHUNK_ID_SHAPE_POINT_V6 ? pointBytes : -pointBytes;
+			core::String key;
+			math::Vec3f value;
+			wrapBool(stream.readPascalStringUInt8(key))
+			wrapBool(io::readVec3(stream, value))
+			if (!math::all(math::isfinite(value))) {
+				Log::warn("Ignoring invalid point in %s", filename.c_str());
+				break;
+			}
+			scenegraph::SceneGraphNode *point = nullptr;
+			for (auto &candidate : points) {
+				if (candidate.name() == key) {
+					point = &candidate;
+					break;
+				}
+			}
+			if (!point) {
+				points.emplace_back(scenegraph::SceneGraphNodeType::Point);
+				point = &points.back();
+				point->setName(key);
+			}
+			if (sub.chunkId == priv::CHUNK_ID_SHAPE_POINT_V6) {
+				point->transform(0).setLocalTranslation(value);
 			} else {
-				scenegraph::SceneGraphNode pointNode(scenegraph::SceneGraphNodeType::Point);
-				pointNode.setName(name);
-				scenegraph::SceneGraphTransform transform;
-				transform.setLocalTranslation(poiAngles);
-				pointNode.setTransform(0, transform);
-				sceneGraph.emplace(core::move(pointNode), node.id());
+				point->transform(0).setLocalOrientation(fromCubzh(value));
 			}
 			break;
 		}
-		case priv::CHUNK_ID_SHAPE_BAKED_LIGHTING_V6:
 		default:
-			Log::debug("Ignore subchunk %u", subChunk.chunkId);
-			wrapBool(loadSkipSubChunk(subChunk, stream))
+			wrap(stream.skipDelta(sub.chunkSize))
 			break;
 		}
-	}
-
-	if (node.volume() == nullptr) {
-		if (sizeChunkFound) {
-			node.createVolume(voxel::Region(0, 0));
-		} else {
-			Log::error("No volume found");
+		if (stream.pos() != end) {
 			return false;
 		}
 	}
-	// negate X to match the X-axis mirroring applied to voxel data
-	pos.x = -pos.x;
-	// mirroring X also requires negating Y and Z rotations
-	eulerAngles.y = -eulerAngles.y;
-	eulerAngles.z = -eulerAngles.z;
-	scenegraph::SceneGraphTransform transform;
-	transform.setLocalTranslation(pos);
-	transform.setLocalOrientation(math::Quatf(eulerAngles));
-	transform.setLocalScale(scale);
-	scenegraph::KeyFrameIndex keyFrameIdx = 0;
-	node.setTransform(keyFrameIdx, transform);
-	if (hasPivot && sizeChunkFound) {
-		core_assert(width != 0);
-		core_assert(height != 0);
-		core_assert(depth != 0);
-		// negate X to match the X-axis mirroring applied to voxel data
-		pivot.x = (float)width - pivot.x;
-		pivot.x /= (float)width;
-		pivot.y /= (float)height;
-		pivot.z /= (float)depth;
+	if (!sceneGraph) {
+		return true;
 	}
-	node.setPivot(pivot);
-	node.setPalette(nodePalette);
-	int parent = 0;
-	if (parentShapeId != 0) {
-		if (scenegraph::SceneGraphNode *parentNode =
-				sceneGraph.findNodeByPropertyValue("shapeId", core::String::format("%d", parentShapeId))) {
-			parent = parentNode->id();
-			if (!paletteFound) {
-				node.setPalette(parentNode->palette());
+	if (!math::all(math::isfinite(pos))) {
+		Log::warn("Resetting invalid translation in %s", filename.c_str());
+		pos = math::Vec3f(0);
+	}
+	if (!math::all(math::isfinite(angles)) || !math::all(math::isfinite(scale)) || !math::all(math::isfinite(pivot))) {
+		Log::warn("Invalid shape transform in %s", filename.c_str());
+		return false;
+	}
+	const bool group = width == 0 && height == 0 && depth == 0;
+	const uint64_t count = (uint64_t)width * height * depth;
+	if (!hasSize || (!group && (!hasBlocks || count == 0)) || count != blocks.size() || parentId > shapes.size()) {
+		return false;
+	}
+	scenegraph::SceneGraphNode node(group ? scenegraph::SceneGraphNodeType::Group
+										  : scenegraph::SceneGraphNodeType::Model);
+	node.setName(name);
+	node.setVisible(!hidden);
+	if (shapeId) {
+		node.setProperty("shapeId", core::String::format("%u", shapeId));
+	}
+	const math::Vec3f size(width, height, depth);
+	if (!hasPivot) {
+		pivot = size * 0.5f;
+	}
+	if (!group) {
+		node.createVolume(voxel::Region(0, 0, 0, width - 1, height - 1, depth - 1));
+		node.setPalette(nodePalette);
+		node.setPivot(math::Vec3f(width - pivot.x, pivot.y, pivot.z) / size);
+		for (int x = 0; x < width; ++x) {
+			for (int y = 0; y < height; ++y) {
+				for (int z = 0; z < depth; ++z) {
+					const size_t index =
+						v5 ? ((size_t)z * height + y) * width + x : ((size_t)x * height + y) * depth + z;
+					const uint8_t color = blocks[index];
+					if (color != emptyPaletteIndex()) {
+						node.volume()->setVoxel(width - 1 - x, y, z, voxel::createVoxel(nodePalette, color));
+					}
+				}
 			}
-		} else {
-			Log::warn("Could not find node with parent shape id %d", parentShapeId);
 		}
 	}
-	return sceneGraph.emplace(core::move(node), parent) != InvalidNodeId;
+	pos.x = -pos.x;
+	auto &transform = node.transform(0);
+	transform.setLocalTranslation(pos);
+	transform.setLocalOrientation(fromCubzh(angles));
+	transform.setLocalScale(scale);
+	const int id = sceneGraph->emplace(core::move(node), parentId ? shapes[parentId - 1] : 0);
+	if (id == InvalidNodeId) {
+		return false;
+	}
+	shapes.push_back(id);
+	for (auto &point : points) {
+		auto &t = point.transform(0);
+		math::Vec3f offset = t.localTranslation() - pivot;
+		offset.x = -offset.x;
+		t.setLocalTranslation(offset);
+		if (sceneGraph->emplace(core::move(point), id) == InvalidNodeId) {
+			return false;
+		}
+	}
+	return true;
 }
 
-bool CubzhFormat::loadVersion6(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
-							   scenegraph::SceneGraph &sceneGraph, palette::Palette &palette,
-							   const LoadContext &ctx) const {
-	bool rootShapePaletteSet = false;
-	while (!stream.eos()) {
-		Log::debug("Remaining stream data: %d", (int)stream.remaining());
+bool CubzhFormat::loadChunks(const core::String &filename, const Header &header, io::SeekableReadStream &stream,
+							 scenegraph::SceneGraph *sceneGraph, palette::Palette &palette) const {
+	const bool v5 = header.version == 5;
+	uint8_t paletteId = v5 ? 2 : 1;
+	bool filePalette = false;
+	core::DynamicArray<int> shapes;
+	if (header.totalSize > stream.remaining()) {
+		return false;
+	}
+	const int64_t end = stream.pos() + header.totalSize;
+	while (stream.pos() < end) {
 		Chunk chunk;
 		wrapBool(loadChunkHeader(header, stream, chunk))
+		if (chunk.chunkSize > end - stream.pos()) {
+			return false;
+		}
 		ChunkChecker check(stream, chunk);
-		if (chunk.chunkId < priv::CHUNK_ID_MIN || chunk.chunkId > priv::CHUNK_ID_MAX_V6) {
-			Log::warn("Invalid chunk id found: %u", chunk.chunkId);
-			break;
-		}
-		switch (chunk.chunkId) {
-		case priv::CHUNK_ID_PALETTE_V6: {
-			Log::debug("load v6 palette");
-			CubzhReadStream zhs(header, chunk, stream);
-			wrapBool(loadPalette6(zhs, palette))
-			break;
-		}
-		case priv::CHUNK_ID_PALETTE_LEGACY_V6: {
-			Log::debug("load legacy palette");
-			CubzhReadStream zhs(header, chunk, stream);
-			wrapBool(loadPalette5(zhs, palette, 6))
-			break;
-		}
-		case priv::CHUNK_ID_SHAPE_V6: {
-			Log::debug("load shape");
-			CubzhReadStream zhs(header, chunk, stream);
-			wrapBool(loadShape6(filename, header, chunk, zhs, sceneGraph, palette, ctx))
-			// after loading the first shape (root), update the file palette to the root
-			// shape's palette for sharing with subsequent child shapes (blip [MULTI] mode)
-			if (!rootShapePaletteSet) {
-				rootShapePaletteSet = true;
-				palette = sceneGraph.firstPalette();
+		CubzhReadStream data(chunk, stream);
+		if (chunk.chunkId == priv::CHUNK_ID_PALETTE_LEGACY_V6 || (!v5 && chunk.chunkId == priv::CHUNK_ID_PALETTE_V6)) {
+			wrapBool(readPalette(data, palette, v5, chunk.chunkId == priv::CHUNK_ID_PALETTE_LEGACY_V6))
+			if (!sceneGraph) {
+				return true;
 			}
-			break;
-		}
-		case priv::CHUNK_ID_CAMERA_V6: {
-			Log::debug("ignore camera");
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
-		}
-		case priv::CHUNK_ID_GENERAL_RENDERING_OPTIONS_V6: {
-			Log::debug("ignore rendering options");
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
-		}
-		case priv::CHUNK_ID_DIRECTIONAL_LIGHT_V6: {
-			Log::debug("ignore directional light");
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
-		}
-		default:
-			Log::debug("ignore chunk with id %i", chunk.chunkId);
-			wrapBool(loadSkipChunk(header, chunk, stream))
-			break;
+			filePalette = true;
+		} else if (!v5 && chunk.chunkId == priv::CHUNK_ID_PALETTE_ID_V6) {
+			wrap(data.readUInt8(paletteId))
+		} else if (chunk.chunkId == (v5 ? priv::CHUNK_ID_SHAPE_V5 : priv::CHUNK_ID_SHAPE_V6)) {
+			if (shapes.empty() && !filePalette) {
+				wrapBool(defaultPalette(paletteId, palette))
+			}
+			wrapBool(loadShape(filename, header, data, sceneGraph, palette, shapes))
+			if (!sceneGraph) {
+				return true;
+			}
+		} else {
+			wrap(stream.skipDelta(chunk.chunkSize))
 		}
 	}
-
 	return true;
 }
 
@@ -801,28 +532,12 @@ bool CubzhFormat::loadGroupsPalette(const core::String &filename, const io::Arch
 	Header header;
 	wrapBool(loadHeader(*stream, header))
 	Log::debug("Found version %d", header.version);
-	if (header.legacy) {
-		if (!loadPCubes(filename, header, *stream, sceneGraph, palette, ctx)) {
-			return false;
-		}
-	} else if (header.version == 5) {
-		if (!loadVersion5(filename, header, *stream, sceneGraph, palette, ctx)) {
-			return false;
-		}
-	} else {
-		if (!loadVersion6(filename, header, *stream, sceneGraph, palette, ctx)) {
-			return false;
-		}
-	}
-	const bool loaded = loadAnimations(filename, archive, sceneGraph, ctx);
-	if (loaded) {
-		ctx.setProgress(1.0f);
-	}
-	return loaded;
+	wrapBool(loadChunks(filename, header, *stream, &sceneGraph, palette))
+	ctx.setProgress(1.0f);
+	return true;
 }
 
-size_t CubzhFormat::loadPalette(const core::String &filename, const io::ArchivePtr &archive, palette::Palette &palette,
-								const LoadContext &ctx) {
+size_t CubzhFormat::loadPalette(const core::String &filename, const io::ArchivePtr &archive, palette::Palette &palette, const LoadContext &ctx) {
 	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(filename));
 	if (!stream) {
 		Log::error("Could not open file %s", filename.c_str());
@@ -830,30 +545,11 @@ size_t CubzhFormat::loadPalette(const core::String &filename, const io::ArchiveP
 	}
 	Header header;
 	wrapBool(loadHeader(*stream, header))
-	while (!stream->eos()) {
-		Chunk chunk;
-		wrapBool(loadChunkHeader(header, *stream, chunk))
-		ChunkChecker check(*stream, chunk);
-		if (header.version == 5u && chunk.chunkId == priv::CHUNK_ID_PALETTE_V5) {
-			wrapBool(loadPalettePCubes(*stream, palette))
-			return palette.size();
-		} else if (header.version == 6u && chunk.chunkId == priv::CHUNK_ID_PALETTE_V6) {
-			CubzhReadStream zhs(header, chunk, *stream);
-			wrapBool(loadPalette6(zhs, palette))
-			return palette.size();
-		} else if (header.version == 6u && chunk.chunkId == priv::CHUNK_ID_PALETTE_LEGACY_V6) {
-			CubzhReadStream zhs(header, chunk, *stream);
-			wrapBool(loadPalettePCubes(zhs, palette))
-			return palette.size();
-		} else {
-			wrapBool(loadSkipChunk(header, chunk, *stream))
-		}
-	}
+	wrapBool(loadChunks(filename, header, *stream, nullptr, palette))
 	return palette.size();
 }
 
-image::ImagePtr CubzhFormat::loadScreenshot(const core::String &filename, const io::ArchivePtr &archive,
-											const LoadContext &ctx) {
+image::ImagePtr CubzhFormat::loadScreenshot(const core::String &filename, const io::ArchivePtr &archive, const LoadContext &ctx) {
 	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(filename));
 	if (!stream) {
 		Log::error("Could not open file %s", filename.c_str());
@@ -874,7 +570,7 @@ image::ImagePtr CubzhFormat::loadScreenshot(const core::String &filename, const 
 			img->load(image::ImageType::PNG, *stream, chunk.chunkSize);
 			return img;
 		}
-		if (!loadSkipChunk(header, chunk, *stream)) {
+		if (stream->skipDelta(chunk.chunkSize) != 0) {
 			Log::error("Failed to skip chunk %d with size %d", chunk.chunkId, chunk.chunkSize);
 			break;
 		}
@@ -891,143 +587,161 @@ image::ImagePtr CubzhFormat::loadScreenshot(const core::String &filename, const 
 		return false;                                                                                                  \
 	}
 
+static bool writePalette(io::WriteStream &stream, const palette::Palette &palette) {
+	// Index 255 is reserved for air and has already been remapped by PaletteFormat.
+	const int count = core_min(palette.colorCount(), 255);
+	wrapBool(stream.writeUInt8(count))
+	for (int i = 0; i < count; ++i) {
+		const color::RGBA rgba = palette.color(i);
+		wrapBool(stream.writeUInt8(rgba.r))
+		wrapBool(stream.writeUInt8(rgba.g))
+		wrapBool(stream.writeUInt8(rgba.b))
+		wrapBool(stream.writeUInt8(rgba.a))
+	}
+	for (int i = 0; i < count; ++i) {
+		wrapBool(stream.writeBool(palette.hasEmit(i)))
+	}
+	return true;
+}
+
 bool CubzhFormat::savePointNodes(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
-								 io::SeekableWriteStream &ws) const {
-	for (const core::UUID &childUUID : node.children()) {
-		const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(childUUID);
-		if (child == nullptr || child->type() != scenegraph::SceneGraphNodeType::Point) {
+								 io::SeekableWriteStream &ws, const math::Vec3f &pivot) const {
+	for (const core::UUID &uuid : node.children()) {
+		const scenegraph::SceneGraphNode *child = sceneGraph.findNodeByUUID(uuid);
+		if (!child || child->type() != scenegraph::SceneGraphNodeType::Point) {
 			continue;
 		}
-		{
-			WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_POINT_V6, ws);
-			core::String name = child->name();
-			math::Vec3f pos = child->transform(0).localTranslation();
-			wrapBool(sub.writePascalStringUInt8(name))
-			wrapBool(sub.writeFloat(pos.x))
-			wrapBool(sub.writeFloat(pos.y))
-			wrapBool(sub.writeFloat(pos.z))
+		if (child->name().size() > UINT8_MAX) {
+			return false;
 		}
-#if 0
-		{
-			core::String name = "TODO";
-			math::Vec3f poiPos;
-			wrapBool(ws.writeUInt8(priv::CHUNK_ID_SHAPE_POINT_ROTATION_V6))
-			wrapBool(ws.writePascalStringUInt8(name))
-			wrapBool(ws.writeFloat(poiPos.x))
-			wrapBool(ws.writeFloat(poiPos.y))
-			wrapBool(ws.writeFloat(poiPos.z))
+		const auto &transform = child->transform(0);
+		math::Vec3f pos = transform.localTranslation();
+		pos.x = -pos.x;
+		pos += pivot;
+		for (int id : {priv::CHUNK_ID_SHAPE_POINT_V6, priv::CHUNK_ID_SHAPE_POINT_ROTATION_V6}) {
+			WriteSubChunkStream sub(id, ws);
+			const math::Vec3f value = id == priv::CHUNK_ID_SHAPE_POINT_V6 ? pos : toCubzh(transform.localOrientation());
+			wrapBool(sub.writePascalStringUInt8(child->name()))
+			wrapBool(sub.writeFloat(value.x))
+			wrapBool(sub.writeFloat(value.y))
+			wrapBool(sub.writeFloat(value.z))
 		}
-#endif
 	}
 	return true;
 }
 
 bool CubzhFormat::saveModelNode(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node,
-								io::SeekableWriteStream *stream) const {
-	WriteChunkStream ws(priv::CHUNK_ID_SHAPE_V6, *stream);
+								io::SeekableWriteStream &stream, uint16_t shapeId, uint16_t parentId) const {
+	const voxel::RawVolume *volume = node.isAnyModelNode() ? sceneGraph.resolveVolume(node) : nullptr;
+	if (!volume && !node.isGroupNode()) {
+		return false;
+	}
+	const math::Vec3i dimensions = volume ? volume->region().getDimensionsInVoxels() : math::Vec3i(0);
+	if (dimensions.x > UINT16_MAX || dimensions.y > UINT16_MAX || dimensions.z > UINT16_MAX) {
+		return false;
+	}
+	WriteChunkStream ws(priv::CHUNK_ID_SHAPE_V6, stream);
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_ID_V6, ws);
-		wrapBool(sub.writeUInt16(node.id()))
+		wrapBool(sub.writeUInt16(shapeId))
 	}
-	if (sceneGraph.parentId(node) != sceneGraph.root().id()) {
+	if (parentId != 0) {
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_PARENT_ID_V6, ws);
-		wrapBool(sub.writeUInt16(sceneGraph.parentId(node)))
+		wrapBool(sub.writeUInt16(parentId))
 	}
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_TRANSFORM_V6, ws);
 		scenegraph::KeyFrameIndex keyFrameIdx = 0;
 		const scenegraph::SceneGraphTransform &transform = node.transform(keyFrameIdx);
 		const math::Vec3f pos = transform.localTranslation();
-		const math::Vec3f eulerAngles = math::eulerAngles(transform.localOrientation());
+		const math::Vec3f eulerAngles = toCubzh(transform.localOrientation());
 		const math::Vec3f scale = transform.localScale();
 		// negate X to convert back from vengi's coordinate system to cubzh's
 		wrapBool(sub.writeFloat(-pos.x))
 		wrapBool(sub.writeFloat(pos.y))
 		wrapBool(sub.writeFloat(pos.z))
-		// mirroring X also requires negating Y and Z rotations
+
 		wrapBool(sub.writeFloat(eulerAngles.x))
-		wrapBool(sub.writeFloat(-eulerAngles.y))
-		wrapBool(sub.writeFloat(-eulerAngles.z))
+		wrapBool(sub.writeFloat(eulerAngles.y))
+		wrapBool(sub.writeFloat(eulerAngles.z))
 		wrapBool(sub.writeFloat(scale.x))
 		wrapBool(sub.writeFloat(scale.y))
 		wrapBool(sub.writeFloat(scale.z))
 	}
+	math::Vec3f pivot = node.pivot() * math::Vec3f(dimensions);
+	pivot.x = dimensions.x - pivot.x;
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_PIVOT_V6, ws);
-		const math::Vec3f &pivot = node.worldPivot();
-		const voxel::Region &region = sceneGraph.resolveRegion(node);
-		// mirror X to convert back from vengi's coordinate system to cubzh's
-		wrapBool(sub.writeFloat((float)region.getDimensionsInVoxels().x - pivot.x))
+		wrapBool(sub.writeFloat(pivot.x))
 		wrapBool(sub.writeFloat(pivot.y))
 		wrapBool(sub.writeFloat(pivot.z))
 	}
-	if (node.palette().colorCount() > 0) {
+	if (volume) {
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_PALETTE_V6, ws);
-		const palette::Palette &palette = node.palette();
-		const uint8_t colorCount = palette.colorCount();
-		sub.writeUInt8(colorCount);
-		for (uint8_t i = 0; i < colorCount; ++i) {
-			const color::RGBA rgba = palette.color(i);
-			wrapBool(sub.writeUInt8(rgba.r))
-			wrapBool(sub.writeUInt8(rgba.g))
-			wrapBool(sub.writeUInt8(rgba.b))
-			wrapBool(sub.writeUInt8(rgba.a))
-		}
-		for (uint8_t i = 0; i < colorCount; ++i) {
-			wrapBool(sub.writeBool(palette.hasEmit(i)))
-		}
-	}
-	{
-		WriteSubChunkStream sub(priv::CHUNK_ID_OBJECT_COLLISION_BOX_V6, ws);
-		const voxel::Region &region = sceneGraph.resolveRegion(node);
-		const math::Vec3i mins = region.getLowerCorner();
-		const math::Vec3i maxs = region.getUpperCorner() + 1;
-		wrapBool(sub.writeFloat(mins.x))
-		wrapBool(sub.writeFloat(mins.y))
-		wrapBool(sub.writeFloat(mins.z))
-		wrapBool(sub.writeFloat(maxs.x))
-		wrapBool(sub.writeFloat(maxs.y))
-		wrapBool(sub.writeFloat(maxs.z))
+		wrapBool(writePalette(sub, node.palette()))
 	}
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_OBJECT_IS_HIDDEN_V6, ws);
-		sub.writeBool(!node.visible());
+		wrapBool(sub.writeBool(!node.visible()))
 	}
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_SIZE_V6, ws);
-		const voxel::Region &region = sceneGraph.resolveRegion(node);
-		const math::Vec3i &dimensions = region.getDimensionsInVoxels();
 		wrapBool(sub.writeUInt16(dimensions.x))
 		wrapBool(sub.writeUInt16(dimensions.y))
 		wrapBool(sub.writeUInt16(dimensions.z))
 	}
 	{
 		WriteSubChunkStream sub(priv::CHUNK_ID_SHAPE_BLOCKS_V6, ws);
-		const voxel::RawVolume *volume = sceneGraph.resolveVolume(node);
-		const voxel::Region &region = volume->region();
-		const uint8_t emptyColorIndex = (uint8_t)emptyPaletteIndex();
-		for (int x = region.getUpperX(); x >= region.getLowerX(); x--) {
-			for (int y = region.getLowerY(); y <= region.getUpperY(); y++) {
-				for (int z = region.getLowerZ(); z <= region.getUpperZ(); z++) {
-					const voxel::Voxel &voxel = volume->voxel(x, y, z);
-					if (voxel::isAir(voxel.getMaterial())) {
-						wrapBool(sub.writeUInt8(emptyColorIndex))
-					} else {
-						wrapBool(sub.writeUInt8(voxel.getColor()))
+		if (volume) {
+			const voxel::Region &region = volume->region();
+			const uint8_t emptyColorIndex = (uint8_t)emptyPaletteIndex();
+			for (int x = region.getUpperX(); x >= region.getLowerX(); x--) {
+				for (int y = region.getLowerY(); y <= region.getUpperY(); y++) {
+					for (int z = region.getLowerZ(); z <= region.getUpperZ(); z++) {
+						const voxel::Voxel &voxel = volume->voxel(x, y, z);
+						if (voxel::isAir(voxel.getMaterial())) {
+							wrapBool(sub.writeUInt8(emptyColorIndex))
+						} else {
+							wrapBool(sub.writeUInt8(voxel.getColor()))
+						}
 					}
 				}
 			}
 		}
 	}
-	if (!node.name().empty()) {
-		ws.writeUInt8(priv::CHUNK_ID_SHAPE_NAME_V6);
-		ws.writePascalStringUInt8(node.name());
+	if (node.name().size() > UINT8_MAX) {
+		return false;
 	}
-	return savePointNodes(sceneGraph, node, ws);
+	if (!node.name().empty()) {
+		wrapBool(ws.writeUInt8(priv::CHUNK_ID_SHAPE_NAME_V6))
+		wrapBool(ws.writePascalStringUInt8(node.name()))
+	}
+	return savePointNodes(sceneGraph, node, ws, pivot);
+}
+
+bool CubzhFormat::saveChildren(const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &parent,
+							io::SeekableWriteStream &stream, uint16_t parentId, uint16_t &lastId) const {
+	// Blip resolves parent IDs as one-based indices in the serialized shape list.
+	for (const core::UUID &uuid : parent.children()) {
+		const auto *node = sceneGraph.findNodeByUUID(uuid);
+		if (!node) {
+			return false;
+		}
+		uint16_t id = parentId;
+		if (node->isAnyModelNode() || node->isGroupNode()) {
+			if (lastId == UINT16_MAX) {
+				return false;
+			}
+			id = ++lastId;
+			wrapBool(saveModelNode(sceneGraph, *node, stream, id, parentId))
+		}
+		wrapBool(saveChildren(sceneGraph, *node, stream, id, lastId))
+	}
+	return true;
 }
 
 bool CubzhFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
-							 const io::ArchivePtr &archive, const SaveContext &ctx) {
+							const io::ArchivePtr &archive, const SaveContext &ctx) {
 	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(filename));
 	if (!stream) {
 		Log::error("Could not open file %s", filename.c_str());
@@ -1050,26 +764,10 @@ bool CubzhFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const cor
 
 	{
 		WriteChunkStream ws(priv::CHUNK_ID_PALETTE_V6, *stream);
-		const palette::Palette &palette = sceneGraph.firstPalette();
-		const uint8_t colorCount = palette.colorCount();
-		ws.writeUInt8(colorCount);
-		for (uint8_t i = 0; i < colorCount; ++i) {
-			const color::RGBA rgba = palette.color(i);
-			wrapBool(ws.writeUInt8(rgba.r))
-			wrapBool(ws.writeUInt8(rgba.g))
-			wrapBool(ws.writeUInt8(rgba.b))
-			wrapBool(ws.writeUInt8(rgba.a))
-		}
-		for (uint8_t i = 0; i < colorCount; ++i) {
-			wrapBool(ws.writeBool(palette.hasEmit(i)))
-		}
+		wrapBool(writePalette(ws, sceneGraph.firstPalette()))
 	}
-	for (auto entry : sceneGraph.nodes()) {
-		const scenegraph::SceneGraphNode &node = entry->second;
-		if (node.isAnyModelNode()) {
-			wrapBool(saveModelNode(sceneGraph, node, stream))
-		}
-	}
+	uint16_t lastId = 0;
+	wrapBool(saveChildren(sceneGraph, sceneGraph.root(), *stream, 0, lastId))
 
 	const uint32_t totalSize = stream->size() - afterHeaderPos;
 	if (stream->seek(totalSizePos) == -1) {
@@ -1079,190 +777,6 @@ bool CubzhFormat::saveGroups(const scenegraph::SceneGraph &sceneGraph, const cor
 	wrapBool(stream->writeUInt32(totalSize))
 	stream->seek(0, SEEK_END);
 
-	return saveAnimations(sceneGraph, filename, archive, ctx);
-}
-
-static scenegraph::InterpolationType toInterpolationType(const core::String &type) {
-	for (int i = 0; i < lengthof(scenegraph::InterpolationTypeStr); ++i) {
-		if (type == scenegraph::InterpolationTypeStr[i]) {
-			return (scenegraph::InterpolationType)i;
-		}
-	}
-	return scenegraph::InterpolationType::Max;
-}
-
-bool CubzhFormat::saveAnimations(const scenegraph::SceneGraph &sceneGraph, const core::String &filename,
-								 const io::ArchivePtr &archive, const SaveContext &ctx) const {
-	if (!sceneGraph.hasAnimations()) {
-		return true;
-	}
-	const core::String animationFilename = filename + ".json";
-	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(animationFilename));
-	if (!stream) {
-		Log::error("Could not open file %s", animationFilename.c_str());
-		return false;
-	}
-	const core::String basename = core::string::extractFilename(filename);
-	// TODO: VOXELFORMAT: animation settings are not correct
-	int fps = 12;
-	int loopStart = 0;
-	int loopEnd = 0;
-	int maxTime = 35;
-	const core::String shapeName = "author." + basename;
-
-	if (!stream->writeString("{\n", false)) {
-		Log::error("Failed to write to file '%s'", animationFilename.c_str());
-		return false;
-	}
-	stream->writeString("\t\"animations\": {\n", false);
-
-	for (const core::String &animation : sceneGraph.animations()) {
-		stream->writeStringFormat(false, "\t\t\"%s\": {\n", animation.c_str());
-		stream->writeStringFormat(false, "\t\t\t\"playSpeed\": %i,\n", fps);
-		stream->writeStringFormat(false, "\t\t\t\"loopStart\": %i,\n", loopStart);
-		stream->writeStringFormat(false, "\t\t\t\"loopEnd\": %i,\n", loopEnd);
-		stream->writeStringFormat(false, "\t\t\t\"maxTime\": %i,\n", maxTime);
-		stream->writeString("\t\t\t\"shapes\": {\n", false);
-		bool firstNode = true;
-		for (const auto &entry : sceneGraph.nodes()) {
-			const scenegraph::SceneGraphNode &node = entry->second;
-			if (!node.isAnyModelNode()) {
-				continue;
-			}
-			if (firstNode) {
-				firstNode = false;
-			} else {
-				stream->writeString(",\n", false);
-			}
-			stream->writeStringFormat(false, "\t\t\t\t\"%s\": {\n", node.name().c_str());
-			stream->writeStringFormat(false, "\t\t\t\t\t\"name\": \"%s\",\n", node.name().c_str());
-			stream->writeString("\t\t\t\t\t\"frames\": {\n", false);
-			bool firstKeyFrame = true;
-			for (const scenegraph::SceneGraphKeyFrame &keyframe : node.keyFrames(animation)) {
-				const scenegraph::SceneGraphTransform &transform = keyframe.transform();
-				const math::Vec3f &translation = transform.localTranslation();
-				const math::Vec3f &eulerAngles = math::eulerAngles(transform.localOrientation());
-				const math::Quatf &rotation = transform.localOrientation();
-				if (firstKeyFrame) {
-					firstKeyFrame = false;
-				} else {
-					stream->writeString(",\n", false);
-				}
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\"%i_\": {\n", keyframe.frameIdx);
-				stream->writeString("\t\t\t\t\t\t\t\"position\": {\n", false);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_x\": %f,\n", translation.x);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_y\": %f,\n", translation.y);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_z\": %f\n", translation.z);
-				stream->writeString("\t\t\t\t\t\t\t},\n", false);
-				stream->writeString("\t\t\t\t\t\t\t\"rotation\": {\n", false);
-				stream->writeString("\t\t\t\t\t\t\t\t\"_edirty\": false,\n", false);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_ex\": %f,\n", eulerAngles.x);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_ey\": %f,\n", eulerAngles.y);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_ez\": %f,\n", eulerAngles.z);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_x\": %f,\n", rotation.x);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_y\": %f,\n", rotation.y);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_z\": %f,\n", rotation.z);
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\t\"_w\": %f\n", rotation.w);
-				stream->writeString("\t\t\t\t\t\t\t},\n", false);
-
-				core::String interpolation = scenegraph::InterpolationTypeStr[(int)keyframe.interpolation];
-				interpolation = interpolation.toLower();
-				stream->writeStringFormat(false, "\t\t\t\t\t\t\t\"interpolation\": \"%s\"\n", interpolation.c_str());
-				stream->writeString("\t\t\t\t\t\t}", false);
-			}
-			stream->writeString("\n\t\t\t\t\t}\n\t\t\t\t}", false);
-		}
-		stream->writeString("\n", false);
-	}
-	stream->writeString("\t\t\t}\n\t\t}\n\t},\n", false);
-	stream->writeStringFormat(false, "\t\"shape\": \"%s\",\n", shapeName.c_str());
-	stream->writeString("\t\"shapeType\": \"shape\"\n", false);
-	stream->writeString("}\n", false);
-	return true;
-}
-
-bool CubzhFormat::loadAnimations(const core::String &filename, const io::ArchivePtr &archive,
-								 scenegraph::SceneGraph &sceneGraph, const LoadContext &ctx) const {
-	const core::String animationFilename = filename + ".json";
-	if (!archive->exists(animationFilename)) {
-		return true;
-	}
-	core::ScopedPtr<io::SeekableReadStream> stream(archive->readStream(animationFilename));
-	if (!stream) {
-		Log::error("Could not open file '%s'", animationFilename.c_str());
-		return false;
-	}
-
-	core::String jsonStr;
-	if (!stream->readString(stream->size(), jsonStr)) {
-		Log::error("Failed to read file '%s'", animationFilename.c_str());
-		return false;
-	}
-
-	json::Json j = json::Json::parse(jsonStr);
-
-	if (j.contains("animations")) {
-		const auto &animations = j.get("animations");
-		for (auto animIt = animations.begin(); animIt != animations.end(); ++animIt) {
-			const core::String key = animIt.key();
-			sceneGraph.addAnimation(key.c_str());
-			sceneGraph.setAnimation(key.c_str());
-			const json::Json animationObject = *animIt;
-			if (!animationObject.contains("shapes")) {
-				continue;
-			}
-			const auto &shapes = animationObject.get("shapes");
-			for (auto shapeIt = shapes.begin(); shapeIt != shapes.end(); ++shapeIt) {
-				const core::String name = shapeIt.key();
-				if (scenegraph::SceneGraphNode *node = sceneGraph.findNodeByName(name.c_str())) {
-					const json::Json shapeObject = *shapeIt;
-					if (!shapeObject.contains("frames")) {
-						continue;
-					}
-					const auto &frames = shapeObject.get("frames");
-					for (auto frameIt = frames.begin(); frameIt != frames.end(); ++frameIt) {
-						const scenegraph::FrameIndex frameIdx = core::string::toInt(frameIt.key().c_str());
-						scenegraph::KeyFrameIndex keyFrameIdx = node->addKeyFrame(frameIdx);
-						if (keyFrameIdx == InvalidKeyFrame) {
-							keyFrameIdx = node->keyFrameForFrame(frameIdx);
-						}
-						if (keyFrameIdx == InvalidKeyFrame) {
-							Log::error("Failed to add key frame %d to node %s", frameIdx, name.c_str());
-							return false;
-						}
-						scenegraph::SceneGraphKeyFrame &keyFrame = node->keyFrame(keyFrameIdx);
-
-						math::Vec3f localTranslation{0.0f};
-						math::Quatf localOrientation = math::Quatf::identity();
-						const json::Json frameObject = *frameIt;
-						if (frameObject.contains("position")) {
-							const auto &position = frameObject.get("position");
-							localTranslation.x = position.get("_x").floatVal();
-							localTranslation.y = position.get("_y").floatVal();
-							localTranslation.z = position.get("_z").floatVal();
-						}
-						if (frameObject.contains("rotation")) {
-							const auto &rotation = frameObject.get("rotation");
-							localOrientation.x = rotation.get("_x").floatVal();
-							localOrientation.y = rotation.get("_y").floatVal();
-							localOrientation.z = rotation.get("_z").floatVal();
-							localOrientation.w = rotation.get("_w").floatVal();
-						}
-						if (frameObject.contains("interpolation")) {
-							keyFrame.interpolation = toInterpolationType(frameObject.get("interpolation").str());
-							if (keyFrame.interpolation == scenegraph::InterpolationType::Max) {
-								Log::error("Invalid interpolation type");
-								keyFrame.interpolation = scenegraph::InterpolationType::Linear;
-							}
-						}
-						scenegraph::SceneGraphTransform &transform = keyFrame.transform();
-						transform.setLocalTranslation(localTranslation);
-						transform.setLocalOrientation(localOrientation);
-					}
-				}
-			}
-		}
-	}
 	return true;
 }
 
