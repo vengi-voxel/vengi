@@ -34,6 +34,10 @@ set(SRCS
 	)
 
 set(LIB lua54)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+	# enable LUA54_LOCAL for linux debug builds to use LUA_USE_APICHECK
+	set(LUA54_LOCAL ON)
+endif()
 engine_add_library(
 	LIB ${LIB}
 	SRCS ${SRCS}
@@ -55,7 +59,8 @@ function(configure_lua TARGET)
 	target_compile_definitions(${TARGET} PRIVATE "-DLUA_USE_APICHECK")
 endfunction()
 
-if (NOT LUA54_FOUND)
+get_target_property(LUA_LIBRARY_TYPE ${LIB} TYPE)
+if (LUA_LIBRARY_TYPE STREQUAL "STATIC_LIBRARY")
 	configure_lua(${LIB})
 endif()
 

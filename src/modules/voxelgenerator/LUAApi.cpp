@@ -1878,9 +1878,16 @@ ScriptState LUAApi::update(double nowSeconds) {
 		if (error == LUA_OK) {
 			return resetScript() ? ScriptState::Finished : ScriptState::Error;
 		} else if (error != LUA_YIELD) {
-			const char *msg = lua_tostring(_lua, -1);
-			luaL_traceback(_lua, _lua, msg ? msg : "Non-string Lua error", 0);
-			_lua.setError(lua_tostring(_lua, -1));
+			const char *message = lua_tostring(_lua, -1);
+			if (!message) {
+				message = "Non-string Lua error";
+			}
+			// lua_resume leaves the failing frame active, with no guaranteed scratch space.
+			if (lua_checkstack(_lua, LUA_MINSTACK)) {
+				luaL_traceback(_lua, _lua, message, 0);
+				message = lua_tostring(_lua, -1);
+			}
+			_lua.setError(message);
 			Log::error("Error running script: %s", _lua.error().c_str());
 			resetScript();
 			return ScriptState::Error;
