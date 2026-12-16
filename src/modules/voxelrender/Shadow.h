@@ -9,6 +9,8 @@
 #include "video/Buffer.h"
 #include "core/Function.h"
 #include "core/collection/Array.h"
+#include "core/collection/Buffer.h"
+#include "math/AABB.h"
 #include "math/Mat4f.h"
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
@@ -61,8 +63,10 @@ public:
 
 	typedef core::Function<bool(int, const math::Mat4f& viewProjection)> funcRender;
 
-	void update(const video::Camera& camera, bool active, const math::Vec3f& sceneMins = math::Vec3f(0.0f),
-				const math::Vec3f& sceneMaxs = math::Vec3f(0.0f));
+	math::AABB<float> lightSpaceBounds(const math::Vec3f &mins, const math::Vec3f &maxs) const;
+	void update(const video::Camera &camera, bool active, const math::Vec3f &receiverMins = math::Vec3f(0.0f),
+				const math::Vec3f &receiverMaxs = math::Vec3f(-1.0f),
+				const core::Buffer<math::AABB<float>> &offscreenLightBounds = {});
 
 	bool bind(video::TextureUnit unit);
 

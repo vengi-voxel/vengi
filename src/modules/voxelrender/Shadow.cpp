@@ -64,17 +64,16 @@ void lightSpaceAABB(const math::Mat4f &lightView, const math::Vec3f *worldPts, i
 	}
 }
 
-void worldAABBToLightSpace(const math::Mat4f &lightView, const math::Vec3f &wmins, const math::Vec3f &wmaxs, math::Vec3f &mins,
-						   math::Vec3f &maxs) {
-	math::Vec3f pts[8];
-	for (int i = 0; i < 8; ++i) {
-		pts[i] = math::Vec3f((i & 1) ? wmaxs.x : wmins.x, (i & 2) ? wmaxs.y : wmins.y, (i & 4) ? wmaxs.z : wmins.z);
-	}
-	lightSpaceAABB(lightView, pts, 8, mins, maxs);
+math::AABB<float> viewBounds(const math::Mat4f &view, const math::Vec3f &mins, const math::Vec3f &maxs) {
+	const math::Vec3f center(view * math::Vec4f((mins + maxs) * 0.5f, 1.0f));
+	const math::Vec3f half = (maxs - mins) * 0.5f;
+	const math::Vec3f extent = math::abs(math::Vec3f(view[0])) * half.x + math::abs(math::Vec3f(view[1])) * half.y +
+							   math::abs(math::Vec3f(view[2])) * half.z;
+	return {center - extent, center + extent};
 }
 
 math::Mat4f lightOrtho(const math::Mat4f &lightView, const math::Vec3f &lightMins, const math::Vec3f &lightMaxs,
-					 const math::Vec2i &dim) {
+					  const math::Vec2i &dim, float farPlane, const core::Buffer<math::AABB<float>> &offscreenLightBounds) {
 	math::Vec3f center = (lightMins + lightMaxs) * 0.5f;
 	const math::Vec3f extent = (lightMaxs - lightMins) * 0.5f;
 	float radius = core_max(extent.x, extent.y);
@@ -90,8 +89,17 @@ math::Mat4f lightOrtho(const math::Mat4f &lightView, const math::Vec3f &lightMin
 		}
 	}
 
+	// Offscreen casters can extend depth towards the light, never the receiver footprint.
+	const float limit = lightMaxs.z + farPlane;
+	const math::AABB<float> upstream(lightMins.x, lightMins.y, lightMaxs.z, lightMaxs.x, lightMaxs.y, limit);
+	float maxZ = lightMaxs.z;
+	for (const math::AABB<float> &caster : offscreenLightBounds) {
+		if (caster.getUpperZ() > maxZ && math::intersects(upstream, caster)) {
+			maxZ = caster.getUpperZ();
+		}
+	}
 	const float zPad = core_max(32.0f, core_max(extent.z, radius) * 0.25f);
-	float zNear = -lightMaxs.z - zPad;
+	const float zNear = -core_min(maxZ + zPad, limit);
 	float zFar = -lightMins.z + 16.0f;
 	if (zFar < zNear + 1.0f) {
 		zFar = zNear + 1.0f;
@@ -104,7 +112,12 @@ math::Mat4f lightOrtho(const math::Mat4f &lightView, const math::Vec3f &lightMin
 
 } // namespace
 
-void Shadow::update(const video::Camera& camera, bool active, const math::Vec3f& sceneMins, const math::Vec3f& sceneMaxs) {
+math::AABB<float> Shadow::lightSpaceBounds(const math::Vec3f &mins, const math::Vec3f &maxs) const {
+	return viewBounds(_lightView, mins, maxs);
+}
+
+void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f &receiverMins,
+					const math::Vec3f &receiverMaxs, const core::Buffer<math::AABB<float>> &offscreenLightBounds) {
 	core_trace_scoped(ShadowCalculate);
 
 	if (!active) {
@@ -115,19 +128,16 @@ void Shadow::update(const video::Camera& camera, bool active, const math::Vec3f&
 		return;
 	}
 
-	const bool hasScene = sceneMins.x < sceneMaxs.x && sceneMins.y < sceneMaxs.y && sceneMins.z < sceneMaxs.z;
+	const bool hasReceivers = math::all(math::lessThanEqual(receiverMins, receiverMaxs));
 	const math::Vec2i &dim = dimension();
 	float near = camera.isOrthographic() ? camera.nearPlane() : core_max(camera.nearPlane(), 0.01f);
 	float far = camera.farPlane();
-	math::Vec3f sceneLightMins(0.0f);
-	math::Vec3f sceneLightMaxs(0.0f);
-	if (hasScene) {
-		worldAABBToLightSpace(_lightView, sceneMins, sceneMaxs, sceneLightMins, sceneLightMaxs);
-		math::Vec3f sceneViewMins;
-		math::Vec3f sceneViewMaxs;
-		worldAABBToLightSpace(camera.viewMatrix(), sceneMins, sceneMaxs, sceneViewMins, sceneViewMaxs);
-		const float sceneNear = core_max(near, -sceneViewMaxs.z);
-		const float sceneFar = core_min(far, -sceneViewMins.z);
+	math::AABB<float> receivers;
+	if (hasReceivers) {
+		receivers = lightSpaceBounds(receiverMins, receiverMaxs);
+		const math::AABB<float> view = viewBounds(camera.viewMatrix(), receiverMins, receiverMaxs);
+		const float sceneNear = core_max(near, -view.getUpperZ());
+		const float sceneFar = core_min(far, -view.getLowerZ());
 		if (sceneNear < sceneFar) {
 			near = sceneNear;
 			far = sceneFar;
@@ -147,23 +157,22 @@ void Shadow::update(const video::Camera& camera, bool active, const math::Vec3f&
 		math::Vec3f lightMins;
 		math::Vec3f lightMaxs;
 		lightSpaceAABB(_lightView, corners, math::FRUSTUM_VERTICES_MAX, lightMins, lightMaxs);
-		if (hasScene) {
-			const math::Vec2f clippedMins = math::max(math::Vec2f(lightMins), math::Vec2f(sceneLightMins));
-			const math::Vec2f clippedMaxs = math::min(math::Vec2f(lightMaxs), math::Vec2f(sceneLightMaxs));
+		if (hasReceivers) {
+			const math::Vec2f clippedMins = math::max(math::Vec2f(lightMins), math::Vec2f(receivers.mins()));
+			const math::Vec2f clippedMaxs = math::min(math::Vec2f(lightMaxs), math::Vec2f(receivers.maxs()));
 			if (clippedMins.x < clippedMaxs.x && clippedMins.y < clippedMaxs.y) {
 				lightMins.x = clippedMins.x;
 				lightMins.y = clippedMins.y;
 				lightMaxs.x = clippedMaxs.x;
 				lightMaxs.y = clippedMaxs.y;
 			} else {
-				lightMins = sceneLightMins;
-				lightMaxs = sceneLightMaxs;
+				lightMins = receivers.mins();
+				lightMaxs = receivers.maxs();
 			}
-			// Keep upstream casters even when they lie outside the camera slice.
-			lightMins.z = sceneLightMins.z;
-			lightMaxs.z = sceneLightMaxs.z;
+			lightMins.z = receivers.getLowerZ();
+			lightMaxs.z = receivers.getUpperZ();
 		}
-		_cascades[i] = lightOrtho(_lightView, lightMins, lightMaxs, dim);
+		_cascades[i] = lightOrtho(_lightView, lightMins, lightMaxs, dim, camera.farPlane(), offscreenLightBounds);
 		_distances[i] = sliceFar;
 		sliceNear = sliceFar;
 	}

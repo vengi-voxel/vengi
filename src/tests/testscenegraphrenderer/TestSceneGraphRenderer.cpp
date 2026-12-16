@@ -31,6 +31,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setRenderAxis(true);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-grid").setDescription("Render a grid of shadow casters (side length, up to 32)");
+	registerArg("--shadow-outlier").setDescription("Add a voxel far below the shadow receivers").addFlag(ARGUMENT_FLAG_BOOL);
 }
 
 app::AppState TestSceneGraphRenderer::onInit() {
@@ -154,6 +155,15 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		_renderer.setSunAngle({35.0f, 90.3f, 0.0f});
 	}
 	camera().update(0.0);
+	if (hasArg("--shadow-outlier")) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region(0, 0));
+		node.volume()->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.setPalette(_sceneGraph.node(1).palette());
+		node.transform().setLocalTranslation({80.0f, -5000.0f, 80.0f});
+		_sceneGraph.emplace(core::move(node));
+		_sceneGraph.updateTransforms();
+	}
 
 	return state;
 }

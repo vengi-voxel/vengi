@@ -107,6 +107,8 @@ TEST_F(MeshStateTest, testSameModelMatrix) {
 	pal.nippon();
 	bool deleted = false;
 	(void)meshState.setVolume(0, &v, &pal, nullptr, true, deleted);
+	EXPECT_EQ(math::Vec3f(0.0f), meshState.mins(0));
+	EXPECT_EQ(math::Vec3f(2.0f), meshState.maxs(0));
 	const math::Mat4f model = math::translate(math::Mat4f(1.0f), math::Vec3f(1.0f, 2.0f, 3.0f));
 	EXPECT_FALSE(meshState.sameModelMatrix(0, model));
 	ASSERT_TRUE(meshState.setModelMatrix(0, model, math::Vec3f(0.0f), math::Vec3f(1.0f)));

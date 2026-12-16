@@ -61,12 +61,10 @@ protected:
 	}
 
 	void TearDown() override {
-		if (!IsSkipped()) {
+		if (_meshState) {
 			_renderer.shutdown();
-			if (_meshState) {
-				(void)_meshState->shutdown();
-				_meshState = voxel::MeshStatePtr();
-			}
+			(void)_meshState->shutdown();
+			_meshState = voxel::MeshStatePtr();
 		}
 		Super::TearDown();
 	}
@@ -75,7 +73,7 @@ private:
 	using Super = video::AbstractGLTest;
 };
 
-TEST_F(SceneGraphRendererTest, InstancedReferenceShadowsMatchUniqueMeshesIncludingMirrors) {
+TEST_F(SceneGraphRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesIncludingMirrors) {
 	core::getVar(cfg::ClientShadowMap)->setVal(true);
 	core::getVar(cfg::ClientDebugShadow)->setVal(false);
 	core::getVar(cfg::ClientDebugShadowMapCascade)->setVal(false);
@@ -160,7 +158,63 @@ TEST_F(SceneGraphRendererTest, InstancedReferenceShadowsMatchUniqueMeshesIncludi
 	EXPECT_GT(visible, 1000);
 }
 
-TEST_F(SceneGraphRendererTest, BinaryTerrainAcrossMultipleChunksCoversItsWorldPosition) {
+TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFittingDistantVoxels) {
+	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
+	_renderer.setSunAngle({45, 0, 0});
+	palette::Palette palette;
+	palette.setColor(1, color::RGBA(220, 220, 220));
+	scenegraph::SceneGraph scene;
+	const auto addBox = [&](const voxel::Region &region) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(region);
+		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.setPalette(palette);
+		return scene.emplace(core::move(node));
+	};
+	addBox(voxel::Region(-10, -1, -10, 9, 0, 9));
+	// This caster extends the depth range, putting the distant box inside the usual depth padding.
+	scene.node(addBox(voxel::Region(-2, 1))).transform().setLocalTranslation({50, 50, 6});
+	const int caster = addBox(voxel::Region(-2, 1));
+	const int outlier = addBox(voxel::Region(0, 0));
+	RenderContext context;
+	ASSERT_TRUE(context.init({128, 128}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({128, 128});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(80);
+	camera.setWorldPosition({0, 18, 24});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto render = [&](float distance, const math::Vec3f &position, bool cullNodes = false) {
+		util::ScopedVarChange culling(cfg::RenderCullNodes, cullNodes);
+		scene.node(caster).transform().setLocalTranslation({distance, distance, 0});
+		scene.node(outlier).transform().setLocalTranslation(position);
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		return context.frameBuffer.image("shadow receiver");
+	};
+	// Both positions project onto the center of the floor. Only the nearer one is in range.
+	const image::ImagePtr lit = render(68, {0, -100, 0});
+	const image::ImagePtr shadow = render(42, {0, -100, 0});
+	const image::ImagePtr below = render(42, {0, -5000, 0});
+	const image::ImagePtr culled = render(42, {0, -5000, 0}, true);
+	EXPECT_FALSE(_renderer.isVisible(_meshState, scene.node(outlier).uuid()));
+	// The lower corner is beyond the far plane, but part of the voxel is inside.
+	render(42, camera.eye() + camera.forward() * (camera.farPlane() + 0.25f), true);
+	EXPECT_TRUE(_renderer.isVisible(_meshState, scene.node(outlier).uuid()));
+	context.shutdown();
+	ASSERT_TRUE(lit && shadow && below && culled);
+	EXPECT_GT(lit->colorAt(64, 64).r, shadow->colorAt(64, 64).r + 20);
+	const size_t bytes = (size_t)shadow->width() * shadow->height() * shadow->components();
+	EXPECT_EQ(0, core_memcmp(shadow->data(), below->data(), bytes));
+	EXPECT_EQ(0, core_memcmp(shadow->data(), culled->data(), bytes));
+}
+
+TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWorldPosition) {
 	core::getVar(cfg::VoxelMeshMode)->setVal((int)voxel::SurfaceExtractionType::Binary);
 	core::getVar(cfg::ClientShadowMap)->setVal(false);
 	_renderer.setAmbientColor(math::Vec3f(1));
@@ -200,7 +254,7 @@ TEST_F(SceneGraphRendererTest, BinaryTerrainAcrossMultipleChunksCoversItsWorldPo
 	context.shutdown();
 }
 
-TEST_F(SceneGraphRendererTest, BlackEmissionDoesNotTintTheSceneWhenBloomIsEnabled) {
+TEST_F(SceneGraphRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEnabled) {
 	for (int samples : {0, 4}) {
 		core::getVar(cfg::ClientMultiSampleSamples)->setVal(samples);
 		RenderContext context;
@@ -227,7 +281,7 @@ TEST_F(SceneGraphRendererTest, BlackEmissionDoesNotTintTheSceneWhenBloomIsEnable
 	}
 }
 
-TEST_F(SceneGraphRendererTest, UnsupportedMultisamplingStaysOffAfterUpdateAndResize) {
+TEST_F(SceneGraphRendererTest, testUnsupportedMultisamplingStaysOffAfterUpdateAndResize) {
 	if (video::limiti(video::Limit::MaxSamples) >= 2) {
 		GTEST_SKIP() << "The renderer supports multisampling";
 	}
@@ -241,7 +295,7 @@ TEST_F(SceneGraphRendererTest, UnsupportedMultisamplingStaysOffAfterUpdateAndRes
 	context.shutdown();
 }
 
-TEST_F(SceneGraphRendererTest, SceneBackgroundDoesNotPolluteBloomAttachment) {
+TEST_F(SceneGraphRendererTest, testSceneBackgroundDoesNotPolluteBloomAttachment) {
 	for (int samples : {0, 4}) {
 		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);
 		RenderContext context;
@@ -374,6 +428,8 @@ TEST_F(SceneGraphRendererTest, testModelReferenceLinksToTargetMeshSlot) {
 	EXPECT_NE(modelIdx, refIdx);
 	EXPECT_EQ(modelIdx, _meshState->reference(refIdx));
 	EXPECT_EQ(-1, _meshState->reference(modelIdx));
+	EXPECT_EQ(math::Vec3f(1.0f), _meshState->maxs(modelIdx) - _meshState->mins(modelIdx));
+	EXPECT_EQ(math::Vec3f(1.0f), _meshState->maxs(refIdx) - _meshState->mins(refIdx));
 }
 
 TEST_F(SceneGraphRendererTest, testRenderTransparentWeightedOIT) {

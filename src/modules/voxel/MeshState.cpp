@@ -475,7 +475,8 @@ voxel::RawVolume *MeshState::setVolume(int idx, voxel::RawVolume *v, palette::Pa
 	++state._generation;
 	if (v != nullptr) {
 		// An unchanged model matrix can reuse its bounds only after the new volume is accounted for.
-		v->region().transformArvo(state._model, state._mins, state._maxs);
+		const Region &region = v->region();
+		Region(region.getLowerCorner(), region.getUpperCorner() + 1).transformArvo(state._model, state._mins, state._maxs);
 	}
 	if (meshDelete) {
 		deleteMeshes(idx);

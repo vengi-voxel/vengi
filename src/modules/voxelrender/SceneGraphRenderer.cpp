@@ -183,12 +183,13 @@ void SceneGraphRenderer::prepareMeshStateTransform(const voxel::MeshStatePtr &me
 	const math::Vec3f dimensions(region.getDimensionsInVoxels());
 	const math::Mat4f worldMatrix = math::translate(wm, -pivot * dimensions);
 	// Static scenes recompute the same matrix every frame; skip AABB rebuild when unchanged.
-	if (meshState->sameModelMatrix(idx, worldMatrix)) {
+	if (meshState->sameModelMatrix(idx, worldMatrix) && meshState->mins(idx) != meshState->maxs(idx)) {
 		return;
 	}
 	math::Vec3f mins;
 	math::Vec3f maxs;
-	region.transformArvo(worldMatrix, mins, maxs);
+	// Region corners are inclusive. Even a single voxel occupies a full cell.
+	voxel::Region(region.getLowerCorner(), region.getUpperCorner() + 1).transformArvo(worldMatrix, mins, maxs);
 	meshState->setModelMatrix(idx, worldMatrix, mins, maxs);
 }
 
@@ -229,7 +230,7 @@ void SceneGraphRenderer::handleSliceView(const voxel::MeshStatePtr &meshState, s
 		_sliceVolumeNodeUUID = node.uuid();
 
 		const voxel::Region &region = _sliceVolume->region();
-		meshState->setModelMatrix(idx, math::Mat4f(1.0f), region.getLowerCorner(), region.getUpperCorner());
+		meshState->setModelMatrix(idx, math::Mat4f(1.0f), region.getLowerCorner(), region.getUpperCorner() + 1);
 	}
 	_sliceVolumeDirty = false;
 }
@@ -330,7 +331,7 @@ void SceneGraphRenderer::applyTransform(const voxel::MeshStatePtr &meshState, co
 	} else {
 		meshState->setCullFace(idx, video::Face::Back);
 		const voxel::Region &region = node.region();
-		meshState->setModelMatrix(idx, math::Mat4f(1.0f), region.getLowerCorner(), region.getUpperCorner());
+		meshState->setModelMatrix(idx, math::Mat4f(1.0f), region.getLowerCorner(), region.getUpperCorner() + 1);
 	}
 }
 

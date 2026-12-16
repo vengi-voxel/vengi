@@ -82,6 +82,7 @@ protected:
 
 	core::Buffer<int> _volumeSortScratch;
 	core::Buffer<int> _shadowCasterScratch;
+	core::Buffer<math::AABB<float>> _offscreenLightBounds;
 	core::Buffer<int> _deferredUploadScratch;
 	core::Buffer<int> _sortBeforeRenderScratch;
 	core::Buffer<uint8_t> _uploadVerticesScratch;

@@ -695,13 +695,10 @@ void RawVolumeRenderer::updateCulling(const voxel::MeshStatePtr &meshState, int 
 	if (!_cullNodes->boolVal()) {
 		return;
 	}
-	const math::Vec3i &mins = meshState->mins(idx);
-	const math::Vec3i &maxs = meshState->maxs(idx);
-	const math::Vec3f size = maxs - mins;
-	// if no mins/maxs were given, we can't cull
-	if (size.x >= 1.0f && size.y >= 1.0f && size.z >= 1.0f) {
-		_state[idx]._culled = !camera.isVisible(mins, maxs);
-	}
+	const math::Vec3f &mins = meshState->mins(idx);
+	const math::Vec3f &maxs = meshState->maxs(idx);
+	// Brush previews can omit bounds.
+	_state[idx]._culled = mins != maxs && !camera.isVisible(mins, maxs);
 }
 
 bool RawVolumeRenderer::isVisible(const voxel::MeshStatePtr &meshState, int idx, bool hideEmpty) const {
@@ -1623,10 +1620,11 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	}
 
 	_shadowCasterScratch.clear();
+	_offscreenLightBounds.clear();
 	if (_shadowMap->boolVal()) {
-		math::Vec3f sceneMins(1.0e8f);
-		math::Vec3f sceneMaxs(-1.0e8f);
-		bool hasScene = false;
+		const bool cullNodes = _cullNodes->boolVal();
+		math::Vec3f receiverMins(1.0e8f);
+		math::Vec3f receiverMaxs(-1.0e8f);
 		{
 			core_trace_value_scoped(CollectShadowCasters, activeForRender.size());
 			for (int idx : activeForRender) {
@@ -1637,19 +1635,22 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				if (_state[bufferIndex]._empty) {
 					continue;
 				}
-				sceneMins = math::min(sceneMins, meshState->mins(idx));
-				sceneMaxs = math::max(sceneMaxs, meshState->maxs(idx));
-				hasScene = true;
+				const math::Vec3f &mins = meshState->mins(idx);
+				const math::Vec3f &maxs = meshState->maxs(idx);
+				const bool receiver = cullNodes ? !_state[idx]._culled : camera.isVisible(mins, maxs);
+				if (receiver) {
+					receiverMins = math::min(receiverMins, mins);
+					receiverMaxs = math::max(receiverMaxs, maxs);
+				}
 				if (shadow && _state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
 					_shadowCasterScratch.push_back(idx);
+					if (!receiver) {
+						_offscreenLightBounds.push_back(_shadow.lightSpaceBounds(mins, maxs));
+					}
 				}
 			}
 		}
-		if (hasScene) {
-			_shadow.update(camera, true, sceneMins, sceneMaxs);
-		} else {
-			_shadow.update(camera, true);
-		}
+		_shadow.update(camera, true, receiverMins, receiverMaxs, _offscreenLightBounds);
 	}
 
 	RenderFrame &frame = _renderFrames[_submitFrameIdx];
