@@ -8,6 +8,7 @@
 #include "core/collection/MRUBuffer.h"
 #include "image/CaptureTool.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "sceneui/SceneThumbnails.h"
 #include "ui/IMGUIEx.h"
 #include "ui/Panel.h"
 #include "video/Camera.h"
@@ -91,6 +92,7 @@ private:
 	math::Vec2i _pos{0};
 	math::Vec2f _canvasMin{0.0f};
 	bool _gameCameraReady = false;
+	sceneui::SceneThumbnails _thumbnails;
 	math::Vec2f _canvasMax{0.0f};
 	ImVec2 _sliceControlsMax{0.0f, 0.0f};
 	math::Vec2i _size{0};
@@ -222,7 +224,7 @@ public:
 	void update(double nowSeconds, command::CommandExecutionListener *listener);
 	bool init();
 	bool initGame();
-	bool updateGame(const core::Function<bool()> &menuBar);
+	bool updateGame(double nowSeconds, const core::Function<bool()> &menuBar);
 	void shutdown();
 
 	int id() const;

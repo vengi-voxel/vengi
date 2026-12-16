@@ -729,48 +729,71 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	SceneRuntime runtime;
 	SceneGraph graph;
+	const int model = addModelNode(graph, "Preview");
+	ASSERT_NE(InvalidNodeId, model);
+	graph.node(model).setVisible(false);
 	graph.physics().setEnabled(true);
 	ASSERT_TRUE(graph.setScript(R"(
 		local step, enabled, volume = 0, false, 0.25
 		function tick()
 			step = step + 1
+			local size = g_ui.size()
+			assert(size.x == 800 and size.y == 600)
+			if step < 3 then
+				g_ui.setViewport(280, 50, 520, 550)
+			end
 			g_ui.pushStyleVar("WindowPadding", 8, 6)
-			g_ui.beginWindow("Audio", 10, 20, 200, 150)
+			g_ui.beginWindow("Audio", 10, 20, 200, 150, 21)
 			g_ui.pushStyleColor("Button", 1, 0, 0)
-			assert(g_ui.button("play", "Play") == (step == 2))
+			assert(g_ui.button("play", "Play", 100, 30) == (step == 2))
 			g_ui.popStyleColor()
 			g_ui.sameLine()
 			enabled = g_ui.checkbox("enabled", "Enabled", enabled)
 			g_ui.separator()
+			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
-			g_ui.text(tostring(step))
+			g_ui.text(tostring(step), 17)
 			g_ui.endWindow()
 			g_ui.popStyleVar()
 		end
 	)"));
 	runtime.setScriptEnabled(graph, true);
 	constexpr double Step = 1.0 / 60;
+	runtime.input().uiSize = {800.0f, 600.0f};
 	const auto checkUI = [&](const char *step) {
 		const core::DynamicArray<SceneUICommand> &commands = runtime.hud().ui;
 		ASSERT_GT(commands.size(), 0u) << runtime.error().c_str();
 		bool color = false;
 		bool text = false;
+		bool thumbnail = false;
 		for (const SceneUICommand &cmd : commands) {
-			if (cmd.type == SceneUICommand::Type::PushStyleColor) {
+			if (cmd.type == SceneUICommand::Type::BeginWindow) {
+				EXPECT_EQ(21, cmd.style);
+			} else if (cmd.type == SceneUICommand::Type::Button) {
+				EXPECT_EQ(100.0f, cmd.args.y);
+				EXPECT_EQ(30.0f, cmd.args.z);
+			} else if (cmd.type == SceneUICommand::Type::Thumbnail) {
+				EXPECT_EQ(model, cmd.nodeId);
+				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, 0.0f, 0.0f), cmd.args);
+				thumbnail = true;
+			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
 				color = true;
 			} else if (cmd.type == SceneUICommand::Type::Text) {
+				EXPECT_EQ(17, cmd.style);
 				EXPECT_EQ(step, cmd.label);
 				text = true;
 			}
 		}
 		EXPECT_TRUE(color);
 		EXPECT_TRUE(text);
+		EXPECT_TRUE(thumbnail);
 	};
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	checkUI("1");
+	EXPECT_EQ(math::Vec4f(280.0f, 50.0f, 520.0f, 550.0f), runtime.hud().viewport);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
 	uiValues.put("enabled", 1.0f);
@@ -780,6 +803,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	EXPECT_TRUE(uiValues.empty());
 	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step));
 	checkUI("3");
+	EXPECT_EQ(math::Vec4f(0.0f), runtime.hud().viewport);
 	EXPECT_TRUE(uiValues.empty());
 	runtime.reset();
 	EXPECT_TRUE(runtime.hud().ui.empty());

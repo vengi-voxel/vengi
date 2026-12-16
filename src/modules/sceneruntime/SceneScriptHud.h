@@ -9,6 +9,7 @@
 #include "core/collection/DynamicArray.h"
 #include "math/Vec2f.h"
 #include "math/Vec3f.h"
+#include "math/Vec4f.h"
 
 namespace scenegraph {
 
@@ -27,8 +28,10 @@ struct SceneScriptHud {
 	core::DynamicArray<WorldLine> worldLines;
 
 	core::DynamicArray<SceneUICommand> ui;
+	math::Vec4f viewport{0.0f};
 
 	void clear() {
+		viewport = math::Vec4f(0.0f);
 		ui.clear();
 		texts.clear();
 		worldLines.clear();

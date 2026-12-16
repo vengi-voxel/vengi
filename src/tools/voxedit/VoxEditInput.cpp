@@ -141,7 +141,7 @@ bool VoxEdit::handleSDLEvent(SDL_Event &event) {
 	case SDL_EVENT_KEY_DOWN:
 	case SDL_EVENT_KEY_UP:
 		if (!sceneScriptViewport()) {
-			sceneScriptInput().clear();
+			sceneScriptInput().clearControls();
 			break;
 		}
 		sceneScriptInput().modifiers = event.key.mod;

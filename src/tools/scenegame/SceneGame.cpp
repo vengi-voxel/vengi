@@ -16,9 +16,11 @@
 #include "scenegraph/SceneGraphNodeData.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
+#include "sceneui/SceneThumbnails.h"
 #include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
+#include "ui/IMGUIEx.h"
 #include "ui/ScopedStyle.h"
 #include "video/ScopedState.h"
 #include "voxelformat/FormatConfig.h"
@@ -38,6 +40,7 @@ private:
 	using Super = ui::IMGUIApp;
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
+	sceneui::SceneThumbnails _thumbnails;
 	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
 	voxelrender::SceneGraphRenderer _renderer;
 	voxelrender::RenderContext _target;
@@ -91,16 +94,20 @@ private:
 		return true;
 	}
 
-	void updateCamera(const math::Vec2i &size) {
+	void updateCamera(const math::Vec2i &size, const math::Vec4f &canvas) {
 		const scenegraph::SceneGraph::iterator cameraNode = _scene.begin(scenegraph::SceneGraphNodeType::Camera);
 		if (cameraNode != _scene.end()) {
 			_camera = voxelrender::toCamera(size, _scene, scenegraph::toCameraNode(*cameraNode), 0);
-		} else if (!_cameraReady || _camera.size() != size) {
+		} else {
 			_camera.setSize(size);
-			const voxel::Region region = _scene.sceneRegion(0, true);
-			voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
-										 voxelrender::SceneCameraMode::Top, 1024.0f);
-			_cameraReady = true;
+			if (!_cameraReady) {
+				const voxel::Region region = _scene.sceneRegion(0, true);
+				voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
+											 voxelrender::SceneCameraMode::Top, 1024.0f);
+				sceneui::orientGameCamera(_camera);
+				_cameraReady = true;
+			}
+			sceneui::navigateGameCamera(_camera, canvas);
 		}
 		_camera.update(0.0);
 	}
@@ -199,13 +206,31 @@ private:
 	}
 
 	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
-		if (_target.frameBuffer.dimension() != size && !_target.resize(size)) {
-			return false;
-		}
-		updateCamera(size);
-		collectMouse(canvas);
+		_runtime.input().uiSize = {canvas.z, canvas.w};
+		const math::Vec2f scale = math::Vec2f(size) / _runtime.input().uiSize;
+		const auto pixelSize = [&scale](const math::Vec4f &view) {
+			return math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(view.z, view.w) * scale));
+		};
+		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
+		const bool firstCameraFrame = !_cameraReady;
+		updateCamera(pixelSize(previous), previous);
+		collectMouse(previous);
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			return false;
+		}
+		const math::Vec4f view = sceneui::gameViewport(_runtime, canvas);
+		const math::Vec2i pixels = pixelSize(view);
+		if (_target.frameBuffer.dimension() != pixels && !_target.resize(pixels)) {
+			return false;
+		}
+		if (_camera.size() != pixels) {
+			if (firstCameraFrame) {
+				_cameraReady = false;
+				updateCamera(pixels, view);
+			} else {
+				_camera.setSize(pixels);
+				_camera.update(0.0);
+			}
 		}
 		for (const auto *change : _runtime.changes()) {
 			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
@@ -233,9 +258,10 @@ private:
 		const video::FrameBuffer &display = _target.displayFrameBuffer();
 		const video::TexturePtr &texture = display.texture(video::FrameBufferAttachment::Color0);
 		const math::Vec4f &uv = display.uv();
-		ImGui::Image(texture->handle(), {canvas.z, canvas.w}, {uv.x, uv.y}, {uv.z, uv.w});
-		drawHud(canvas);
-		sceneui::render(_runtime, {canvas.x, canvas.y}, {canvas.z, canvas.w});
+		ImGui::SetCursorScreenPos({view.x, view.y});
+		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
+		drawHud(view);
+		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w});
 		return true;
 	}
 
@@ -357,6 +383,7 @@ public:
 	}
 
 	app::AppState onCleanup() override {
+		_thumbnails.clear();
 		_runtime.setChannel({});
 		_runtime.reset();
 		_particles.stop();

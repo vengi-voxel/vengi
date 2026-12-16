@@ -1221,14 +1221,14 @@ void MainWindow::stopPlay() {
 	_sceneMgr->stopPlay();
 }
 
-bool MainWindow::updateGameView(bool stopRequested) {
+bool MainWindow::updateGameView(double nowSeconds, bool stopRequested) {
 	if (_editorDockSpace != 0) {
 		ImGui::DockSpace(_editorDockSpace, ImVec2(), ImGuiDockNodeFlags_KeepAliveOnly);
 	}
 	if (stopRequested) {
 		return true;
 	}
-	return _gameViewport && _gameViewport->updateGame([this]() {
+	return _gameViewport && _gameViewport->updateGame(nowSeconds, [this]() {
 		ImGui::TextUnformatted(_("Game View"));
 		const bool stop = ImGui::Button(_("Stop"));
 		gameNetworkMenu();

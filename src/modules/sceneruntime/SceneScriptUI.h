@@ -135,6 +135,7 @@ struct SceneUICommand {
 		BeginWindow,
 		EndWindow,
 		Text,
+		Thumbnail,
 		Button,
 		Checkbox,
 		Slider,
@@ -150,6 +151,7 @@ struct SceneUICommand {
 	core::String label;
 	math::Vec4f args{0.0f};
 	int style = 0;
+	int nodeId = -1;
 };
 
 } // namespace scenegraph

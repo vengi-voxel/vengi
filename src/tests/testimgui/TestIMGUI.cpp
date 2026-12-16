@@ -8,6 +8,7 @@
 #include "core/Var.h"
 #include "sceneui/SceneUI.h"
 #include "sceneruntime/SceneScriptUI.h"
+#include "palette/Palette.h"
 #include "testcore/TestAppMain.h"
 #include "ui/dearimgui/imgui_internal.h"
 #include "ui/IMGUIEx.h"
@@ -18,6 +19,8 @@
 #include "ui/dearimgui/implot.h"
 #endif
 #include "video/Renderer.h"
+#include "voxel/RawVolume.h"
+#include "voxel/Voxel.h"
 
 TestIMGUI::TestIMGUI(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
 	: Super(filesystem, timeProvider) {
@@ -213,7 +216,7 @@ void TestIMGUI::onRenderUI() {
 		if (ImGui::Begin("Scene UI preview")) {
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 size = ImGui::GetContentRegionAvail();
-			sceneui::render(_runtime, {origin.x, origin.y}, {size.x, size.y});
+			sceneui::render(_runtime, _scene, _thumbnails, {origin.x, origin.y}, {size.x, size.y});
 		}
 		ImGui::End();
 		return;
@@ -253,6 +256,16 @@ app::AppState TestIMGUI::onInit() {
 		for (int i = 0; i < ImGuiStyleVar_COUNT; ++i) {
 			core_assert(scenegraph::SceneStyleVars[i].components == (int)ImGui::GetStyleVarInfo(i)->Count);
 		}
+		scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+		model.setName("Preview");
+		model.setVisible(false);
+		model.createVolume(voxel::Region(0, 0, 0, 7, 0, 7));
+		for (int z = 0; z < 8; ++z) {
+			for (int x = 0; x < 8; ++x) {
+				model.volume()->setVoxel(x, 0, z, voxel::createVoxel(model.palette(), (x + z) % 2 + 1));
+			}
+		}
+		_scene.emplace(core::move(model));
 		_scene.setScript(R"(
 			local count, sound, gain = 0, true, 0.6
 			function tick()
@@ -267,6 +280,7 @@ app::AppState TestIMGUI::onInit() {
 				gain = g_ui.slider("gain", "Gain", gain, 0, 1)
 				g_ui.separator()
 				g_ui.text("Plays: " .. count)
+				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64)
 				g_ui.popStyleColor()
 				g_ui.popStyleVar()
 				g_ui.endWindow()
@@ -278,6 +292,11 @@ app::AppState TestIMGUI::onInit() {
 	}
 	video::clearColor(::color::Black());
 	return state;
+}
+
+app::AppState TestIMGUI::onCleanup() {
+	_thumbnails.clear();
+	return Super::onCleanup();
 }
 
 void TestIMGUI::doRender() {

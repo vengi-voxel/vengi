@@ -224,7 +224,7 @@ public:
 	void update(double nowSeconds);
 	bool startPlay(bool approveScript = false);
 	void stopPlay();
-	bool updateGameView(bool stopRequested);
+	bool updateGameView(double nowSeconds, bool stopRequested);
 	QuitDisallowReason allowToQuit();
 	Viewport *hoveredViewport();
 	Viewport *viewportAt(const math::Vec2f &position);

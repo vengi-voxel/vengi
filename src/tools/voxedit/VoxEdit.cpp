@@ -893,10 +893,9 @@ void VoxEdit::onRenderUI() {
 		if (viewport) {
 			collectSceneScriptMouse(*viewport);
 		} else {
-			sceneScriptInput().clear();
+			sceneScriptInput().clearControls();
 		}
-		_sceneMgr->updatePlay(_nowSeconds);
-		if (_mainWindow->updateGameView(_stopPlayRequested)) {
+		if (_mainWindow->updateGameView(_nowSeconds, _stopPlayRequested)) {
 			_stopPlayRequested = false;
 			sceneScriptInput().clear();
 			_sceneScriptViewportId = -1;

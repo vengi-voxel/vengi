@@ -527,7 +527,8 @@ void Viewport::renderViewport() {
 
 		dragAndDrop();
 		if (isSceneMode()) {
-			sceneui::render(_sceneMgr->sceneRuntime(), _canvasMin, _canvasMax - _canvasMin);
+			sceneui::render(_sceneMgr->sceneRuntime(), _sceneMgr->sceneGraph(), _thumbnails, _canvasMin,
+							_canvasMax - _canvasMin);
 		}
 	}
 	renderSceneJobQueue(*_sceneMgr.get());
@@ -836,7 +837,7 @@ bool Viewport::initGame() {
 	return true;
 }
 
-bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
+bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuBar) {
 	const scenegraph::SceneGraph &graph = *_sceneMgr->playScene();
 	const ImGuiViewport &viewport = *ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport.WorkPos);
@@ -857,9 +858,15 @@ bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
 			stop = menuBar();
 			ImGui::EndMenuBar();
 		}
-		const math::Vec2i size = ImGui::GetContentRegionAvail();
-		const math::Vec2i pixels(math::Vec2f(size) * dpiScale());
-		if (!stop && pixels.x > 0 && pixels.y > 0) {
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const ImVec2 available = ImGui::GetContentRegionAvail();
+		scenegraph::ISceneRuntime &runtime = _sceneMgr->sceneRuntime();
+		runtime.input().uiSize = {available.x, available.y};
+		if (!stop && available.x >= 1.0f && available.y >= 1.0f) {
+			_sceneMgr->updatePlay(nowSeconds);
+			const math::Vec4f view = sceneui::gameViewport(runtime, {origin.x, origin.y, available.x, available.y});
+			const math::Vec2i size(view.z, view.w);
+			const math::Vec2i pixels = math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(size) * dpiScale()));
 			if (_renderContext.frameBuffer.dimension() != pixels) {
 				_renderContext.resize(pixels);
 			}
@@ -867,23 +874,28 @@ bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
 			const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
 			if (cameraNode != graph.end()) {
 				_camera = voxelrender::toCamera(pixels, graph, scenegraph::toCameraNode(*cameraNode), frame);
-			} else if (!_gameCameraReady || _camera.size() != pixels) {
+			} else {
 				_camera.setSize(pixels);
-				const voxel::Region region = graph.sceneRegion(frame, true);
-				voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
-											 voxelrender::SceneCameraMode::Top, 1024.0f);
-				_gameCameraReady = true;
+				if (!_gameCameraReady) {
+					const voxel::Region region = graph.sceneRegion(frame, true);
+					voxelrender::configureCamera(_camera, region.isValid() ? region : voxel::Region(0, 1),
+												 voxelrender::SceneCameraMode::Top, 1024.0f);
+					sceneui::orientGameCamera(_camera);
+					_gameCameraReady = true;
+				}
+				sceneui::navigateGameCamera(_camera, view);
 			}
 			_camera.update(0.0);
 			video::clearColor(color::Clear());
 			_sceneMgr->renderPlay(_renderContext, _camera);
+			ImGui::SetCursorScreenPos({view.x, view.y});
 			renderViewportImage(size);
 			const ImVec2 min = ImGui::GetItemRectMin();
 			const ImVec2 max = ImGui::GetItemRectMax();
 			_canvasMin = {min.x, min.y};
 			_canvasMax = {max.x, max.y};
 			renderSceneScriptHud();
-			sceneui::render(_sceneMgr->sceneRuntime(), _canvasMin, _canvasMax - _canvasMin);
+			sceneui::render(runtime, graph, _thumbnails, {origin.x, origin.y}, {available.x, available.y});
 		}
 	}
 	ImGui::End();
@@ -891,6 +903,7 @@ bool Viewport::updateGame(const core::Function<bool()> &menuBar) {
 }
 
 void Viewport::shutdown() {
+	_thumbnails.clear();
 	stopVideoRecording();
 	_captureTool.abort();
 	_renderContext.shutdown();

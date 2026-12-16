@@ -7063,9 +7063,25 @@ int uiBeginWindow(lua_State *s) {
 	SceneUICommand &cmd = uiCommand(s, UIType::BeginWindow);
 	uiId(s, cmd);
 	cmd.args = {uiNumber(s, 2, 0, 16384), uiNumber(s, 3, 0, 16384), uiNumber(s, 4, 1, 16384), uiNumber(s, 5, 1, 16384)};
+	if (!lua_isnoneornil(s, 6)) {
+		cmd.style = checkedInt(s, 6, 8, 64);
+	}
 	ctx.inWindow = true;
 	ctx.windowVars = ctx.styleVars;
 	ctx.windowColors = ctx.styleColors;
+	return 0;
+}
+
+int uiSize(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	return clua_pushvec(s, input ? input->uiSize : math::Vec2f(0.0f));
+}
+
+int uiSetViewport(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "viewport layout requires tick");
+	ctx.hud.viewport = {uiNumber(s, 1, 0, 16384), uiNumber(s, 2, 0, 16384),
+						uiNumber(s, 3, 1, 16384), uiNumber(s, 4, 1, 16384)};
 	return 0;
 }
 
@@ -7080,7 +7096,22 @@ int uiEndWindow(lua_State *s) {
 }
 
 int uiText(lua_State *s) {
-	uiCommand(s, UIType::Text).label = uiString(s, 1);
+	SceneUICommand &cmd = uiCommand(s, UIType::Text);
+	cmd.label = uiString(s, 1);
+	if (!lua_isnoneornil(s, 2)) {
+		cmd.style = checkedInt(s, 2, 8, 64);
+	}
+	return 0;
+}
+
+int uiThumbnail(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
+	const float width = uiNumber(s, 2, 1, 1024);
+	const float height = uiNumber(s, 3, 1, 1024);
+	SceneUICommand &cmd = uiCommand(s, UIType::Thumbnail);
+	cmd.nodeId = node.id();
+	cmd.args = {width, height, 0.0f, 0.0f};
 	return 0;
 }
 
@@ -7091,7 +7122,14 @@ int uiWidget(lua_State *s, UIType type) {
 	float &value = cmd.args.x;
 	float &minValue = cmd.args.y;
 	float &maxValue = cmd.args.z;
-	if (type == UIType::Checkbox) {
+	if (type == UIType::Button) {
+		if (!lua_isnoneornil(s, 3)) {
+			cmd.args.y = uiNumber(s, 3, 0, 16384);
+		}
+		if (!lua_isnoneornil(s, 4)) {
+			cmd.args.z = uiNumber(s, 4, 0, 16384);
+		}
+	} else if (type == UIType::Checkbox) {
 		luaL_checktype(s, 3, LUA_TBOOLEAN);
 		value = (float)lua_toboolean(s, 3);
 	} else if (type == UIType::Slider) {
@@ -7190,7 +7228,8 @@ int uiBeginWindow_jsonhelp(lua_State *s) {
 			{"name": "x", "type": "number"},
 			{"name": "y", "type": "number"},
 			{"name": "width", "type": "number"},
-			{"name": "height", "type": "number"}
+			{"name": "height", "type": "number"},
+			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64.", "optional": true}
 		]})");
 	return 1;
 }
@@ -7207,7 +7246,8 @@ int uiText_jsonhelp(lua_State *s) {
 		"name": "text",
 		"summary": "Display unformatted text, up to 256 bytes.",
 		"parameters": [
-			{"name": "text", "type": "string"}
+			{"name": "text", "type": "string"},
+			{"name": "size", "type": "integer", "description": "Font size in UI pixels, from 8 to 64.", "optional": true}
 		]})");
 	return 1;
 }
@@ -7218,9 +7258,23 @@ int uiButton_jsonhelp(lua_State *s) {
 		"summary": "Report a click once on the next tick.",
 		"parameters": [
 			{"name": "id", "type": "string"},
-			{"name": "label", "type": "string"}
+			{"name": "label", "type": "string"},
+			{"name": "width", "type": "number", "description": "Button width in UI pixels. Zero uses the label width.", "optional": true},
+			{"name": "height", "type": "number", "description": "Button height in UI pixels. Zero uses the label height.", "optional": true}
 		],
 		"returns": [{"type": "boolean"}]})");
+	return 1;
+}
+
+int uiThumbnail_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "thumbnail",
+		"summary": "Display a cached preview of a model or group at frame zero, including hidden models in the subtree.",
+		"parameters": [
+			{"name": "node", "type": "scene-script-node"},
+			{"name": "width", "type": "number", "description": "Width in UI pixels."},
+			{"name": "height", "type": "number", "description": "Height in UI pixels."}
+		]})");
 	return 1;
 }
 
@@ -7306,12 +7360,38 @@ int uiPopStyleColor_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiSize_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "size",
+		"summary": "Read the full scene UI area in the player or Game View. Returns zero dimensions when unavailable.",
+		"returns": [
+			{"type": "g_vec2", "description": "Width and height in UI pixels."}
+		]})");
+	return 1;
+}
+
+int uiSetViewport_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setViewport",
+		"summary": "Place the 3D view inside the player or Game View for this tick. The default fills the available area.",
+		"parameters": [
+			{"name": "x", "type": "number", "description": "Left position in UI pixels."},
+			{"name": "y", "type": "number", "description": "Top position in UI pixels."},
+			{"name": "width", "type": "number", "description": "Width in UI pixels."},
+			{"name": "height", "type": "number", "description": "Height in UI pixels."}
+		]})");
+	return 1;
+}
+
 void registerUI(lua_State *s) {
 	// clang-format off
 	static const clua_Reg funcs[] = {
+		{"size", uiSize, uiSize_jsonhelp},
+		{"setViewport", uiSetViewport, uiSetViewport_jsonhelp},
 		{"beginWindow", uiBeginWindow, uiBeginWindow_jsonhelp},
 		{"endWindow", uiEndWindow, uiEndWindow_jsonhelp},
 		{"text", uiText, uiText_jsonhelp},
+		{"thumbnail", uiThumbnail, uiThumbnail_jsonhelp},
 		{"button", uiButton, uiButton_jsonhelp},
 		{"checkbox", uiCheckbox, uiCheckbox_jsonhelp},
 		{"slider", uiSlider, uiSlider_jsonhelp},
