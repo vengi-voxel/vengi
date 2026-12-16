@@ -76,6 +76,43 @@ TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
 	EXPECT_EQ(PhysicsBodyType::Kinematic, graph.node(id).physicsBodyType());
 }
 
+TEST(SceneGraphSimulationTest, testPhysicsPropertyUpdates) {
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	node.setProperty(PropPhysicsMass, "2.5");
+	node.setProperty(PropPhysicsFriction, "0.5");
+	node.setProperty(PropPhysicsStepUp, "false");
+	node.setProperty(PropPhysicsCollisionMask, "5");
+	node.setProperty(PropPhysicsColliderShape, "sphere");
+	node.setProperty("collision", "false");
+	SceneGraphNode copy(SceneGraphNodeType::Model);
+	copy.setProperties(node.properties());
+	SceneGraphNode moved(core::move(copy));
+	EXPECT_EQ(PhysicsBodyType::Kinematic, moved.physicsBodyType());
+	EXPECT_FLOAT_EQ(2.5f, moved.physicsMass());
+	EXPECT_FLOAT_EQ(0.5f, moved.physicsFriction());
+	EXPECT_FALSE(moved.physicsStepUp());
+	EXPECT_EQ(5, moved.physicsCollisionMask());
+	EXPECT_EQ(PhysicsColliderShape::Sphere, moved.physicsColliderShape());
+	EXPECT_FALSE(moved.collisionEnabled());
+
+	moved.setProperty(PropPhysicsMass, "-1");
+	moved.setProperty(PropPhysicsCollisionMask, "1.5");
+	moved.setProperty(PropPhysicsColliderShape, "invalid");
+	moved.removeProperty("collision");
+	EXPECT_FLOAT_EQ(KinematicBody::DefaultMass, moved.physicsMass());
+	EXPECT_EQ(UINT16_MAX, moved.physicsCollisionMask());
+	EXPECT_EQ(PhysicsColliderShape::Box, moved.physicsColliderShape());
+	EXPECT_TRUE(moved.collisionEnabled());
+	moved.setProperties({});
+	EXPECT_EQ(PhysicsBodyType::None, moved.physicsBodyType());
+	EXPECT_TRUE(moved.physicsStepUp());
+	EXPECT_FLOAT_EQ(1.0f - KinematicBody::DefaultFrictionDecay, moved.physicsFriction());
+	moved = core::move(node);
+	EXPECT_FLOAT_EQ(2.5f, moved.physicsMass());
+	EXPECT_FALSE(moved.collisionEnabled());
+}
+
 TEST(SceneGraphSimulationTest, testCustomColliderBounds) {
 	SceneGraph graph;
 	SceneGraphNode mover(SceneGraphNodeType::Model);
@@ -256,6 +293,43 @@ TEST(SceneGraphSimulationTest, testCollisionMasksRequireBothBodiesToOptIn) {
 		ASSERT_TRUE(graph.physics().step(0, Step));
 		EXPECT_LT(graph.physics().body(moverId)->modelOrigin().x, 2.0f);
 	}
+}
+
+TEST(SceneGraphSimulationTest, testImpulsePreviewTracksMovingObstacle) {
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode ball(SceneGraphNodeType::Model);
+	ball.createVolume(voxel::Region(0, 0));
+	ball.volume()->setVoxel(0, 0, 0, solid);
+	ball.setPivot(math::Vec3f(0.5f));
+	ball.setTranslation(math::Vec3f(0.5f));
+	ball.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	ball.setProperty(PropPhysicsColliderShape, "sphere");
+	const int id = graph.emplace(core::move(ball));
+	SceneGraphNode wall(SceneGraphNodeType::Model);
+	wall.createVolume(voxel::Region(0, 0));
+	wall.volume()->setVoxel(0, 0, 0, solid);
+	wall.setTranslation(math::Vec3f(2.0f, 0.0f, 0.0f));
+	wall.setPhysicsBodyType(PhysicsBodyType::Static);
+	const int wallId = graph.emplace(core::move(wall));
+	graph.updateTransforms();
+	ScenePhysics &physics = graph.physics();
+	physics.setEnabled(true);
+	physics.syncBodies(0);
+	ASSERT_TRUE(physics.step(0, 1.0 / 60.0));
+
+	const auto preview = [&](float impulse) {
+		core::DynamicArray<math::Vec3f> path;
+		size_t work = 65536;
+		EXPECT_TRUE(physics.traceImpulse(id, 0, math::Vec3f(impulse, 0.0f, 0.0f), 1, path, work));
+		EXPECT_EQ(2u, path.size());
+		return path.empty() ? 0.0f : path.back().x;
+	};
+	EXPECT_LT(preview(120.0f), 2.0f);
+	graph.node(wallId).setTranslation(math::Vec3f(4.0f, 0.0f, 0.0f));
+	graph.updateTransforms();
+	EXPECT_GT(preview(120.0f), 2.0f);
+	EXPECT_LT(preview(60.0f), 2.0f);
 }
 
 TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {

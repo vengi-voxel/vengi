@@ -18,6 +18,20 @@ namespace scenegraph {
 
 class PhysicsTest : public app::AbstractTest {};
 
+TEST_F(PhysicsTest, testVoxelOverlapWithNegativeVolumeOrigin) {
+	for (int width : {4, voxel::RawVolume::chunkedStorageThreshold()}) {
+		voxel::RawVolume volume(voxel::Region(-3, -2, -1, width - 4, 1, 2));
+		CollisionNodes nodes;
+		nodes.emplace_back(&volume, math::Mat4f::identity());
+		KinematicBody body;
+		body.position = math::Vec3f(-1.5f, -1.0f, 0.5f);
+		EXPECT_FALSE(Physics().overlaps(nodes, body));
+		volume.setVoxel(-2, -1, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		EXPECT_TRUE(Physics().overlaps(nodes, body));
+		EXPECT_EQ(width >= voxel::RawVolume::chunkedStorageThreshold(), volume.isSparse());
+	}
+}
+
 TEST_F(PhysicsTest, testGroundRebound) {
 	voxel::RawVolume floor(voxel::Region(0, 0, 0, 0, 0, 0));
 	floor.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));

@@ -202,6 +202,15 @@ TEST(MathTest, testLogBase) {
 	EXPECT_EQ(3, math::logBase(10, 1000));
 }
 
+TEST(MathTest, testHasOrthogonalAxes) {
+	math::Mat3f axes(math::eulerAngleY(0.5f));
+	axes[0] *= 2.0f;
+	axes[2] *= 0.5f;
+	EXPECT_TRUE(math::hasOrthogonalAxes(axes));
+	axes[2] += axes[0] * 0.1f;
+	EXPECT_FALSE(math::hasOrthogonalAxes(axes));
+}
+
 TEST(MathTest, testQuatfConstructors) {
 	const math::Quatf expected = math::angleAxis(math::halfPi, math::Vec3f(0.0f, 1.0f, 0.0f));
 	const math::Quatf fromEuler(math::Vec3f(0.0f, math::halfPi, 0.0f));

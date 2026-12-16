@@ -45,17 +45,6 @@ math::Vec3f groundContactArm(const KinematicBody &body) {
 	return axes * (-body.halfExtents * weights);
 }
 
-bool orthogonal(const math::Mat3f &axes) {
-	for (int i = 0; i < 3; ++i) {
-		const math::Vec3f &a = axes[i];
-		const math::Vec3f &b = axes[(i + 1) % 3];
-		if (math::abs(math::dot(a, b)) > math::epsilonf * math::sqrt(math::length2(a) * math::length2(b))) {
-			return false;
-		}
-	}
-	return true;
-}
-
 // Closest-point offsets in world space, including sheared voxel transforms.
 math::Vec3f boxOffset(const math::Vec3f &point, const math::Mat3f &axes, bool orthogonalAxes) {
 	const math::Vec3f clamped = math::clamp(point, math::Vec3f(0.0f), math::Vec3f(1.0f));
@@ -454,7 +443,10 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 			return true;
 		}
 	}
+	const math::Vec3f boundsCenter = (lower + upper) * 0.5f;
 	const math::Vec3f half = (upper - lower) * 0.5f;
+	const math::Vec3f bodyAxis = body.capsuleAxis();
+	const float radius = body.roundedRadius() + epsilon;
 	for (const CollisionNode &node : nodes) {
 		if (!consumeWork()) {
 			return true;
@@ -464,7 +456,7 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		}
 		const voxel::Region &region = node.volume->region();
 		// Transform the entire body AABB, including scale and rotation of the voxel model.
-		const math::Vec3f center = node.calcModelSpace((lower + upper) * 0.5f);
+		const math::Vec3f center = node.calcModelSpace(boundsCenter);
 		const math::Vec3f modelHalf = node.absoluteLinear * half;
 		const math::Vec3f lowerCell = math::floor(center - modelHalf);
 		const math::Vec3f upperCell = math::floor(center + modelHalf);
@@ -478,52 +470,39 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		if (math::any(math::greaterThan(mins, maxs))) {
 			continue;
 		}
-		const math::Mat3f inverseAxes(node.worldToModel);
-		const math::Mat3f axes = body.rounded() ? math::inverse(inverseAxes) : math::Mat3f(1.0f);
-		const bool orthogonalAxes = !body.rounded() || orthogonal(axes);
-		const math::Vec3f bodyAxis = body.capsuleAxis();
-		const math::Vec3f modelAxis = inverseAxes * bodyAxis;
+		const math::Vec3f modelAxis = math::Mat3f(node.worldToModel) * bodyAxis;
 		const math::Vec3f modelCenter = body.rounded() ? node.calcModelSpace(bodyCenter) : center;
-		const float radius = body.roundedRadius() + epsilon;
-
-		// Create a sampler for the volume of the collision node.
-		voxel::RawVolume::Sampler sampler(node.volume);
-		sampler.setPosition(mins);
-		// Iterate over all voxels in the AABB and check for collision.
+		const voxel::Voxel *data = node.volume->linearVoxels();
 		for (int z = mins.z; z <= maxs.z; z++) {
-			voxel::RawVolume::Sampler sampler2 = sampler;
 			for (int y = mins.y; y <= maxs.y; y++) {
-				voxel::RawVolume::Sampler sampler3 = sampler2;
+				const voxel::Voxel *row = data ? data + region.index(mins.x, y, z) : nullptr;
 				for (int x = mins.x; x <= maxs.x; x++) {
 					if (!consumeWork()) {
 						return true;
 					}
-					if (voxel::isBlocked(sampler3.voxel().getMaterial())) {
-						if (body.rounded()) {
-							const ClosestContact contact = closestSegmentBox(bodyCenter, bodyAxis,
-																			  modelCenter - math::Vec3f(x, y, z),
-																			  modelAxis, axes, orthogonalAxes);
-							const math::Vec3f normal = contact.first - contact.second;
-							if (math::length2(normal) > radius * radius) {
-								sampler3.movePositiveX();
-								continue;
-							}
-							if (hit) {
-								hit->normal = normal;
-								hit->point = contact.second;
-							}
+					const voxel::Voxel &cell = row ? row[x - mins.x] : node.volume->voxel(x, y, z);
+					if (!voxel::isBlocked(cell.getMaterial())) {
+						continue;
+					}
+					if (body.rounded()) {
+						const ClosestContact contact = closestSegmentBox(bodyCenter, bodyAxis,
+							modelCenter - math::Vec3f(x, y, z), modelAxis, node.voxelAxes, node.orthogonalAxes);
+						const math::Vec3f normal = contact.first - contact.second;
+						if (math::length2(normal) > radius * radius) {
+							continue;
 						}
 						if (hit) {
-							hit->voxelCollider = &node;
-							hit->voxel = math::Vec3i(x, y, z);
+							hit->normal = normal;
+							hit->point = contact.second;
 						}
-						return true;
 					}
-					sampler3.movePositiveX();
+					if (hit) {
+						hit->voxelCollider = &node;
+						hit->voxel = math::Vec3i(x, y, z);
+					}
+					return true;
 				}
-				sampler2.movePositiveY();
 			}
-			sampler.movePositiveZ();
 		}
 	}
 	return false;

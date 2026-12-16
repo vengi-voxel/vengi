@@ -32,28 +32,35 @@ void SceneRuntime::resetScript() {
 }
 
 bool SceneRuntime::scriptEnabled(const SceneGraph &graph) const {
-	if (!_approvedScript || _graph != &graph || _scriptRevision != graph.scriptRevision()) {
+	if (!_approvedScript || _graph != &graph || _scriptRevision != graph.scriptRevision() || !graph.hasNode(0)) {
 		return false;
 	}
-	const SceneGraphNodeData *script = graph.scriptNode();
-	if (!script || script->blobData() != _approvedScript) {
-		return false;
-	}
+	bool foundScript = false;
 	size_t i = 0;
 	for (const core::UUID &uuid : graph.root().children()) {
-		const SceneGraphNodeData *module = toDataNode(graph.findNodeByUUID(uuid));
-		if (!module || !module->isSceneScriptModule()) {
+		const SceneGraphNodeData *data = toDataNode(graph.findNodeByUUID(uuid));
+		if (!data) {
+			continue;
+		}
+		if (data->isSceneScript()) {
+			if (foundScript || data->blobData() != _approvedScript) {
+				return false;
+			}
+			foundScript = true;
+			continue;
+		}
+		if (!data->isSceneScriptModule()) {
 			continue;
 		}
 		if (i == _approvedModules.size()) {
 			return false;
 		}
 		const ApprovedModule &approved = _approvedModules[i++];
-		if (approved.uuid != uuid || approved.name != module->name() || approved.source != module->blobData()) {
+		if (approved.uuid != uuid || approved.name != data->name() || approved.source != data->blobData()) {
 			return false;
 		}
 	}
-	return i == _approvedModules.size();
+	return foundScript && i == _approvedModules.size();
 }
 
 void SceneRuntime::setScriptEnabled(const SceneGraph &graph, bool enabled) {

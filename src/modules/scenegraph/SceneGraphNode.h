@@ -64,9 +64,6 @@ protected:
 	static constexpr uint16_t VolumeOwned = 1 << 0;
 	static constexpr uint16_t Visible = 1 << 1;
 	static constexpr uint16_t Locked = 1 << 2;
-	static constexpr uint16_t PhysicsStatic = 1 << 3;
-	static constexpr uint16_t PhysicsKinematic = 1 << 4;
-	static constexpr uint16_t PhysicsTrigger = 1 << 5;
 
 	// local or internal ids - if you need to identify a node e.g. across the network, or in the memento state, use the uuid instead
 	int _id = InvalidNodeId;
@@ -89,6 +86,22 @@ protected:
 	SceneGraphKeyFrames *_keyFrames = nullptr;
 	core::Buffer<core::UUID, 32> _children;
 	SceneGraphNodeProperties _properties;
+	// Keep the serialized properties authoritative and decode them only on writes.
+	struct PhysicsSettings {
+		PhysicsSettings();
+		float mass;
+		float friction;
+		float bounciness = 0.0f;
+		uint16_t group = 0;
+		uint16_t layers = 1;
+		uint16_t mask = UINT16_MAX;
+		PhysicsBodyType type = PhysicsBodyType::None;
+		PhysicsColliderShape shape = PhysicsColliderShape::Box;
+		bool stepUp = true;
+		bool collision = true;
+		bool hasBounds = false;
+		math::AABB<float> bounds{math::Vec3f(0.0f), math::Vec3f(0.0f)};
+	} _physics;
 	mutable core::Optional<palette::Palette> _palette;
 	mutable core::Optional<palette::NormalPalette> _normalPalette;
 	core::Optional<IKConstraint> _ikConstraint;
@@ -100,7 +113,7 @@ protected:
 	void setParent(const core::UUID &uuid);
 	void setId(int id);
 	void sortKeyFrames();
-	void updatePhysicsBodyFlags(const core::String &value);
+	void updatePhysicsProperty(const core::String &key, const core::String &value);
 
 public:
 	~SceneGraphNode();
@@ -255,19 +268,20 @@ public:
 	void setVisible(bool visible);
 	bool locked() const;
 	void setLocked(bool locked);
-	PhysicsBodyType physicsBodyType() const;
+	PhysicsBodyType physicsBodyType() const { return _physics.type; }
+	bool collisionEnabled() const { return _physics.collision; }
 	void setPhysicsBodyType(PhysicsBodyType type);
-	PhysicsColliderShape physicsColliderShape() const;
+	PhysicsColliderShape physicsColliderShape() const { return _physics.shape; }
 	/** Optional model-space bounds, before pivot and scale. */
 	bool physicsColliderBounds(math::AABB<float> &bounds) const;
 	static core::String encodeColliderBounds(const math::AABB<float> &bounds);
-	float physicsFriction() const;
-	float physicsMass() const;
-	float physicsBounciness() const;
-	bool physicsStepUp() const;
-	uint16_t physicsCollisionGroup() const;
-	uint16_t physicsCollisionLayers() const;
-	uint16_t physicsCollisionMask() const;
+	float physicsFriction() const { return _physics.friction; }
+	float physicsMass() const { return _physics.mass; }
+	float physicsBounciness() const { return _physics.bounciness; }
+	bool physicsStepUp() const { return _physics.stepUp; }
+	uint16_t physicsCollisionGroup() const { return _physics.group; }
+	uint16_t physicsCollisionLayers() const { return _physics.layers; }
+	uint16_t physicsCollisionMask() const { return _physics.mask; }
 	/**
 	 * @brief Per-node render opacity multiplier in 0..1.
 	 * Values below 1 fade the whole node (see-through) without changing voxels.
@@ -489,16 +503,6 @@ inline void SceneGraphNode::setLocked(bool locked) {
 		_flags &= ~Locked;
 	}
 
-}
-
-inline PhysicsBodyType SceneGraphNode::physicsBodyType() const {
-	if (_flags & PhysicsKinematic) {
-		return PhysicsBodyType::Kinematic;
-	}
-	if (_flags & PhysicsStatic) {
-		return PhysicsBodyType::Static;
-	}
-	return (_flags & PhysicsTrigger) ? PhysicsBodyType::Trigger : PhysicsBodyType::None;
 }
 
 inline float SceneGraphNode::opacity() const {

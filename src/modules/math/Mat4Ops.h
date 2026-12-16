@@ -82,6 +82,17 @@ inline constexpr Mat3f inverse(const Mat3f &m) {
 	return r;
 }
 
+inline bool hasOrthogonalAxes(const Mat3f &axes) {
+	for (int i = 0; i < 3; ++i) {
+		const Vec3f &a = axes[i];
+		const Vec3f &b = axes[(i + 1) % 3];
+		if (abs(dot(a, b)) > epsilonf * sqrt(length2(a) * length2(b))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 inline Mat4f eulerAngleX(float angleX) {
 	const float cx = cos(angleX);
 	const float sx = sin(angleX);

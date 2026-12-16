@@ -28,13 +28,18 @@ struct CollisionNode {
 	// the inverse matrix includes the pivot translation and is used to transform world positions into model space for the given volume
 	math::Mat4f worldToModel = math::Mat4f::identity();
 	math::Mat3f absoluteLinear{1.0f};
+	// Rounded contacts need the voxel axes in world space for every probe.
+	math::Mat3f voxelAxes{1.0f};
+	bool orthogonalAxes = true;
 
 	/**
 	 * @brief Transforms a world position into model space.
 	 * @param[in] worldPos The world position to transform.
 	 * @return The transformed position in model space - this can be used to e.g. trace inside a volume.
 	 */
-	math::Vec3f calcModelSpace(const math::Vec3f &worldPos) const;
+	math::Vec3f calcModelSpace(const math::Vec3f &worldPos) const {
+		return math::Vec3f(worldToModel * math::Vec4f(worldPos, 1.0f));
+	}
 	bool containsPoint(const math::Vec3f &point) const;
 };
 

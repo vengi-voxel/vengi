@@ -550,7 +550,7 @@ math::Mat4f SceneGraph::worldMatrix(const scenegraph::SceneGraphNode &node, scen
 
 const voxel::RawVolume *SceneGraph::solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const {
 	if (!node.isAnyModelNode() || !visibleForFrame(node, frame) || node.opacity() <= 0.0f ||
-		node.property("collision") == "false") {
+		!node.collisionEnabled()) {
 		return nullptr;
 	}
 	const voxel::RawVolume *volume = resolveVolume(node);

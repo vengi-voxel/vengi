@@ -51,7 +51,7 @@ struct StaticCollider {
 const voxel::RawVolume *staticVolume(const SceneGraph &graph, const SceneGraphNode &node, FrameIndex frame,
 									 math::Mat4f &modelToWorld) {
 	const bool trigger = node.physicsBodyType() == PhysicsBodyType::Trigger;
-	if (node.property("collision") == "false" ||
+	if (!node.collisionEnabled() ||
 		(!trigger && (!graph.visibleForFrame(node, frame) || node.opacity() <= 0.0f))) {
 		return nullptr;
 	}
@@ -391,8 +391,9 @@ void ScenePhysics::reset() {
 void ScenePhysics::syncBodies(FrameIndex frame) {
 	core::DynamicArray<int> removed;
 	for (const auto *entry : _simulationBodies) {
-		if (!_graph.hasNode(entry->key) || _graph.node(entry->key).physicsBodyType() != PhysicsBodyType::Kinematic ||
-			!_graph.node(entry->key).isAnyModelNode()) {
+		const auto node = _graph.nodes().find(entry->key);
+		if (node == _graph.nodes().end() || node->value.physicsBodyType() != PhysicsBodyType::Kinematic ||
+			!node->value.isAnyModelNode()) {
 			removed.push_back(entry->key);
 		}
 	}
@@ -409,10 +410,10 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 		if (node.physicsBodyType() != PhysicsBodyType::Kinematic || !node.isAnyModelNode()) {
 			continue;
 		}
-		KinematicBody body;
-		const bool custom = node.physicsColliderBounds(body.customBounds);
+		math::AABB<float> customBounds(math::Vec3f(0.0f), math::Vec3f(0.0f));
+		const bool custom = node.physicsColliderBounds(customBounds);
 		auto active = _simulationBodies.find(node.id());
-		if (active != _simulationBodies.end() && active->value.customBounds == body.customBounds) {
+		if (active != _simulationBodies.end() && active->value.customBounds == customBounds) {
 			continue;
 		}
 		const voxel::RawVolume *volume = _graph.resolveVolume(node);
@@ -428,7 +429,9 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 			}
 			modelBounds.put(volume, solidRegion);
 		}
-		const math::AABB<float> bounds = custom ? body.customBounds : toAABB(solidRegion);
+		KinematicBody body;
+		body.customBounds = customBounds;
+		const math::AABB<float> bounds = custom ? customBounds : toAABB(solidRegion);
 		if (!fitBody(node, _graph.transformForFrame(node, frame), region, bounds, body)) {
 			continue;
 		}
@@ -502,16 +505,17 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 		if (!volume || (owner && owner->id() == nodeId)) {
 			continue;
 		}
+		const auto cached = _staticPhysicsTransforms.find(model.id());
+		const bool unchanged = cached != _staticPhysicsTransforms.end() && cached->value.modelToWorld == modelToWorld;
 		math::Mat4f worldToModel;
-		if (!inverseCollisionTransform(modelToWorld, worldToModel)) {
+		if (unchanged) {
+			worldToModel = cached->value.worldToModel;
+		} else if (!inverseCollisionTransform(modelToWorld, worldToModel)) {
 			continue;
 		}
 		CollisionNode collider(volume, worldToModel);
 		collider.physicsNodeId = model.id();
-		const auto cached = _staticPhysicsTransforms.find(model.id());
-		if (cached != _staticPhysicsTransforms.end() && cached->value.modelToWorld == modelToWorld) {
-			collider.physicsRevision = cached->value.revision;
-		}
+		collider.physicsRevision = unchanged ? cached->value.revision : 0;
 		statics.push_back({collider, worldBounds(toAABB(volume->region()), modelToWorld), InvalidNodeId, otherFilter});
 	}
 	core::DynamicArray<KinematicBody> bodies;
@@ -616,21 +620,25 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 	}
 
 	struct PendingBody {
-		int id;
+		const SceneGraphNode *node;
 		KinematicBody body;
 		float radius;
 		CollisionFilter filter;
+		PendingBody *nextInCell = nullptr;
+		bool solid = false;
 	};
-	using Cell = core::DynamicArray<size_t, 4>;
+	struct Cell {
+		PendingBody *first;
+		PendingBody *last;
+	};
 	core::DynamicArray<PendingBody> next;
-	core::DynamicMap<uint64_t, Cell, 1021> cells;
-	float largestRadius = 0.0f;
+	next.reserve(_simulationBodies.size());
+	bool awake = false;
 	for (const auto *entry : _simulationBodies) {
 		const SceneGraphNode &model = _graph.node(entry->key);
-		const size_t index = next.size();
 		const float radius = math::length(entry->value.halfExtents);
 		const CollisionFilter filter(model);
-		next.push_back({entry->key, entry->value, radius, filter});
+		next.push_back({&model, entry->value, radius, filter});
 		KinematicBody &body = next.back().body;
 		body.exchangedImpulse = false;
 		updateBodySettings(body, model);
@@ -649,15 +657,30 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 			}
 		}
 
-		if (_graph.solidQueryVolume(model, frame)) {
-			largestRadius = core_max(largestRadius, radius);
-			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));
-			auto cell = cells.find(key);
-			if (cell == cells.end()) {
-				cells.emplace(key, Cell());
-				cell = cells.find(key);
+		awake |= !body.sleeping;
+	}
+
+	// Sleeping bodies are still candidates for moving bodies and triggers.
+	core::DynamicMap<uint64_t, Cell, 1021> cells;
+	float largestRadius = 0.0f;
+	const bool buildGrid = awake && next.size() > 1;
+	if (buildGrid || !triggers.empty()) {
+		for (PendingBody &pending : next) {
+			pending.solid = _graph.solidQueryVolume(*pending.node, frame) != nullptr;
+			if (!buildGrid || !pending.solid) {
+				continue;
 			}
-			cell->value.push_back(index);
+			const KinematicBody &body = pending.body;
+			largestRadius = core_max(largestRadius, pending.radius);
+			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));
+			// Link in solver order without allocating a separate array for every cell.
+			const auto cell = cells.find(key);
+			if (cell == cells.end()) {
+				cells.emplace(key, Cell{&pending, &pending});
+			} else {
+				cell->value.last->nextInCell = &pending;
+				cell->value.last = &pending;
+			}
 		}
 	}
 
@@ -668,9 +691,9 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 	for (PendingBody &pending : next) {
 		KinematicBody &body = pending.body;
 		MotionProbe observe;
-		if (!triggers.empty() && _graph.solidQueryVolume(_graph.node(pending.id), frame)) {
+		if (!triggers.empty() && pending.solid) {
 			observe = MotionProbe([&](const math::Vec3f &from, const KinematicBody &current) {
-				return triggerStep.observe(triggers, pending.id, pending.filter, from, current);
+				return triggerStep.observe(triggers, pending.node->id(), pending.filter, from, current);
 			});
 			if (!observe(body.position, body)) {
 				return false;
@@ -693,7 +716,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		}
 		remainingWork -= visits;
 		for (const StaticCollider &collider : staticColliders) {
-			if (collider.ownerId != pending.id && pending.filter.canCollide(collider.filter) &&
+			if (collider.ownerId != pending.node->id() && pending.filter.canCollide(collider.filter) &&
 				overlapsHorizontally(collider.bounds, mins, maxs)) {
 				nearbyStatic.push_back(collider.collision);
 			}
@@ -705,15 +728,14 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		const int minZ = cellCoordinate(mins.z - padding);
 		const int maxZ = cellCoordinate(maxs.z + padding);
 		const auto appendCandidates = [&](const Cell &cell) {
-			if (remainingWork < cell.size()) {
-				return false;
-			}
-			remainingWork -= cell.size();
-			for (size_t idx : cell) {
-				PendingBody &other = next[idx];
-				if (&pending != &other && pending.filter.canCollide(other.filter) &&
-					overlapsHorizontally(other.body.bounds(), mins, maxs)) {
-					nearbyBodies.push_back(&other.body);
+			for (PendingBody *other = cell.first; other; other = other->nextInCell) {
+				if (remainingWork == 0) {
+					return false;
+				}
+				--remainingWork;
+				if (&pending != other && pending.filter.canCollide(other->filter) &&
+					overlapsHorizontally(other->body.bounds(), mins, maxs)) {
+					nearbyBodies.push_back(&other->body);
 				}
 			}
 			return true;

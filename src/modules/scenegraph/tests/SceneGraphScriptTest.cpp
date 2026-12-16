@@ -1381,6 +1381,20 @@ TEST_F(SceneGraphScriptTest, testMoveSceneGraphPreservesScript) {
 	EXPECT_FALSE(runtime.tick(dst, 0.016));
 }
 
+TEST_F(SceneGraphScriptTest, testScriptApprovalRequiresUniqueScriptAfterRoleChange) {
+	scenegraph::SceneRuntime runtime;
+	SceneGraph graph;
+	const core::String source = "function tick() end";
+	ASSERT_TRUE(graph.setScript(source));
+	const int extra = addData(graph, "extra", io::format::lua()->mimeType(), source, "data");
+	ASSERT_NE(InvalidNodeId, extra);
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.scriptEnabled(graph));
+	graph.node(extra).setProperty(PropRole, "scene-script");
+	EXPECT_FALSE(runtime.scriptEnabled(graph));
+	EXPECT_FALSE(runtime.tick(graph, 0.016));
+}
+
 TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;

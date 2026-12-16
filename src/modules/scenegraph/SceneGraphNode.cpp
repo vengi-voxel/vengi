@@ -46,6 +46,7 @@ SceneGraphNode::SceneGraphNode(SceneGraphNode &&move) noexcept {
 	move._keyFrames = nullptr;
 	_keyFramesMap = core::move(move._keyFramesMap);
 	_properties = core::move(move._properties);
+	_physics = move._physics;
 	_children = core::move(move._children);
 	_type = move._type;
 	move._type = SceneGraphNodeType::Max;
@@ -86,6 +87,7 @@ SceneGraphNode &SceneGraphNode::operator=(SceneGraphNode &&move) noexcept {
 	move._keyFrames = nullptr;
 	_keyFramesMap = core::move(move._keyFramesMap);
 	_properties = core::move(move._properties);
+	_physics = move._physics;
 	_children = core::move(move._children);
 	_type = move._type;
 	_flags = move._flags;
@@ -598,41 +600,25 @@ const SceneGraphNodeProperties &SceneGraphNode::properties() const {
 	return _properties;
 }
 
+SceneGraphNode::PhysicsSettings::PhysicsSettings()
+	: mass(KinematicBody::DefaultMass), friction(1.0f - KinematicBody::DefaultFrictionDecay) {
+}
+
 void SceneGraphNode::setProperties(const SceneGraphNodeProperties &properties) {
 	_properties = properties;
-	updatePhysicsBodyFlags(property(PropPhysicsBodyType));
+	_physics = PhysicsSettings();
+	for (const auto *entry : _properties) {
+		updatePhysicsProperty(entry->key, entry->value);
+	}
 }
 
 bool SceneGraphNode::removeProperty(const core::String &key) {
-	if (key == PropPhysicsBodyType) {
-		_flags &= ~(PhysicsStatic | PhysicsKinematic | PhysicsTrigger);
-	}
+	updatePhysicsProperty(key, core::String::Empty);
 	return _properties.remove(key);
-}
-
-void SceneGraphNode::updatePhysicsBodyFlags(const core::String &value) {
-	_flags &= ~(PhysicsStatic | PhysicsKinematic | PhysicsTrigger);
-	if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Static]) {
-		_flags |= PhysicsStatic;
-	} else if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Kinematic]) {
-		_flags |= PhysicsKinematic;
-	} else if (value == PhysicsBodyTypeNames[(int)PhysicsBodyType::Trigger]) {
-		_flags |= PhysicsTrigger;
-	}
 }
 
 void SceneGraphNode::setPhysicsBodyType(PhysicsBodyType type) {
 	setProperty(PropPhysicsBodyType, PhysicsBodyTypeNames[(int)type]);
-}
-
-PhysicsColliderShape SceneGraphNode::physicsColliderShape() const {
-	const core::String value = property(PropPhysicsColliderShape);
-	for (int i = 0; PhysicsColliderShapeNames[i]; ++i) {
-		if (value == PhysicsColliderShapeNames[i]) {
-			return (PhysicsColliderShape)i;
-		}
-	}
-	return PhysicsColliderShape::Box;
 }
 
 core::String SceneGraphNode::encodeColliderBounds(const math::AABB<float> &bounds) {
@@ -646,7 +632,14 @@ core::String SceneGraphNode::encodeColliderBounds(const math::AABB<float> &bound
 }
 
 bool SceneGraphNode::physicsColliderBounds(math::AABB<float> &bounds) const {
-	const core::String value = property(PropPhysicsColliderBounds);
+	if (!_physics.hasBounds) {
+		return false;
+	}
+	bounds = _physics.bounds;
+	return true;
+}
+
+static bool parseColliderBounds(const core::String &value, math::AABB<float> &bounds) {
 	if (value.empty() || value.size() > 128) {
 		return false;
 	}
@@ -670,33 +663,17 @@ bool SceneGraphNode::physicsColliderBounds(math::AABB<float> &bounds) const {
 	return true;
 }
 
-static float physicsProperty(const SceneGraphNode &node, const char *key, double min, double max, float fallback) {
+static float physicsProperty(const core::String &text, double min, double max, float fallback) {
 	double value;
-	if (core::string::parseDouble(node.property(key), value) && value >= min && value <= max) {
+	if (core::string::parseDouble(text, value) && value >= min && value <= max) {
 		return (float)value;
 	}
 	return fallback;
 }
 
-float SceneGraphNode::physicsFriction() const {
-	return physicsProperty(*this, PropPhysicsFriction, 0.0, 1.0, 1.0f - KinematicBody::DefaultFrictionDecay);
-}
-
-float SceneGraphNode::physicsMass() const {
-	return physicsProperty(*this, PropPhysicsMass, KinematicBody::MinMass, KinematicBody::MaxMass, KinematicBody::DefaultMass);
-}
-
-float SceneGraphNode::physicsBounciness() const {
-	return physicsProperty(*this, PropPhysicsBounciness, 0.0, 1.0, 0.0f);
-}
-
-bool SceneGraphNode::physicsStepUp() const {
-	return property(PropPhysicsStepUp) != "false";
-}
-
-static uint16_t physicsBits(const SceneGraphNode &node, const char *key, uint16_t fallback) {
+static uint16_t physicsBits(const core::String &text, uint16_t fallback) {
 	double value;
-	if (core::string::parseDouble(node.property(key), value) && value >= 0.0 && value <= UINT16_MAX) {
+	if (core::string::parseDouble(text, value) && value >= 0.0 && value <= UINT16_MAX) {
 		const uint16_t bits = (uint16_t)value;
 		if (bits == value) {
 			return bits;
@@ -705,16 +682,45 @@ static uint16_t physicsBits(const SceneGraphNode &node, const char *key, uint16_
 	return fallback;
 }
 
-uint16_t SceneGraphNode::physicsCollisionGroup() const {
-	return physicsBits(*this, PropPhysicsCollisionGroup, 0);
+static int physicsEnum(const core::String &value, const char *const *names) {
+	for (int i = 0; names[i]; ++i) {
+		if (value == names[i]) {
+			return i;
+		}
+	}
+	return 0;
 }
 
-uint16_t SceneGraphNode::physicsCollisionLayers() const {
-	return physicsBits(*this, PropPhysicsCollisionLayers, 1);
-}
-
-uint16_t SceneGraphNode::physicsCollisionMask() const {
-	return physicsBits(*this, PropPhysicsCollisionMask, UINT16_MAX);
+void SceneGraphNode::updatePhysicsProperty(const core::String &key, const core::String &value) {
+	if (key == "collision") {
+		_physics.collision = value != "false";
+		return;
+	}
+	if (!core::string::startsWith(key, "physics_")) {
+		return;
+	}
+	const PhysicsSettings defaults;
+	if (key == PropPhysicsBodyType) {
+		_physics.type = (PhysicsBodyType)physicsEnum(value, PhysicsBodyTypeNames);
+	} else if (key == PropPhysicsColliderShape) {
+		_physics.shape = (PhysicsColliderShape)physicsEnum(value, PhysicsColliderShapeNames);
+	} else if (key == PropPhysicsColliderBounds) {
+		_physics.hasBounds = parseColliderBounds(value, _physics.bounds);
+	} else if (key == PropPhysicsMass) {
+		_physics.mass = physicsProperty(value, KinematicBody::MinMass, KinematicBody::MaxMass, defaults.mass);
+	} else if (key == PropPhysicsFriction) {
+		_physics.friction = physicsProperty(value, 0.0, 1.0, defaults.friction);
+	} else if (key == PropPhysicsBounciness) {
+		_physics.bounciness = physicsProperty(value, 0.0, 1.0, defaults.bounciness);
+	} else if (key == PropPhysicsStepUp) {
+		_physics.stepUp = value != "false";
+	} else if (key == PropPhysicsCollisionGroup) {
+		_physics.group = physicsBits(value, defaults.group);
+	} else if (key == PropPhysicsCollisionLayers) {
+		_physics.layers = physicsBits(value, defaults.layers);
+	} else if (key == PropPhysicsCollisionMask) {
+		_physics.mask = physicsBits(value, defaults.mask);
+	}
 }
 
 core::String SceneGraphNode::property(const core::String &key) const {
@@ -763,9 +769,7 @@ bool SceneGraphNode::setProperty(const core::String &key, const core::String &va
 		}
 	}
 	_properties.put(key, value);
-	if (key == PropPhysicsBodyType) {
-		updatePhysicsBodyFlags(value);
-	}
+	updatePhysicsProperty(key, value);
 	return true;
 }
 
