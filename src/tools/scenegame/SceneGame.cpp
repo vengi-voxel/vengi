@@ -9,6 +9,8 @@
 #include "core/TimeProvider.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
+#include "network/MessageTransport.h"
+#include "network/Network.h"
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeData.h"
@@ -46,6 +48,48 @@ private:
 	particle::ParticleRenderer _particleRenderer;
 	bool _cameraReady = false;
 	bool _rendererReady = false;
+
+	bool configureNetwork() {
+		const bool host = hasArg("--host");
+		const bool connect = hasArg("--connect");
+		if (!host && !connect) {
+			return true;
+		}
+		if (host && connect) {
+			Log::error("Choose either --host or --connect");
+			return false;
+		}
+		if (!network::isNetworkSupported()) {
+			Log::error("Native TCP networking is unavailable on this platform");
+			return false;
+		}
+		core::String address = getArgVal("--bind", "127.0.0.1");
+		core::String port = getArgVal("--host");
+		if (connect) {
+			const core::String endpoint = getArgVal("--connect");
+			const size_t separator = endpoint.rfind(':');
+			if (separator == core::String::npos || separator == 0) {
+				Log::error("Expected --connect address:port");
+				return false;
+			}
+			address = endpoint.substr(0, separator);
+			port = endpoint.substr(separator + 1);
+		}
+		const int portValue = port.size() <= 5 && core::string::isInteger(port) ? port.toInt() : 0;
+		if (portValue < 1 || portValue > UINT16_MAX) {
+			Log::error("Expected a TCP port in [1, 65535]");
+			return false;
+		}
+		const uint16_t portNumber = (uint16_t)portValue;
+		const core::SharedPtr<network::MessageTransport> channel = core::make_shared<network::MessageTransport>();
+		const bool started = host ? channel->host(portNumber, address) : channel->connect(address, portNumber);
+		if (!started) {
+			Log::error("Could not start scene networking: %s", channel->error().c_str());
+			return false;
+		}
+		_runtime.setChannel(channel);
+		return true;
+	}
 
 	void updateCamera(const math::Vec2i &size) {
 		const scenegraph::SceneGraph::iterator cameraNode = _scene.begin(scenegraph::SceneGraphNodeType::Camera);
@@ -209,6 +253,9 @@ public:
 		registerArg("--scene")
 			.setDescription("VENGI scene to run, including its embedded Lua script")
 			.addFlag(ARGUMENT_FLAG_FILE);
+		registerArg("--host").setDescription("Host the scene over TCP on the given port");
+		registerArg("--bind").setDescription("IPv4 address for --host").setDefaultValue("127.0.0.1");
+		registerArg("--connect").setDescription("Connect this scene to address:port over TCP");
 		voxelformat::FormatConfig::init();
 		_renderer.construct();
 		_mesh->construct();
@@ -234,6 +281,9 @@ public:
 		voxelformat::LoadContext loadContext;
 		if (!voxelformat::loadFormat(file, io::openFilesystemArchive(filesystem()), _scene, loadContext)) {
 			Log::error("Could not load scene '%s'", path.c_str());
+			return app::AppState::InitFailure;
+		}
+		if (!configureNetwork()) {
 			return app::AppState::InitFailure;
 		}
 		if (!_mesh->init()) {
@@ -307,6 +357,7 @@ public:
 	}
 
 	app::AppState onCleanup() override {
+		_runtime.setChannel({});
 		_runtime.reset();
 		_particles.stop();
 		_particleRenderer.shutdown();
