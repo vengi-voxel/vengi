@@ -20,7 +20,7 @@ EMSDK_DIR      ?= $(BUILDDIR)/emsdk
 EMSDK_UPSTREAM ?= $(EMSDK_DIR)/upstream/emscripten/
 EMCMAKE        ?= $(EMSDK_UPSTREAM)/emcmake
 EMRUN          ?= $(EMSDK_UPSTREAM)/emrun
-ifeq ($(BUILDTYPE),Release)
+ifneq ($(filter Release RelWithDebInfo,$(BUILDTYPE)),)
 SANITIZERS     ?= OFF
 else
 SANITIZERS     ?= ON
