@@ -255,6 +255,7 @@ public:
 	void setLocked(bool locked);
 	PhysicsBodyType physicsBodyType() const;
 	void setPhysicsBodyType(PhysicsBodyType type);
+	PhysicsColliderShape physicsColliderShape() const;
 	float physicsFriction() const;
 	float physicsMass() const;
 	float physicsBounciness() const;

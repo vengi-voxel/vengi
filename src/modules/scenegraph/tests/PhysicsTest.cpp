@@ -10,6 +10,8 @@
 #include "scenegraph/SceneUtil.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include "math/QuatOps.h"
+#include "math/Scalar.h"
 #include "math/Vec3f.h"
 
 namespace scenegraph {
@@ -201,6 +203,50 @@ TEST_F(PhysicsTest, testGroundedBodyDoesNotStepOntoAnotherBody) {
 	EXPECT_TRUE(body.isGrounded());
 	EXPECT_LT(body.position.y, 1.01f);
 	EXPECT_GT(other.velocity.x, 0.0f);
+}
+
+TEST_F(PhysicsTest, testRoundedCollidersRejectBoxCornerContacts) {
+	struct CollisionProbe : Physics {
+		using Physics::Physics;
+		using Physics::checkCollision;
+	};
+	voxel::RawVolume voxel(voxel::Region(0, 0));
+	voxel.setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	CollisionNodes nodes;
+	nodes.emplace_back(&voxel, math::Mat4f::identity());
+	const CollisionProbe probe;
+
+	KinematicBody body;
+	body.halfExtents = math::Vec3f(0.5f);
+	body.setRotation(math::Quatf::identity());
+	EXPECT_TRUE(probe.checkCollision(nodes, {1.4f, 0.0f, 1.4f}, body));
+	body.shape = PhysicsColliderShape::Sphere;
+	body.setRotation(math::Quatf::identity());
+	EXPECT_FALSE(probe.checkCollision(nodes, {1.4f, 0.0f, 1.4f}, body));
+	EXPECT_TRUE(probe.checkCollision(nodes, {1.3f, 0.0f, 1.3f}, body));
+
+	body.shape = PhysicsColliderShape::Capsule;
+	body.halfExtents = {0.25f, 1.0f, 0.25f};
+	body.setRotation(math::Quatf::identity());
+	EXPECT_FALSE(probe.checkCollision(nodes, {1.2f, 0.5f, 1.2f}, body));
+	EXPECT_TRUE(probe.checkCollision(nodes, {1.1f, 0.5f, 1.1f}, body));
+	EXPECT_FALSE(probe.checkCollision(nodes, {1.5f, 0.5f, 0.5f}, body));
+	body.setRotation(math::angleAxis(math::radians(90.0f), math::Vec3f(0.0f, 0.0f, 1.0f)));
+	EXPECT_TRUE(probe.checkCollision(nodes, {1.5f, 0.5f, 0.5f}, body));
+
+	KinematicBody other;
+	other.shape = PhysicsColliderShape::Sphere;
+	other.halfExtents = math::Vec3f(0.5f);
+	other.setRotation(math::Quatf::identity());
+	other.position = {0.0f, 0.0f, 0.0f};
+	const core::DynamicArray<KinematicBody *> candidates{&other};
+	const CollisionProbe bodyProbe(1024, &candidates);
+	CollisionNodes noVoxels;
+	body.shape = PhysicsColliderShape::Sphere;
+	body.halfExtents = math::Vec3f(0.5f);
+	body.setRotation(math::Quatf::identity());
+	EXPECT_FALSE(bodyProbe.checkCollision(noVoxels, {0.8f, 0.0f, 0.8f}, body));
+	EXPECT_TRUE(bodyProbe.checkCollision(noVoxels, {0.6f, 0.0f, 0.6f}, body));
 }
 
 TEST_F(PhysicsTest, testGravityAndGroundCollision) {

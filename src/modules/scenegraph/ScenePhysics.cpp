@@ -46,6 +46,49 @@ math::AABB<float> worldBounds(const voxel::Region &region, const math::Mat4f &ma
 	return {center - worldHalf, center + worldHalf};
 }
 
+bool fitBody(const SceneGraphNode &node, const FrameTransform &transform, const voxel::Region &region,
+			 const voxel::Region &solidRegion, KinematicBody &body) {
+	body.shape = node.physicsColliderShape();
+	const math::Vec3f origin = transform.worldTranslation();
+	math::Vec3f scale, translation, skew;
+	math::Vec4f perspective;
+	math::Quatf orientation;
+	if (math::decompose(transform.worldMatrix(), scale, orientation, translation, skew, perspective) &&
+		math::all(math::isfinite(math::Vec4f(orientation.x, orientation.y, orientation.z, orientation.w))) &&
+		math::dot(orientation, orientation) > math::epsilonSqf) {
+		body.initialRotation = math::normalize(orientation);
+	}
+	// Fit the box in the body's frame, including a reference's pivot and world scale.
+	math::Mat4f modelToWorld = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
+	modelToWorld[3] -= math::Vec4f(origin, 0.0f);
+	const math::Mat4f worldToBody = math::mat4_cast(math::conjugate(body.initialRotation));
+	const math::AABB<float> local = worldBounds(solidRegion, worldToBody * modelToWorld);
+	const math::Vec3f half = local.getWidth() * 0.5f;
+	if (!math::all(math::isfinite(half)) || !math::all(math::lessThanEqual(half, math::Vec3f(MaxStartCoordinate)))) {
+		return false;
+	}
+	body.halfExtents = math::max(half, math::Vec3f(math::epsilonf));
+	body.originToCenter = local.getCenter();
+	body.setRotation(body.initialRotation);
+	body.position = origin + body.rotation * body.originToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
+	return math::all(math::lessThanEqual(math::abs(body.position), math::Vec3f(MaxStartCoordinate)));
+}
+
+void updateBodySettings(KinematicBody &body, const SceneGraphNode &node) {
+	const PhysicsColliderShape shape = node.physicsColliderShape();
+	if (body.shape != shape) {
+		const math::Vec3f center = body.center();
+		body.shape = shape;
+		body.setRotation(body.rotation);
+		body.position = center - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
+		body.wake();
+	}
+	body.mass = node.physicsMass();
+	body.frictionDecay = 1.0f - node.physicsFriction();
+	body.restitution = node.physicsBounciness();
+	body.stepUp = node.physicsStepUp();
+}
+
 bool overlapsHorizontally(const math::AABB<float> &bounds, const math::Vec3f &mins, const math::Vec3f &maxs) {
 	return bounds.getUpperX() >= mins.x && bounds.getLowerX() <= maxs.x &&
 		   bounds.getUpperZ() >= mins.z && bounds.getLowerZ() <= maxs.z;
@@ -75,7 +118,7 @@ void updateSleeping(KinematicBody &body, float seconds) {
 }
 
 bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::DynamicArray<KinematicBody *> &bodyColliders,
-			  double seconds, size_t &remainingWork) {
+			  double seconds, size_t &remainingWork, bool *impact = nullptr) {
 	if (colliders.empty() && bodyColliders.empty()) {
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y - Gravity * (float)seconds);
 		body.position += body.velocity * (float)seconds;
@@ -124,12 +167,20 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 				contacts.push_back(other);
 			}
 		}
+		const bool wasGrounded = impact && body.isGrounded();
 		const bool falling = body.velocity.y - Gravity * (float)dt < 0.0f;
 		physics.update(dt, colliders, body, Gravity);
+		const bool hit = impact && (body.collidedX || body.collidedZ || body.exchangedImpulse ||
+									(body.collidedY && (!wasGrounded || !falling)));
 		body.collidedY = falling && body.collidedY;
 		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y);
 		if (physics.exhausted() || physics.work() > remainingWork - filterWork) {
 			return false;
+		}
+		if (hit) {
+			*impact = true;
+			remainingWork -= filterWork + physics.work();
+			return true;
 		}
 	}
 	remainingWork -= filterWork + physics.work();
@@ -253,33 +304,131 @@ void ScenePhysics::syncBodies(FrameIndex frame) {
 			modelBounds.put(volume, solidRegion);
 		}
 		KinematicBody body;
-		const FrameTransform &transform = _graph.transformForFrame(node, frame);
-		const math::Vec3f origin = transform.worldTranslation();
-		math::Vec3f scale, translation, skew;
-		math::Vec4f perspective;
-		math::Quatf orientation;
-		if (math::decompose(transform.worldMatrix(), scale, orientation, translation, skew, perspective) &&
-			math::all(math::isfinite(math::Vec4f(orientation.x, orientation.y, orientation.z, orientation.w))) &&
-			math::dot(orientation, orientation) > math::epsilonSqf) {
-			body.initialRotation = math::normalize(orientation);
-		}
-		// Fit the box in the body's frame, including a reference's pivot and world scale.
-		math::Mat4f modelToWorld = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
-		modelToWorld[3] -= math::Vec4f(origin, 0.0f);
-		const math::Mat4f worldToBody = math::mat4_cast(math::conjugate(body.initialRotation));
-		const math::AABB<float> local = worldBounds(solidRegion, worldToBody * modelToWorld);
-		const math::Vec3f half = local.getWidth() * 0.5f;
-		if (!math::all(math::isfinite(half)) || !math::all(math::lessThanEqual(half, math::Vec3f(MaxStartCoordinate)))) {
-			continue;
-		}
-		body.halfExtents = math::max(half, math::Vec3f(math::epsilonf));
-		body.originToCenter = local.getCenter();
-		body.setRotation(body.initialRotation);
-		body.position = origin + body.rotation * body.originToCenter - math::Vec3f(0.0f, body.extents.y * 0.5f, 0.0f);
-		if (math::all(math::lessThanEqual(math::abs(body.position), math::Vec3f(MaxStartCoordinate)))) {
+		if (fitBody(node, _graph.transformForFrame(node, frame), region, solidRegion, body)) {
 			_simulationBodies.emplace(node.id(), core::move(body));
 		}
 	}
+}
+
+bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f &impulse, int steps,
+								core::DynamicArray<math::Vec3f> &points, size_t &remainingWork) const {
+	if (!_graph.hasNode(nodeId) || !math::all(math::lessThanEqual(math::abs(impulse), math::Vec3f(MaxBodySpeed)))) {
+		return false;
+	}
+	const SceneGraphNode &node = _graph.node(nodeId);
+	KinematicBody predicted;
+	if (const KinematicBody *active = body(nodeId)) {
+		predicted = *active;
+	} else {
+		const voxel::RawVolume *volume = _graph.solidQueryVolume(node, frame);
+		if (!volume || (size_t)volume->region().voxels() > remainingWork) {
+			return false;
+		}
+		const voxel::Region &region = volume->region();
+		voxel::Region solidRegion = region;
+		math::Vec3i mins, maxs;
+		remainingWork -= (size_t)region.voxels();
+		if (voxelutil::computeSolidBounds(volume, mins, maxs)) {
+			solidRegion = voxel::Region(mins, maxs);
+		}
+		if (!fitBody(node, _graph.transformForFrame(node, frame), region, solidRegion, predicted)) {
+			return false;
+		}
+		// Replicas have a sampled pose in place of a simulated support contact.
+		predicted.collidedY = true;
+	}
+	updateBodySettings(predicted, node);
+	predicted.exchangedImpulse = false;
+	predicted.applyImpulse(impulse);
+	const math::Vec3f speedLimit(MaxBodySpeed);
+	predicted.velocity = math::clamp(predicted.velocity, -speedLimit, speedLimit);
+	points.push_back(predicted.modelOrigin());
+
+	const uint16_t group = node.physicsCollisionGroup();
+	core::DynamicArray<StaticCollider> statics;
+	for (const auto *entry : _graph.nodes()) {
+		if (remainingWork == 0) {
+			return false;
+		}
+		--remainingWork;
+		const SceneGraphNode &model = entry->value;
+		if (model.id() == nodeId || model.physicsBodyType() != PhysicsBodyType::Static ||
+			!groupsCanCollide(group, model.physicsCollisionGroup())) {
+			continue;
+		}
+		const SceneGraphNode *owner = _graph.parentNode(model);
+		while (owner && owner->id() != nodeId && !body(owner->id())) {
+			owner = _graph.parentNode(*owner);
+		}
+		const voxel::RawVolume *volume = _graph.solidQueryVolume(model, frame);
+		if (!volume || (owner && owner->id() == nodeId)) {
+			continue;
+		}
+		const math::Mat4f modelToWorld = _graph.worldMatrix(model, frame);
+		math::Mat4f worldToModel;
+		if (!inverseCollisionTransform(modelToWorld, worldToModel)) {
+			continue;
+		}
+		CollisionNode collider(volume, worldToModel);
+		collider.physicsNodeId = model.id();
+		const auto cached = _staticPhysicsTransforms.find(model.id());
+		if (cached != _staticPhysicsTransforms.end() && cached->value.modelToWorld == modelToWorld) {
+			collider.physicsRevision = cached->value.revision;
+		}
+		statics.push_back({collider, worldBounds(volume->region(), modelToWorld), InvalidNodeId, 0});
+	}
+	core::DynamicArray<KinematicBody> bodies;
+	for (const auto *entry : _simulationBodies) {
+		if (remainingWork == 0) {
+			return false;
+		}
+		--remainingWork;
+		const SceneGraphNode &other = _graph.node(entry->key);
+		if (entry->key != nodeId && groupsCanCollide(group, other.physicsCollisionGroup()) &&
+			_graph.solidQueryVolume(other, frame)) {
+			bodies.push_back(entry->value);
+		}
+	}
+
+	constexpr double Step = 1.0 / 60.0;
+	constexpr int SampleInterval = 4;
+	const float radius = math::length(predicted.halfExtents);
+	const float smallestHalf = core_min(predicted.halfExtents.x, core_min(predicted.halfExtents.y, predicted.halfExtents.z));
+	const math::Vec3f reach(MaxBodySpeed * (float)Step + 2.0f * radius - smallestHalf + 4.0f * math::epsilonf);
+	CollisionNodes nearbyStatic;
+	core::DynamicArray<KinematicBody *> nearbyBodies;
+	for (int i = 1; i <= steps; ++i) {
+		const size_t visits = 1 + statics.size() + bodies.size();
+		if (remainingWork < visits) {
+			break;
+		}
+		remainingWork -= visits;
+		const math::Vec3f mins = predicted.position - reach;
+		const math::Vec3f maxs = predicted.position + reach;
+		nearbyStatic.clear();
+		nearbyBodies.clear();
+		for (const StaticCollider &collider : statics) {
+			if (overlapsHorizontally(collider.bounds, mins, maxs)) {
+				nearbyStatic.push_back(collider.collision);
+			}
+		}
+		for (KinematicBody &other : bodies) {
+			if (overlapsHorizontally(other.bounds(), mins, maxs)) {
+				nearbyBodies.push_back(&other);
+			}
+		}
+		bool impact = false;
+		if (!stepBody(predicted, nearbyStatic, nearbyBodies, Step, remainingWork, &impact)) {
+			break;
+		}
+		if (impact || i % SampleInterval == 0 || i == steps) {
+			points.push_back(predicted.modelOrigin());
+		}
+		if (impact) {
+			break;
+		}
+	}
+	return true;
 }
 
 bool ScenePhysics::step(FrameIndex frame, double dt) {
@@ -338,6 +487,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		next.push_back({entry->key, entry->value, radius, group});
 		KinematicBody &body = next.back().body;
 		body.exchangedImpulse = false;
+		updateBodySettings(body, model);
 		if (body.sleeping) {
 			const auto support = staticIndex.find(body.supportId);
 			if (support == staticIndex.end()) {
@@ -352,10 +502,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 				}
 			}
 		}
-		body.mass = model.physicsMass();
-		body.frictionDecay = 1.0f - model.physicsFriction();
-		body.restitution = model.physicsBounciness();
-		body.stepUp = model.physicsStepUp();
+
 		if (_graph.solidQueryVolume(model, frame)) {
 			largestRadius = core_max(largestRadius, radius);
 			const uint64_t key = cellKey(cellCoordinate(body.position.x), cellCoordinate(body.position.z));

@@ -668,6 +668,12 @@ void NodeInspectorPanel::physicsSettings(scenegraph::SceneGraphNode &node) {
 		ImGui::TooltipTextUnformatted(_("Bodies in the same nonzero group pass through each other. Zero allows all contacts."));
 	}
 	if (bodyType == (int)scenegraph::PhysicsBodyType::Kinematic) {
+		const char *shapes[] = {_("Box"), _("Sphere"), _("Capsule")};
+		int shape = (int)node.physicsColliderShape();
+		if (ImGui::Combo(_("Collider shape"), &shape, shapes, lengthof(shapes))) {
+			_sceneMgr->nodeSetProperty(node.uuid(), scenegraph::PropPhysicsColliderShape,
+									   scenegraph::PhysicsColliderShapeNames[shape]);
+		}
 		float mass = node.physicsMass();
 		if (ImGui::DragFloat(_("Mass"), &mass, 0.1f, scenegraph::KinematicBody::MinMass, scenegraph::KinematicBody::MaxMass,
 							 "%.2f", ImGuiSliderFlags_AlwaysClamp)) {

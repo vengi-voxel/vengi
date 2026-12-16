@@ -36,12 +36,14 @@
 | `parentId()` | Get the numeric ID of the parent node. |
 | `physicsBodyType(type)` | Get or set the body type on a model or model reference. Changes take effect at the next physics step. |
 | `physicsBounciness(value)` | Get or set the fraction of speed reflected along the blocked axis on impact. |
+| `physicsColliderShape(shape)` | Get or set the shape of the model's kinematic collider. |
 | `physicsCollisionGroup(group)` | Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide. |
 | `physicsContacts()` | Read the body's contacts from the last simulation step. |
 | `physicsFriction(value)` | Get or set how quickly the body slows down on the ground. |
 | `physicsMass(value)` | Get or set the body mass. |
 | `physicsState()` | Read the simulated body state in world space. |
 | `physicsStepUp(enabled)` | Get or set whether a grounded body can automatically step over low obstacles. |
+| `physicsTrajectory(x, y, z, steps)` | Predict a world-space impulse using this collider and the current obstacle poses. Stop at the first new impact. |
 | `pivot()` | Get the normalized pivot point of the node. |
 | `playSound()` | Request one-shot playback of an audio data node using its volume and pitch. |
 | `property(key)` | Read a node property. |
@@ -431,6 +433,22 @@ Get or set the fraction of speed reflected along the blocked axis on impact.
 | ---- | ----------- |
 | `number` | Current bounciness. |
 
+### physicsColliderShape
+
+Get or set the shape of the model's kinematic collider.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `shape` | `string` | box, sphere or capsule. A sphere uses half of the largest solid model dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Current collider shape. |
+
 ### physicsCollisionGroup
 
 Get or set which physics bodies this model ignores. Bodies with the same nonzero group do not collide.
@@ -523,6 +541,25 @@ Get or set whether a grounded body can automatically step over low obstacles.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | Current automatic stepping setting. |
+
+### physicsTrajectory
+
+Predict a world-space impulse using this collider and the current obstacle poses. Stop at the first new impact.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | World impulse along X, from -128 to 128. |
+| `y` | `number` | World impulse along Y, from -128 to 128. |
+| `z` | `number` | World impulse along Z, from -128 to 128. |
+| `steps` | `integer` | Number of 60 Hz simulation steps, from 1 to 180. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | World-space g_vec3 positions from the launch point to the impact or horizon, or nil if no collider can be sampled. |
 
 ### pivot
 

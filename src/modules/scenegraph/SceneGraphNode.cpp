@@ -623,6 +623,16 @@ void SceneGraphNode::setPhysicsBodyType(PhysicsBodyType type) {
 	setProperty(PropPhysicsBodyType, PhysicsBodyTypeNames[(int)type]);
 }
 
+PhysicsColliderShape SceneGraphNode::physicsColliderShape() const {
+	const core::String value = property(PropPhysicsColliderShape);
+	for (int i = 0; PhysicsColliderShapeNames[i]; ++i) {
+		if (value == PhysicsColliderShapeNames[i]) {
+			return (PhysicsColliderShape)i;
+		}
+	}
+	return PhysicsColliderShape::Box;
+}
+
 static float physicsProperty(const SceneGraphNode &node, const char *key, double min, double max, float fallback) {
 	double value;
 	if (core::string::parseDouble(node.property(key), value) && value >= min && value <= max) {

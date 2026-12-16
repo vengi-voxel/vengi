@@ -42,6 +42,8 @@ public:
 	const KinematicBody *body(int nodeId) const;
 	bool applyImpulse(int nodeId, const math::Vec3f &impulse);
 	bool resetBody(int nodeId, const math::Vec3f &worldOrigin);
+	bool traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f &impulse, int steps,
+					  core::DynamicArray<math::Vec3f> &points, size_t &remainingWork) const;
 };
 
 } // namespace scenegraph

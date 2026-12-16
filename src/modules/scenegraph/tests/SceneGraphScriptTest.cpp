@@ -412,6 +412,10 @@ TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransf
 			assert(body:physicsMass(2) == 2)
 			assert(body:physicsMass() == 2)
 			assert(body:physicsStepUp(true) and not body:physicsStepUp(false) and not body:physicsStepUp())
+			assert(body:physicsColliderShape() == "box")
+			assert(body:physicsColliderShape("sphere") == "sphere")
+			assert(body:physicsColliderShape("capsule") == "capsule")
+			assert(body:physicsColliderShape("box") == "box")
 			assert(body:physicsCollisionGroup(65535) == 65535)
 			assert(body:physicsCollisionGroup() == 65535)
 			body:applyImpulse(24, 0, 0)
@@ -540,6 +544,55 @@ TEST_F(SceneGraphScriptTest, testResetPhysicsBodyIsLocalToSimulation) {
 	EXPECT_EQ(spawn, graph.node(ballId).transform().localTranslation());
 	graph.physics().setEnabled(false);
 	EXPECT_EQ(spawn, graph.transformForFrame(graph.node(ballId), 0).worldTranslation());
+}
+
+TEST_F(SceneGraphScriptTest, testPhysicsTrajectoryAccountsForSphereRadius) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	SceneGraphNode course(SceneGraphNodeType::Model);
+	course.createVolume(voxel::Region(0, 0, 0, 32, 2, 1));
+	for (int x = 0; x <= 32; ++x) {
+		for (int z = 0; z <= 1; ++z) {
+			course.volume()->setVoxel(x, 0, z, solid);
+			if (x == 8) {
+				course.volume()->setVoxel(x, 1, z, solid);
+				course.volume()->setVoxel(x, 2, z, solid);
+			}
+		}
+	}
+	course.setPhysicsBodyType(PhysicsBodyType::Static);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(course)));
+	SceneGraphNode ball(SceneGraphNodeType::Model);
+	ball.setName("ball");
+	ball.createVolume(voxel::Region(0, 0));
+	ball.volume()->setVoxel(0, 0, 0, solid);
+	ball.setPivot(math::Vec3f(0.5f));
+	const math::Vec3f start(2.0f, 1.5f, 0.75f);
+	ball.setTranslation(start);
+	ball.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	ball.setProperty(PropPhysicsColliderShape, "sphere");
+	const int ballId = graph.emplace(core::move(ball));
+	ASSERT_NE(InvalidNodeId, ballId);
+	graph.updateTransforms();
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local ball = assert(g_scenegraph.getByName("ball"))
+			local before = ball:worldPosition()
+			local low = ball:physicsTrajectory(20, 6.5, 0, 60)
+			local high = ball:physicsTrajectory(20, 12, 0, 60)
+			assert(#low > 2 and low[#low].x > 7 and low[#low].x < 8)
+			assert(low[#low].y > 2.6)
+			assert(#high > #low and high[#high].x > 9)
+			assert(before == ball:worldPosition())
+			local _, _, _, vx, vy, vz = ball:physicsState()
+			assert(vx == 0 and vy == 0 and vz == 0)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.0)) << runtime.error().c_str();
+	EXPECT_EQ(start, graph.physics().body(ballId)->modelOrigin());
 }
 
 TEST_F(SceneGraphScriptTest, testInputWithoutPhysics) {

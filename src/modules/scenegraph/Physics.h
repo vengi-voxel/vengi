@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CollisionNode.h"
+#include "SceneGraphNodeProperties.h"
 #include "math/AABB.h"
 #include "math/Axis.h"
 #include "math/Quatf.h"
@@ -48,6 +49,7 @@ struct KinematicBody {
 	bool collidedZ = false;
 	bool exchangedImpulse = false;
 	bool stepUp = true;
+	PhysicsColliderShape shape = PhysicsColliderShape::Box;
 	float frictionDecay = DefaultFrictionDecay;
 	float mass = DefaultMass;
 	float restitution = 0.0f;
@@ -75,6 +77,9 @@ struct KinematicBody {
 	}
 
 	void setRotation(const math::Quatf &orientation);
+	bool rounded() const { return shape != PhysicsColliderShape::Box; }
+	float roundedRadius() const;
+	math::Vec3f capsuleAxis() const;
 	math::Vec3f inverseInertia(const math::Vec3f &torque) const;
 
 	math::AABB<float> bounds() const {
@@ -103,6 +108,8 @@ class Physics {
 		KinematicBody *body = nullptr;
 		const CollisionNode *voxelCollider = nullptr;
 		math::Vec3i voxel{0};
+		math::Vec3f normal{0.0f};
+		math::Vec3f point{0.0f};
 	};
 
 	const core::DynamicArray<KinematicBody *> *_bodyColliders;

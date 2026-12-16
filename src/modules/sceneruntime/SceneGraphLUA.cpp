@@ -6136,6 +6136,16 @@ int physicsMass(lua_State *s) {
 	return physicsSetting(s, PropPhysicsMass, &SceneGraphNode::physicsMass, KinematicBody::MinMass, KinematicBody::MaxMass);
 }
 
+int physicsColliderShape(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s);
+	if (!lua_isnoneornil(s, 2)) {
+		const int shape = luaL_checkoption(s, 2, nullptr, PhysicsColliderShapeNames);
+		setNodePropertyValue(s, node, PropPhysicsColliderShape, PhysicsColliderShapeNames[shape]);
+	}
+	lua_pushstring(s, PhysicsColliderShapeNames[(int)node.physicsColliderShape()]);
+	return 1;
+}
+
 int physicsBounciness(lua_State *s) {
 	return physicsSetting(s, PropPhysicsBounciness, &SceneGraphNode::physicsBounciness, 0.0, 1.0);
 }
@@ -6218,6 +6228,28 @@ int physicsContacts(lua_State *s) {
 	lua_pushboolean(s, body->collidedZ);
 	lua_pushboolean(s, body->exchangedImpulse);
 	return 4;
+}
+
+int physicsTrajectory(lua_State *s) {
+	const SceneGraphNode &node = getModelNode(s);
+	const math::Vec3f impulse = checkedPoint(s, 2, "impulse is out of range");
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(impulse), math::Vec3f(KinematicBody::MaxSpeed))),
+				  2, "impulse components must be in [-128, 128]");
+	const int steps = checkedInt(s, 5, 1, 180);
+	ScriptContext *ctx = activeSceneScript(s);
+	size_t remainingWork = MaxQueryWork;
+	core::DynamicArray<math::Vec3f> points;
+	if (!bindingGraph(s).physics().traceImpulse(node.id(), bindingFrame(s), impulse, steps, points,
+											   ctx ? ctx->remainingWork : remainingWork)) {
+		lua_pushnil(s);
+		return 1;
+	}
+	lua_createtable(s, (int)points.size(), 0);
+	for (size_t i = 0; i < points.size(); ++i) {
+		clua_pushvec(s, points[i]);
+		lua_rawseti(s, -2, (lua_Integer)i + 1);
+	}
+	return 1;
 }
 
 math::Vec3i position(lua_State *s) {
@@ -6751,6 +6783,22 @@ int physicsContacts_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int physicsTrajectory_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsTrajectory",
+		"summary": "Predict a world-space impulse using this collider and the current obstacle poses. Stop at the first new impact.",
+		"parameters": [
+			{"name": "x", "type": "number", "description": "World impulse along X, from -128 to 128."},
+			{"name": "y", "type": "number", "description": "World impulse along Y, from -128 to 128."},
+			{"name": "z", "type": "number", "description": "World impulse along Z, from -128 to 128."},
+			{"name": "steps", "type": "integer", "description": "Number of 60 Hz simulation steps, from 1 to 180."}
+		],
+		"returns": [
+			{"type": "table", "description": "World-space g_vec3 positions from the launch point to the impact or horizon, or nil if no collider can be sampled."}
+		]})");
+	return 1;
+}
+
 int physicsFriction_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "physicsFriction",
@@ -6760,6 +6808,19 @@ int physicsFriction_jsonhelp(lua_State *s) {
 		],
 		"returns": [
 			{"type": "number", "description": "Current ground friction."}
+		]})");
+	return 1;
+}
+
+int physicsColliderShape_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "physicsColliderShape",
+		"summary": "Get or set the shape of the model's kinematic collider.",
+		"parameters": [
+			{"name": "shape", "type": "string", "description": "box, sphere or capsule. A sphere uses half of the largest solid model dimension. A capsule extends along local Y and uses half of the larger X/Z dimension as its radius.", "optional": true}
+		],
+		"returns": [
+			{"type": "string", "description": "Current collider shape."}
 		]})");
 	return 1;
 }
@@ -7544,7 +7605,9 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"applyImpulse", applyImpulse, applyImpulse_jsonhelp},
 		{"physicsState", physicsState, physicsState_jsonhelp},
 		{"physicsContacts", physicsContacts, physicsContacts_jsonhelp},
+		{"physicsTrajectory", physicsTrajectory, physicsTrajectory_jsonhelp},
 		{"physicsBodyType", physicsBodyType, physicsBodyType_jsonhelp},
+		{"physicsColliderShape", physicsColliderShape, physicsColliderShape_jsonhelp},
 		{"physicsMass", physicsMass, physicsMass_jsonhelp},
 		{"physicsBounciness", physicsBounciness, physicsBounciness_jsonhelp},
 		{"physicsFriction", physicsFriction, physicsFriction_jsonhelp},
