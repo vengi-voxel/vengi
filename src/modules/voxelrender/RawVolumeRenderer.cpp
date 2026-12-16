@@ -775,11 +775,17 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 	frame.clear();
 
 	const core::Buffer<int> &active = meshState->activeIndices();
-	app::for_parallel(0, (int)active.size(), [this, &meshState, &camera, &active](int start, int end) {
+	const auto cullRange = [&](int start, int end) {
 		for (int i = start; i < end; ++i) {
 			updateCulling(meshState, active[i], camera);
 		}
-	});
+	};
+	// Dispatching workers costs more than testing about a thousand bounds.
+	if (active.size() <= 1024) {
+		cullRange(0, (int)active.size());
+	} else {
+		app::for_parallel(0, (int)active.size(), cullRange);
+	}
 
 	core_trace_value_scoped(BuildRenderLists, active.size());
 	frame.opaque.reserve(active.size());
@@ -826,11 +832,7 @@ void RawVolumeRenderer::bindDrawInstances(const DrawInstanceData *data, int coun
 	core_assert(_useMultiDraw);
 	core_assert(data != nullptr && count > 0);
 	const size_t bytes = (size_t)count * sizeof(DrawInstanceData);
-	if (_drawInstanceSSBO.size() < bytes) {
-		core_assert_always(_drawInstanceSSBO.create(data, bytes));
-	} else {
-		core_assert_always(_drawInstanceSSBO.update(data, bytes));
-	}
+	core_assert_always(_drawInstanceSSBO.update(data, bytes));
 	core_assert_always(_drawInstanceSSBO.bind(3));
 }
 

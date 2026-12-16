@@ -100,7 +100,7 @@ protected:
 		video::Face cullFace;
 	};
 	core::Buffer<LodDrawItem> _lodDrawScratch;
-	video::ShaderStorageBuffer _drawInstanceSSBO;
+	video::ShaderStorageBuffer _drawInstanceSSBO{video::BufferMode::Stream};
 	video::Buffer _indirectDrawBuffer;
 	int32_t _indirectDrawBufferIdx = -1;
 	bool _useMultiDraw = false;
