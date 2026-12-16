@@ -4,11 +4,11 @@
 - run particular tests: `GTEST_FILTER=SomeTest.* make tests-yourmodulename-run`
 - run ui based tests like this: `UI_TESTFILTER=XXX make tests-voxedit-run`. To get a list of the available tests, run this before: `build/voxedit/vengi-tests-voxedit --imgui_list_tests`. To run all tests, just omit the `UI_TESTFILTER` env var. (See `ImGuiTestEngine_PassFilter` for a description of the filters)
 - run all tests: `make tests`
-- check the documentation under `docs` if your change would also require the documentation to be updated (or extended)
 
 # Code style
 
 - try to avoid the STL where possible! - no exceptions, no rtti, C-style casts.
+- no `auto` except for iterators and lambdas
 
 # General
 
@@ -16,6 +16,9 @@
 - all vengi tools understand the `--help` parameter to print the usage for command line parameters
 - don't add unicode characters in comments or code - only ascii
 - When doing rendering code changes, check if a visual test in `src/tests` exists and implement one. If a tests exists, you can you `--screenshot 5` to generate a screenshot after 5 frames of lifetime.
+- don't mention stuff in comments that was removed - it's of no use anymore - that's were commit messages are for
+- check the documentation under `docs` if your change would also require the documentation to be updated (or extended)
+- `make prepare-release` auto generates a lot of files - check this before manually changing stuff
 
 # Logging
 
