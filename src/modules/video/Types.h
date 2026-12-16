@@ -263,6 +263,8 @@ enum class BufferMode {
 	Dynamic,
 	/**
 	 * Use for streaming VBOs, IBOs and UBOs that are updated every frame.
+	 * For SSBOs and indirect buffers, use only for CPU-written draw data.
+	 * Compute and GPU copies require dedicated storage (Dynamic or Static).
 	 */
 	Stream,
 

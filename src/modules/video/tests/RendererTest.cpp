@@ -6,6 +6,7 @@
 #include "core/ConfigVar.h"
 #include "image/Image.h"
 #include "video/Shader.h"
+#include "video/ShaderStorageBuffer.h"
 #include "video/Renderer.h"
 #include "video/TextureConfig.h"
 #include "video/Texture.h"
@@ -140,6 +141,53 @@ TEST_F(RendererStreamingTest, EmptyInitialDataStillAllocatesWritableStorage) {
 	ASSERT_TRUE(unmapBuffer(buffer.bufferHandle(index), BufferType::ArrayBuffer));
 	buffer.shutdown();
 }
+
+TEST_F(RendererStreamingTest, testIndexedBufferBindingsAreIndependent) {
+	if (!hasFeature(Feature::ShaderStorageBufferObject)) {
+		GTEST_SKIP() << "Shader storage buffers unavailable";
+	}
+	Id uniform = genBuffer();
+	Id storage = genBuffer();
+	bufferData(uniform, BufferType::UniformBuffer, BufferMode::Dynamic, nullptr, 16u);
+	bufferData(storage, BufferType::ShaderStorageBuffer, BufferMode::Dynamic, nullptr, 16u);
+	EXPECT_TRUE(bindBufferBase(BufferType::UniformBuffer, uniform, 3));
+	EXPECT_TRUE(bindBufferBase(BufferType::ShaderStorageBuffer, storage, 3));
+	EXPECT_TRUE(bindBufferBase(BufferType::UniformBuffer, uniform, 0));
+	EXPECT_FALSE(bindBufferBase(BufferType::UniformBuffer, uniform, 3));
+	EXPECT_FALSE(bindBufferBase(BufferType::ShaderStorageBuffer, storage, 3));
+	EXPECT_TRUE(bindBufferBase(BufferType::UniformBuffer, InvalidId, 3));
+	EXPECT_FALSE(bindBufferBase(BufferType::UniformBuffer, uniform, 0));
+	EXPECT_TRUE(bindBufferBase(BufferType::UniformBuffer, InvalidId, 0));
+	EXPECT_TRUE(bindBufferBase(BufferType::ShaderStorageBuffer, InvalidId, 3));
+	deleteBuffer(storage);
+	deleteBuffer(uniform);
+}
+
+TEST_F(RendererStreamingTest, testDrawStreamPreservesPartialUpdatesAfterResize) {
+	if (!hasFeature(Feature::ShaderStorageBufferObject)) {
+		GTEST_SKIP() << "Shader storage buffers unavailable";
+	}
+	ShaderStorageBuffer buffer(BufferMode::Stream);
+	const uint32_t values[] = {11, 22, 33, 44};
+	ASSERT_TRUE(buffer.create(values, sizeof(values[0])));
+	const Id handle = buffer.handle();
+	ASSERT_TRUE(buffer.update(values, sizeof(values)));
+	EXPECT_EQ(handle, buffer.handle());
+	ASSERT_TRUE(buffer.update(sizeof(uint32_t), &values[2], sizeof(uint32_t)));
+	uint32_t *data = (uint32_t *)buffer.map(AccessMode::ReadWrite);
+	ASSERT_NE(nullptr, data);
+	EXPECT_EQ(11u, data[0]);
+	EXPECT_EQ(33u, data[1]);
+	EXPECT_EQ(44u, data[3]);
+	data[2] = 77;
+	buffer.unmap();
+	data = (uint32_t *)buffer.map(AccessMode::Read);
+	ASSERT_NE(nullptr, data);
+	EXPECT_EQ(77u, data[2]);
+	buffer.unmap();
+	buffer.shutdown();
+}
+
 TEST_F(RendererStreamingTest, CompletionFencesCanBeQueriedAndReleased) {
 	Fence fence = createFence();
 	if (!fence)

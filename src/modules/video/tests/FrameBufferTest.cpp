@@ -16,6 +16,29 @@ namespace video {
 
 class FrameBufferTest : public AbstractGLTest {};
 
+TEST_F(FrameBufferTest, testSwitchDepthLayersAndReplaceAttachment) {
+	if (IsSkipped()) {
+		return;
+	}
+	const FrameBufferConfig cfg = defaultDepthBufferConfig(math::Vec2i(16), 4);
+	FrameBuffer fb;
+	FrameBuffer other;
+	ASSERT_TRUE(fb.init(cfg));
+	ASSERT_TRUE(other.init(cfg));
+	const FrameBufferAttachment depth = FrameBufferAttachment::Depth;
+	fb.bind(false);
+	for (int layer = 0; layer < 4; ++layer) {
+		EXPECT_TRUE(fb.bindTextureAttachment(depth, layer, true));
+	}
+	EXPECT_TRUE(fb.bindTextureAttachment(depth, 0, false));
+	EXPECT_TRUE(bindFrameBufferAttachment(fb.handle(), other.texture(depth)->handle(), depth, 2, true));
+	EXPECT_TRUE(fb.bindTextureAttachment(depth, 2, true));
+	EXPECT_TRUE(fb.bindTextureAttachment(depth, 0, false));
+	fb.unbind();
+	fb.shutdown();
+	other.shutdown();
+}
+
 static void restoreColorDrawBuffers(FrameBuffer &fb) {
 	const Id prev = bindFramebuffer(fb.handle());
 	const FrameBufferAttachment color01[] = {FrameBufferAttachment::Color0, FrameBufferAttachment::Color1};

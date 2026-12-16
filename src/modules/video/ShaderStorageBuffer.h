@@ -30,9 +30,13 @@ namespace video {
 class ShaderStorageBuffer : public core::NonCopyable {
 private:
 	Id _handle = InvalidId;
+	BufferMode _mode;
 	size_t _size = 0;
 
 public:
+	explicit ShaderStorageBuffer(BufferMode mode = BufferMode::Dynamic) : _mode(mode) {
+	}
+
 	~ShaderStorageBuffer();
 
 	void shutdown();

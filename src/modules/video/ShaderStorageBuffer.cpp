@@ -34,7 +34,7 @@ bool ShaderStorageBuffer::update(const void *data, size_t size) {
 	if (_handle == video::InvalidId) {
 		return false;
 	}
-	video::bufferData(_handle, BufferType::ShaderStorageBuffer, BufferMode::Dynamic, data, size);
+	video::bufferData(_handle, BufferType::ShaderStorageBuffer, _mode, data, size);
 	_size = size;
 	return true;
 }

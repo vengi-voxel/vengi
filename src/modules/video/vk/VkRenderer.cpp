@@ -7,10 +7,12 @@
 #include "video/RendererBackend.h"
 
 #include "VkRenderer.h"
+#include "core/Bits.h"
 #include "core/Log.h"
 #include "core/Common.h"
 #include "core/StandardLib.h"
 #include "core/Trace.h"
+#include "core/collection/Buffer.h"
 #include "core/collection/DynamicStringMap.h"
 #include "flextVk.h"
 #include "io/Filesystem.h"
@@ -101,6 +103,7 @@ struct VkState : public RendererState {
 		// captured attribute descriptions (set by configureAttribute while this VAO is bound)
 		Attribute attributes[16];
 		uint32_t attributeCount = 0u;
+		uint64_t vertexInputHash = 0u;
 		// per-bufferIndex ArrayBuffer handle snapshot (taken at configureAttribute time)
 		Id arrayBuffers[16] = {};
 		// index buffer associated with the VAO
@@ -126,12 +129,14 @@ struct VkState : public RendererState {
 		// When true, ensureBufferAlloc prefers HOST_VISIBLE memory even for mesh buffers
 		// (needed for persistent upload-ring mappings).
 		bool hostVisiblePreferred = false;
+		// CPU-written draw streams use the frame ring as their only GPU storage.
+		bool drawStream = false;
 		// Partial update tracking. When only push-overlay fields change, the
 		// uniform ring can reuse the previous snapshot (see setUniformBufferPushOverlay).
 		bool partialDirty = false;
 		size_t partialOffset = 0u;
 		size_t partialSize = 0u;
-		uint32_t stableRingFrame = ~0u;
+		uint64_t stableRingGeneration = 0u;
 		VkBuffer stableRingBuffer = VK_NULL_HANDLE;
 		VkDeviceSize stableRingOffset = 0u;
 		uint8_t *stableData = nullptr;
@@ -168,6 +173,38 @@ struct VkState : public RendererState {
 		bool storageBit = false;
 		VkMemoryRange slabRange;
 	};
+	struct FramebufferLayer {
+		VkFramebuffer framebuffer = VK_NULL_HANDLE;
+		VkImageView view = VK_NULL_HANDLE;
+	};
+	struct FramebufferResources {
+		// Cascades share render passes but each depth layer needs its own view and framebuffer.
+		core::Buffer<FramebufferLayer, 4u> layers;
+		VkRenderPass renderPass = VK_NULL_HANDLE;
+		VkRenderPass renderPassLoad = VK_NULL_HANDLE; // LOAD_OP_LOAD variant for re-entries
+		VkRenderPass renderPassClearDefined = VK_NULL_HANDLE; // LOAD_OP_CLEAR with defined layouts
+		VkRenderPass renderPassColorClear = VK_NULL_HANDLE;	  // color CLEAR (undefined), depth LOAD
+		VkRenderPass renderPassColorClearDefined = VK_NULL_HANDLE; // color CLEAR (defined), depth LOAD
+
+		void destroy(VkDevice device) {
+			for (const FramebufferLayer &layer : layers) {
+				if (layer.framebuffer != VK_NULL_HANDLE) {
+					vkDestroyFramebuffer(device, layer.framebuffer, nullptr);
+				}
+				if (layer.view != VK_NULL_HANDLE) {
+					vkDestroyImageView(device, layer.view, nullptr);
+				}
+			}
+			const VkRenderPass passes[] = {renderPass, renderPassLoad, renderPassClearDefined, renderPassColorClear,
+										   renderPassColorClearDefined};
+			for (VkRenderPass pass : passes) {
+				if (pass != VK_NULL_HANDLE) {
+					vkDestroyRenderPass(device, pass, nullptr);
+				}
+			}
+			*this = FramebufferResources{};
+		}
+	};
 	struct FramebufferHandle {
 		Id id = InvalidId;
 		bool alive = false;
@@ -178,13 +215,7 @@ struct VkState : public RendererState {
 		uint32_t width = 0;
 		uint32_t height = 0;
 		bool dirty = true; // attachments changed -> rebuild renderPass+framebuffer
-		VkRenderPass renderPass = VK_NULL_HANDLE;
-		VkRenderPass renderPassLoad = VK_NULL_HANDLE; // LOAD_OP_LOAD variant for re-entries
-		VkRenderPass renderPassClearDefined = VK_NULL_HANDLE; // LOAD_OP_CLEAR with defined layouts
-		VkRenderPass renderPassColorClear = VK_NULL_HANDLE;	  // color CLEAR (undefined), depth LOAD
-		VkRenderPass renderPassColorClearDefined = VK_NULL_HANDLE; // color CLEAR (defined), depth LOAD
-		VkFramebuffer framebuffer = VK_NULL_HANDLE;
-		VkImageView depthLayerView = VK_NULL_HANDLE;
+		FramebufferResources gpu;
 		int depthLayer = 0;
 		// Cached attachment formats so the pipeline cache can key on them.
 		VkFormat colorFormats[8] = {};
@@ -318,18 +349,7 @@ struct VkState : public RendererState {
 	// Off-screen VkFramebuffer/VkRenderPass objects queued for destroy once every
 	// in-flight frame slot has finished (they may still be referenced by a
 	// recording or submitted command buffer until then).
-	struct PendingFboDestroy {
-		VkFramebuffer framebuffer = VK_NULL_HANDLE;
-		VkRenderPass renderPass = VK_NULL_HANDLE;
-		VkRenderPass renderPassLoad = VK_NULL_HANDLE;
-		VkRenderPass renderPassClearDefined = VK_NULL_HANDLE;
-		VkRenderPass renderPassColorClear = VK_NULL_HANDLE;
-		VkRenderPass renderPassColorClearDefined = VK_NULL_HANDLE;
-		VkImageView extraView = VK_NULL_HANDLE;
-	};
-	PendingFboDestroy *pendingFboDestroys = nullptr;
-	uint32_t pendingFboDestroyCount = 0u;
-	uint32_t pendingFboDestroyCapacity = 0u;
+	core::DynamicArray<FramebufferResources> pendingFboDestroys;
 	// Buffers replaced/grown while a command buffer may still reference the old
 	// VkBuffer (ensureBufferAlloc). Destroy after in-flight frames complete.
 	struct PendingBufferDestroy {
@@ -362,6 +382,7 @@ struct VkState : public RendererState {
 		uint32_t currentChunk = 0u;
 	};
 	UniformRingFrame uniformRings[MAX_FRAMES_IN_FLIGHT];
+	uint64_t uniformRingGeneration = 0u;
 	VkDeviceSize uniformRingAlignment = 256u;
 
 	// Opaque renderer handle model for incremental backend bring-up
@@ -373,6 +394,7 @@ struct VkState : public RendererState {
 	ProgramHandle *programHandles = nullptr;
 	uint32_t programHandleCount = 0;
 	uint32_t programHandleCapacity = 0;
+	uint32_t lastProgramIndex = 0u;
 	BufferHandle *bufferHandles = nullptr;
 	uint32_t bufferHandleCount = 0;
 	uint32_t bufferHandleCapacity = 0;
@@ -397,6 +419,7 @@ struct VkState : public RendererState {
 	// Track which FBO is currently bound and the active render pass state so
 	// bindFramebuffer() can switch render passes mid-frame.
 	Id boundFboHandle = InvalidId;
+	VkExtent2D boundFboExtent{};
 	bool mainRenderPassActive = false;
 	bool fboRenderPassActive = false;
 	// Render pass currently recorded into. Used by findOrCreatePipeline to
@@ -410,6 +433,8 @@ struct VkState : public RendererState {
 	// Per-texture-unit currently bound texture. Picked up by acquireDescriptorSet
 	// to wire combined image samplers in shaders to actual VkImages.
 	Id boundTextures[16] = {};
+	Id boundUniformBuffers[16] = {};
+	Id boundStorageBuffers[16] = {};
 	Id boundAccelStructs[16] = {};
 
 	// Draw-state cache for the currently recording command buffer. Avoids
@@ -421,13 +446,7 @@ struct VkState : public RendererState {
 	VkDescriptorSet descCacheSet = VK_NULL_HANDLE;
 	Id descCacheTextures[16] = {};
 	Id descCacheImage = InvalidId;
-	VkBuffer descCacheUboBuffers[16] = {};
-	VkDeviceSize descCacheUboRanges[16] = {};
-	uint32_t descCacheUboCount = 0u;
-	VkBuffer descCacheSsboBuffers[16] = {};
-	VkDeviceSize descCacheSsboOffsets[16] = {};
-	VkDeviceSize descCacheSsboRanges[16] = {};
-	uint32_t descCacheSsboCount = 0u;
+	VkDescriptorBufferInfo descCacheBuffers[16] = {};
 	Id descCacheAccelStructs[16] = {};
 	// Last dynamic offsets actually bound on the recording command buffer.
 	// When the descriptor set is reused and offsets are unchanged (stable VertData
@@ -437,8 +456,6 @@ struct VkState : public RendererState {
 	VkDescriptorSet descBoundSet = VK_NULL_HANDLE;
 	int descCacheViewport[4] = {0, 0, -1, -1};
 	int descCacheScissor[4] = {0, 0, -1, -1};
-	// Current draw state
-	Id currentProgram = InvalidId;
 	VkClearColorValue clearColor = {{0.0f, 0.0f, 0.0f, 1.0f}};
 };
 
@@ -509,9 +526,16 @@ static VkState::ShaderHandle *findShaderHandle(VkState &s, Id id) {
 }
 
 static VkState::ProgramHandle *findProgramHandle(VkState &s, Id id) {
+	if (s.lastProgramIndex < s.programHandleCount) {
+		VkState::ProgramHandle &last = s.programHandles[s.lastProgramIndex];
+		if (last.alive && last.id == id) {
+			return &last;
+		}
+	}
 	for (uint32_t i = 0; i < s.programHandleCount; ++i) {
 		VkState::ProgramHandle &h = s.programHandles[i];
 		if (h.alive && h.id == id) {
+			s.lastProgramIndex = i;
 			return &h;
 		}
 	}
@@ -1505,7 +1529,7 @@ static bool createRenderPass(VkDevice device, VkFormat colorFormat, VkFormat glo
 // The newly created pipeline is returned via outPipeline; the pipeline layout
 // and descriptor set layout live on the program and are built lazily on first
 // use (they are stable across VAO changes).
-static uint64_t hashVertexInput(const VkState::VaoHandle *vao, VkPrimitiveTopology topology);
+static uint64_t hashVertexInput(const VkState::VaoHandle &vao);
 static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopology topology, bool hasDepth,
 							   uint32_t colorCount);
 
@@ -1639,6 +1663,8 @@ static void destroyUniformRingBuffer(VkState &s) {
 }
 
 static void resetUniformRingFrame(VkState &s, uint32_t frame) {
+	// A buffer can skip frames and return to the same recycled frame slot.
+	++s.uniformRingGeneration;
 	VkState::UniformRingFrame &ring = s.uniformRings[frame];
 	ring.currentChunk = 0u;
 	for (uint32_t c = 0; c < ring.chunkCount; ++c) {
@@ -1686,9 +1712,6 @@ static bool snapshotRawToRing(VkState &s, const void *data, size_t size, VkDevic
 	return true;
 }
 
-// Copy the current CPU UBO contents into the per-frame ring and return the
-// descriptor buffer/offset/range for this draw.
-//
 // When a buffer has a push-constant overlay (setUniformBufferPushOverlay), and
 // only those UBO regions differ from the last ring snapshot, reuse the previous
 // ring slot and let the draw path push the overlay fields instead of memcpy'ing
@@ -1744,68 +1767,25 @@ static bool storeStableUniformSnapshot(VkState::BufferHandle &bh) {
 	return true;
 }
 
-static bool snapshotUniformToRing(VkState &s, VkState::BufferHandle &bh, VkBuffer &outBuffer,
-								  VkDeviceSize &outOffset, VkDeviceSize &outRange) {
-	if (bh.data == nullptr || bh.size == 0u) {
-		return false;
-	}
-
-	// Unchanged CPU UBO (no bufferSubData/bufferData since last snapshot): reuse.
-	if (!bh.partialDirty && bh.stableRingFrame == s.currentFrame && bh.stableRingBuffer != VK_NULL_HANDLE) {
-		outBuffer = bh.stableRingBuffer;
-		outOffset = bh.stableRingOffset;
-		outRange = (VkDeviceSize)bh.size;
-		return true;
-	}
-
-	// Only push-overlay fields changed vs last ring snapshot: reuse slot.
-	if (bh.partialDirty && bh.pushOverlayFieldCount > 0u && bh.stableRingFrame == s.currentFrame &&
-		bh.stableRingBuffer != VK_NULL_HANDLE && bufferDataMatchesStableExceptPushOverlay(bh)) {
-		outBuffer = bh.stableRingBuffer;
-		outOffset = bh.stableRingOffset;
-		outRange = (VkDeviceSize)bh.size;
+static bool snapshotBufferToRing(VkState &s, VkState::BufferHandle &bh, VkDeviceSize alignment,
+								 VkBuffer &outBuffer, VkDeviceSize &outOffset) {
+	const bool current = bh.stableRingBuffer != VK_NULL_HANDLE && bh.stableRingGeneration == s.uniformRingGeneration;
+	if (current && bh.partialDirty && bh.pushOverlayFieldCount > 0u && bufferDataMatchesStableExceptPushOverlay(bh)) {
 		bh.partialDirty = false;
-		return true;
 	}
-
-	VkState::UniformRingFrame &ring = s.uniformRings[s.currentFrame];
-	if (ring.chunkCount == 0u) {
-		if (!addUniformRingChunk(s, ring, core_max(VkState::UNIFORM_RING_CHUNK_SIZE, (VkDeviceSize)bh.size))) {
+	if (!current || bh.partialDirty) {
+		if (!snapshotRawToRing(s, bh.data, bh.size, alignment, bh.stableRingBuffer, bh.stableRingOffset)) {
 			return false;
 		}
+		bh.stableRingGeneration = s.uniformRingGeneration;
+		if (bh.pushOverlayFieldCount > 0u) {
+			(void)storeStableUniformSnapshot(bh);
+		}
 	}
-	const VkDeviceSize align = s.uniformRingAlignment == 0u ? 256u : s.uniformRingAlignment;
-	const VkDeviceSize needed = (VkDeviceSize)bh.size;
-	for (;;) {
-		VkState::UniformRingChunk &chunk = ring.chunks[ring.currentChunk];
-		if (chunk.mapped != nullptr) {
-			VkDeviceSize offset = (chunk.offset + align - 1u) / align * align;
-			if (offset + needed <= chunk.capacity) {
-				core_memcpy((uint8_t *)chunk.mapped + offset, bh.data, (size_t)needed);
-				chunk.offset = offset + needed;
-				outBuffer = chunk.buffer;
-				outOffset = offset;
-				outRange = needed;
-				bh.stableRingFrame = s.currentFrame;
-				bh.stableRingBuffer = outBuffer;
-				bh.stableRingOffset = outOffset;
-				(void)storeStableUniformSnapshot(bh);
-				bh.partialDirty = false;
-				return true;
-			}
-		}
-		if (ring.currentChunk + 1u < ring.chunkCount) {
-			++ring.currentChunk;
-			continue;
-		}
-		const uint32_t prevCount = ring.chunkCount;
-		if (!addUniformRingChunk(s, ring, core_max(VkState::UNIFORM_RING_CHUNK_SIZE, needed))) {
-			Log::error("Uniform ring buffer grow failed (need %u bytes)", (unsigned)needed);
-			return false;
-		}
-		ring.currentChunk = prevCount;
-		Log::debug("Uniform ring grew to %u chunks for frame %u", ring.chunkCount, s.currentFrame);
-	}
+	bh.partialDirty = false;
+	outBuffer = bh.stableRingBuffer;
+	outOffset = bh.stableRingOffset;
+	return true;
 }
 
 static bool ensurePipelineCacheCapacity(VkState::ProgramHandle &prog) {
@@ -2114,6 +2094,9 @@ static VkDescriptorType descriptorTypeForBinding(const ShaderResourceBinding &rb
 // Destroy cached pipelines + layout so the next draw rebuilds them. Keeps the
 // descriptor set layout unless @p destroyDescriptorSetLayout is true.
 static void invalidateProgramPipelines(VkState &s, VkState::ProgramHandle &prog, bool destroyDescriptorSetLayout) {
+	if (s.descCacheProgramId == prog.id) {
+		s.descCacheSet = VK_NULL_HANDLE;
+	}
 	if (s.device == VK_NULL_HANDLE) {
 		prog.layout = VK_NULL_HANDLE;
 		if (destroyDescriptorSetLayout) {
@@ -2652,6 +2635,17 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 				_priv::destroyBufferAlloc(s, s.bufferHandles[i]);
 			}
 		}
+		for (_priv::VkState::FramebufferResources &gpu : s.pendingFboDestroys) {
+			gpu.destroy(s.device);
+		}
+		for (uint32_t i = 0; i < s.framebufferHandleCount; ++i) {
+			_priv::VkState::FramebufferHandle &fb = s.framebufferHandles[i];
+			if (fb.alive) {
+				fb.gpu.destroy(s.device);
+				fb.alive = false;
+			}
+		}
+		_priv::releasePendingResourceDestroys(s);
 		if (s.textureHandles != nullptr) {
 			for (uint32_t i = 0; i < s.textureHandleCount; ++i) {
 				_priv::VkState::TextureHandle &h = s.textureHandles[i];
@@ -2694,69 +2688,6 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 			vkFreeMemory(s.device, s.placeholderDepthArrayMemory, nullptr);
 			s.placeholderDepthArrayMemory = VK_NULL_HANDLE;
 		}
-		for (uint32_t i = 0; i < s.pendingFboDestroyCount; ++i) {
-			const _priv::VkState::PendingFboDestroy &p = s.pendingFboDestroys[i];
-			if (p.framebuffer != VK_NULL_HANDLE) {
-				vkDestroyFramebuffer(s.device, p.framebuffer, nullptr);
-			}
-			if (p.renderPass != VK_NULL_HANDLE) {
-				vkDestroyRenderPass(s.device, p.renderPass, nullptr);
-			}
-			if (p.renderPassLoad != VK_NULL_HANDLE) {
-				vkDestroyRenderPass(s.device, p.renderPassLoad, nullptr);
-			}
-			if (p.renderPassClearDefined != VK_NULL_HANDLE) {
-				vkDestroyRenderPass(s.device, p.renderPassClearDefined, nullptr);
-			}
-			if (p.renderPassColorClear != VK_NULL_HANDLE) {
-				vkDestroyRenderPass(s.device, p.renderPassColorClear, nullptr);
-			}
-			if (p.renderPassColorClearDefined != VK_NULL_HANDLE) {
-				vkDestroyRenderPass(s.device, p.renderPassColorClearDefined, nullptr);
-			}
-			if (p.extraView != VK_NULL_HANDLE) {
-				vkDestroyImageView(s.device, p.extraView, nullptr);
-			}
-		}
-		s.pendingFboDestroyCount = 0u;
-		_priv::releasePendingResourceDestroys(s);
-		if (s.framebufferHandles != nullptr) {
-			for (uint32_t i = 0; i < s.framebufferHandleCount; ++i) {
-				_priv::VkState::FramebufferHandle &h = s.framebufferHandles[i];
-				if (!h.alive) {
-					continue;
-				}
-				if (h.framebuffer != VK_NULL_HANDLE) {
-					vkDestroyFramebuffer(s.device, h.framebuffer, nullptr);
-				}
-				if (h.renderPass != VK_NULL_HANDLE) {
-					vkDestroyRenderPass(s.device, h.renderPass, nullptr);
-				}
-				if (h.renderPassLoad != VK_NULL_HANDLE) {
-					vkDestroyRenderPass(s.device, h.renderPassLoad, nullptr);
-				}
-				if (h.renderPassClearDefined != VK_NULL_HANDLE) {
-					vkDestroyRenderPass(s.device, h.renderPassClearDefined, nullptr);
-				}
-				if (h.renderPassColorClear != VK_NULL_HANDLE) {
-					vkDestroyRenderPass(s.device, h.renderPassColorClear, nullptr);
-				}
-				if (h.renderPassColorClearDefined != VK_NULL_HANDLE) {
-					vkDestroyRenderPass(s.device, h.renderPassColorClearDefined, nullptr);
-				}
-				if (h.depthLayerView != VK_NULL_HANDLE) {
-					vkDestroyImageView(s.device, h.depthLayerView, nullptr);
-				}
-				h.framebuffer = VK_NULL_HANDLE;
-				h.renderPass = VK_NULL_HANDLE;
-				h.renderPassLoad = VK_NULL_HANDLE;
-				h.renderPassClearDefined = VK_NULL_HANDLE;
-				h.renderPassColorClear = VK_NULL_HANDLE;
-				h.renderPassColorClearDefined = VK_NULL_HANDLE;
-				h.depthLayerView = VK_NULL_HANDLE;
-				h.alive = false;
-			}
-		}
 		if (s.accelStructHandles != nullptr) {
 			for (uint32_t i = 0; i < s.accelStructHandleCount; ++i) {
 				_priv::VkState::AccelerationStructureHandle &h = s.accelStructHandles[i];
@@ -2785,11 +2716,7 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 			}
 		}
 	}
-	if (s.pendingFboDestroys != nullptr) {
-		core_free(s.pendingFboDestroys);
-		s.pendingFboDestroys = nullptr;
-	}
-	s.pendingFboDestroyCapacity = 0u;
+	s.pendingFboDestroys.release();
 	if (s.pendingBufferDestroys != nullptr) {
 		core_free(s.pendingBufferDestroys);
 		s.pendingBufferDestroys = nullptr;
@@ -3804,20 +3731,8 @@ static bool beginVulkanFrame(VkState &s) {
 	s.descCacheProgramId = InvalidId;
 	s.descCacheSet = VK_NULL_HANDLE;
 	s.descCacheImage = InvalidId;
-	s.descCacheUboCount = 0u;
-	s.descCacheSsboCount = 0u;
 	s.descBoundSet = VK_NULL_HANDLE;
 	s.descBoundDynOffsetCount = 0u;
-	for (uint32_t i = 0; i < 16u; ++i) {
-		s.descCacheTextures[i] = InvalidId;
-		s.descCacheUboBuffers[i] = VK_NULL_HANDLE;
-		s.descCacheUboRanges[i] = 0u;
-		s.descCacheSsboBuffers[i] = VK_NULL_HANDLE;
-		s.descCacheSsboOffsets[i] = 0u;
-		s.descCacheSsboRanges[i] = 0u;
-		s.descCacheAccelStructs[i] = InvalidId;
-		s.descBoundDynOffsets[i] = 0u;
-	}
 	s.descCacheViewport[2] = -1;
 	s.descCacheScissor[2] = -1;
 
@@ -4099,8 +4014,8 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 				!wantColor || (s.fboPassClearColor == rendererState().pendingClearColor);
 			if (coversAll) {
 				if (sameClearColor &&
-					(s.currentRenderPass == fb->renderPass ||
-					 s.currentRenderPass == fb->renderPassClearDefined)) {
+					(s.currentRenderPass == fb->gpu.renderPass ||
+					 s.currentRenderPass == fb->gpu.renderPassClearDefined)) {
 					// Render pass already used LOAD_OP_CLEAR with the requested clear color.
 					return;
 				}
@@ -4110,8 +4025,8 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 			}
 			if (wantColor && allColorSelected && !wantDepth && fb->depthAttachment != InvalidId) {
 				if (sameClearColor &&
-					(s.currentRenderPass == fb->renderPassColorClear ||
-					 s.currentRenderPass == fb->renderPassColorClearDefined)) {
+					(s.currentRenderPass == fb->gpu.renderPassColorClear ||
+					 s.currentRenderPass == fb->gpu.renderPassColorClearDefined)) {
 					return;
 				}
 				_priv::endFboRenderPassIfActive(s);
@@ -4842,71 +4757,21 @@ static void waitAllInFlightFrames(VkState &s) {
 }
 
 static void queuePendingFboDestroy(VkState &s, VkState::FramebufferHandle &fb) {
-	if (fb.framebuffer == VK_NULL_HANDLE && fb.renderPass == VK_NULL_HANDLE && fb.renderPassLoad == VK_NULL_HANDLE &&
-		fb.renderPassClearDefined == VK_NULL_HANDLE && fb.renderPassColorClear == VK_NULL_HANDLE &&
-		fb.renderPassColorClearDefined == VK_NULL_HANDLE &&
-		fb.depthLayerView == VK_NULL_HANDLE) {
-		return;
+	if (!fb.gpu.layers.empty()) {
+		s.pendingFboDestroys.emplace_back(core::move(fb.gpu));
+		fb.gpu = VkState::FramebufferResources{};
 	}
-	if (s.pendingFboDestroyCount >= s.pendingFboDestroyCapacity) {
-		const uint32_t newCap = s.pendingFboDestroyCapacity == 0u ? 16u : s.pendingFboDestroyCapacity * 2u;
-		VkState::PendingFboDestroy *newArr =
-			(VkState::PendingFboDestroy *)core_malloc(sizeof(VkState::PendingFboDestroy) * newCap);
-		if (s.pendingFboDestroys != nullptr) {
-			core_memcpy(newArr, s.pendingFboDestroys,
-						sizeof(VkState::PendingFboDestroy) * s.pendingFboDestroyCount);
-			core_free(s.pendingFboDestroys);
-		}
-		s.pendingFboDestroys = newArr;
-		s.pendingFboDestroyCapacity = newCap;
-	}
-	VkState::PendingFboDestroy &p = s.pendingFboDestroys[s.pendingFboDestroyCount++];
-	p.framebuffer = fb.framebuffer;
-	p.renderPass = fb.renderPass;
-	p.renderPassLoad = fb.renderPassLoad;
-	p.renderPassClearDefined = fb.renderPassClearDefined;
-	p.renderPassColorClear = fb.renderPassColorClear;
-	p.renderPassColorClearDefined = fb.renderPassColorClearDefined;
-	p.extraView = fb.depthLayerView;
-	fb.framebuffer = VK_NULL_HANDLE;
-	fb.renderPass = VK_NULL_HANDLE;
-	fb.renderPassLoad = VK_NULL_HANDLE;
-	fb.renderPassClearDefined = VK_NULL_HANDLE;
-	fb.renderPassColorClear = VK_NULL_HANDLE;
-	fb.renderPassColorClearDefined = VK_NULL_HANDLE;
-	fb.depthLayerView = VK_NULL_HANDLE;
 }
 
 static void releasePendingFboDestroys(VkState &s) {
-	if (s.frameAcquired || s.pendingFboDestroyCount == 0u || s.device == VK_NULL_HANDLE) {
+	if (s.frameAcquired || s.pendingFboDestroys.empty() || s.device == VK_NULL_HANDLE) {
 		return;
 	}
 	waitAllInFlightFrames(s);
-	for (uint32_t i = 0; i < s.pendingFboDestroyCount; ++i) {
-		const VkState::PendingFboDestroy &p = s.pendingFboDestroys[i];
-		if (p.framebuffer != VK_NULL_HANDLE) {
-			vkDestroyFramebuffer(s.device, p.framebuffer, nullptr);
-		}
-		if (p.renderPass != VK_NULL_HANDLE) {
-			vkDestroyRenderPass(s.device, p.renderPass, nullptr);
-		}
-		if (p.renderPassLoad != VK_NULL_HANDLE) {
-			vkDestroyRenderPass(s.device, p.renderPassLoad, nullptr);
-		}
-		if (p.renderPassClearDefined != VK_NULL_HANDLE) {
-			vkDestroyRenderPass(s.device, p.renderPassClearDefined, nullptr);
-		}
-		if (p.renderPassColorClear != VK_NULL_HANDLE) {
-			vkDestroyRenderPass(s.device, p.renderPassColorClear, nullptr);
-		}
-		if (p.renderPassColorClearDefined != VK_NULL_HANDLE) {
-			vkDestroyRenderPass(s.device, p.renderPassColorClearDefined, nullptr);
-		}
-		if (p.extraView != VK_NULL_HANDLE) {
-			vkDestroyImageView(s.device, p.extraView, nullptr);
-		}
+	for (VkState::FramebufferResources &gpu : s.pendingFboDestroys) {
+		gpu.destroy(s.device);
 	}
-	s.pendingFboDestroyCount = 0u;
+	s.pendingFboDestroys.clear();
 }
 
 static void releasePendingResourceDestroys(VkState &s) {
@@ -4929,32 +4794,6 @@ static void releasePendingResourceDestroys(VkState &s) {
 	s.pendingTextureDestroys.clear();
 }
 
-static void queuePendingFramebufferAndView(VkState &s, VkFramebuffer framebuffer, VkImageView extraView) {
-	if (framebuffer == VK_NULL_HANDLE && extraView == VK_NULL_HANDLE) {
-		return;
-	}
-	if (s.pendingFboDestroyCount >= s.pendingFboDestroyCapacity) {
-		const uint32_t newCap = s.pendingFboDestroyCapacity == 0u ? 16u : s.pendingFboDestroyCapacity * 2u;
-		VkState::PendingFboDestroy *newArr =
-			(VkState::PendingFboDestroy *)core_malloc(sizeof(VkState::PendingFboDestroy) * newCap);
-		if (s.pendingFboDestroys != nullptr) {
-			core_memcpy(newArr, s.pendingFboDestroys,
-						sizeof(VkState::PendingFboDestroy) * s.pendingFboDestroyCount);
-			core_free(s.pendingFboDestroys);
-		}
-		s.pendingFboDestroys = newArr;
-		s.pendingFboDestroyCapacity = newCap;
-	}
-	VkState::PendingFboDestroy &p = s.pendingFboDestroys[s.pendingFboDestroyCount++];
-	p.framebuffer = framebuffer;
-	p.renderPass = VK_NULL_HANDLE;
-	p.renderPassLoad = VK_NULL_HANDLE;
-	p.renderPassClearDefined = VK_NULL_HANDLE;
-	p.renderPassColorClear = VK_NULL_HANDLE;
-	p.renderPassColorClearDefined = VK_NULL_HANDLE;
-	p.extraView = extraView;
-}
-
 static bool createDepthLayerView(VkState &s, VkState::FramebufferHandle &fb, const VkState::TextureHandle &th,
 								 VkImageView *outView) {
 	if (th.layers <= 1) {
@@ -4969,75 +4808,19 @@ static bool createDepthLayerView(VkState &s, VkState::FramebufferHandle &fb, con
 	ivci.subresourceRange.aspectMask = imageAspectForFormat(th.format);
 	ivci.subresourceRange.baseMipLevel = 0;
 	ivci.subresourceRange.levelCount = 1;
-	const int layer = core_max(0, fb.depthLayer);
+	const int layer = fb.depthLayer;
 	ivci.subresourceRange.baseArrayLayer = (uint32_t)layer;
 	ivci.subresourceRange.layerCount = 1;
-	if (vkCreateImageView(s.device, &ivci, nullptr, &fb.depthLayerView) != VK_SUCCESS) {
+	if (vkCreateImageView(s.device, &ivci, nullptr, &fb.gpu.layers[layer].view) != VK_SUCCESS) {
 		Log::error("FBO %u: failed to create depth layer view for layer %d", fb.id, layer);
-		fb.depthLayerView = VK_NULL_HANDLE;
+		fb.gpu.layers[layer].view = VK_NULL_HANDLE;
 		return false;
 	}
-	*outView = fb.depthLayerView;
+	*outView = fb.gpu.layers[layer].view;
 	return true;
 }
 
-static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
-	if (!fb.dirty && fb.framebuffer != VK_NULL_HANDLE) {
-		return true;
-	}
-	if (fb.colorCount == 0u && fb.depthAttachment == InvalidId) {
-		return false;
-	}
-	// Resolve attachment views/extent from the texture handles.
-	uint32_t width = 0, height = 0;
-	VkImageView views[9]; // up to 8 color + 1 depth
-	uint32_t viewCount = 0;
-	for (uint32_t i = 0; i < fb.colorCount; ++i) {
-		VkState::TextureHandle *th = findTextureHandle(s, fb.colorAttachments[i]);
-		if (th == nullptr || th->view == VK_NULL_HANDLE) {
-			Log::error("FBO %u: color attachment %u has no view", fb.id, i);
-			return false;
-		}
-		if (i == 0) { width = (uint32_t)th->width; height = (uint32_t)th->height; }
-		fb.colorFormats[i] = textureFormatToVk(th->format);
-		views[viewCount++] = th->view;
-	}
-	VkState::TextureHandle *depthTex = nullptr;
-	if (fb.depthAttachment != InvalidId) {
-		depthTex = findTextureHandle(s, fb.depthAttachment);
-		if (depthTex == nullptr || depthTex->view == VK_NULL_HANDLE) {
-			Log::error("FBO %u: depth attachment has no view", fb.id);
-			return false;
-		}
-		if (width == 0) { width = (uint32_t)depthTex->width; height = (uint32_t)depthTex->height; }
-		fb.depthFormat = textureFormatToVk(depthTex->format);
-	}
-	fb.width = width;
-	fb.height = height;
-
-	// End an active render pass that still references the old objects before we
-	// replace them (subsequent draws will use the newly created resources).
-	if (s.frameAcquired && s.fboRenderPassActive && s.boundFboHandle == fb.id) {
-		endFboRenderPassIfActive(s);
-	}
-
-	// Queue previous resources for deferred destroy. They may still be referenced
-	// by a submitted or currently recording command buffer.
-	if (fb.framebuffer != VK_NULL_HANDLE || fb.renderPass != VK_NULL_HANDLE ||
-		fb.renderPassLoad != VK_NULL_HANDLE || fb.renderPassClearDefined != VK_NULL_HANDLE ||
-		fb.renderPassColorClear != VK_NULL_HANDLE || fb.renderPassColorClearDefined != VK_NULL_HANDLE ||
-		fb.depthLayerView != VK_NULL_HANDLE) {
-		queuePendingFboDestroy(s, fb);
-	}
-
-	if (depthTex != nullptr) {
-		VkImageView depthView = VK_NULL_HANDLE;
-		if (!createDepthLayerView(s, fb, *depthTex, &depthView)) {
-			return false;
-		}
-		views[viewCount++] = depthView;
-	}
-
+static bool buildFboRenderPasses(VkState &s, VkState::FramebufferHandle &fb) {
 	// Build render pass(es): first-use CLEAR (undefined layout), LOAD for
 	// re-entry, CLEAR with defined layouts, and color-only CLEAR (depth LOAD)
 	// for OIT bind(false)+clear(Color) after a depth blit.
@@ -5112,38 +4895,108 @@ static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
 		rpci.pDependencies = deps;
 		return vkCreateRenderPass(s.device, &rpci, nullptr, outPass) == VK_SUCCESS;
 	};
-	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_CLEAR, false, false, &fb.renderPass)) {
+	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_CLEAR, false, false, &fb.gpu.renderPass)) {
 		Log::error("FBO %u: vkCreateRenderPass (clear) failed", fb.id);
 		return false;
 	}
-	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_LOAD_OP_LOAD, true, true, &fb.renderPassLoad)) {
+	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_LOAD_OP_LOAD, true, true, &fb.gpu.renderPassLoad)) {
 		Log::error("FBO %u: vkCreateRenderPass (load) failed", fb.id);
 		return false;
 	}
-	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_CLEAR, true, true, &fb.renderPassClearDefined)) {
+	if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_CLEAR, true, true, &fb.gpu.renderPassClearDefined)) {
 		Log::error("FBO %u: vkCreateRenderPass (clear-defined) failed", fb.id);
 		return false;
 	}
 	if (fb.colorCount > 0u && fb.depthAttachment != InvalidId) {
-		if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_LOAD, false, true, &fb.renderPassColorClear)) {
+		if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_LOAD, false, true, &fb.gpu.renderPassColorClear)) {
 			Log::error("FBO %u: vkCreateRenderPass (color-clear) failed", fb.id);
 			return false;
 		}
-		if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_LOAD, true, true, &fb.renderPassColorClearDefined)) {
+		if (!buildRenderPass(VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_LOAD, true, true, &fb.gpu.renderPassColorClearDefined)) {
 			Log::error("FBO %u: vkCreateRenderPass (color-clear-defined) failed", fb.id);
 			return false;
 		}
 	}
 
+	return true;
+}
+
+static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
+	if (!fb.dirty && (size_t)fb.depthLayer < fb.gpu.layers.size() &&
+		fb.gpu.layers[fb.depthLayer].framebuffer != VK_NULL_HANDLE) {
+		return true;
+	}
+	if (fb.colorCount == 0u && fb.depthAttachment == InvalidId) {
+		return false;
+	}
+	// Resolve attachment views/extent from the texture handles.
+	uint32_t width = 0, height = 0;
+	VkImageView views[9]; // up to 8 color + 1 depth
+	uint32_t viewCount = 0;
+	for (uint32_t i = 0; i < fb.colorCount; ++i) {
+		VkState::TextureHandle *th = findTextureHandle(s, fb.colorAttachments[i]);
+		if (th == nullptr || th->view == VK_NULL_HANDLE) {
+			Log::error("FBO %u: color attachment %u has no view", fb.id, i);
+			return false;
+		}
+		if (i == 0) { width = (uint32_t)th->width; height = (uint32_t)th->height; }
+		fb.colorFormats[i] = textureFormatToVk(th->format);
+		views[viewCount++] = th->view;
+	}
+	VkState::TextureHandle *depthTex = nullptr;
+	if (fb.depthAttachment != InvalidId) {
+		depthTex = findTextureHandle(s, fb.depthAttachment);
+		if (depthTex == nullptr || depthTex->view == VK_NULL_HANDLE) {
+			Log::error("FBO %u: depth attachment has no view", fb.id);
+			return false;
+		}
+		if (width == 0) { width = (uint32_t)depthTex->width; height = (uint32_t)depthTex->height; }
+		fb.depthFormat = textureFormatToVk(depthTex->format);
+	}
+	fb.width = width;
+	fb.height = height;
+
+	// End an active render pass that still references the old objects before we
+	// replace them (subsequent draws will use the newly created resources).
+	if (s.frameAcquired && s.fboRenderPassActive && s.boundFboHandle == fb.id) {
+		endFboRenderPassIfActive(s);
+	}
+
+	const int layers = depthTex != nullptr ? core_max(1, (int)depthTex->layers) : 1;
+	if (fb.depthLayer < 0 || fb.depthLayer >= layers) {
+		Log::error("FBO %u: invalid depth layer %d", fb.id, fb.depthLayer);
+		return false;
+	}
+	if (fb.dirty) {
+		queuePendingFboDestroy(s, fb);
+		fb.gpu.layers.resize(layers);
+		if (!buildFboRenderPasses(s, fb)) {
+			return false;
+		}
+	}
+	VkState::FramebufferLayer &layer = fb.gpu.layers[fb.depthLayer];
+	if (depthTex != nullptr) {
+		VkImageView depthView = VK_NULL_HANDLE;
+		if (!createDepthLayerView(s, fb, *depthTex, &depthView)) {
+			return false;
+		}
+		views[viewCount++] = depthView;
+	}
+
 	VkFramebufferCreateInfo fci{};
 	fci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	fci.renderPass = fb.renderPass;
+	fci.renderPass = fb.gpu.renderPass;
 	fci.attachmentCount = viewCount;
 	fci.pAttachments = views;
 	fci.width = width;
 	fci.height = height;
 	fci.layers = 1;
-	if (vkCreateFramebuffer(s.device, &fci, nullptr, &fb.framebuffer) != VK_SUCCESS) {
+	if (vkCreateFramebuffer(s.device, &fci, nullptr, &layer.framebuffer) != VK_SUCCESS) {
+		layer.framebuffer = VK_NULL_HANDLE;
+		if (layer.view != VK_NULL_HANDLE) {
+			vkDestroyImageView(s.device, layer.view, nullptr);
+			layer.view = VK_NULL_HANDLE;
+		}
 		Log::error("FBO %u: vkCreateFramebuffer failed", fb.id);
 		return false;
 	}
@@ -5322,26 +5175,26 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 
 	bool clearColor = false;
 	bool clearDepth = false;
-	VkRenderPass chosen = fb.renderPass;
+	VkRenderPass chosen = fb.gpu.renderPass;
 	if (clearMode == FboBeginClear::All) {
 		clearColor = fb.colorCount > 0u;
 		clearDepth = fb.depthAttachment != InvalidId;
-		if (anyDefined && fb.renderPassClearDefined != VK_NULL_HANDLE) {
-			chosen = fb.renderPassClearDefined;
+		if (anyDefined && fb.gpu.renderPassClearDefined != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPassClearDefined;
 		} else {
-			chosen = fb.renderPass;
+			chosen = fb.gpu.renderPass;
 		}
 	} else if (clearMode == FboBeginClear::Color) {
 		clearColor = fb.colorCount > 0u;
-		if (colorDefined && fb.renderPassColorClearDefined != VK_NULL_HANDLE) {
-			chosen = fb.renderPassColorClearDefined;
-		} else if (fb.renderPassColorClear != VK_NULL_HANDLE) {
-			chosen = fb.renderPassColorClear;
-		} else if (anyDefined && fb.renderPassClearDefined != VK_NULL_HANDLE) {
-			chosen = fb.renderPassClearDefined;
+		if (colorDefined && fb.gpu.renderPassColorClearDefined != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPassColorClearDefined;
+		} else if (fb.gpu.renderPassColorClear != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPassColorClear;
+		} else if (anyDefined && fb.gpu.renderPassClearDefined != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPassClearDefined;
 			clearDepth = fb.depthAttachment != InvalidId;
 		} else {
-			chosen = fb.renderPass;
+			chosen = fb.gpu.renderPass;
 			clearDepth = fb.depthAttachment != InvalidId;
 		}
 	} else {
@@ -5350,21 +5203,21 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 		if (!anyDefined && !depthDefined) {
 			clearColor = fb.colorCount > 0u;
 			clearDepth = fb.depthAttachment != InvalidId;
-			chosen = fb.renderPass;
-		} else if (!colorDefined && depthDefined && fb.renderPassColorClear != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPass;
+		} else if (!colorDefined && depthDefined && fb.gpu.renderPassColorClear != VK_NULL_HANDLE) {
 			clearColor = true;
-			chosen = fb.renderPassColorClear;
-		} else if (fb.renderPassLoad != VK_NULL_HANDLE) {
-			chosen = fb.renderPassLoad;
+			chosen = fb.gpu.renderPassColorClear;
+		} else if (fb.gpu.renderPassLoad != VK_NULL_HANDLE) {
+			chosen = fb.gpu.renderPassLoad;
 		} else {
-			chosen = fb.renderPass;
+			chosen = fb.gpu.renderPass;
 		}
 	}
 
 	VkRenderPassBeginInfo rpBegin{};
 	rpBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	rpBegin.renderPass = chosen;
-	rpBegin.framebuffer = fb.framebuffer;
+	rpBegin.framebuffer = fb.gpu.layers[fb.depthLayer].framebuffer;
 	rpBegin.renderArea.offset.x = 0;
 	rpBegin.renderArea.offset.y = 0;
 	rpBegin.renderArea.extent.width = fb.width;
@@ -5380,6 +5233,7 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 	statsRenderPass();
 	s.fboRenderPassActive = true;
 	s.boundFboHandle = fb.id;
+	s.boundFboExtent = rpBegin.renderArea.extent;
 	s.currentRenderPass = rpBegin.renderPass;
 	s.currentColorAttachmentCount = fb.colorCount;
 	s.currentRenderPassHasDepth = (fb.depthAttachment != InvalidId);
@@ -5692,8 +5546,17 @@ bool _priv::VkRenderer::unbindBuffer(BufferType type) {
 }
 
 bool _priv::VkRenderer::bindBufferBase(BufferType type, Id handle, uint32_t index) {
-	const uint64_t key = (static_cast<uint64_t>(core::enumVal(type)) << 32) | index;
-	rendererState().bufferBaseBindings.put(key, handle);
+	_priv::VkState &s = vkstate();
+	if (index >= lengthof(s.boundUniformBuffers) ||
+		(type != BufferType::UniformBuffer && type != BufferType::ShaderStorageBuffer)) {
+		return false;
+	}
+	Id &bound = type == BufferType::UniformBuffer ? s.boundUniformBuffers[index] : s.boundStorageBuffers[index];
+	if (bound == handle) {
+		statsStateChangeSkipped();
+		return false;
+	}
+	bound = handle;
 	return true;
 }
 
@@ -5747,7 +5610,6 @@ void _priv::VkRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 			}
 			h->pushOverlayFieldCount = 0u;
 			h->pushConstantSize = 0u;
-			h->stableRingFrame = ~0u;
 			h->stableRingBuffer = VK_NULL_HANDLE;
 		}
 		if ((uint32_t)id < s.bufferIdIndexCapacity) {
@@ -6043,24 +5905,23 @@ void _priv::VkRenderer::configureAttribute(const Attribute &a) {
 	if (vao == nullptr) {
 		return;
 	}
-	// Replace an attribute with matching location if it already exists.
-	for (uint32_t i = 0; i < vao->attributeCount; ++i) {
-		if (vao->attributes[i].location == a.location) {
-			vao->attributes[i] = a;
-			if (a.bufferIndex >= 0 && a.bufferIndex < 16) {
-				vao->arrayBuffers[a.bufferIndex] = rendererState().bufferHandle[core::enumVal(BufferType::ArrayBuffer)];
-			}
-			return;
-		}
+	uint32_t i = 0u;
+	while (i < vao->attributeCount && vao->attributes[i].location != a.location) {
+		++i;
 	}
-	if (vao->attributeCount >= 16u) {
+	if (i >= lengthof(vao->attributes)) {
 		Log::warn("configureAttribute: too many attributes captured in VAO %u", vao->id);
 		return;
 	}
-	vao->attributes[vao->attributeCount++] = a;
+	if (i == vao->attributeCount) {
+		++vao->attributeCount;
+	}
+	vao->attributes[i] = a;
 	if (a.bufferIndex >= 0 && a.bufferIndex < 16) {
 		vao->arrayBuffers[a.bufferIndex] = rendererState().bufferHandle[core::enumVal(BufferType::ArrayBuffer)];
 	}
+	vao->vertexInputHash = _priv::hashVertexInput(*vao);
+	s.boundVaoId = InvalidId;
 }
 
 Id _priv::VkRenderer::bindFramebuffer(Id handle, FrameBufferMode mode) {
@@ -6498,7 +6359,9 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 		statsUploadScopeEnd();
 		return;
 	}
-	if (orphan) {
+	h->drawStream = mode == BufferMode::Stream &&
+					(type == BufferType::ShaderStorageBuffer || type == BufferType::IndirectBuffer);
+	if (orphan || h->drawStream) {
 		_priv::destroyBufferAlloc(s, *h, true);
 	}
 	h->type = type;
@@ -6516,15 +6379,17 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 		}
 	}
 	h->partialDirty = false;
-	h->stableRingFrame = ~0u;
 	h->stableRingBuffer = VK_NULL_HANDLE;
 	if (data != nullptr && h->data != nullptr) {
 		core_memcpy(h->data, data, size);
 	} else if (h->data != nullptr) {
 		core_memset(h->data, 0, size);
 	}
-	// Upload to GPU buffer (DEVICE_LOCAL via staging, or host-mapped uniforms).
-	if (_priv::ensureBufferAlloc(s, *h, size)) {
+	if (h->drawStream) {
+		if (data != nullptr) {
+			statsBufferUpdate(size);
+		}
+	} else if (_priv::ensureBufferAlloc(s, *h, size)) {
 		if (data != nullptr) {
 			if (!_priv::uploadBufferRegion(s, *h, 0u, data, size)) {
 				Log::error("bufferData: upload failed (size=%zu)", size);
@@ -6578,6 +6443,7 @@ bool _priv::VkRenderer::bufferStorage(Id handle, BufferType type, size_t size, B
 		return false;
 	}
 	h->type = type;
+	h->drawStream = false;
 	h->hostVisiblePreferred = (flags & BufferStorageFlag::MapWrite) != BufferStorageFlag::None ||
 							  (flags & BufferStorageFlag::MapPersistent) != BufferStorageFlag::None ||
 							  (flags & BufferStorageFlag::MapCoherent) != BufferStorageFlag::None;
@@ -6779,46 +6645,9 @@ bool _priv::VkRenderer::bindFrameBufferAttachment(Id fbo, Id texture, FrameBuffe
 		_priv::endFboRenderPassIfActive(s);
 	}
 
-	if (layerChanged && !texChanged && fb->framebuffer != VK_NULL_HANDLE && fb->renderPass != VK_NULL_HANDLE &&
-		!fb->dirty) {
-		_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, fb->depthAttachment);
-		if (th == nullptr || th->view == VK_NULL_HANDLE) {
-			return false;
-		}
-		_priv::queuePendingFramebufferAndView(s, fb->framebuffer, fb->depthLayerView);
-		fb->framebuffer = VK_NULL_HANDLE;
-		fb->depthLayerView = VK_NULL_HANDLE;
-		VkImageView depthView = VK_NULL_HANDLE;
-		if (!_priv::createDepthLayerView(s, *fb, *th, &depthView)) {
-			return false;
-		}
-		VkImageView views[9];
-		uint32_t viewCount = 0;
-		for (uint32_t i = 0; i < fb->colorCount; ++i) {
-			_priv::VkState::TextureHandle *cth = _priv::findTextureHandle(s, fb->colorAttachments[i]);
-			if (cth == nullptr || cth->view == VK_NULL_HANDLE) {
-				return false;
-			}
-			views[viewCount++] = cth->view;
-		}
-		views[viewCount++] = depthView;
-		VkFramebufferCreateInfo fci{};
-		fci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		fci.renderPass = fb->renderPass;
-		fci.attachmentCount = viewCount;
-		fci.pAttachments = views;
-		fci.width = fb->width;
-		fci.height = fb->height;
-		fci.layers = 1;
-		if (vkCreateFramebuffer(s.device, &fci, nullptr, &fb->framebuffer) != VK_SUCCESS) {
-			Log::error("FBO %u: vkCreateFramebuffer failed for layer %d", fb->id, layerIndex);
-			return false;
-		}
-	} else if (texChanged || layerChanged || fb->dirty) {
-		fb->dirty = true;
-		if (!_priv::buildFboResources(s, *fb)) {
-			return false;
-		}
+	fb->dirty |= texChanged;
+	if ((fb->dirty || layerChanged) && !_priv::buildFboResources(s, *fb)) {
+		return false;
 	}
 
 	if (s.frameAcquired && (wasBound || s.currentFramebuffer == fbo)) {
@@ -6836,6 +6665,7 @@ bool _priv::VkRenderer::setupFramebuffer(Id fbo, const TexturePtr (&colorTexture
 	}
 	fb->colorCount = 0u;
 	fb->depthAttachment = InvalidId;
+	fb->depthLayer = 0;
 	for (int i = 0; i < lengthof(fb->colorAttachments); ++i) {
 		fb->colorAttachments[i] = InvalidId;
 	}
@@ -7306,19 +7136,15 @@ namespace _priv {
 
 // Compute a stable hash of the VAO's captured vertex input so the pipeline
 // cache can invalidate when configuration changes.
-static uint64_t hashVertexInput(const VkState::VaoHandle *vao, VkPrimitiveTopology topology) {
+static uint64_t hashVertexInput(const VkState::VaoHandle &vao) {
 	uint64_t h = 14695981039346656037ull; // FNV-1a 64 offset basis
 	auto mix = [&](uint64_t v) {
 		h ^= v;
 		h *= 1099511628211ull;
 	};
-	mix((uint64_t)topology);
-	if (vao == nullptr) {
-		return h;
-	}
-	mix(vao->attributeCount);
-	for (uint32_t i = 0; i < vao->attributeCount; ++i) {
-		const Attribute &a = vao->attributes[i];
+	mix(vao.attributeCount);
+	for (uint32_t i = 0; i < vao.attributeCount; ++i) {
+		const Attribute &a = vao.attributes[i];
 		mix((uint64_t)a.location);
 		mix((uint64_t)a.bufferIndex);
 		mix((uint64_t)a.size);
@@ -7332,12 +7158,13 @@ static uint64_t hashVertexInput(const VkState::VaoHandle *vao, VkPrimitiveTopolo
 
 static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopology topology, bool hasDepth,
 							   uint32_t colorCount) {
-	uint64_t h = hashVertexInput(vao, topology);
+	uint64_t h = vao != nullptr ? vao->vertexInputHash : 0u;
 	auto mix = [&](uint64_t v) {
 		h ^= v;
 		h *= 1099511628211ull;
 	};
 	const RendererState &rs = rendererState();
+	mix((uint64_t)topology);
 	mix(hasDepth ? 1u : 0u);
 	mix((uint64_t)colorCount);
 	mix(rs.pendingStates[core::enumVal(State::CullFace)] ? 1u : 0u);
@@ -7366,121 +7193,85 @@ static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopolo
 	return h;
 }
 
-// Allocate a fresh descriptor set for this draw and populate it with the
-// currently bound UBO buffers. Returns VK_NULL_HANDLE if the program has no
-// UBO bindings (caller must skip the bind step).
-//
-// The caller must NOT re-use the same VkDescriptorSet across draws: updating
-// a set that was previously bound to a recording command buffer invalidates
-// the command buffer. Each draw gets its own set and they are released in
-// bulk when the owning frame slot cycles back around.
-
-// Bind descriptors for the current program. Uniform buffers use DYNAMIC offsets
-// into the per-frame ring so one VkDescriptorSet can be reused across draws that
-// only change UBO contents. Returns false if required descriptors cannot be satisfied.
 static VkState::AccelerationStructureHandle *findAccelStructHandle(VkState &s, Id id);
 
+// Reuse a set only while all its descriptors match. Dynamic UBO offsets can change independently.
 static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id programId, VkCommandBuffer cmd,
 								   VkPipelineBindPoint bindPoint) {
 	if (prog.descriptorSetLayout == VK_NULL_HANDLE || prog.layout == VK_NULL_HANDLE) {
 		return true;
 	}
 
-	// Indexed by binding number so dynamic offsets can be emitted in ascending
-	// binding order (Vulkan requirement for pDynamicOffsets).
-	VkBuffer uboBufferByBinding[16];
-	VkDeviceSize uboRangeByBinding[16];
-	uint32_t uboOffsetByBinding[16];
-	bool uboValidByBinding[16];
-	VkBuffer ssboBufferByBinding[16];
-	VkDeviceSize ssboOffsetByBinding[16];
-	VkDeviceSize ssboRangeByBinding[16];
-	bool ssboValidByBinding[16];
-	for (uint32_t i = 0; i < 16u; ++i) {
-		uboBufferByBinding[i] = VK_NULL_HANDLE;
-		uboRangeByBinding[i] = 0u;
-		uboOffsetByBinding[i] = 0u;
-		uboValidByBinding[i] = false;
-		ssboBufferByBinding[i] = VK_NULL_HANDLE;
-		ssboOffsetByBinding[i] = 0u;
-		ssboRangeByBinding[i] = 0u;
-		ssboValidByBinding[i] = false;
-	}
-
-	Id textureIds[16];
-	Id accelStructIds[16];
-	for (uint32_t i = 0; i < 16u; ++i) {
-		textureIds[i] = (i < (uint32_t)lengthof(s.boundTextures)) ? s.boundTextures[i] : InvalidId;
-		accelStructIds[i] = (i < (uint32_t)lengthof(s.boundAccelStructs)) ? s.boundAccelStructs[i] : InvalidId;
-	}
 	const Id imageId = rendererState().imageHandle;
-
+	bool cacheHit = bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && s.descCacheSet != VK_NULL_HANDLE &&
+					s.descCacheProgramId == programId && s.descCacheImage == imageId &&
+					core_memcmp(s.descCacheTextures, s.boundTextures, sizeof(s.boundTextures)) == 0 &&
+					core_memcmp(s.descCacheAccelStructs, s.boundAccelStructs, sizeof(s.boundAccelStructs)) == 0;
+	VkDescriptorBufferInfo bufferInfos[16];
+	uint32_t uboOffsetByBinding[16];
+	uint32_t uboMask = 0u;
 	for (uint32_t bi = 0; bi < prog.registeredBindingCount; ++bi) {
 		const ShaderResourceBinding &rb = prog.registeredBindings[bi];
-		if (rb.binding >= 16u) {
+		const bool storage = rb.type == ShaderResourceBinding::StorageBuffer;
+		if (!storage && rb.type != ShaderResourceBinding::UniformBuffer) {
 			continue;
 		}
-		if (rb.type == ShaderResourceBinding::StorageBuffer) {
-			const uint64_t key =
-				(static_cast<uint64_t>(core::enumVal(BufferType::ShaderStorageBuffer)) << 32) | (uint64_t)rb.binding;
-			Id ssboId = InvalidId;
-			(void)s.bufferBaseBindings.get(key, ssboId);
-			VkState::BufferHandle *bh = ssboId != InvalidId ? findBufferHandle(s, ssboId) : nullptr;
-			const void *ssboSrc = bh != nullptr ? (bh->mapped != nullptr ? bh->mapped : (const void *)bh->data) : nullptr;
-			if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && bh != nullptr && ssboSrc != nullptr && bh->size > 0u) {
-				VkBuffer ringBuf = VK_NULL_HANDLE;
-				VkDeviceSize ringOff = 0u;
-				if (!snapshotRawToRing(s, ssboSrc, bh->size, s.storageBufferOffsetAlignment, ringBuf, ringOff)) {
-					Log::error("bindDescriptorsForDraw: SSBO ring snapshot failed for %s binding %u", prog.name.c_str(),
-							   rb.binding);
-					return false;
-				}
-				ssboBufferByBinding[rb.binding] = ringBuf;
-				ssboOffsetByBinding[rb.binding] = ringOff;
-				ssboRangeByBinding[rb.binding] = (VkDeviceSize)bh->size;
-				ssboValidByBinding[rb.binding] = true;
-			} else if (bh != nullptr && bh->buffer != VK_NULL_HANDLE) {
-				ssboBufferByBinding[rb.binding] = bh->buffer;
-				ssboOffsetByBinding[rb.binding] = 0u;
-				ssboRangeByBinding[rb.binding] = VK_WHOLE_SIZE;
-				ssboValidByBinding[rb.binding] = true;
-			} else if (s.uniformRings[s.currentFrame].chunkCount > 0u &&
-					   s.uniformRings[s.currentFrame].chunks[0].buffer != VK_NULL_HANDLE) {
-				// Dummy valid storage buffer when the shader declares an optional SSBO (e.g. DrawInstanceBuffer
-				// while u_usedrawinstances == 0).
-				ssboBufferByBinding[rb.binding] = s.uniformRings[s.currentFrame].chunks[0].buffer;
-				ssboOffsetByBinding[rb.binding] = 0u;
-				ssboRangeByBinding[rb.binding] = 256u;
-				ssboValidByBinding[rb.binding] = true;
-			}
-			continue;
-		}
-		if (rb.type != ShaderResourceBinding::UniformBuffer) {
-			continue;
-		}
-		const uint64_t key =
-			(static_cast<uint64_t>(core::enumVal(BufferType::UniformBuffer)) << 32) | (uint64_t)rb.binding;
-		Id uboId = InvalidId;
-		(void)s.bufferBaseBindings.get(key, uboId);
-		if (uboId == InvalidId) {
-			continue;
-		}
-		VkState::BufferHandle *bh = findBufferHandle(s, uboId);
-		if (bh == nullptr || bh->data == nullptr || bh->size == 0u) {
-			continue;
-		}
-		VkBuffer buf = VK_NULL_HANDLE;
-		VkDeviceSize offset = 0u;
-		VkDeviceSize range = 0u;
-		if (!snapshotUniformToRing(s, *bh, buf, offset, range)) {
-			Log::error("bindDescriptorsForDraw: uniform ring snapshot failed for %s binding %u", prog.name.c_str(),
-					   rb.binding);
+		const uint32_t binding = rb.binding;
+		if (binding >= lengthof(bufferInfos)) {
+			Log::error("bindDescriptorsForDraw: invalid buffer binding %u for %s", binding, prog.name.c_str());
 			return false;
 		}
-		uboBufferByBinding[rb.binding] = buf;
-		uboRangeByBinding[rb.binding] = range;
-		uboOffsetByBinding[rb.binding] = (uint32_t)offset;
-		uboValidByBinding[rb.binding] = true;
+		const Id id = storage ? s.boundStorageBuffers[binding] : s.boundUniformBuffers[binding];
+		VkState::BufferHandle *bh = findBufferHandle(s, id);
+		VkDescriptorBufferInfo &info = bufferInfos[binding];
+		if (storage) {
+			const void *src = bh != nullptr ? (bh->mapped != nullptr ? bh->mapped : bh->data) : nullptr;
+			if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && src != nullptr && bh->size > 0u) {
+				const bool ok = bh->drawStream
+					? snapshotBufferToRing(s, *bh, s.storageBufferOffsetAlignment, info.buffer, info.offset)
+					: snapshotRawToRing(s, src, bh->size, s.storageBufferOffsetAlignment, info.buffer, info.offset);
+				if (!ok) {
+					Log::error("bindDescriptorsForDraw: SSBO ring snapshot failed for %s binding %u", prog.name.c_str(),
+							   binding);
+					return false;
+				}
+				info.range = (VkDeviceSize)bh->size;
+			} else if (bh != nullptr && bh->buffer != VK_NULL_HANDLE) {
+				info = {bh->buffer, 0u, VK_WHOLE_SIZE};
+			} else {
+				// Optional storage bindings still need a valid descriptor when the shader skips them.
+				const VkState::UniformRingFrame &ring = s.uniformRings[s.currentFrame];
+				if (ring.chunkCount == 0u || ring.chunks[0].buffer == VK_NULL_HANDLE) {
+					Log::error("bindDescriptorsForDraw: missing storage buffer for %s binding %u", prog.name.c_str(),
+							   binding);
+					return false;
+				}
+				info = {ring.chunks[0].buffer, 0u, 256u};
+			}
+		} else {
+			if (bh == nullptr || bh->data == nullptr || bh->size == 0u) {
+				Log::error("bindDescriptorsForDraw: missing uniform buffer for %s binding %u", prog.name.c_str(),
+						   binding);
+				return false;
+			}
+			VkDeviceSize offset;
+			if (!snapshotBufferToRing(s, *bh, s.uniformRingAlignment, info.buffer, offset)) {
+				Log::error("bindDescriptorsForDraw: uniform ring snapshot failed for %s binding %u", prog.name.c_str(),
+						   binding);
+				return false;
+			}
+			info.offset = 0u;
+			info.range = (VkDeviceSize)bh->size;
+			uboOffsetByBinding[binding] = (uint32_t)offset;
+			uboMask |= 1u << binding;
+		}
+		const VkDescriptorBufferInfo &cached = s.descCacheBuffers[binding];
+		if (cached.buffer != info.buffer || cached.offset != info.offset || cached.range != info.range) {
+			cacheHit = false;
+		}
+		if (storage) {
+			continue;
+		}
 
 		// Push per-draw overlay fields (registered via setUniformBufferPushOverlay).
 		if (bh->pushOverlayFieldCount > 0u && bh->pushConstantSize > 0u && bh->data != nullptr &&
@@ -7510,57 +7301,12 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 		}
 	}
 
-	// Compact dynamic offsets in ascending binding order (Vulkan spec).
-	VkBuffer uboBuffers[16];
-	VkDeviceSize uboRanges[16];
+	// Dynamic offsets must be passed in ascending binding order, including for sparse layouts.
 	uint32_t uboDynOffsets[16];
 	uint32_t uboCount = 0u;
-	VkBuffer ssboBuffers[16];
-	VkDeviceSize ssboOffsets[16];
-	VkDeviceSize ssboRanges[16];
-	uint32_t ssboCount = 0u;
-	for (uint32_t binding = 0; binding < 16u; ++binding) {
-		if (uboValidByBinding[binding]) {
-			uboBuffers[uboCount] = uboBufferByBinding[binding];
-			uboRanges[uboCount] = uboRangeByBinding[binding];
-			uboDynOffsets[uboCount] = uboOffsetByBinding[binding];
-			++uboCount;
-		}
-		if (ssboValidByBinding[binding]) {
-			ssboBuffers[ssboCount] = ssboBufferByBinding[binding];
-			ssboOffsets[ssboCount] = ssboOffsetByBinding[binding];
-			ssboRanges[ssboCount] = ssboRangeByBinding[binding];
-			++ssboCount;
-		}
-	}
-
-	bool cacheHit = bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && s.descCacheSet != VK_NULL_HANDLE &&
-					s.descCacheProgramId == programId && s.descCacheImage == imageId && s.descCacheUboCount == uboCount &&
-					s.descCacheSsboCount == ssboCount;
-	if (cacheHit) {
-		for (uint32_t i = 0; i < 16u; ++i) {
-			if (s.descCacheTextures[i] != textureIds[i] || s.descCacheAccelStructs[i] != accelStructIds[i]) {
-				cacheHit = false;
-				break;
-			}
-		}
-	}
-	if (cacheHit) {
-		for (uint32_t i = 0; i < uboCount; ++i) {
-			if (s.descCacheUboBuffers[i] != uboBuffers[i] || s.descCacheUboRanges[i] != uboRanges[i]) {
-				cacheHit = false;
-				break;
-			}
-		}
-	}
-	if (cacheHit) {
-		for (uint32_t i = 0; i < ssboCount; ++i) {
-			if (s.descCacheSsboBuffers[i] != ssboBuffers[i] || s.descCacheSsboOffsets[i] != ssboOffsets[i] ||
-				s.descCacheSsboRanges[i] != ssboRanges[i]) {
-				cacheHit = false;
-				break;
-			}
-		}
+	while (uboMask != 0u) {
+		uboDynOffsets[uboCount++] = uboOffsetByBinding[core::countTrailingZeros(uboMask)];
+		uboMask &= uboMask - 1u;
 	}
 
 	VkDescriptorSet set = s.descCacheSet;
@@ -7578,13 +7324,11 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			return false;
 		}
 
-		VkDescriptorBufferInfo bufferInfos[16];
 		VkDescriptorImageInfo imageInfos[16];
 		VkWriteDescriptorSetAccelerationStructureKHR asWrites[16];
 		VkAccelerationStructureKHR asHandles[16];
 		VkWriteDescriptorSet writes[16];
 		uint32_t writeCount = 0u;
-		uint32_t bufferInfoCount = 0u;
 		uint32_t imageInfoCount = 0u;
 		uint32_t asWriteCount = 0u;
 
@@ -7599,36 +7343,12 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			w.dstArrayElement = 0;
 			w.descriptorCount = 1;
 			w.pTexelBufferView = nullptr;
-			if (rb.type == ShaderResourceBinding::UniformBuffer) {
-				if (binding >= 16u || !uboValidByBinding[binding] || bufferInfoCount >= 16u) {
-					Log::error("bindDescriptorsForDraw: missing uniform buffer for %s binding %u", prog.name.c_str(),
-							   binding);
-					vkFreeDescriptorSets(s.device, s.descriptorPool, 1, &set);
-					return false;
-				}
-				bufferInfos[bufferInfoCount].buffer = uboBufferByBinding[binding];
-				bufferInfos[bufferInfoCount].offset = 0u;
-				bufferInfos[bufferInfoCount].range = uboRangeByBinding[binding];
-				w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			if (rb.type == ShaderResourceBinding::UniformBuffer || rb.type == ShaderResourceBinding::StorageBuffer) {
+				w.descriptorType = descriptorTypeForBinding(rb);
 				w.pImageInfo = nullptr;
-				w.pBufferInfo = &bufferInfos[bufferInfoCount];
-				++bufferInfoCount;
-			} else if (rb.type == ShaderResourceBinding::StorageBuffer) {
-				if (binding >= 16u || !ssboValidByBinding[binding] || bufferInfoCount >= 16u) {
-					Log::error("bindDescriptorsForDraw: missing storage buffer for %s binding %u", prog.name.c_str(),
-							   binding);
-					vkFreeDescriptorSets(s.device, s.descriptorPool, 1, &set);
-					return false;
-				}
-				bufferInfos[bufferInfoCount].buffer = ssboBufferByBinding[binding];
-				bufferInfos[bufferInfoCount].offset = ssboOffsetByBinding[binding];
-				bufferInfos[bufferInfoCount].range = ssboRangeByBinding[binding];
-				w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-				w.pImageInfo = nullptr;
-				w.pBufferInfo = &bufferInfos[bufferInfoCount];
-				++bufferInfoCount;
+				w.pBufferInfo = &bufferInfos[binding];
 			} else if (rb.type == ShaderResourceBinding::AccelerationStructure) {
-				const Id asId = binding < 16u ? accelStructIds[binding] : InvalidId;
+				const Id asId = binding < lengthof(s.boundAccelStructs) ? s.boundAccelStructs[binding] : InvalidId;
 				VkState::AccelerationStructureHandle *ash =
 					asId != InvalidId ? findAccelStructHandle(s, asId) : nullptr;
 				if (ash == nullptr || ash->tlas == VK_NULL_HANDLE || asWriteCount >= 16u) {
@@ -7732,16 +7452,12 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			s.descCacheSet = set;
 			s.descCacheProgramId = programId;
 			s.descCacheImage = imageId;
-			s.descCacheUboCount = uboCount;
-			s.descCacheSsboCount = ssboCount;
-			for (uint32_t i = 0; i < 16u; ++i) {
-				s.descCacheTextures[i] = textureIds[i];
-				s.descCacheAccelStructs[i] = accelStructIds[i];
-				s.descCacheUboBuffers[i] = (i < uboCount) ? uboBuffers[i] : VK_NULL_HANDLE;
-				s.descCacheUboRanges[i] = (i < uboCount) ? uboRanges[i] : 0u;
-				s.descCacheSsboBuffers[i] = (i < ssboCount) ? ssboBuffers[i] : VK_NULL_HANDLE;
-				s.descCacheSsboOffsets[i] = (i < ssboCount) ? ssboOffsets[i] : 0u;
-				s.descCacheSsboRanges[i] = (i < ssboCount) ? ssboRanges[i] : 0u;
+			core_memcpy(s.descCacheTextures, s.boundTextures, sizeof(s.boundTextures));
+			core_memcpy(s.descCacheAccelStructs, s.boundAccelStructs, sizeof(s.boundAccelStructs));
+			for (uint32_t i = 0; i < writeCount; ++i) {
+				if (writes[i].pBufferInfo != nullptr) {
+					s.descCacheBuffers[writes[i].dstBinding] = *writes[i].pBufferInfo;
+				}
 			}
 		}
 	}
@@ -7765,9 +7481,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 	if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) {
 		s.descBoundSet = set;
 		s.descBoundDynOffsetCount = uboCount;
-		for (uint32_t i = 0; i < 16u; ++i) {
-			s.descBoundDynOffsets[i] = (i < uboCount) ? uboDynOffsets[i] : 0u;
-		}
+		core_memcpy(s.descBoundDynOffsets, uboDynOffsets, uboCount * sizeof(uint32_t));
 	}
 	if (cacheHit) {
 		statsStateChangeSkipped();
@@ -7785,15 +7499,9 @@ static void releasePendingDescriptorSets(VkState &s, uint32_t frame) {
 
 static void applyPendingViewportScissor(VkState &s, VkCommandBuffer cmd) {
 	RendererState &rs = rendererState();
-	uint32_t targetW = s.swapchainExtent.width;
-	uint32_t targetH = s.swapchainExtent.height;
-	if (s.fboRenderPassActive && s.boundFboHandle != InvalidId) {
-		VkState::FramebufferHandle *fb = findFramebufferHandle(s, s.boundFboHandle);
-		if (fb != nullptr && fb->width > 0u && fb->height > 0u) {
-			targetW = fb->width;
-			targetH = fb->height;
-		}
-	}
+	const VkExtent2D &extent = s.fboRenderPassActive ? s.boundFboExtent : s.swapchainExtent;
+	const uint32_t targetW = extent.width;
+	const uint32_t targetH = extent.height;
 	int vpX = rs.pendingViewportX;
 	int vpY = rs.pendingViewportY;
 	int vpW = rs.pendingViewportW;
@@ -8097,9 +7805,16 @@ void _priv::VkRenderer::multiDrawElementsIndirect(Primitive mode, DataType type,
 		stride > 0 ? (uint32_t)stride : (uint32_t)sizeof(DrawElementsIndirectCommand);
 	VkBuffer drawBuf = ind->buffer;
 	VkDeviceSize drawOff = offset;
-	const size_t totalBytes = (size_t)drawCount * (size_t)strideBytes;
+	const size_t totalBytes = (size_t)(drawCount - 1) * strideBytes + sizeof(DrawElementsIndirectCommand);
 	const uint8_t *indSrc = ind->mapped != nullptr ? (const uint8_t *)ind->mapped : ind->data;
-	if (indSrc != nullptr && (size_t)offset + totalBytes <= ind->size) {
+	if (ind->drawStream) {
+		if (offset > ind->size || totalBytes > ind->size - offset ||
+			!_priv::snapshotBufferToRing(s, *ind, 16u, drawBuf, drawOff)) {
+			Log::error("multiDrawElementsIndirect: invalid range or indirect ring snapshot failed");
+			return;
+		}
+		drawOff += offset;
+	} else if (indSrc != nullptr && (size_t)offset + totalBytes <= ind->size) {
 		VkBuffer ringBuf = VK_NULL_HANDLE;
 		VkDeviceSize ringOff = 0u;
 		if (_priv::snapshotRawToRing(s, indSrc + (size_t)offset, totalBytes, 16u, ringBuf, ringOff)) {
@@ -8268,7 +7983,6 @@ void _priv::VkRenderer::setUniformBufferPushOverlay(Id buffer, const UniformPush
 		}
 		bh->pushOverlayFields[j + 1] = key;
 	}
-	bh->stableRingFrame = ~0u;
 	bh->stableRingBuffer = VK_NULL_HANDLE;
 }
 
@@ -8558,6 +8272,15 @@ void *_priv::VkRenderer::mapBufferRange(Id handle, BufferType type, intptr_t off
 		return nullptr;
 	}
 	h->type = type;
+	if (h->drawStream) {
+		if (h->data == nullptr || offset < 0 || (size_t)offset > h->size || length > h->size - (size_t)offset) {
+			return nullptr;
+		}
+		if (mode != AccessMode::Read) {
+			h->stableRingBuffer = VK_NULL_HANDLE;
+		}
+		return h->data + offset;
+	}
 	const size_t needed = (size_t)offset + length;
 	if (needed > h->size) {
 		h->size = needed;
@@ -8595,6 +8318,9 @@ void *_priv::VkRenderer::mapBuffer(Id handle, BufferType type, AccessMode mode) 
 	h->type = type;
 	if (h->size == 0u) {
 		return nullptr;
+	}
+	if (h->drawStream) {
+		return mapBufferRange(handle, type, 0, h->size, mode, MapBufferFlag::None);
 	}
 	const bool wantWrite = mode == AccessMode::Write || mode == AccessMode::ReadWrite;
 	if (wantWrite) {
