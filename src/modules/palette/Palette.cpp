@@ -43,7 +43,7 @@ Palette::Palette() : _view(this) {
 
 Palette::Palette(const Palette &other)
 	: DirtyState(other), _needsSave(other._needsSave), _name(other._name), _filename(other._filename), _view(this),
-	  _colorCount(other._colorCount) {
+	  _colorCount(other._colorCount), _firstEmit(other._firstEmit) {
 	_hash._hash = other._hash._hash;
 	core_memcpy(_colors, other._colors, sizeof(_colors));
 	core_memcpy(_materials, other._materials, sizeof(_materials));
@@ -60,6 +60,7 @@ Palette &Palette::operator=(const Palette &other) {
 		_filename = other._filename;
 		_hash._hash = other._hash._hash;
 		_colorCount = other._colorCount;
+		_firstEmit = other._firstEmit;
 		core_memcpy(_colors, other._colors, sizeof(_colors));
 		core_memcpy(_materials, other._materials, sizeof(_materials));
 		core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
@@ -70,7 +71,7 @@ Palette &Palette::operator=(const Palette &other) {
 
 Palette::Palette(Palette &&other) noexcept
 	: DirtyState(other), _needsSave(other._needsSave), _hashDirty(other._hashDirty), _name(core::move(other._name)),
-	  _filename(core::move(other._filename)), _view(this), _colorCount(other._colorCount) {
+	  _filename(core::move(other._filename)), _view(this), _colorCount(other._colorCount), _firstEmit(other._firstEmit) {
 	_hash._hash = other._hash._hash;
 	core_memcpy(_colors, other._colors, sizeof(_colors));
 	core_memcpy(_materials, other._materials, sizeof(_materials));
@@ -87,6 +88,7 @@ Palette &Palette::operator=(Palette &&other) noexcept {
 		_filename = core::move(other._filename);
 		_hash._hash = other._hash._hash;
 		_colorCount = other._colorCount;
+		_firstEmit = other._firstEmit;
 		core_memcpy(_colors, other._colors, sizeof(_colors));
 		core_memcpy(_materials, other._materials, sizeof(_materials));
 		core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
@@ -136,6 +138,17 @@ uint64_t Palette::hash() const {
 void Palette::markDirty() {
 	core::DirtyState::markDirty();
 	_hashDirty = true;
+}
+
+void Palette::markMaterialDirty(uint8_t idx) {
+	if (hasEmit(idx)) {
+		_firstEmit = core_min(_firstEmit, (int)idx);
+	} else if (idx == _firstEmit) {
+		do {
+			++_firstEmit;
+		} while (_firstEmit < PaletteMaxColors && !_materials[_firstEmit].has(MaterialEmit));
+	}
+	markDirty();
 }
 
 void Palette::reduce(uint8_t targetColors) {
@@ -220,7 +233,7 @@ void Palette::copy(uint8_t fromPaletteColorIdx, uint8_t toPaletteColorIdx) {
 	if (_names.hasValue()) {
 		(*_names.value())[toPaletteColorIdx] = (*_names.value())[fromPaletteColorIdx];
 	}
-	markDirty();
+	markMaterialDirty(toPaletteColorIdx);
 	markSave();
 }
 
@@ -237,7 +250,7 @@ bool Palette::removeColor(uint8_t paletteColorIdx) {
 		if (paletteColorIdx == _colorCount - 1) {
 			--_colorCount;
 		}
-		markDirty();
+		markMaterialDirty(paletteColorIdx);
 		return true;
 	}
 	return false;
@@ -304,7 +317,7 @@ void Palette::setColor(uint8_t i, const color::RGBA &rgba) {
 
 void Palette::setMaterial(uint8_t i, const Material &material) {
 	_materials[i] = material;
-	markDirty();
+	markMaterialDirty(i);
 }
 
 int Palette::findInsignificant(int skipSlotIndex) const {
@@ -722,6 +735,7 @@ bool Palette::load(const image::ImagePtr &img) {
 	for (auto &m : _materials) {
 		m = Material();
 	}
+	_firstEmit = PaletteMaxColors;
 	if (img->width() * img->height() > PaletteMaxColors) {
 		return createPalette(img, *this);
 	}
@@ -1130,15 +1144,13 @@ void Palette::setMaterialType(uint8_t paletteColorIdx, MaterialType type) {
 		mat.type = type;
 		applyMaterialTypeDefaults(mat);
 	}
-	markDirty();
+	markMaterialDirty(paletteColorIdx);
 }
 
 bool Palette::setMaterialProperty(uint8_t paletteColorIdx, const core::String &name, float value) {
-	Material &mat = _materials[paletteColorIdx];
 	for (uint32_t i = 0; i < MaterialProperty::MaterialMax - 1; ++i) {
 		if (MaterialPropertyNames[i] == name) {
-			mat.setValue((MaterialProperty)(i + 1), value);
-			markDirty();
+			setMaterialValue(paletteColorIdx, (MaterialProperty)(i + 1), value);
 			return true;
 		}
 	}
@@ -1163,19 +1175,9 @@ bool Palette::hasEmit(uint8_t paletteColorIdx) const {
 	return _materials[paletteColorIdx].has(MaterialEmit);
 }
 
-bool Palette::hasAnyEmit() const {
-	constexpr uint32_t emitBit = 1u << MaterialEmit;
-	for (int i = 0; i < _colorCount; ++i) {
-		if (_materials[i].mask & emitBit) {
-			return true;
-		}
-	}
-	return false;
-}
-
 void Palette::setMaterialValue(uint8_t paletteColorIdx, MaterialProperty property, float factor) {
 	_materials[paletteColorIdx].setValue(property, factor);
-	markDirty();
+	markMaterialDirty(paletteColorIdx);
 }
 
 void Palette::setEmit(uint8_t paletteColorIdx, float factor) {

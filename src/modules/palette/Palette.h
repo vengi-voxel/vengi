@@ -39,7 +39,10 @@ private:
 	core::Optional<core::Array<core::String, PaletteMaxColors>> _names;
 	Material _materials[PaletteMaxColors]{};
 	int _colorCount = 0;
+	// Include inactive slots so resizing only changes the comparison in hasAnyEmit().
+	int _firstEmit = PaletteMaxColors;
 
+	void markMaterialDirty(uint8_t idx);
 	bool load(const uint8_t *rgbaBuf, size_t bufsize, const char *name);
 	int findInsignificant(int skipSlotIndex) const;
 	bool loadLospec(const core::String &lospecId, const core::String &gimpPalette);
@@ -203,6 +206,10 @@ inline int Palette::colorCount() const {
 
 inline size_t Palette::size() const {
 	return _colorCount;
+}
+
+inline bool Palette::hasAnyEmit() const {
+	return _firstEmit < _colorCount;
 }
 
 inline void Palette::markSave() {

@@ -384,6 +384,63 @@ TEST_F(PaletteTest, testHasAnyEmit) {
 	pal.setEmit(0, 0.5f);
 	EXPECT_TRUE(pal.hasAnyEmit());
 	EXPECT_TRUE(pal.hasEmit(0));
+	pal.setEmit(0, 0.0f);
+	EXPECT_FALSE(pal.hasAnyEmit());
+}
+
+TEST_F(PaletteTest, testHasAnyEmitAcrossSizeChanges) {
+	Palette pal;
+	pal.setEmit(255);
+	EXPECT_FALSE(pal.hasAnyEmit());
+	pal.fill();
+	EXPECT_TRUE(pal.hasAnyEmit());
+	pal.setEmit(3);
+	pal.setSize(4);
+	EXPECT_TRUE(pal.hasAnyEmit());
+	pal.setMaterial(3, Material{});
+	EXPECT_FALSE(pal.hasAnyEmit());
+	pal.changeSize(252);
+	EXPECT_TRUE(pal.hasAnyEmit());
+	ASSERT_TRUE(pal.removeColor(255));
+	pal.fill();
+	EXPECT_FALSE(pal.hasAnyEmit());
+}
+
+TEST_F(PaletteTest, testHasAnyEmitAfterMaterialEdits) {
+	Palette pal;
+	pal.setSize(2);
+	pal.setMaterialType(1, MaterialType::Emit);
+	EXPECT_TRUE(pal.hasAnyEmit());
+	pal.copy(1, 0);
+	pal.setMaterialType(1, MaterialType::Diffuse);
+	EXPECT_TRUE(pal.hasAnyEmit());
+	ASSERT_TRUE(pal.setMaterialProperty(0, "emit", 0.0f));
+	EXPECT_FALSE(pal.hasAnyEmit());
+	pal.setEmit(0);
+	pal.exchange(0, 1);
+	pal.setSize(1);
+	EXPECT_FALSE(pal.hasAnyEmit());
+	pal.setSize(2);
+	EXPECT_TRUE(pal.hasAnyEmit());
+	ASSERT_TRUE(pal.nippon());
+	EXPECT_FALSE(pal.hasAnyEmit());
+}
+
+TEST_F(PaletteTest, testHasAnyEmitAfterCopyAndMove) {
+	Palette pal;
+	pal.setSize(2);
+	pal.setEmit(1);
+	Palette copy(pal);
+	EXPECT_TRUE(copy.hasAnyEmit());
+	Palette moved(core::move(copy));
+	EXPECT_TRUE(moved.hasAnyEmit());
+	Palette assigned;
+	assigned = pal;
+	EXPECT_TRUE(assigned.hasAnyEmit());
+	assigned.setEmit(1, 0.0f);
+	EXPECT_FALSE(assigned.hasAnyEmit());
+	assigned = core::move(moved);
+	EXPECT_TRUE(assigned.hasAnyEmit());
 }
 
 TEST_F(PaletteTest, testHasEmit) {
