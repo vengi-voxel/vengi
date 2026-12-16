@@ -33,10 +33,16 @@ struct Quatf {
 	}
 
 	constexpr float &operator[](int i) {
-		return (&x)[i];
+		if (i == 0) return x;
+		if (i == 1) return y;
+		if (i == 2) return z;
+		return w;
 	}
 	constexpr float operator[](int i) const {
-		return (&x)[i];
+		if (i == 0) return x;
+		if (i == 1) return y;
+		if (i == 2) return z;
+		return w;
 	}
 };
 

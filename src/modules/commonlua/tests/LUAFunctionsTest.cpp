@@ -236,10 +236,10 @@ TEST_F(LUAFunctionsTest, testQuaternionNew) {
 TEST_F(LUAFunctionsTest, testQuaternionRotateX) {
 	const char *script = R"(
 		function test()
-			return g_quat.rotateX(0)
+			return g_quat.rotateX(0.5)
 		end
 	)";
-	const math::Quatf expected = math::Quatf::wxyz(1.0f, 0.0f, 0.0f, 0.0f);
+	const math::Quatf expected = math::Quatf::wxyz(math::cos(0.25f), math::sin(0.25f), 0.0f, 0.0f);
 	LUA lua;
 	clua_mathregister(lua);
 	ASSERT_TRUE(lua.load(script)) << lua.error();
