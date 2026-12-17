@@ -84,6 +84,33 @@ static FrameBufferConfig twoColorConfig(const math::Vec2i &size) {
 	return cfg;
 }
 
+TEST_F(FrameBufferTest, testPerAttachmentClearAndUniformClear) {
+	if (IsSkipped()) {
+		return;
+	}
+	FrameBuffer fb;
+	ASSERT_TRUE(fb.init(twoColorConfig(math::Vec2i(8))));
+	const math::Vec4f colors[] = {math::Vec4f(1, 0, 0, 1), math::Vec4f(0, 1, 0, 1)};
+	clearColor(colors[0]);
+	fb.bind(true);
+	clear(ClearFlag::Color, colors, 2);
+	fb.unbind();
+	EXPECT_EQ(colors[0], currentClearColor());
+	const image::ImagePtr first = fb.image("red");
+	const image::ImagePtr second = fb.image("green", FrameBufferAttachment::Color1);
+	ASSERT_TRUE(first && second);
+	EXPECT_EQ(color::RGBA(255, 0, 0, 255), first->colorAt(0, 0));
+	EXPECT_EQ(color::RGBA(0, 255, 0, 255), second->colorAt(0, 0));
+	fb.bind(false);
+	clear(ClearFlag::Color, colors, 2);
+	clear(ClearFlag::Color);
+	fb.unbind();
+	const image::ImagePtr uniform = fb.image("red", FrameBufferAttachment::Color1);
+	ASSERT_TRUE(uniform);
+	EXPECT_EQ(color::RGBA(255, 0, 0, 255), uniform->colorAt(0, 0));
+	fb.shutdown();
+}
+
 TEST_F(FrameBufferTest, testBlitColorAttachmentDoesNotCopyColor0OntoColor1) {
 	if (IsSkipped()) {
 		return;

@@ -19,7 +19,9 @@ RENDERER_METHOD(void, deleteFence, (Fence &fence), (fence))
 RENDERER_METHOD(bool, checkError, (bool triggerAssert RENDERER_DEFAULT(true)), (triggerAssert))
 RENDERER_METHOD(void, readBuffer, (GBufferTextureType textureType), (textureType))
 RENDERER_METHOD(float, lineWidth, (float width), (width))
-RENDERER_METHOD(void, clear, (ClearFlag flag), (flag))
+RENDERER_METHOD(void, clear,
+	(ClearFlag flag, const math::Vec4f *colors RENDERER_DEFAULT(nullptr), uint32_t count RENDERER_DEFAULT(0)),
+	(flag, colors, count))
 RENDERER_METHOD(bool, bindTexture, (TextureUnit unit, TextureType type, Id handle), (unit, type, handle))
 RENDERER_METHOD(bool, readTexture,
 	(TextureUnit unit, TextureType type, TextureFormat format, Id handle, int w, int h, uint8_t **pixels),

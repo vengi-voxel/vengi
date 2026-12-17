@@ -327,7 +327,7 @@ void TestVolumeRenderer::presentFrameBuffer() {
 
 void TestVolumeRenderer::doRender() {
 	_renderer.update(_meshState);
-	_renderContext.frameBuffer.bind(true);
+	_renderContext.beginFrame();
 	_renderer.render(_meshState, _renderContext, camera(), true);
 	_renderContext.resolveMultisampling();
 	_renderContext.applyBloom();

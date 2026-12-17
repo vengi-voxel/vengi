@@ -1109,9 +1109,9 @@ static GLbitfield getBitField(ClearFlag flag) {
 	return glValue;
 }
 
-void _priv::GLRenderer::clear(ClearFlag flag) {
+void _priv::GLRenderer::clear(ClearFlag flag, const math::Vec4f *colors, uint32_t count) {
 	video_trace_scoped(Clear);
-	const GLbitfield glValue = getBitField(flag);
+	GLbitfield glValue = getBitField(flag);
 	if (glValue == 0) {
 		return;
 	}
@@ -1119,7 +1119,15 @@ void _priv::GLRenderer::clear(ClearFlag flag) {
 	// intel told me so... 5% performance gain if clear is called with disabled scissors.
 	const bool enabled = disable(State::Scissor);
 	core_assert(glClear != nullptr);
-	glClear(glValue);
+	if (count > 0 && (glValue & GL_COLOR_BUFFER_BIT) != 0) {
+		for (uint32_t i = 0; i < count; ++i) {
+			glClearBufferfv(GL_COLOR, (GLint)i, math::value_ptr(colors[i]));
+		}
+		glValue &= ~GL_COLOR_BUFFER_BIT;
+	}
+	if (glValue != 0) {
+		glClear(glValue);
+	}
 	if (enabled) {
 		enable(State::Scissor);
 	}

@@ -214,15 +214,12 @@ void RenderContext::applyBloom() {
 }
 
 void RenderContext::beginFrame() {
-	frameBuffer.bind(true);
-	const math::Vec4f clearColor = video::currentClearColor();
-	const video::FrameBufferAttachment glow[] = {video::FrameBufferAttachment::Color1};
-	video::drawBuffers(1, glow);
-	video::clearColor(math::Vec4f(0));
-	video::clear(video::ClearFlag::Color);
-	video::clearColor(clearColor);
-	const video::FrameBufferAttachment colors[] = {video::FrameBufferAttachment::Color0, video::FrameBufferAttachment::Color1};
-	video::drawBuffers(2, colors);
+	frameBuffer.bind(false);
+	const video::FrameBufferAttachment outputs[] = {video::FrameBufferAttachment::Color0,
+												  video::FrameBufferAttachment::Color1};
+	video::drawBuffers(2, outputs);
+	const math::Vec4f colors[] = {video::currentClearColor(), math::Vec4f(0.0f)};
+	video::clear(video::ClearFlag::Color | video::ClearFlag::Depth, colors, 2);
 }
 
 void RenderContext::beginOverlays() {

@@ -210,8 +210,10 @@ float lineWidth(float width);
  * full-screen clears as seen in the GL backend.
  *
  * @param flag Bitfield of ClearFlag values to clear.
+ * @param colors Optional clear values for a framebuffer with all color outputs enabled in attachment order.
+ * @param count Number of colors. Zero uses the current clear color.
  */
-void clear(ClearFlag flag);
+void clear(ClearFlag flag, const math::Vec4f *colors = nullptr, uint32_t count = 0);
 
 /**
  * @brief Bind a texture handle to a texture unit and target.

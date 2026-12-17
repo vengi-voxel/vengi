@@ -437,7 +437,7 @@ struct VkState : public RendererState {
 	uint32_t currentColorAttachmentCount = 0u;
 	bool currentRenderPassHasDepth = false;
 	VkSampleCountFlagBits currentSamples = VK_SAMPLE_COUNT_1_BIT;
-	math::Vec4f fboPassClearColor{0.0f};
+	math::Vec4f fboPassClearColors[8]{};
 	uint8_t drawBufferMask = 0xFFu;
 	// Per-texture-unit currently bound texture. Picked up by acquireDescriptorSet
 	// to wire combined image samplers in shaders to actual VkImages.
@@ -3195,7 +3195,7 @@ static void endFboRenderPassIfActive(VkState &s);
 static void endMainRenderPassIfActive(VkState &s);
 static void resumeMainRenderPass(VkState &s);
 static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb,
-							   FboBeginClear clearMode = FboBeginClear::Auto);
+							   FboBeginClear clearMode = FboBeginClear::Auto, const math::Vec4f *colors = nullptr);
 
 } // namespace _priv
 
@@ -3378,7 +3378,7 @@ float _priv::VkRenderer::lineWidth(float width) {
 	return 1.0f;
 }
 
-void _priv::VkRenderer::clear(ClearFlag flag) {
+void _priv::VkRenderer::clear(ClearFlag flag, const math::Vec4f *colors, uint32_t count) {
 	_priv::VkState &s = vkstate();
 	if (s.device == VK_NULL_HANDLE) {
 		return;
@@ -3410,8 +3410,18 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 				fb->colorCount == 0u || (s.drawBufferMask & fullColorMask) == fullColorMask;
 			const bool coversAll = (fb->colorCount == 0u || (wantColor && allColorSelected)) &&
 								   (fb->depthAttachment == InvalidId || wantDepth);
-			const bool sameClearColor =
-				!wantColor || (s.fboPassClearColor == rendererState().pendingClearColor);
+			core_assert(count == 0 || (colors != nullptr && count == fb->colorCount && allColorSelected));
+			if (count != fb->colorCount || count == 0) {
+				colors = nullptr;
+			}
+			bool sameClearColor = true;
+			for (uint32_t i = 0; wantColor && i < fb->colorCount; ++i) {
+				const math::Vec4f &cc = colors ? colors[i] : rendererState().pendingClearColor;
+				if (s.fboPassClearColors[i] != cc) {
+					sameClearColor = false;
+					break;
+				}
+			}
 			if (coversAll) {
 				if (sameClearColor &&
 					(s.currentRenderPass == fb->gpu.renderPass ||
@@ -3420,7 +3430,7 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 					return;
 				}
 				_priv::endFboRenderPassIfActive(s);
-				_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::All);
+				_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::All, colors);
 				return;
 			}
 			if (wantColor && allColorSelected && !wantDepth && fb->depthAttachment != InvalidId) {
@@ -3430,13 +3440,12 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 					return;
 				}
 				_priv::endFboRenderPassIfActive(s);
-				_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::Color);
+				_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::Color, colors);
 				return;
 			}
 		}
 	}
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
-	const math::Vec4f &cc = rendererState().pendingClearColor;
 	VkClearAttachment atts[9];
 	uint32_t attCount = 0u;
 	uint32_t colorCount = s.currentColorAttachmentCount;
@@ -3448,6 +3457,7 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 			if ((s.drawBufferMask & (uint8_t)(1u << i)) == 0u) {
 				continue;
 			}
+			const math::Vec4f &cc = colors && i < count ? colors[i] : rendererState().pendingClearColor;
 			atts[attCount].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 			atts[attCount].colorAttachment = i;
 			atts[attCount].clearValue.color.float32[0] = cc.r;
@@ -4367,7 +4377,8 @@ static void resumeMainRenderPass(VkState &s) {
 	s.currentRenderPassHasDepth = false;
 }
 
-static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBeginClear clearMode) {
+static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBeginClear clearMode,
+							   const math::Vec4f *colors) {
 	if (!s.frameAcquired || s.device == VK_NULL_HANDLE) {
 		return false;
 	}
@@ -4375,9 +4386,10 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 		return false;
 	}
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
-	const math::Vec4f &cc = rendererState().pendingClearColor;
 	VkClearValue clears[9]{};
 	for (uint32_t i = 0; i < fb.colorCount; ++i) {
+		const math::Vec4f &cc = colors ? colors[i] : rendererState().pendingClearColor;
+		s.fboPassClearColors[i] = cc;
 		clears[i].color.float32[0] = cc.r;
 		clears[i].color.float32[1] = cc.g;
 		clears[i].color.float32[2] = cc.b;
@@ -4466,9 +4478,6 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 	s.currentColorAttachmentCount = fb.colorCount;
 	s.currentRenderPassHasDepth = (fb.depthAttachment != InvalidId);
 	s.currentSamples = fb.samples;
-	if (clearColor) {
-		s.fboPassClearColor = cc;
-	}
 	return true;
 }
 
