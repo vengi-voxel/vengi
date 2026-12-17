@@ -26,6 +26,22 @@ class RendererTest : public app::AbstractTest {};
 
 class RendererStreamingTest : public AbstractGLTest {};
 
+TEST_F(RendererStreamingTest, testTextureUploadAndReadback) {
+	const uint8_t input[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+	Texture texture(createDefaultTextureConfig());
+	texture.upload(TextureFormat::RGBA, 2, 2, input);
+	uint8_t *pixels = texture.data();
+	ASSERT_NE(nullptr, pixels);
+	EXPECT_EQ(0, core_memcmp(input, pixels, sizeof(input)));
+	core_free(pixels);
+
+	texture.upload(TextureFormat::RGB, 2, 2, input);
+	pixels = texture.data();
+	ASSERT_NE(nullptr, pixels);
+	EXPECT_EQ(0, core_memcmp(input, pixels, 2 * 2 * 3));
+	core_free(pixels);
+}
+
 TEST_F(RendererTest, testSupportedSamplesRespectsMissingLevels) {
 	RenderState state;
 	state.limits[core::enumVal(Limit::MaxSamples)] = 8;
