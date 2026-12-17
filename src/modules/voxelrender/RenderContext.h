@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/NonCopyable.h"
+#include "core/Var.h"
 #include "render/BloomRenderer.h"
 #include "render/SurfaceOverlayRenderer.h"
 #include "scenegraph/SceneGraphAnimation.h"
@@ -45,7 +46,7 @@ struct RenderContext : public core::NonCopyable {
 	RenderMode renderMode = RenderMode::Edit;
 	// multisampling configuration
 	bool enableMultisampling = false;
-	int multisampleSamples = 4;
+	int multisampleSamples = 0;
 
 	bool isEditMode() const;
 	bool isSceneMode() const;
@@ -81,6 +82,13 @@ struct RenderContext : public core::NonCopyable {
 	 * Restore Color0+Color1 draw buffers and unbind the framebuffer used for this frame.
 	 */
 	void endFrame();
+
+private:
+	core::VarPtr _samplesVar;
+	int sceneSamples() const;
+	// Remember failed MSAA requests so the fallback stays active until resize or a settings change.
+	int _requestedSamples = 0;
+	bool initSceneBuffers(const math::Vec2i &size, int samples);
 };
 
 } // namespace voxelrender

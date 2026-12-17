@@ -5,6 +5,7 @@
 #include "voxelrender/SceneGraphRenderer.h"
 #include "color/RGBA.h"
 #include "core/ConfigVar.h"
+#include "core/Platform.h"
 #include "core/SharedPtr.h"
 #include "core/TimeProvider.h"
 #include "core/UUID.h"
@@ -256,7 +257,7 @@ TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWor
 
 TEST_F(SceneGraphRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEnabled) {
 	for (int samples : {0, 4}) {
-		core::getVar(cfg::ClientMultiSampleSamples)->setVal(samples);
+		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);
 		RenderContext context;
 		ASSERT_TRUE(context.init(math::Vec2i(64)));
 		video::clearColor(math::Vec4f(0.125f, 0.25f, 0.375f, 1));
@@ -279,6 +280,37 @@ TEST_F(SceneGraphRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEn
 		}
 		context.shutdown();
 	}
+}
+
+TEST_F(SceneGraphRendererTest, testMultisamplingChangesWithoutResizing) {
+	const int maxSamples = video::limiti(video::Limit::MaxSamples);
+	if (maxSamples < 2 || core::isWebPlatform() || core::isAndroidPlatform()) {
+		GTEST_SKIP() << "Scene multisampling unavailable";
+	}
+	util::ScopedVarChange disabled(cfg::ClientMultiSampleSamples, 0);
+	RenderContext context;
+	ASSERT_TRUE(context.init(math::Vec2i(32)));
+	EXPECT_FALSE(context.enableMultisampling);
+	{
+		util::ScopedVarChange enabled(cfg::ClientMultiSampleSamples, maxSamples + 1);
+		ASSERT_TRUE(context.updateMultisampling());
+		ASSERT_TRUE(context.enableMultisampling);
+		EXPECT_EQ(maxSamples, context.multisampleSamples);
+		const video::Id handle = context.frameBuffer.handle();
+		EXPECT_TRUE(context.updateMultisampling());
+		EXPECT_EQ(handle, context.frameBuffer.handle());
+		ASSERT_TRUE(context.resize(math::Vec2i(64)));
+		context.beginFrame();
+		context.resolveMultisampling();
+		context.beginOverlays();
+		context.endFrame();
+		EXPECT_EQ(math::Vec2i(64), context.displayFrameBuffer().dimension());
+	}
+	ASSERT_TRUE(context.updateMultisampling());
+	EXPECT_FALSE(context.enableMultisampling);
+	EXPECT_EQ(video::InvalidId, context.resolveFrameBuffer.handle());
+	EXPECT_TRUE(context.displayFrameBuffer().texture());
+	context.shutdown();
 }
 
 TEST_F(SceneGraphRendererTest, testUnsupportedMultisamplingStaysOffAfterUpdateAndResize) {

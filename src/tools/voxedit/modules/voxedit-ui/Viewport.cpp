@@ -867,9 +867,7 @@ bool Viewport::updateGame(double nowSeconds, const core::Function<bool()> &menuB
 			const math::Vec4f view = sceneui::gameViewport(runtime, {origin.x, origin.y, available.x, available.y});
 			const math::Vec2i size(view.z, view.w);
 			const math::Vec2i pixels = math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(size) * dpiScale()));
-			if (_renderContext.frameBuffer.dimension() != pixels) {
-				_renderContext.resize(pixels);
-			}
+			_renderContext.resize(pixels);
 			const scenegraph::FrameIndex frame = _sceneMgr->playFrame();
 			const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
 			if (cameraNode != graph.end()) {
@@ -979,7 +977,7 @@ bool Viewport::setupFrameBuffer(const math::Vec2i &contentSize) {
 	const math::Vec2f scale = dpiScale();
 	const math::Vec2i pixelSize((float)contentSize.x * scale.x, (float)contentSize.y * scale.y);
 	if (_renderContext.frameBuffer.dimension() == pixelSize) {
-		return true;
+		return _renderContext.updateMultisampling() && _modifierRenderContext.updateMultisampling();
 	}
 	if (_resizeRequestSeconds > 0.0 && _resizeRequestSeconds < _nowSeconds) {
 		resize(contentSize);

@@ -16,6 +16,27 @@ namespace video {
 
 class FrameBufferTest : public AbstractGLTest {};
 
+TEST_F(FrameBufferTest, testResolveWithMultisampledDepthRenderbuffer) {
+	if (IsSkipped() || supportedSamples(4) != 4) {
+		GTEST_SKIP() << "4x MSAA unavailable";
+	}
+	FrameBufferConfig cfg;
+	cfg.dimension(math::Vec2i(16)).colorTexture(true).depthBuffer(true).depthBufferFormat(TextureFormat::D32F);
+	FrameBuffer src;
+	FrameBuffer dst;
+	ASSERT_TRUE(src.init(cfg.samples(4)));
+	ASSERT_TRUE(dst.init(cfg.samples(0)));
+	clearColor(math::Vec4f(0, 1, 0, 1));
+	src.bind(true);
+	src.unbind();
+	blitFramebuffer(src.handle(), dst.handle(), ClearFlag::Color | ClearFlag::Depth, 16, 16);
+	const image::ImagePtr image = dst.image("resolved");
+	ASSERT_TRUE(image);
+	EXPECT_EQ(color::RGBA(0, 255, 0, 255), image->colorAt(8, 8));
+	src.shutdown();
+	dst.shutdown();
+}
+
 TEST_F(FrameBufferTest, testSwitchDepthLayersAndReplaceAttachment) {
 	if (IsSkipped()) {
 		return;
@@ -67,9 +88,6 @@ TEST_F(FrameBufferTest, testBlitColorAttachmentDoesNotCopyColor0OntoColor1) {
 	if (IsSkipped()) {
 		return;
 	}
-	if (isVulkanRenderer()) {
-		GTEST_SKIP() << "Vulkan FBO blit/readback still needs an active frame path in this test harness";
-	}
 	const math::Vec2i size(8, 8);
 	FrameBuffer src;
 	FrameBuffer dst;
@@ -100,9 +118,6 @@ TEST_F(FrameBufferTest, testBlitColorAttachmentDoesNotCopyColor0OntoColor1) {
 TEST_F(FrameBufferTest, testColorFlagBlitLeavesColor1Unchanged) {
 	if (IsSkipped()) {
 		return;
-	}
-	if (isVulkanRenderer()) {
-		GTEST_SKIP() << "Vulkan FBO blit/readback still needs an active frame path in this test harness";
 	}
 	const math::Vec2i size(8, 8);
 	FrameBuffer src;

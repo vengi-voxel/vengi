@@ -237,7 +237,6 @@ void BuildPanel::renderCanvas() {
 	const ImVec2 size(math::max(minimum, available.x), math::max(minimum, available.y));
 	const math::Vec2i pixelSize = previewPixelSize(size);
 	_context.enableBloom = false;
-	_context.updateMultisampling();
 	if (!_context.resize(pixelSize)) {
 		ImGui::TextUnformatted(_("Build view resize failed."));
 		return;

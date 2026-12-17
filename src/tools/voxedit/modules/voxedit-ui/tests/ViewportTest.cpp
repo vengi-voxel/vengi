@@ -35,11 +35,16 @@ namespace voxedit {
 void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 	IM_REGISTER_TEST(engine, testCategory(), "viewport multisampling support")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
-		// The viewport configures MSAA when it creates its framebuffer at startup.
-		const int samples = core::getVar(cfg::ClientMultiSampleSamples)->intVal();
-		const bool expected = samples > 1 && !core::isAndroidPlatform() && !core::isWebPlatform() &&
-							  video::limiti(video::Limit::MaxSamples) >= 2;
-		IM_CHECK_EQ(_renderContext.enableMultisampling, expected);
+		IM_CHECK(activateViewportEditMode(ctx, _app));
+		Viewport *viewport = viewportById(_app, viewportEditMode(ctx, _app));
+		IM_CHECK(viewport != nullptr);
+		for (int samples : {0, 4}) {
+			util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, samples);
+			ctx->Yield(2);
+			const int expected = core::isAndroidPlatform() || core::isWebPlatform() ? 0 : video::supportedSamples(samples);
+			IM_CHECK_EQ(viewport->_renderContext.multisampleSamples, expected);
+			IM_CHECK_EQ(viewport->_modifierRenderContext.multisampleSamples, expected);
+		}
 	};
 
 	IM_REGISTER_TEST(engine, testCategory(), "touch viewport gestures")->TestFunc = [=](ImGuiTestContext *ctx) {

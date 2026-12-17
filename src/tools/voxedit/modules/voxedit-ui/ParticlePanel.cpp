@@ -679,7 +679,6 @@ void ParticlePanel::canvas() {
 	const ImVec2 size(math::max(minimum, available.x), math::max(minimum, available.y));
 	const math::Vec2i pixelSize = previewPixelSize(size);
 	_context.enableBloom = core::getVar(cfg::ClientBloom)->boolVal();
-	_context.updateMultisampling();
 	if (!_context.resize(pixelSize)) {
 		ImGui::TextUnformatted(_("Particle preview resize failed."));
 		return;

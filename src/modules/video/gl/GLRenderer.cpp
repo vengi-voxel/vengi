@@ -530,6 +530,7 @@ GLenum checkFramebufferStatus(video::Id fbo) {
 void setupLimitsAndSpecs() {
 	core_assert(glGetIntegerv != nullptr);
 	glGetIntegerv(GL_MAX_SAMPLES, &renderState().limits[core::enumVal(Limit::MaxSamples)]);
+	renderState().sampleCounts = ~0u;
 	checkError();
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &renderState().limits[core::enumVal(Limit::MaxTextureSize)]);
 	checkError();
@@ -2565,7 +2566,8 @@ void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const u
 			core_assert(samples > 0);
 			core_assert(glTextureStorage2D != nullptr);
 			core_assert(glTextureSubImage2D != nullptr);
-			glTextureStorage2DMultisample(texture, samples, f.internalFormat, width, height, false);
+			// Mixed texture/renderbuffer FBOs require fixed sample locations.
+			glTextureStorage2DMultisample(texture, samples, f.internalFormat, width, height, true);
 			checkError();
 			if (data) {
 				glTextureSubImage2D(texture, 0, 0, 0, width, height, f.dataFormat, f.dataType, (const void *)data);
@@ -2576,7 +2578,7 @@ void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const u
 			core_assert(index > 0);
 			core_assert(glTextureStorage3DMultisample != nullptr);
 			core_assert(glTextureSubImage3D != nullptr);
-			glTextureStorage3DMultisample(texture, samples, f.internalFormat, width, height, index, false);
+			glTextureStorage3DMultisample(texture, samples, f.internalFormat, width, height, index, true);
 			checkError();
 			if (data) {
 				glTextureSubImage3D(texture, 0, 0, 0, 0, width, height, index, f.dataFormat, f.dataType,
@@ -2615,11 +2617,11 @@ void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const u
 		} else if (type == TextureType::Texture2DMultisample) {
 			core_assert(samples > 0);
 			core_assert(glTexImage2DMultisample != nullptr);
-			glTexImage2DMultisample(glType, samples, f.internalFormat, width, height, false);
+			glTexImage2DMultisample(glType, samples, f.internalFormat, width, height, true);
 			checkError();
 		} else if (type == TextureType::Texture2DMultisampleArray) {
 			core_assert(glTexImage3DMultisample != nullptr);
-			glTexImage3DMultisample(glType, samples, f.internalFormat, width, height, index, false);
+			glTexImage3DMultisample(glType, samples, f.internalFormat, width, height, index, true);
 			checkError();
 		} else {
 			core_assert(glTexImage3D != nullptr);

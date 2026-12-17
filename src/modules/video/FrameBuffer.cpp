@@ -60,10 +60,13 @@ bool FrameBuffer::prepareAttachments(const FrameBufferConfig& cfg) {
 			_clearFlag |= ClearFlag::Color;
 		}
 	}
+	TextureConfig textureCfg;
+	textureCfg.samples(_samples);
+	if (_samples > 1) {
+		textureCfg.type(TextureType::Texture2DMultisample);
+	}
 	if (cfg.useColorTexture() && !hasColorAttachment(FrameBufferAttachment::Color0) && !hasBufferAttachment(FrameBufferAttachment::Color0)) {
-		TextureConfig textureCfg;
 		textureCfg.format(cfg.colorTextureFormat());
-		textureCfg.samples(cfg.samples());
 		addColorAttachment(FrameBufferAttachment::Color0, video::createTexture(textureCfg, dim.x, dim.y));
 		_clearFlag |= ClearFlag::Color;
 	}
@@ -73,7 +76,6 @@ bool FrameBuffer::prepareAttachments(const FrameBufferConfig& cfg) {
 					&& hasColorAttachment(FrameBufferAttachment::DepthStencil)
 					&& hasBufferAttachment(FrameBufferAttachment::DepthStencil);
 	if (cfg.useDepthTexture() && !depthStencil) {
-		TextureConfig textureCfg;
 		textureCfg.format(cfg.depthTextureFormat());
 		addColorAttachment(FrameBufferAttachment::Depth, video::createTexture(textureCfg, dim.x, dim.y));
 		_clearFlag |= ClearFlag::Depth;

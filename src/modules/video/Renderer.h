@@ -78,6 +78,16 @@ struct RenderState {
 	inline int limiti(video::Limit limit) const {
 		return limits[core::enumVal(limit)];
 	}
+	// Vulkan can expose 4x MSAA without supporting 2x.
+	uint32_t sampleCounts = ~0u;
+	inline int supportedSamples(int requested) const {
+		for (int n = 64; n >= 2; n /= 2) {
+			if (n <= requested && n <= limiti(Limit::MaxSamples) && (sampleCounts & n) != 0) {
+				return n;
+			}
+		}
+		return 0;
+	}
 	float flimits[core::enumVal(video::Limit::Max)] = {};
 	inline float limit(video::Limit limit) const {
 		return flimits[core::enumVal(limit)];
@@ -137,6 +147,10 @@ Id genFramebuffer();
 
 inline int limiti(Limit l) {
 	return renderState().limiti(l);
+}
+
+inline int supportedSamples(int requested) {
+	return renderState().supportedSamples(requested);
 }
 
 inline float limit(Limit l) {

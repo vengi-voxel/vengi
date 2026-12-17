@@ -18,6 +18,7 @@
 #include "core/collection/DynamicStringMap.h"
 #include "flextVk.h"
 #include "io/Filesystem.h"
+#include "math/Scalar.h"
 #include "video/Renderer.h"
 #include "video/RenderStats.h"
 #include "video/UploadRing.h"
@@ -153,6 +154,7 @@ struct VkState : public RendererState {
 		bool alive = false;
 		TextureType type = TextureType::Texture2D;
 		TextureFormat format = TextureFormat::RGBA;
+		VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
 		int width = 0;
 		int height = 0;
 		uint8_t layers = 1;
@@ -214,6 +216,7 @@ struct VkState : public RendererState {
 		Id colorAttachments[8] = {};
 		Id depthAttachment = InvalidId;
 		uint32_t colorCount = 0;
+		VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
 		uint32_t width = 0;
 		uint32_t height = 0;
 		bool dirty = true; // attachments changed -> rebuild renderPass+framebuffer
@@ -236,6 +239,9 @@ struct VkState : public RendererState {
 
 	// Core Vulkan handles
 	VkInstance instance = VK_NULL_HANDLE;
+	uint32_t instanceApiVersion = 0;
+	PFN_vkCmdBeginRenderingKHR beginRendering = nullptr;
+	PFN_vkCmdEndRenderingKHR endRendering = nullptr;
 	VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
 	VkDevice device = VK_NULL_HANDLE;
 	VkQueue graphicsQueue = VK_NULL_HANDLE;
@@ -432,6 +438,7 @@ struct VkState : public RendererState {
 	VkRenderPass currentRenderPass = VK_NULL_HANDLE;
 	uint32_t currentColorAttachmentCount = 0u;
 	bool currentRenderPassHasDepth = false;
+	VkSampleCountFlagBits currentSamples = VK_SAMPLE_COUNT_1_BIT;
 	math::Vec4f fboPassClearColor{0.0f};
 	uint8_t drawBufferMask = 0xFFu;
 	// Per-texture-unit currently bound texture. Picked up by acquireDescriptorSet
@@ -1947,7 +1954,7 @@ static bool createGraphicsPipelineForProgram(VkState &s, VkState::ProgramHandle 
 	multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisampling.pNext = nullptr;
 	multisampling.flags = 0;
-	multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+	multisampling.rasterizationSamples = s.currentSamples;
 	multisampling.sampleShadingEnable = VK_FALSE;
 	multisampling.minSampleShading = 0.0f;
 	multisampling.pSampleMask = nullptr;
@@ -2421,12 +2428,12 @@ RendererContext _priv::VkRenderer::createContext(SDL_Window *window) {
 		Log::debug("Vulkan instance extension [%u]: %s", i, extensions[i]);
 	}
 
-	uint32_t instanceApiVersion = VK_MAKE_API_VERSION(0, 1, 1, 0);
+	s.instanceApiVersion = VK_API_VERSION_1_1;
 	if (auto pfnEnumVer =
 			(PFN_vkEnumerateInstanceVersion)vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion")) {
 		uint32_t loaderVer = 0u;
-		if (pfnEnumVer(&loaderVer) == VK_SUCCESS && loaderVer >= VK_MAKE_API_VERSION(0, 1, 2, 0)) {
-			instanceApiVersion = VK_MAKE_API_VERSION(0, 1, 2, 0);
+		if (pfnEnumVer(&loaderVer) == VK_SUCCESS && loaderVer >= VK_API_VERSION_1_2) {
+			s.instanceApiVersion = core_min(loaderVer, VK_API_VERSION_1_3);
 		}
 	}
 
@@ -2437,7 +2444,7 @@ RendererContext _priv::VkRenderer::createContext(SDL_Window *window) {
 	appInfo.applicationVersion = 1;
 	appInfo.pEngineName = "vengi";
 	appInfo.engineVersion = 1;
-	appInfo.apiVersion = instanceApiVersion;
+	appInfo.apiVersion = s.instanceApiVersion;
 
 	// GPU-AV stays off: extremely slow and pulls in unused device features.
 	VkValidationFeatureEnableEXT validationEnables[2];
@@ -2847,6 +2854,8 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	s.rayQueryEnabled = false;
 	s.minScratchOffsetAlignment = 256u;
 	s.pfnGetBufferDeviceAddress = nullptr;
+	s.beginRendering = nullptr;
+	s.endRendering = nullptr;
 	s.pfnGetAccelerationStructureBuildSizesKHR = nullptr;
 	s.pfnCreateAccelerationStructureKHR = nullptr;
 	s.pfnDestroyAccelerationStructureKHR = nullptr;
@@ -2856,6 +2865,20 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	s.validationEnabled = false;
 	flextVkShutdown();
 	context = nullptr;
+}
+
+static constexpr VkImageUsageFlags attachmentUsage(bool depth) {
+	return VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+		   (depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+}
+
+static VkSampleCountFlags imageSampleCounts(VkPhysicalDevice device, VkFormat format, bool depth) {
+	VkImageFormatProperties props{};
+	if (vkGetPhysicalDeviceImageFormatProperties(device, format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+												attachmentUsage(depth), 0, &props) != VK_SUCCESS) {
+		return 0;
+	}
+	return props.sampleCounts;
 }
 
 bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFactor) {
@@ -3014,7 +3037,9 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 	VkPhysicalDeviceProperties selectedProps{};
 	vkGetPhysicalDeviceProperties(s.physicalDevice, &selectedProps);
 	const uint32_t deviceApiVersion = selectedProps.apiVersion;
+	const uint32_t apiVersion = core_min(s.instanceApiVersion, deviceApiVersion);
 
+	bool hasDynamicRenderingExt = false;
 	bool hasShaderDrawParamsExt = false;
 	bool hasAccelStructExt = false;
 	bool hasRayQueryExt = false;
@@ -3030,7 +3055,9 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 			vkEnumerateDeviceExtensionProperties(s.physicalDevice, nullptr, &extCount, exts);
 			for (uint32_t e = 0; e < extCount; ++e) {
 				const char *name = exts[e].extensionName;
-				if (SDL_strcmp(name, VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME) == 0) {
+				if (SDL_strcmp(name, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) == 0) {
+					hasDynamicRenderingExt = true;
+				} else if (SDL_strcmp(name, VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME) == 0) {
 					hasShaderDrawParamsExt = true;
 				} else if (SDL_strcmp(name, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) == 0) {
 					hasAccelStructExt = true;
@@ -3055,6 +3082,8 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 	auto pfnGetProps2 =
 		(PFN_vkGetPhysicalDeviceProperties2)vkGetInstanceProcAddr(s.instance, "vkGetPhysicalDeviceProperties2");
 
+	VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamicRendering{};
+	dynamicRendering.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR;
 	VkPhysicalDeviceShaderDrawParametersFeatures queryDrawParams{};
 	queryDrawParams.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES;
 	VkPhysicalDeviceBufferDeviceAddressFeatures queryBda{};
@@ -3071,6 +3100,10 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		VkPhysicalDeviceFeatures2 features2{};
 		features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		void **nextPtr = &features2.pNext;
+		if (apiVersion >= VK_API_VERSION_1_3 || (apiVersion >= VK_API_VERSION_1_2 && hasDynamicRenderingExt)) {
+			*nextPtr = &dynamicRendering;
+			nextPtr = &dynamicRendering.pNext;
+		}
 		if (deviceApiVersion >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
 			*nextPtr = &queryDrawParams;
 			nextPtr = &queryDrawParams.pNext;
@@ -3114,6 +3147,13 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 	enableRq.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
 
 	void *devicePNext = nullptr;
+	if (dynamicRendering.dynamicRendering) {
+		if (apiVersion < VK_API_VERSION_1_3) {
+			deviceExtensions[deviceExtensionCount++] = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
+		}
+		dynamicRendering.pNext = nullptr;
+		devicePNext = &dynamicRendering;
+	}
 	if (deviceApiVersion >= VK_MAKE_API_VERSION(0, 1, 1, 0) && queryDrawParams.shaderDrawParameters == VK_TRUE) {
 		enableDrawParams.shaderDrawParameters = VK_TRUE;
 		enableDrawParams.pNext = devicePNext;
@@ -3197,6 +3237,13 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		return false;
 	}
 	s.device = device;
+	if (dynamicRendering.dynamicRendering) {
+		const bool coreRendering = apiVersion >= VK_API_VERSION_1_3;
+		s.beginRendering = (PFN_vkCmdBeginRenderingKHR)vkGetDeviceProcAddr(
+			device, coreRendering ? "vkCmdBeginRendering" : "vkCmdBeginRenderingKHR");
+		s.endRendering = (PFN_vkCmdEndRenderingKHR)vkGetDeviceProcAddr(device, coreRendering ? "vkCmdEndRendering"
+																							 : "vkCmdEndRenderingKHR");
+	}
 
 	s.rayQueryEnabled = false;
 	if (wantRayQuery) {
@@ -3631,7 +3678,17 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		renderState().limits[core::enumVal(Limit::MaxViewPortHeight)] = (int)props.limits.maxViewportDimensions[1];
 		renderState().limits[core::enumVal(Limit::MaxUniformBufferSize)] = (int)props.limits.maxUniformBufferRange;
 		renderState().limits[core::enumVal(Limit::MaxShaderStorageBufferSize)] = (int)props.limits.maxStorageBufferRange;
-		// MSAA FBOs are not implemented yet; keep MaxSamples at 0 so callers fall back.
+		// The scene needs the same sample count for both color targets and resolvable depth.
+		VkSampleCountFlags counts = 0;
+		if (s.beginRendering && s.endRendering) {
+			counts = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts &
+					 imageSampleCounts(s.physicalDevice, VK_FORMAT_R8G8B8A8_UNORM, false) &
+					 imageSampleCounts(s.physicalDevice, VK_FORMAT_D32_SFLOAT, true);
+		}
+		renderState().sampleCounts = counts;
+		const int maxSamples = counts > 1 ? 1 << (31 - core::countLeadingZeros(counts)) : 0;
+		renderState().limits[core::enumVal(Limit::MaxSamples)] = maxSamples;
+		Log::debug("Vulkan MSAA: sample mask 0x%x, maximum %d", counts, maxSamples);
 		renderState().limits[core::enumVal(Limit::MaxComputeWorkGroupCountX)] = (int)props.limits.maxComputeWorkGroupCount[0];
 		renderState().limits[core::enumVal(Limit::MaxComputeWorkGroupCountY)] = (int)props.limits.maxComputeWorkGroupCount[1];
 		renderState().limits[core::enumVal(Limit::MaxComputeWorkGroupCountZ)] = (int)props.limits.maxComputeWorkGroupCount[2];
@@ -3767,6 +3824,7 @@ static bool beginVulkanFrame(VkState &s) {
 	s.currentRenderPass = s.renderPass;
 	s.currentColorAttachmentCount = 2u; // scene + glow
 	s.currentRenderPassHasDepth = false;
+	s.currentSamples = VK_SAMPLE_COUNT_1_BIT;
 	return true;
 }
 
@@ -4108,13 +4166,13 @@ bool _priv::VkRenderer::readTexture(TextureUnit unit, TextureType type, TextureF
 	if (s.device == VK_NULL_HANDLE || handle == InvalidId || w <= 0 || h <= 0) {
 		return false;
 	}
-	if (type == TextureType::Texture2DMultisample || type == TextureType::Texture2DMultisampleArray) {
-		Log::error("readTexture: cannot read a multisample texture; resolve to a non-MSAA target first");
-		return false;
-	}
 	_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, handle);
 	if (th == nullptr || th->image == VK_NULL_HANDLE) {
 		Log::error("readTexture: unknown texture %u", handle);
+		return false;
+	}
+	if (th->samples != VK_SAMPLE_COUNT_1_BIT) {
+		Log::error("readTexture: cannot read a multisample texture; resolve to a non-MSAA target first");
 		return false;
 	}
 	if (th->isDepth) {
@@ -4832,7 +4890,7 @@ static bool buildFboRenderPasses(VkState &s, VkState::FramebufferHandle &fb) {
 		uint32_t attCount = 0;
 		for (uint32_t i = 0; i < fb.colorCount; ++i) {
 			atts[attCount].format = fb.colorFormats[i];
-			atts[attCount].samples = VK_SAMPLE_COUNT_1_BIT;
+			atts[attCount].samples = fb.samples;
 			atts[attCount].loadOp = colorLoadOp;
 			atts[attCount].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 			atts[attCount].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -4846,7 +4904,7 @@ static bool buildFboRenderPasses(VkState &s, VkState::FramebufferHandle &fb) {
 		}
 		if (hasDepth) {
 			atts[attCount].format = fb.depthFormat;
-			atts[attCount].samples = VK_SAMPLE_COUNT_1_BIT;
+			atts[attCount].samples = fb.samples;
 			atts[attCount].loadOp = depthLoadOp;
 			atts[attCount].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 			atts[attCount].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -4938,7 +4996,14 @@ static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
 			Log::error("FBO %u: color attachment %u has no view", fb.id, i);
 			return false;
 		}
-		if (i == 0) { width = (uint32_t)th->width; height = (uint32_t)th->height; }
+		if (i == 0) {
+			width = (uint32_t)th->width;
+			height = (uint32_t)th->height;
+			fb.samples = th->samples;
+		} else if (fb.samples != th->samples) {
+			Log::error("FBO %u: mismatched color sample counts", fb.id);
+			return false;
+		}
 		fb.colorFormats[i] = textureFormatToVk(th->format);
 		views[viewCount++] = th->view;
 	}
@@ -4949,7 +5014,14 @@ static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
 			Log::error("FBO %u: depth attachment has no view", fb.id);
 			return false;
 		}
-		if (width == 0) { width = (uint32_t)depthTex->width; height = (uint32_t)depthTex->height; }
+		if (width == 0) {
+			width = (uint32_t)depthTex->width;
+			height = (uint32_t)depthTex->height;
+			fb.samples = depthTex->samples;
+		} else if (fb.samples != depthTex->samples) {
+			Log::error("FBO %u: mismatched depth sample count", fb.id);
+			return false;
+		}
 		fb.depthFormat = textureFormatToVk(depthTex->format);
 	}
 	fb.width = width;
@@ -5046,6 +5118,7 @@ static void endFboRenderPassIfActive(VkState &s) {
 	s.currentRenderPass = VK_NULL_HANDLE;
 	s.currentColorAttachmentCount = 0u;
 	s.currentRenderPassHasDepth = false;
+	s.currentSamples = VK_SAMPLE_COUNT_1_BIT;
 }
 
 static void resumeMainRenderPass(VkState &s) {
@@ -5236,6 +5309,7 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 	s.currentRenderPass = rpBegin.renderPass;
 	s.currentColorAttachmentCount = fb.colorCount;
 	s.currentRenderPassHasDepth = (fb.depthAttachment != InvalidId);
+	s.currentSamples = fb.samples;
 	if (clearColor) {
 		s.fboPassClearColor = cc;
 	}
@@ -5990,7 +6064,7 @@ static void cmdBlitImageBarrier(VkCommandBuffer cmd, VkImage image, VkImageLayou
 	vkCmdPipelineBarrier(cmd, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &bar);
 }
 
-void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, int width, int height) {
+static void blitColorFramebuffer(Id handle, Id target, int colorIdx, int width, int height, VkFilter filter) {
 	_priv::VkState &s = vkstate();
 	if (s.device == VK_NULL_HANDLE || width <= 0 || height <= 0) {
 		return;
@@ -5998,190 +6072,6 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	if (!s.frameAcquired && !_priv::beginVulkanFrame(s)) {
 		return;
 	}
-	statsBlit();
-	_priv::VkState::FramebufferHandle *srcFb = _priv::findFramebufferHandle(s, handle);
-	if (srcFb == nullptr) {
-		Log::error("blitFramebuffer: unknown source framebuffer %u", handle);
-		return;
-	}
-
-	const bool blitColor = (flag & ClearFlag::Color) != ClearFlag::None;
-	const bool blitDepth = (flag & ClearFlag::Depth) != ClearFlag::None;
-	if (!blitColor && !blitDepth) {
-		return;
-	}
-
-	_priv::endFboRenderPassIfActive(s);
-	const bool resumeMain = (target == InvalidId);
-	if (resumeMain) {
-		_priv::endMainRenderPassIfActive(s);
-	}
-
-	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
-	const int blitW = width;
-	const int blitH = height;
-
-	if (blitColor && srcFb->colorCount > 0u) {
-		_priv::VkState::TextureHandle *srcTex = _priv::findTextureHandle(s, srcFb->colorAttachments[0]);
-		if (srcTex == nullptr || srcTex->image == VK_NULL_HANDLE) {
-			Log::error("blitFramebuffer: source color attachment has no image");
-			if (resumeMain) {
-				_priv::resumeMainRenderPass(s);
-			}
-			return;
-		}
-		VkImage dstImage = VK_NULL_HANDLE;
-		VkImageLayout dstOldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		_priv::VkState::TextureHandle *dstTex = nullptr;
-		int dstW = blitW;
-		int dstH = blitH;
-		if (target == InvalidId) {
-			dstImage = s.swapchainImages[s.currentImageIndex];
-			dstOldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-			dstW = (int)s.swapchainExtent.width;
-			dstH = (int)s.swapchainExtent.height;
-		} else {
-			_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
-			if (dstFb == nullptr || dstFb->colorCount == 0u) {
-				Log::error("blitFramebuffer: unknown target framebuffer %u", target);
-				if (resumeMain) {
-					_priv::resumeMainRenderPass(s);
-				}
-				return;
-			}
-			dstTex = _priv::findTextureHandle(s, dstFb->colorAttachments[0]);
-			if (dstTex == nullptr || dstTex->image == VK_NULL_HANDLE) {
-				Log::error("blitFramebuffer: target color attachment has no image");
-				if (resumeMain) {
-					_priv::resumeMainRenderPass(s);
-				}
-				return;
-			}
-			dstImage = dstTex->image;
-			dstOldLayout = dstTex->layout;
-			dstW = dstTex->width;
-			dstH = dstTex->height;
-		}
-
-		const VkImageLayout srcOldLayout = srcTex->layout != VK_IMAGE_LAYOUT_UNDEFINED
-											   ? srcTex->layout
-											   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		cmdBlitImageBarrier(cmd, srcTex->image, srcOldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-							VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT,
-							VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-							VK_IMAGE_ASPECT_COLOR_BIT);
-		const VkAccessFlags dstSrcAccess =
-			dstOldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? 0 : VK_ACCESS_SHADER_READ_BIT;
-		cmdBlitImageBarrier(cmd, dstImage, dstOldLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, dstSrcAccess,
-							VK_ACCESS_TRANSFER_WRITE_BIT,
-							VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-							VK_PIPELINE_STAGE_TRANSFER_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-
-		VkImageBlit region;
-		core_memset(&region, 0, sizeof(region));
-		region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		region.srcSubresource.layerCount = 1;
-		region.srcOffsets[1].x = core_min(blitW, srcTex->width);
-		region.srcOffsets[1].y = core_min(blitH, srcTex->height);
-		region.srcOffsets[1].z = 1;
-		region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		region.dstSubresource.layerCount = 1;
-		region.dstOffsets[1].x = core_min(blitW, dstW);
-		region.dstOffsets[1].y = core_min(blitH, dstH);
-		region.dstOffsets[1].z = 1;
-		vkCmdBlitImage(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
-					   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
-
-		cmdBlitImageBarrier(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-							VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
-							VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-							VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-		srcTex->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		if (target == InvalidId) {
-			cmdBlitImageBarrier(cmd, dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-								VK_ACCESS_TRANSFER_WRITE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT,
-								VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-		} else if (dstTex != nullptr) {
-			cmdBlitImageBarrier(cmd, dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-								VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-								VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-								VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-			dstTex->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		}
-	}
-
-	if (blitDepth && target != InvalidId) {
-		_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
-		if (srcFb->depthAttachment == InvalidId || dstFb == nullptr || dstFb->depthAttachment == InvalidId) {
-			Log::error("blitFramebuffer: depth blit requires depth attachments on source and target");
-		} else {
-			_priv::VkState::TextureHandle *srcDepth = _priv::findTextureHandle(s, srcFb->depthAttachment);
-			_priv::VkState::TextureHandle *dstDepth = _priv::findTextureHandle(s, dstFb->depthAttachment);
-			if (srcDepth == nullptr || srcDepth->image == VK_NULL_HANDLE || dstDepth == nullptr ||
-				dstDepth->image == VK_NULL_HANDLE) {
-				Log::error("blitFramebuffer: depth attachment has no image");
-			} else if (srcDepth->format != dstDepth->format) {
-				Log::error("blitFramebuffer: depth format mismatch (%d vs %d)", (int)srcDepth->format,
-						   (int)dstDepth->format);
-			} else {
-				const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
-				const VkImageLayout srcOldLayout = srcDepth->layout != VK_IMAGE_LAYOUT_UNDEFINED
-													   ? srcDepth->layout
-													   : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-				const VkImageLayout dstOldLayout = dstDepth->layout;
-				const VkPipelineStageFlags depthStages =
-					VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
-					VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-				const VkAccessFlags depthReadAccess =
-					VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
-				cmdBlitImageBarrier(cmd, srcDepth->image, srcOldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-									depthReadAccess, VK_ACCESS_TRANSFER_READ_BIT, depthStages,
-									VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
-				cmdBlitImageBarrier(cmd, dstDepth->image, dstOldLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-									dstOldLayout == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : depthReadAccess,
-									VK_ACCESS_TRANSFER_WRITE_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
-
-				VkImageBlit region;
-				core_memset(&region, 0, sizeof(region));
-				region.srcSubresource.aspectMask = aspect;
-				region.srcSubresource.layerCount = 1;
-				region.srcOffsets[1].x = core_min(blitW, srcDepth->width);
-				region.srcOffsets[1].y = core_min(blitH, srcDepth->height);
-				region.srcOffsets[1].z = 1;
-				region.dstSubresource.aspectMask = aspect;
-				region.dstSubresource.layerCount = 1;
-				region.dstOffsets[1].x = core_min(blitW, dstDepth->width);
-				region.dstOffsets[1].y = core_min(blitH, dstDepth->height);
-				region.dstOffsets[1].z = 1;
-				vkCmdBlitImage(cmd, srcDepth->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstDepth->image,
-							   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
-
-				cmdBlitImageBarrier(cmd, srcDepth->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-									VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
-									depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
-				srcDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-				cmdBlitImageBarrier(cmd, dstDepth->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-									VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-									depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
-				dstDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-			}
-		}
-	}
-
-	if (resumeMain) {
-		_priv::resumeMainRenderPass(s);
-	}
-}
-
-void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, FrameBufferAttachment attachment, int width, int height) {
-	_priv::VkState &s = vkstate();
-	if (s.device == VK_NULL_HANDLE || width <= 0 || height <= 0) {
-		return;
-	}
-	if (!s.frameAcquired && !_priv::beginVulkanFrame(s)) {
-		return;
-	}
-	const int colorIdx = core::enumVal(attachment) - core::enumVal(FrameBufferAttachment::Color0);
 	if (colorIdx < 0 || colorIdx >= 8) {
 		return;
 	}
@@ -6197,55 +6087,40 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, FrameBufferAttachm
 		return;
 	}
 
-	_priv::endFboRenderPassIfActive(s);
-	const bool resumeMain = (target == InvalidId);
-	if (resumeMain) {
-		_priv::endMainRenderPassIfActive(s);
-	}
-
-	VkImage dstImage = VK_NULL_HANDLE;
-	VkImageLayout dstOldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	_priv::VkState::TextureHandle *dstTex = nullptr;
-	int dstW = width;
-	int dstH = height;
-	if (target == InvalidId) {
-		dstImage = s.swapchainImages[s.currentImageIndex];
-		dstOldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-		dstW = (int)s.swapchainExtent.width;
-		dstH = (int)s.swapchainExtent.height;
-	} else {
+	if (target != InvalidId) {
 		_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
 		if (dstFb == nullptr || (uint32_t)colorIdx >= dstFb->colorCount) {
 			Log::error("blitFramebuffer: target framebuffer %u missing color attachment %d", target, colorIdx);
-			if (resumeMain) {
-				_priv::resumeMainRenderPass(s);
-			}
 			return;
 		}
 		dstTex = _priv::findTextureHandle(s, dstFb->colorAttachments[colorIdx]);
 		if (dstTex == nullptr || dstTex->image == VK_NULL_HANDLE) {
 			Log::error("blitFramebuffer: target color attachment %d has no image", colorIdx);
-			if (resumeMain) {
-				_priv::resumeMainRenderPass(s);
-			}
 			return;
 		}
-		dstImage = dstTex->image;
-		dstOldLayout = dstTex->layout;
-		dstW = dstTex->width;
-		dstH = dstTex->height;
 	}
 
+	const bool resolve = srcTex->samples != VK_SAMPLE_COUNT_1_BIT;
+	const VkFormat dstFormat = dstTex ? _priv::textureFormatToVk(dstTex->format) : s.swapchainFormat;
+	if ((dstTex && dstTex->samples != VK_SAMPLE_COUNT_1_BIT) ||
+		(resolve && _priv::textureFormatToVk(srcTex->format) != dstFormat)) {
+		Log::error("blitFramebuffer: MSAA resolve requires a single-sample target with the same format");
+		return;
+	}
+	_priv::endFboRenderPassIfActive(s);
+	const bool resumeMain = target == InvalidId || s.mainRenderPassActive;
+	_priv::endMainRenderPassIfActive(s);
+	const VkImage dstImage = dstTex ? dstTex->image : s.swapchainImages[s.currentImageIndex];
+	const VkImageLayout dstOldLayout = dstTex ? dstTex->layout : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	const int dstW = dstTex ? dstTex->width : (int)s.swapchainExtent.width;
+	const int dstH = dstTex ? dstTex->height : (int)s.swapchainExtent.height;
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
-	const VkImageLayout srcOldLayout = srcTex->layout != VK_IMAGE_LAYOUT_UNDEFINED
-										   ? srcTex->layout
-										   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	const VkAccessFlags srcAccess = srcOldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-										? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
-										: VK_ACCESS_SHADER_READ_BIT;
-	const VkPipelineStageFlags srcStage = srcOldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-											  ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-											  : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	const VkImageLayout srcOldLayout =
+		srcTex->layout != VK_IMAGE_LAYOUT_UNDEFINED ? srcTex->layout : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	const VkAccessFlags srcAccess = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+	const VkPipelineStageFlags srcStage =
+		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 	cmdBlitImageBarrier(cmd, srcTex->image, srcOldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, srcAccess,
 						VK_ACCESS_TRANSFER_READ_BIT, srcStage, VK_PIPELINE_STAGE_TRANSFER_BIT,
 						VK_IMAGE_ASPECT_COLOR_BIT);
@@ -6263,20 +6138,22 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, FrameBufferAttachm
 						VK_ACCESS_TRANSFER_WRITE_BIT, dstSrcStage, VK_PIPELINE_STAGE_TRANSFER_BIT,
 						VK_IMAGE_ASPECT_COLOR_BIT);
 
-	VkImageBlit region;
-	core_memset(&region, 0, sizeof(region));
-	region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	region.srcSubresource.layerCount = 1;
-	region.srcOffsets[1].x = core_min(width, srcTex->width);
-	region.srcOffsets[1].y = core_min(height, srcTex->height);
-	region.srcOffsets[1].z = 1;
-	region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	region.dstSubresource.layerCount = 1;
-	region.dstOffsets[1].x = core_min(width, dstW);
-	region.dstOffsets[1].y = core_min(height, dstH);
-	region.dstOffsets[1].z = 1;
-	vkCmdBlitImage(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
-				   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
+	const VkImageSubresourceLayers layer{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+	if (resolve) {
+		VkImageResolve region{};
+		region.srcSubresource = region.dstSubresource = layer;
+		region.extent = {(uint32_t)core_min(width, core_min(srcTex->width, dstW)),
+						 (uint32_t)core_min(height, core_min(srcTex->height, dstH)), 1};
+		vkCmdResolveImage(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
+						  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	} else {
+		VkImageBlit region{};
+		region.srcSubresource = region.dstSubresource = layer;
+		region.srcOffsets[1] = {core_min(width, srcTex->width), core_min(height, srcTex->height), 1};
+		region.dstOffsets[1] = {core_min(width, dstW), core_min(height, dstH), 1};
+		vkCmdBlitImage(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
+					   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, filter);
+	}
 
 	cmdBlitImageBarrier(cmd, srcTex->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 						VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
@@ -6295,6 +6172,132 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, FrameBufferAttachm
 		dstTex->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	}
 
+	if (resumeMain) {
+		_priv::resumeMainRenderPass(s);
+	}
+}
+
+void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, FrameBufferAttachment attachment, int width, int height) {
+	const int colorIdx = core::enumVal(attachment) - core::enumVal(FrameBufferAttachment::Color0);
+	blitColorFramebuffer(handle, target, colorIdx, width, height, VK_FILTER_NEAREST);
+}
+
+static void resolveDepth(_priv::VkState &s, VkCommandBuffer cmd, _priv::VkState::TextureHandle &src,
+						 _priv::VkState::TextureHandle &dst, int width, int height) {
+	// Vulkan resolves depth at the end of a render pass. LOAD preserves the opaque scene for OIT and overlays.
+	const VkImageLayout layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	const VkImageLayout readLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+	const VkPipelineStageFlags stages = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+										VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
+										VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	const VkAccessFlags access = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+								 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	const VkPipelineStageFlags uses = stages | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	const VkAccessFlags reads = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+	cmdBlitImageBarrier(cmd, src.image, src.layout, layout, reads | access, access, uses, stages,
+						VK_IMAGE_ASPECT_DEPTH_BIT);
+	cmdBlitImageBarrier(cmd, dst.image, dst.layout, layout, reads | access, access, uses, stages,
+						VK_IMAGE_ASPECT_DEPTH_BIT);
+
+	VkRenderingAttachmentInfoKHR depth{};
+	depth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
+	depth.imageView = src.view;
+	depth.imageLayout = layout;
+	depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+	depth.resolveImageView = dst.view;
+	depth.resolveImageLayout = layout;
+	depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	VkRenderingInfoKHR info{};
+	info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
+	info.renderArea.extent = {(uint32_t)core_min(width, core_min(src.width, dst.width)),
+							  (uint32_t)core_min(height, core_min(src.height, dst.height))};
+	info.layerCount = 1;
+	info.pDepthAttachment = &depth;
+	s.beginRendering(cmd, &info);
+	statsRenderPass();
+	s.endRendering(cmd);
+
+	cmdBlitImageBarrier(cmd, src.image, layout, readLayout, access, reads, stages, uses, VK_IMAGE_ASPECT_DEPTH_BIT);
+	cmdBlitImageBarrier(cmd, dst.image, layout, readLayout, access, reads, stages, uses, VK_IMAGE_ASPECT_DEPTH_BIT);
+	src.layout = dst.layout = readLayout;
+}
+
+void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, int width, int height) {
+	if ((flag & ClearFlag::Color) != ClearFlag::None) {
+		blitColorFramebuffer(handle, target, 0, width, height, VK_FILTER_LINEAR);
+	}
+	if ((flag & ClearFlag::Depth) == ClearFlag::None || target == InvalidId || width <= 0 || height <= 0) {
+		return;
+	}
+	_priv::VkState &s = vkstate();
+	if (s.device == VK_NULL_HANDLE || (!s.frameAcquired && !_priv::beginVulkanFrame(s))) {
+		return;
+	}
+	statsBlit();
+	_priv::VkState::FramebufferHandle *srcFb = _priv::findFramebufferHandle(s, handle);
+	_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
+	if (!srcFb || !dstFb || srcFb->depthAttachment == InvalidId || dstFb->depthAttachment == InvalidId) {
+		Log::error("blitFramebuffer: depth blit requires depth attachments on source and target");
+		return;
+	}
+	_priv::VkState::TextureHandle *srcDepth = _priv::findTextureHandle(s, srcFb->depthAttachment);
+	_priv::VkState::TextureHandle *dstDepth = _priv::findTextureHandle(s, dstFb->depthAttachment);
+	if (!srcDepth || !srcDepth->image || !dstDepth || !dstDepth->image) {
+		Log::error("blitFramebuffer: depth attachment has no image");
+		return;
+	}
+	if (srcDepth->format != dstDepth->format || dstDepth->samples != VK_SAMPLE_COUNT_1_BIT) {
+		Log::error("blitFramebuffer: incompatible depth target (formats %d vs %d, samples %d)", (int)srcDepth->format,
+				   (int)dstDepth->format, (int)dstDepth->samples);
+		return;
+	}
+	_priv::endFboRenderPassIfActive(s);
+	const bool resumeMain = s.mainRenderPassActive;
+	_priv::endMainRenderPassIfActive(s);
+	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
+	if (srcDepth->samples != VK_SAMPLE_COUNT_1_BIT) {
+		resolveDepth(s, cmd, *srcDepth, *dstDepth, width, height);
+	} else {
+		const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+		const VkImageLayout srcOldLayout = srcDepth->layout != VK_IMAGE_LAYOUT_UNDEFINED
+											   ? srcDepth->layout
+											   : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		const VkImageLayout dstOldLayout = dstDepth->layout;
+		const VkPipelineStageFlags depthStages = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+												 VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
+												 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		const VkAccessFlags depthReadAccess = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+		cmdBlitImageBarrier(cmd, srcDepth->image, srcOldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, depthReadAccess,
+							VK_ACCESS_TRANSFER_READ_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
+		cmdBlitImageBarrier(cmd, dstDepth->image, dstOldLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+							dstOldLayout == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : depthReadAccess,
+							VK_ACCESS_TRANSFER_WRITE_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
+
+		VkImageBlit region;
+		core_memset(&region, 0, sizeof(region));
+		region.srcSubresource.aspectMask = aspect;
+		region.srcSubresource.layerCount = 1;
+		region.srcOffsets[1].x = core_min(width, srcDepth->width);
+		region.srcOffsets[1].y = core_min(height, srcDepth->height);
+		region.srcOffsets[1].z = 1;
+		region.dstSubresource.aspectMask = aspect;
+		region.dstSubresource.layerCount = 1;
+		region.dstOffsets[1].x = core_min(width, dstDepth->width);
+		region.dstOffsets[1].y = core_min(height, dstDepth->height);
+		region.dstOffsets[1].z = 1;
+		vkCmdBlitImage(cmd, srcDepth->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstDepth->image,
+					   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
+
+		cmdBlitImageBarrier(cmd, srcDepth->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
+							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
+		srcDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		cmdBlitImageBarrier(cmd, dstDepth->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
+		dstDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+	}
 	if (resumeMain) {
 		_priv::resumeMainRenderPass(s);
 	}
@@ -6321,15 +6324,15 @@ bool _priv::VkRenderer::setupRenderBuffer(Id rbo, TextureFormat format, int w, i
 	if (th == nullptr || w <= 0 || h <= 0) {
 		return false;
 	}
-	(void)samples;
 	th->isDepth = _priv::textureFormatIsDepth(format);
 	th->format = format;
-	th->type = TextureType::Texture2D;
+	th->type = samples > 1 ? TextureType::Texture2DMultisample : TextureType::Texture2D;
 	th->width = w;
 	th->height = h;
 	TextureConfig cfg;
 	cfg.format(format);
-	cfg.type(TextureType::Texture2D);
+	cfg.type(th->type);
+	cfg.samples(samples);
 	uploadTexture(rbo, w, h, nullptr, 0, cfg);
 	if (th->image != VK_NULL_HANDLE) {
 		return true;
@@ -6813,20 +6816,25 @@ void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const u
 	ici.extent.depth = depth;
 	ici.mipLevels = 1;
 	ici.arrayLayers = arrayLayers;
-	ici.samples = VK_SAMPLE_COUNT_1_BIT;
+	if (cfg.samples() > 1 && (data != nullptr || ici.imageType != VK_IMAGE_TYPE_2D ||
+							  texType == TextureType::TextureCube || !math::isPowerOfTwo(cfg.samples()) ||
+							  (imageSampleCounts(s.physicalDevice, actualFmt, h->isDepth) & cfg.samples()) == 0)) {
+		Log::error("uploadTexture: invalid multisample texture (samples=%d fmt=%d)", cfg.samples(), (int)actualFmt);
+		statsUploadScopeEnd();
+		return;
+	}
+	h->samples = (VkSampleCountFlagBits)core_max(1, cfg.samples());
+	ici.samples = h->samples;
 	ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-	ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	ici.usage = attachmentUsage(h->isDepth);
 	h->storageBit = false;
-	if (!h->isDepth) {
-		ici.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	if (!h->isDepth && h->samples == VK_SAMPLE_COUNT_1_BIT) {
 		VkFormatProperties fp;
 		vkGetPhysicalDeviceFormatProperties(s.physicalDevice, actualFmt, &fp);
 		if ((fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0) {
 			ici.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
 			h->storageBit = true;
 		}
-	} else {
-		ici.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 	}
 	ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -7183,6 +7191,7 @@ static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopolo
 	mix(rs.pendingColorMask[2] ? 1u : 0u);
 	mix(rs.pendingColorMask[3] ? 1u : 0u);
 	mix((uint64_t)vkstate().drawBufferMask);
+	mix((uint64_t)vkstate().currentSamples);
 	uint32_t biasX = 0u;
 	uint32_t biasY = 0u;
 	core_memcpy(&biasX, &rs.pendingPolygonOffset.x, sizeof(biasX));

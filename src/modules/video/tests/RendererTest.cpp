@@ -26,6 +26,18 @@ class RendererTest : public app::AbstractTest {};
 
 class RendererStreamingTest : public AbstractGLTest {};
 
+TEST_F(RendererTest, testSupportedSamplesRespectsMissingLevels) {
+	RenderState state;
+	state.limits[core::enumVal(Limit::MaxSamples)] = 8;
+	state.sampleCounts = 1u | 4u | 8u;
+	EXPECT_EQ(0, state.supportedSamples(0));
+	EXPECT_EQ(0, state.supportedSamples(2));
+	EXPECT_EQ(4, state.supportedSamples(7));
+	EXPECT_EQ(8, state.supportedSamples(16));
+	state.sampleCounts = 0;
+	EXPECT_EQ(0, state.supportedSamples(4));
+}
+
 #ifdef USE_VK_RENDERER
 TEST_F(RendererTest, testVulkanPresentModeFollowsVSync) {
 	const VkPresentModeKHR modes[] = {VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR};

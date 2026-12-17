@@ -135,15 +135,17 @@ TEST_F(SurfaceOverlayRendererTest, testRestoresTargetAndResizes) {
 }
 
 TEST_F(SurfaceOverlayRendererTest, testCoincidentSlopedSurfaceWithResolvedMsaaDepth) {
-	video::TextureConfig color = video::createDefaultMultiSampleTextureConfig();
-	color.samples(4);
-	video::TextureConfig depth = color;
-	depth.format(video::TextureFormat::D32F);
+	if (video::supportedSamples(4) != 4) {
+		GTEST_SKIP() << "4x MSAA unavailable";
+	}
 	video::FrameBufferConfig cfg;
-	cfg.dimension(math::Vec2i(64)).samples(4);
-	cfg.addTextureAttachment(color);
-	cfg.addTextureAttachment(depth, video::FrameBufferAttachment::Depth);
+	cfg.dimension(math::Vec2i(64))
+		.samples(4)
+		.colorTexture(true)
+		.depthTexture(true)
+		.depthTextureFormat(video::TextureFormat::D32F);
 	ASSERT_TRUE(_multisample.init(cfg));
+	_camera.setOrthoZoom(3.0f); // Keep the silhouette inside the image in both projections.
 	for (video::CameraMode mode : {video::CameraMode::Perspective, video::CameraMode::Orthogonal}) {
 		SCOPED_TRACE((int)mode);
 		_camera.setMode(mode);
@@ -164,16 +166,21 @@ TEST_F(SurfaceOverlayRendererTest, testCoincidentSlopedSurfaceWithResolvedMsaaDe
 		ASSERT_TRUE(original && preview);
 		int covered = 0;
 		int marked = 0;
+		int edges = 0;
 		for (int y = 1; y < 63; ++y) {
 			for (int x = 1; x < 63; ++x) {
-				if (original->colorAt(x, y).g > 240) {
+				const uint8_t green = original->colorAt(x, y).g;
+				if (green > 240) {
 					++covered;
 					const color::RGBA pixel = preview->colorAt(x, y);
 					marked += pixel.r > pixel.g;
+				} else if (green > 0) {
+					++edges;
 				}
 			}
 		}
 		EXPECT_GT(covered, 20);
+		EXPECT_GT(edges, 0);
 		EXPECT_GT(marked, covered * 0.95f);
 		_scene.unbind();
 	}
