@@ -41,6 +41,7 @@ static struct RenderFeature {
 	{nullptr, nullptr},
 	{nullptr, nullptr},
 	{nullptr, nullptr},
+	{nullptr, nullptr},
 	{nullptr, nullptr}
 };
 static_assert(core::enumVal(Feature::Max) == (int)lengthof(featuresArray), "Array sizes don't match with Feature enum");

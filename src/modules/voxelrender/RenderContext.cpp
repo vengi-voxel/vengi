@@ -60,14 +60,26 @@ static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::V
 	colorCfg.format(video::TextureFormat::RGBA16F);
 	colorCfg.filter(video::TextureFilter::Nearest);
 
-	video::FrameBufferConfig cfg;
-	cfg.dimension(size);
-	cfg.samples(0);
-	cfg.addTextureAttachment(colorCfg, video::FrameBufferAttachment::Color0);
-	cfg.addTextureAttachment(colorCfg, video::FrameBufferAttachment::Color1);
-	addDepthBuffer(cfg);
+	const auto init = [&](video::TextureFormat revealFormat) {
+		video::FrameBufferConfig cfg;
+		cfg.dimension(size);
+		cfg.samples(0);
+		cfg.addTextureAttachment(colorCfg, video::FrameBufferAttachment::Color0);
+		video::TextureConfig revealCfg = colorCfg;
+		revealCfg.format(revealFormat);
+		cfg.addTextureAttachment(revealCfg, video::FrameBufferAttachment::Color1);
+		addDepthBuffer(cfg);
+		return oitFrameBuffer.init(cfg);
+	};
 
-	if (!oitFrameBuffer.init(cfg)) {
+	// Log revealage accumulates and samples only the red channel.
+	if (video::hasFeature(video::Feature::R16FBlend)) {
+		if (init(video::TextureFormat::R16F)) {
+			return true;
+		}
+		oitFrameBuffer.shutdown();
+	}
+	if (!init(video::TextureFormat::RGBA16F)) {
 		Log::warn("Failed to initialize weighted OIT framebuffer");
 		oitFrameBuffer.shutdown();
 		return false;

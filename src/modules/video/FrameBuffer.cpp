@@ -145,6 +145,10 @@ TexturePtr FrameBuffer::texture(FrameBufferAttachment attachment) const {
 
 image::ImagePtr FrameBuffer::image(const core::String &name, FrameBufferAttachment attachment) const {
 	const video::TexturePtr &fboTexture = texture(attachment);
+	if (!fboTexture || fboTexture->format() == TextureFormat::R16F) {
+		// A single half-float channel cannot be read as RGBA bytes.
+		return {};
+	}
 	uint8_t *pixels = nullptr;
 	image::ImagePtr image;
 	if (video::readTexture(video::TextureUnit::Upload, fboTexture->type(), fboTexture->format(), fboTexture->handle(),

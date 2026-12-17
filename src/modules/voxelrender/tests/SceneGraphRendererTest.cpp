@@ -494,7 +494,17 @@ TEST_F(SceneGraphRendererTest, testRenderTransparentWeightedOIT) {
 	renderContext.sceneGraph = &sceneGraph;
 	renderContext.renderMode = RenderMode::Scene;
 	renderContext.enableBloom = false;
-	EXPECT_TRUE(renderContext.hasOit());
+	ASSERT_TRUE(renderContext.hasOit());
+	const video::TexturePtr accum = renderContext.oitFrameBuffer.texture(video::FrameBufferAttachment::Color0);
+	const video::TexturePtr reveal = renderContext.oitFrameBuffer.texture(video::FrameBufferAttachment::Color1);
+	ASSERT_TRUE(accum && reveal);
+	EXPECT_EQ(video::TextureFormat::RGBA16F, accum->format());
+	if (video::hasFeature(video::Feature::R16FBlend)) {
+		EXPECT_EQ(video::TextureFormat::R16F, reveal->format());
+		EXPECT_FALSE(renderContext.oitFrameBuffer.image("reveal", video::FrameBufferAttachment::Color1));
+	} else {
+		EXPECT_EQ(video::TextureFormat::RGBA16F, reveal->format());
+	}
 
 	video::Camera camera;
 	camera.setSize(math::Vec2i(64, 64));

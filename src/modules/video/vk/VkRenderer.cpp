@@ -2986,6 +2986,13 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		// Vulkan 1.0 mandatory features
 		renderState().features[core::enumVal(Feature::TextureFloat)] = true;
 		renderState().features[core::enumVal(Feature::TextureHalfFloat)] = true;
+		VkFormatProperties r16f{};
+		vkGetPhysicalDeviceFormatProperties(s.physicalDevice, VK_FORMAT_R16_SFLOAT, &r16f);
+		const VkFormatFeatureFlags blend = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+										   VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
+		renderState().features[core::enumVal(Feature::R16FBlend)] =
+			(r16f.optimalTilingFeatures & blend) == blend &&
+			(imageSampleCounts(s.physicalDevice, VK_FORMAT_R16_SFLOAT, false) & VK_SAMPLE_COUNT_1_BIT) != 0;
 		renderState().features[core::enumVal(Feature::InstancedArrays)] = true;
 		renderState().features[core::enumVal(Feature::ComputeShaders)] = true;
 		renderState().features[core::enumVal(Feature::ShaderStorageBufferObject)] = true;

@@ -68,6 +68,7 @@ static const struct Formats {
 	{32, GL_RGBA32F, GL_RGBA, GL_FLOAT},
 	{24, GL_RGB32F, GL_RGB, GL_FLOAT},
 	{16, GL_RGBA16F, GL_RGBA, GL_FLOAT},
+	{16, GL_R16F, GL_RED, GL_HALF_FLOAT},
 
 	{32, GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8},
 	{32, GL_DEPTH32F_STENCIL8, GL_DEPTH32F_STENCIL8, GL_FLOAT_32_UNSIGNED_INT_24_8_REV},
@@ -87,6 +88,7 @@ static const GLenum TextureFormats[] {
 	GL_RGBA32F,
 	GL_RGB32F,
 	GL_RGBA16F,
+	GL_R16F,
 
 	GL_DEPTH24_STENCIL8,
 	GL_DEPTH32F_STENCIL8,
@@ -647,6 +649,7 @@ void setupFeatures(GLVersion version) {
 		{"GL_ARB_shader_storage_buffer_object"},
 		{"GL_ARB_shader_draw_parameters"},
 		{"GL_ARB_clip_control"},
+		{},
 		{}
 	};
 	static_assert(core::enumVal(Feature::Max) == (int)lengthof(extensionArray), "Array sizes don't match for Feature enum");

@@ -416,6 +416,7 @@ enum class TextureFormat {
 	RGBA32F,
 	RGB32F,
 	RGBA16F,
+	R16F,
 
 	D24S8,
 	D32FS8,
@@ -500,6 +501,8 @@ enum class Feature {
 	ClipControl,
 	/** Hardware ray query (VK_KHR_acceleration_structure + VK_KHR_ray_query). */
 	RayQuery,
+	/** Sampled R16F color attachments with blending. */
+	R16FBlend,
 
 	Max
 };
