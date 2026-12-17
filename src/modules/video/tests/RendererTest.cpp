@@ -39,6 +39,30 @@ TEST_F(RendererTest, testSupportedSamplesRespectsMissingLevels) {
 }
 
 #ifdef USE_VK_RENDERER
+TEST_F(RendererStreamingTest, testVulkanBufferHandlesSurviveGrowthAndRemoval) {
+	if (!isVulkanRenderer()) {
+		GTEST_SKIP() << "Requires Vulkan handle lookup";
+	}
+	Id vao = genVertexArray();
+	Id ids[65];
+	genBuffers(lengthof(ids), ids);
+	const uint32_t value = 1234;
+	const BufferType type = BufferType::ShaderStorageBuffer;
+	bufferData(ids[64], type, BufferMode::Stream, &value, sizeof(value));
+	const Id stale = ids[0];
+	deleteBuffer(ids[0]);
+	ids[0] = genBuffer();
+	EXPECT_NE(stale, ids[0]);
+	EXPECT_EQ(nullptr, mapBuffer(stale, type, AccessMode::Read));
+	EXPECT_EQ(nullptr, mapBuffer(vao, type, AccessMode::Read));
+	const uint32_t *data = (const uint32_t *)mapBuffer(ids[64], type, AccessMode::Read);
+	ASSERT_NE(nullptr, data);
+	EXPECT_EQ(value, *data);
+	EXPECT_TRUE(unmapBuffer(ids[64], type));
+	deleteBuffers(lengthof(ids), ids);
+	deleteVertexArray(vao);
+}
+
 TEST_F(RendererTest, testVulkanPresentModeFollowsVSync) {
 	const VkPresentModeKHR modes[] = {VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR};
 	EXPECT_EQ(VK_PRESENT_MODE_FIFO_KHR, _priv::choosePresentMode(true, modes, 3));

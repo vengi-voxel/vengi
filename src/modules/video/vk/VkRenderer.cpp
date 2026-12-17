@@ -15,6 +15,7 @@
 #include "core/StandardLib.h"
 #include "core/Trace.h"
 #include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicStringMap.h"
 #include "flextVk.h"
 #include "io/Filesystem.h"
@@ -52,16 +53,60 @@ static bool ensureActiveRenderPassForDraw(VkState &s);
 
 static const uint32_t MAX_FRAMES_IN_FLIGHT = 2u;
 
+// The core containers grow in fixed increments. Double large lists to avoid
+// repeatedly copying all earlier entries while loading a scene.
+template<class Array>
+static void reserveForAppend(Array &array) {
+	if (array.size() == array.capacity()) {
+		array.reserve(array.size() * 2u);
+	}
+}
+
+// IDs are unique across resource types. Keep live handles dense and validate the
+// ID on lookup so stale or wrong-type IDs cannot address a replacement.
+template<class T>
+struct HandlePool {
+	core::Buffer<uint32_t> &indices;
+	core::DynamicArray<T> entries;
+
+	explicit HandlePool(core::Buffer<uint32_t> &index) : indices(index) {
+	}
+
+	T &create() {
+		reserveForAppend(indices);
+		reserveForAppend(entries);
+		indices.push_back((uint32_t)entries.size());
+		entries.emplace_back();
+		T &handle = entries.back();
+		handle.id = (Id)indices.size();
+		return handle;
+	}
+
+	T *find(Id id) {
+		if (id == InvalidId || id > indices.size()) {
+			return nullptr;
+		}
+		const uint32_t slot = indices[id - 1u];
+		return slot < entries.size() && entries[slot].id == id ? &entries[slot] : nullptr;
+	}
+
+	void remove(T &handle) {
+		if (&handle != &entries.back()) {
+			indices[entries.back().id - 1u] = indices[handle.id - 1u];
+			handle = core::move(entries.back());
+		}
+		entries.pop();
+	}
+};
+
 struct VkState : public RendererState {
 	struct ShaderHandle {
 		Id id = InvalidId;
 		ShaderType type = ShaderType::Vertex;
-		bool alive = false;
 		VkShaderModule module = VK_NULL_HANDLE;
 	};
 	struct ProgramHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		Id vertShader = InvalidId;
 		Id fragShader = InvalidId;
 		Id geomShader = InvalidId;
@@ -87,9 +132,7 @@ struct VkState : public RendererState {
 			bool hasDepth = false;
 			VkPipeline pipeline = VK_NULL_HANDLE;
 		};
-		PipelineEntry *pipelines = nullptr;
-		uint32_t pipelineCount = 0u;
-		uint32_t pipelineCapacity = 0u;
+		core::Buffer<PipelineEntry, 16u> pipelines;
 		core::String name;
 		core::DynamicStringMap<int32_t> uniformOffsets;
 		ShaderUniforms uniforms;
@@ -102,7 +145,6 @@ struct VkState : public RendererState {
 	};
 	struct VaoHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		// captured attribute descriptions (set by configureAttribute while this VAO is bound)
 		Attribute attributes[16];
 		uint32_t attributeCount = 0u;
@@ -114,7 +156,6 @@ struct VkState : public RendererState {
 	};
 	struct BufferHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		BufferType type = BufferType::Max;
 		// Persistent host-malloc copy of the last uploaded data. Kept around so
 		// unmapBuffer() has something to return and so backends without a GPU
@@ -151,7 +192,6 @@ struct VkState : public RendererState {
 	};
 	struct TextureHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		TextureType type = TextureType::Texture2D;
 		TextureFormat format = TextureFormat::RGBA;
 		VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
@@ -171,9 +211,6 @@ struct VkState : public RendererState {
 		// Allocated lazily on first use after the view is ready.
 		VkDescriptorSet imguiSet = VK_NULL_HANDLE;
 		VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		// True if uploadTexture has placed image contents on the GPU. False for
-		// FBO color attachments before they are first rendered into.
-		bool hasContent = false;
 		bool storageBit = false;
 		VkMemoryRange slabRange;
 	};
@@ -211,7 +248,6 @@ struct VkState : public RendererState {
 	};
 	struct FramebufferHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		// Color attachments + optional depth attachment by texture id.
 		Id colorAttachments[8] = {};
 		Id depthAttachment = InvalidId;
@@ -228,7 +264,6 @@ struct VkState : public RendererState {
 	};
 	struct AccelerationStructureHandle {
 		Id id = InvalidId;
-		bool alive = false;
 		VkAccelerationStructureKHR blas = VK_NULL_HANDLE;
 		VkBuffer blasBuffer = VK_NULL_HANDLE;
 		VkDeviceMemory blasMemory = VK_NULL_HANDLE;
@@ -337,25 +372,13 @@ struct VkState : public RendererState {
 
 	// Descriptor pool shared with ImGui (and, later, the rest of the engine)
 	VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
-	// 1x1 RGBA placeholder used to satisfy combined-image-sampler descriptor
-	// bindings before the engine's texture upload path is wired through to
-	// real VkImages. Without it, every draw with a sampler in its layout
-	// triggers VK_ERROR validation about unbound descriptors.
-	VkImage placeholderImage = VK_NULL_HANDLE;
-	VkDeviceMemory placeholderImageMemory = VK_NULL_HANDLE;
-	VkImageView placeholderImageView = VK_NULL_HANDLE;
-	VkImage placeholderDepthArrayImage = VK_NULL_HANDLE;
-	VkDeviceMemory placeholderDepthArrayMemory = VK_NULL_HANDLE;
-	VkImageView placeholderDepthArrayView = VK_NULL_HANDLE;
-	VkSampler placeholderDepthArraySampler = VK_NULL_HANDLE;
-	VkSampler placeholderSampler = VK_NULL_HANDLE;
+	VkDescriptorImageInfo placeholderColor{};
+	VkDescriptorImageInfo placeholderDepthArray{};
 	// Transient descriptor sets allocated per draw and freed together when the
 	// owning frame slot is reused next time around the swapchain. Keeps each
 	// draw's descriptor set immutable after binding, which is what Vulkan
 	// requires (vkUpdateDescriptorSets on a bound set invalidates the cmd buf).
-	VkDescriptorSet *pendingFreeSets[MAX_FRAMES_IN_FLIGHT] = {};
-	uint32_t pendingFreeSetCount[MAX_FRAMES_IN_FLIGHT] = {};
-	uint32_t pendingFreeSetCapacity[MAX_FRAMES_IN_FLIGHT] = {};
+	core::Buffer<VkDescriptorSet, 64u> pendingFreeSets[MAX_FRAMES_IN_FLIGHT];
 	// Off-screen VkFramebuffer/VkRenderPass objects queued for destroy once every
 	// in-flight frame slot has finished (they may still be referenced by a
 	// recording or submitted command buffer until then).
@@ -369,9 +392,7 @@ struct VkState : public RendererState {
 		VkMemoryRange slabRange;
 	};
 	core::DynamicArray<PendingBufferDestroy> orphanedBuffers[MAX_FRAMES_IN_FLIGHT];
-	PendingBufferDestroy *pendingBufferDestroys = nullptr;
-	uint32_t pendingBufferDestroyCount = 0u;
-	uint32_t pendingBufferDestroyCapacity = 0u;
+	core::DynamicArray<PendingBufferDestroy> pendingBufferDestroys;
 	core::DynamicArray<TextureHandle> pendingTextureDestroys;
 	// Per-frame rings of uniform data snapshotted at each draw. Without this, all
 	// draws in a command buffer read the last CPU write to each shared UBO.
@@ -386,46 +407,22 @@ struct VkState : public RendererState {
 		VkDeviceSize offset = 0u;
 	};
 	struct UniformRingFrame {
-		UniformRingChunk *chunks = nullptr;
-		uint32_t chunkCount = 0u;
-		uint32_t chunkCapacity = 0u;
+		core::Buffer<UniformRingChunk, 4u> chunks;
 		uint32_t currentChunk = 0u;
 	};
 	UniformRingFrame uniformRings[MAX_FRAMES_IN_FLIGHT];
 	uint64_t uniformRingGeneration = 0u;
 	VkDeviceSize uniformRingAlignment = 256u;
 
-	// Opaque renderer handle model for incremental backend bring-up
-	Id nextHandleId = 1u;
 	Id currentFramebuffer = InvalidId;
-	ShaderHandle *shaderHandles = nullptr;
-	uint32_t shaderHandleCount = 0;
-	uint32_t shaderHandleCapacity = 0;
-	ProgramHandle *programHandles = nullptr;
-	uint32_t programHandleCount = 0;
-	uint32_t programHandleCapacity = 0;
-	uint32_t lastProgramIndex = 0u;
-	BufferHandle *bufferHandles = nullptr;
-	uint32_t bufferHandleCount = 0;
-	uint32_t bufferHandleCapacity = 0;
-	// O(1) Id -> bufferHandles[] index (UINT32_MAX = missing). Required: MCA scenes
-	// create thousands of buffers and findBufferHandle is on the draw hot path.
-	uint32_t *bufferIdIndex = nullptr;
-	uint32_t bufferIdIndexCapacity = 0u;
-	VaoHandle *vaoHandles = nullptr;
-	uint32_t vaoHandleCount = 0;
-	uint32_t vaoHandleCapacity = 0;
-	uint32_t *vaoIdIndex = nullptr;
-	uint32_t vaoIdIndexCapacity = 0u;
-	TextureHandle *textureHandles = nullptr;
-	uint32_t textureHandleCount = 0;
-	uint32_t textureHandleCapacity = 0;
-	FramebufferHandle *framebufferHandles = nullptr;
-	uint32_t framebufferHandleCount = 0;
-	uint32_t framebufferHandleCapacity = 0;
-	AccelerationStructureHandle *accelStructHandles = nullptr;
-	uint32_t accelStructHandleCount = 0;
-	uint32_t accelStructHandleCapacity = 0;
+	core::Buffer<uint32_t> handleIndices;
+	HandlePool<ShaderHandle> shaders{handleIndices};
+	HandlePool<ProgramHandle> programs{handleIndices};
+	HandlePool<BufferHandle> buffers{handleIndices};
+	HandlePool<VaoHandle> vaos{handleIndices};
+	HandlePool<TextureHandle> textures{handleIndices};
+	HandlePool<FramebufferHandle> framebuffersById{handleIndices};
+	HandlePool<AccelerationStructureHandle> accelerationStructures{handleIndices};
 	// Track which FBO is currently bound and the active render pass state so
 	// bindFramebuffer() can switch render passes mid-frame.
 	Id boundFboHandle = InvalidId;
@@ -519,212 +516,6 @@ static const char *vkResultStr(VkResult result) {
 	}
 }
 
-static Id allocHandleId(VkState &s) {
-	Id id = s.nextHandleId++;
-	if (id == InvalidId) {
-		id = s.nextHandleId++;
-	}	return id;
-}
-
-static VkState::ShaderHandle *findShaderHandle(VkState &s, Id id) {
-	for (uint32_t i = 0; i < s.shaderHandleCount; ++i) {
-		VkState::ShaderHandle &h = s.shaderHandles[i];
-		if (h.alive && h.id == id) {
-			return &h;
-		}
-	}
-	return nullptr;
-}
-
-static VkState::ProgramHandle *findProgramHandle(VkState &s, Id id) {
-	if (s.lastProgramIndex < s.programHandleCount) {
-		VkState::ProgramHandle &last = s.programHandles[s.lastProgramIndex];
-		if (last.alive && last.id == id) {
-			return &last;
-		}
-	}
-	for (uint32_t i = 0; i < s.programHandleCount; ++i) {
-		VkState::ProgramHandle &h = s.programHandles[i];
-		if (h.alive && h.id == id) {
-			s.lastProgramIndex = i;
-			return &h;
-		}
-	}
-	return nullptr;
-}
-
-static bool ensureShaderCapacity(VkState &s) {
-	if (s.shaderHandleCount < s.shaderHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.shaderHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 64u : oldCapacity * 2u;
-	VkState::ShaderHandle *newHandles = new VkState::ShaderHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.shaderHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.shaderHandles[i]);
-		}
-		delete[] s.shaderHandles;
-	}
-	s.shaderHandles = newHandles;
-	s.shaderHandleCapacity = newCapacity;
-	return true;
-}
-
-static bool ensureProgramCapacity(VkState &s) {
-	if (s.programHandleCount < s.programHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.programHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 32u : oldCapacity * 2u;
-	VkState::ProgramHandle *newHandles = new VkState::ProgramHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.programHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.programHandles[i]);
-		}
-		delete[] s.programHandles;
-	}
-	s.programHandles = newHandles;
-	s.programHandleCapacity = newCapacity;
-	return true;
-}
-
-static bool ensureIdIndexCapacity(uint32_t **table, uint32_t *capacity, Id id) {
-	if (id == InvalidId) {
-		return false;
-	}
-	if ((uint32_t)id < *capacity) {
-		return true;
-	}
-	uint32_t newCap = *capacity == 0u ? 1024u : *capacity;
-	while (newCap <= (uint32_t)id) {
-		newCap *= 2u;
-	}
-	uint32_t *neu = (uint32_t *)core_malloc(sizeof(uint32_t) * newCap);
-	if (neu == nullptr) {
-		return false;
-	}
-	for (uint32_t i = 0; i < newCap; ++i) {
-		neu[i] = ~0u;
-	}
-	if (*table != nullptr) {
-		core_memcpy(neu, *table, sizeof(uint32_t) * (*capacity));
-		core_free(*table);
-	}
-	*table = neu;
-	*capacity = newCap;
-	return true;
-}
-
-static VkState::BufferHandle *findBufferHandle(VkState &s, Id id) {
-	if (id == InvalidId || (uint32_t)id >= s.bufferIdIndexCapacity) {
-		return nullptr;
-	}
-	const uint32_t idx = s.bufferIdIndex[id];
-	if (idx == ~0u || idx >= s.bufferHandleCount) {
-		return nullptr;
-	}
-	VkState::BufferHandle &h = s.bufferHandles[idx];
-	if (!h.alive || h.id != id) {
-		return nullptr;
-	}
-	return &h;
-}
-
-static bool ensureBufferCapacity(VkState &s) {
-	if (s.bufferHandleCount < s.bufferHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.bufferHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 64u : oldCapacity * 2u;
-	VkState::BufferHandle *newHandles = new VkState::BufferHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.bufferHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.bufferHandles[i]);
-		}
-		delete[] s.bufferHandles;
-	}
-	s.bufferHandles = newHandles;
-	s.bufferHandleCapacity = newCapacity;
-	return true;
-}
-
-static VkState::VaoHandle *findVaoHandle(VkState &s, Id id) {
-	if (id == InvalidId || (uint32_t)id >= s.vaoIdIndexCapacity) {
-		return nullptr;
-	}
-	const uint32_t idx = s.vaoIdIndex[id];
-	if (idx == ~0u || idx >= s.vaoHandleCount) {
-		return nullptr;
-	}
-	VkState::VaoHandle &h = s.vaoHandles[idx];
-	if (!h.alive || h.id != id) {
-		return nullptr;
-	}
-	return &h;
-}
-
-static bool ensureVaoCapacity(VkState &s) {
-	if (s.vaoHandleCount < s.vaoHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.vaoHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 32u : oldCapacity * 2u;
-	VkState::VaoHandle *newHandles = new VkState::VaoHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.vaoHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.vaoHandles[i]);
-		}
-		delete[] s.vaoHandles;
-	}
-	s.vaoHandles = newHandles;
-	s.vaoHandleCapacity = newCapacity;
-	return true;
-}
-
-static VkState::TextureHandle *findTextureHandle(VkState &s, Id id) {
-	for (uint32_t i = 0; i < s.textureHandleCount; ++i) {
-		VkState::TextureHandle &h = s.textureHandles[i];
-		if (h.alive && h.id == id) {
-			return &h;
-		}
-	}
-	return nullptr;
-}
-
-static bool ensureTextureCapacity(VkState &s) {
-	if (s.textureHandleCount < s.textureHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.textureHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 64u : oldCapacity * 2u;
-	VkState::TextureHandle *newHandles = new VkState::TextureHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.textureHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.textureHandles[i]);
-		}
-		delete[] s.textureHandles;
-	}
-	s.textureHandles = newHandles;
-	s.textureHandleCapacity = newCapacity;
-	return true;
-}
-
 static VkFormat textureFormatToVk(TextureFormat fmt) {
 	const int idx = core::enumVal(fmt);
 	if (idx < 0 || idx >= (int)core::enumVal(TextureFormat::Max)) {
@@ -771,37 +562,6 @@ static VkImageAspectFlags imageAspectForFormat(TextureFormat fmt) {
 }
 
 enum class FboBeginClear : uint8_t { Auto = 0, All = 1, Color = 2 };
-
-static VkState::FramebufferHandle *findFramebufferHandle(VkState &s, Id id) {
-	for (uint32_t i = 0; i < s.framebufferHandleCount; ++i) {
-		VkState::FramebufferHandle &h = s.framebufferHandles[i];
-		if (h.alive && h.id == id) {
-			return &h;
-		}
-	}
-	return nullptr;
-}
-
-static bool ensureFramebufferCapacity(VkState &s) {
-	if (s.framebufferHandleCount < s.framebufferHandleCapacity) {
-		return true;
-	}
-	const uint32_t oldCapacity = s.framebufferHandleCapacity;
-	const uint32_t newCapacity = oldCapacity == 0u ? 16u : oldCapacity * 2u;
-	VkState::FramebufferHandle *newHandles = new VkState::FramebufferHandle[newCapacity];
-	if (newHandles == nullptr) {
-		return false;
-	}
-	if (s.framebufferHandles != nullptr) {
-		for (uint32_t i = 0; i < oldCapacity; ++i) {
-			newHandles[i] = core::move(s.framebufferHandles[i]);
-		}
-		delete[] s.framebufferHandles;
-	}
-	s.framebufferHandles = newHandles;
-	s.framebufferHandleCapacity = newCapacity;
-	return true;
-}
 
 static VKAPI_ATTR VkBool32 VKAPI_CALL vkDebugReportCallback(VkDebugReportFlagsEXT flags,
 															VkDebugReportObjectTypeEXT objectType, uint64_t object,
@@ -865,7 +625,7 @@ static bool hasInstanceLayer(const char *layerName) {
 }
 
 static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h, bool orphan = false);
-static void releaseOrphanedBuffers(VkState &s, uint32_t frame);
+static void releaseBuffers(VkState &s, core::DynamicArray<VkState::PendingBufferDestroy> &buffers);
 static bool dedicatedAlloc(VkState &s, VkDeviceSize size, uint32_t memoryTypeBits, VkMemoryPropertyFlags properties,
 						   VkDeviceMemory *outMemory, void **outMapped, VkMemoryPropertyFlags preferred = 0);
 static void releasePendingResourceDestroys(VkState &s);
@@ -913,7 +673,7 @@ static void destroySwapchainResources(VkState &s, bool destroySwapchainHandle) {
 			vkFreeCommandBuffers(s.device, s.frameCommandPools[i], 1, &s.frameCommandBuffers[i]);
 			s.frameCommandBuffers[i] = VK_NULL_HANDLE;
 		}
-		releaseOrphanedBuffers(s, i);
+		releaseBuffers(s, s.orphanedBuffers[i]);
 	}
 
 	// Destroy framebuffers (they reference the image views being destroyed below)
@@ -1580,63 +1340,21 @@ static bool createUniformRingChunk(VkState &s, VkState::UniformRingChunk &chunk,
 	return true;
 }
 
-static void destroyUniformRingChunk(VkState &s, VkState::UniformRingChunk &chunk) {
-	// Route through the deferred buffer path so in-flight command buffers can finish.
-	VkState::BufferHandle tmp{};
-	tmp.buffer = chunk.buffer;
-	tmp.memory = chunk.memory;
-	tmp.mapped = chunk.mapped;
-	tmp.capacity = chunk.capacity;
-	destroyBufferAlloc(s, tmp);
-	chunk = VkState::UniformRingChunk{};
-}
-
-static bool ensureUniformRingChunkSlots(VkState::UniformRingFrame &ring) {
-	if (ring.chunkCount < ring.chunkCapacity) {
-		return true;
-	}
-	const uint32_t newCap = ring.chunkCapacity == 0u ? 4u : ring.chunkCapacity * 2u;
-	VkState::UniformRingChunk *neu =
-		(VkState::UniformRingChunk *)core_malloc(sizeof(VkState::UniformRingChunk) * newCap);
-	if (neu == nullptr) {
-		return false;
-	}
-	for (uint32_t i = 0; i < newCap; ++i) {
-		neu[i] = VkState::UniformRingChunk{};
-	}
-	if (ring.chunks != nullptr) {
-		for (uint32_t i = 0; i < ring.chunkCount; ++i) {
-			neu[i] = ring.chunks[i];
-		}
-		core_free(ring.chunks);
-	}
-	ring.chunks = neu;
-	ring.chunkCapacity = newCap;
-	return true;
-}
-
 static bool addUniformRingChunk(VkState &s, VkState::UniformRingFrame &ring, VkDeviceSize minSize) {
-	if (ring.chunkCount >= VkState::UNIFORM_RING_MAX_CHUNKS) {
+	if (ring.chunks.size() >= VkState::UNIFORM_RING_MAX_CHUNKS) {
 		Log::error("Uniform ring chunk limit reached (%u)", VkState::UNIFORM_RING_MAX_CHUNKS);
 		return false;
 	}
-	if (!ensureUniformRingChunkSlots(ring)) {
+	VkState::UniformRingChunk chunk;
+	if (!createUniformRingChunk(s, chunk, core_max(VkState::UNIFORM_RING_CHUNK_SIZE, minSize))) {
 		return false;
 	}
-	VkDeviceSize capacity = VkState::UNIFORM_RING_CHUNK_SIZE;
-	if (minSize > capacity) {
-		capacity = minSize;
-	}
-	VkState::UniformRingChunk &chunk = ring.chunks[ring.chunkCount];
-	if (!createUniformRingChunk(s, chunk, capacity)) {
-		return false;
-	}
-	++ring.chunkCount;
+	ring.chunks.push_back(chunk);
 	return true;
 }
 
 static bool createUniformRingBuffer(VkState &s) {
-	if (s.uniformRings[0].chunkCount != 0u) {
+	if (!s.uniformRings[0].chunks.empty()) {
 		return true;
 	}
 	VkPhysicalDeviceProperties props;
@@ -1652,15 +1370,12 @@ static bool createUniformRingBuffer(VkState &s) {
 }
 
 static void destroyUniformRingBuffer(VkState &s) {
-	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-		VkState::UniformRingFrame &ring = s.uniformRings[i];
-		for (uint32_t c = 0; c < ring.chunkCount; ++c) {
-			destroyUniformRingChunk(s, ring.chunks[c]);
+	for (VkState::UniformRingFrame &ring : s.uniformRings) {
+		for (const VkState::UniformRingChunk &chunk : ring.chunks) {
+			reserveForAppend(s.pendingBufferDestroys);
+			s.pendingBufferDestroys.push_back({chunk.buffer, chunk.memory, chunk.mapped, {}});
 		}
-		core_free(ring.chunks);
-		ring.chunks = nullptr;
-		ring.chunkCount = 0u;
-		ring.chunkCapacity = 0u;
+		ring.chunks.release();
 		ring.currentChunk = 0u;
 	}
 }
@@ -1670,8 +1385,8 @@ static void resetUniformRingFrame(VkState &s, uint32_t frame) {
 	++s.uniformRingGeneration;
 	VkState::UniformRingFrame &ring = s.uniformRings[frame];
 	ring.currentChunk = 0u;
-	for (uint32_t c = 0; c < ring.chunkCount; ++c) {
-		ring.chunks[c].offset = 0u;
+	for (VkState::UniformRingChunk &chunk : ring.chunks) {
+		chunk.offset = 0u;
 	}
 }
 
@@ -1683,36 +1398,19 @@ static bool snapshotRawToRing(VkState &s, const void *data, size_t size, VkDevic
 	const VkDeviceSize reqAlign = align > 0u ? align : 16u;
 	const VkDeviceSize alignedSize = ((VkDeviceSize)size + reqAlign - 1u) & ~(reqAlign - 1u);
 	VkState::UniformRingFrame &ring = s.uniformRings[s.currentFrame];
-	if (ring.chunkCount == 0u && !addUniformRingChunk(s, ring, alignedSize)) {
-		return false;
-	}
-	uint32_t ci = ring.currentChunk;
-	while (ci < ring.chunkCount) {
-		VkState::UniformRingChunk &c = ring.chunks[ci];
-		const VkDeviceSize alignedOff = (c.offset + reqAlign - 1u) & ~(reqAlign - 1u);
-		if (c.mapped != nullptr && alignedOff + alignedSize <= c.capacity) {
-			core_memcpy((uint8_t *)c.mapped + alignedOff, data, size);
-			c.offset = alignedOff + alignedSize;
-			ring.currentChunk = ci;
-			outBuffer = c.buffer;
-			outOffset = alignedOff;
+	while (ring.currentChunk < ring.chunks.size() || addUniformRingChunk(s, ring, alignedSize)) {
+		VkState::UniformRingChunk &chunk = ring.chunks[ring.currentChunk];
+		const VkDeviceSize offset = (chunk.offset + reqAlign - 1u) & ~(reqAlign - 1u);
+		if (offset + alignedSize <= chunk.capacity) {
+			core_memcpy((uint8_t *)chunk.mapped + offset, data, size);
+			chunk.offset = offset + alignedSize;
+			outBuffer = chunk.buffer;
+			outOffset = offset;
 			return true;
 		}
-		++ci;
+		++ring.currentChunk;
 	}
-	if (!addUniformRingChunk(s, ring, alignedSize)) {
-		return false;
-	}
-	VkState::UniformRingChunk &c = ring.chunks[ring.chunkCount - 1u];
-	if (c.mapped == nullptr || alignedSize > c.capacity) {
-		return false;
-	}
-	core_memcpy(c.mapped, data, size);
-	c.offset = alignedSize;
-	ring.currentChunk = ring.chunkCount - 1u;
-	outBuffer = c.buffer;
-	outOffset = 0u;
-	return true;
+	return false;
 }
 
 // When a buffer has a push-constant overlay (setUniformBufferPushOverlay), and
@@ -1791,23 +1489,6 @@ static bool snapshotBufferToRing(VkState &s, VkState::BufferHandle &bh, VkDevice
 	return true;
 }
 
-static bool ensurePipelineCacheCapacity(VkState::ProgramHandle &prog) {
-	if (prog.pipelineCount < prog.pipelineCapacity) {
-		return true;
-	}
-	const uint32_t newCap = prog.pipelineCapacity == 0u ? 16u : prog.pipelineCapacity * 2u;
-	VkState::ProgramHandle::PipelineEntry *newArr = new VkState::ProgramHandle::PipelineEntry[newCap]();
-	if (prog.pipelines != nullptr) {
-		for (uint32_t i = 0; i < prog.pipelineCount; ++i) {
-			newArr[i] = prog.pipelines[i];
-		}
-		delete[] prog.pipelines;
-	}
-	prog.pipelines = newArr;
-	prog.pipelineCapacity = newCap;
-	return true;
-}
-
 static bool createGraphicsPipelineForProgram(VkState &s, VkState::ProgramHandle &prog, VkState::VaoHandle *vao,
 											 VkPrimitiveTopology topology, VkRenderPass renderPass,
 											 uint32_t colorAttachmentCount, bool hasDepth, VkPipeline &outPipeline) {
@@ -1815,8 +1496,8 @@ static bool createGraphicsPipelineForProgram(VkState &s, VkState::ProgramHandle 
 	if (prog.vertShader == InvalidId || prog.fragShader == InvalidId) {
 		return false;
 	}
-	VkState::ShaderHandle *vertH = findShaderHandle(s, prog.vertShader);
-	VkState::ShaderHandle *fragH = findShaderHandle(s, prog.fragShader);
+	VkState::ShaderHandle *vertH = s.shaders.find(prog.vertShader);
+	VkState::ShaderHandle *fragH = s.shaders.find(prog.fragShader);
 	if (vertH == nullptr || fragH == nullptr) {
 		return false;
 	}
@@ -2105,17 +1786,14 @@ static void invalidateProgramPipelines(VkState &s, VkState::ProgramHandle &prog,
 		if (destroyDescriptorSetLayout) {
 			prog.descriptorSetLayout = VK_NULL_HANDLE;
 		}
-		prog.pipelineCount = 0u;
+		prog.pipelines.clear();
 		prog.computePipeline = VK_NULL_HANDLE;
 		return;
 	}
-	for (uint32_t j = 0; j < prog.pipelineCount; ++j) {
-		if (prog.pipelines != nullptr && prog.pipelines[j].pipeline != VK_NULL_HANDLE) {
-			vkDestroyPipeline(s.device, prog.pipelines[j].pipeline, nullptr);
-			prog.pipelines[j].pipeline = VK_NULL_HANDLE;
-		}
+	for (const VkState::ProgramHandle::PipelineEntry &entry : prog.pipelines) {
+		vkDestroyPipeline(s.device, entry.pipeline, nullptr);
 	}
-	prog.pipelineCount = 0u;
+	prog.pipelines.clear();
 	if (prog.computePipeline != VK_NULL_HANDLE) {
 		vkDestroyPipeline(s.device, prog.computePipeline, nullptr);
 		prog.computePipeline = VK_NULL_HANDLE;
@@ -2128,6 +1806,31 @@ static void invalidateProgramPipelines(VkState &s, VkState::ProgramHandle &prog,
 		vkDestroyDescriptorSetLayout(s.device, prog.descriptorSetLayout, nullptr);
 		prog.descriptorSetLayout = VK_NULL_HANDLE;
 	}
+}
+
+static void destroyTempBuffer(VkState &s, VkBuffer &buf, VkDeviceMemory &mem, void *mapped) {
+	if (mapped != nullptr && mem != VK_NULL_HANDLE) {
+		vkUnmapMemory(s.device, mem);
+	}
+	if (buf != VK_NULL_HANDLE) {
+		vkDestroyBuffer(s.device, buf, nullptr);
+		buf = VK_NULL_HANDLE;
+	}
+	if (mem != VK_NULL_HANDLE) {
+		vkFreeMemory(s.device, mem, nullptr);
+		mem = VK_NULL_HANDLE;
+	}
+}
+
+static void destroyAccelerationStructure(VkState &s, VkState::AccelerationStructureHandle &h) {
+	if (h.tlas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
+		s.pfnDestroyAccelerationStructureKHR(s.device, h.tlas, nullptr);
+	}
+	if (h.blas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
+		s.pfnDestroyAccelerationStructureKHR(s.device, h.blas, nullptr);
+	}
+	destroyTempBuffer(s, h.tlasBuffer, h.tlasMemory, nullptr);
+	destroyTempBuffer(s, h.blasBuffer, h.blasMemory, nullptr);
 }
 
 static bool ensureProgramLayout(VkState &s, VkState::ProgramHandle &prog) {
@@ -2223,7 +1926,7 @@ static bool ensureComputePipeline(VkState &s, VkState::ProgramHandle &prog) {
 	if (prog.computeShader == InvalidId) {
 		return false;
 	}
-	VkState::ShaderHandle *compH = findShaderHandle(s, prog.computeShader);
+	VkState::ShaderHandle *compH = s.shaders.find(prog.computeShader);
 	if (compH == nullptr || compH->module == VK_NULL_HANDLE) {
 		Log::error("Missing compute shader module for %s", prog.name.c_str());
 		return false;
@@ -2269,25 +1972,17 @@ static VkPipeline findOrCreatePipeline(VkState &s, VkState::ProgramHandle &prog,
 	}
 	const bool hasDepth = s.currentRenderPassHasDepth;
 	const uint64_t wantHash = hashPipelineKey(vao, topology, hasDepth, colorCount);
-	for (uint32_t i = 0; i < prog.pipelineCount; ++i) {
-		if (prog.pipelines[i].hash == wantHash && prog.pipelines[i].renderPass == rp &&
-			prog.pipelines[i].hasDepth == hasDepth) {
-			return prog.pipelines[i].pipeline;
+	for (const VkState::ProgramHandle::PipelineEntry &entry : prog.pipelines) {
+		if (entry.hash == wantHash && entry.renderPass == rp && entry.hasDepth == hasDepth) {
+			return entry.pipeline;
 		}
-	}
-	if (!ensurePipelineCacheCapacity(prog)) {
-		Log::error("Failed to grow pipeline cache for %s", prog.name.c_str());
-		return VK_NULL_HANDLE;
 	}
 	VkPipeline pipe = VK_NULL_HANDLE;
 	if (!createGraphicsPipelineForProgram(s, prog, vao, topology, rp, colorCount, hasDepth, pipe)) {
 		return VK_NULL_HANDLE;
 	}
-	prog.pipelines[prog.pipelineCount].hash = wantHash;
-	prog.pipelines[prog.pipelineCount].renderPass = rp;
-	prog.pipelines[prog.pipelineCount].hasDepth = hasDepth;
-	prog.pipelines[prog.pipelineCount].pipeline = pipe;
-	++prog.pipelineCount;
+	reserveForAppend(prog.pipelines);
+	prog.pipelines.push_back({wantHash, rp, hasDepth, pipe});
 	return pipe;
 }
 
@@ -2574,27 +2269,24 @@ RendererContext _priv::VkRenderer::createContext(SDL_Window *window) {
 
 static void destroyTextureGpu(_priv::VkState &s, _priv::VkState::TextureHandle &h);
 
+static void discardRecordedFrames(_priv::VkState &s) {
+	vkDeviceWaitIdle(s.device);
+	for (uint32_t i = 0; i < _priv::MAX_FRAMES_IN_FLIGHT; ++i) {
+		if (s.frameCommandPools[i] != VK_NULL_HANDLE) {
+			vkResetCommandPool(s.device, s.frameCommandPools[i], 0);
+		}
+	}
+	s.frameAcquired = false;
+	s.mainRenderPassActive = false;
+	s.fboRenderPassActive = false;
+}
+
 void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	_priv::VkState &s = vkstate();
 	uploadRingShutdown();
 
 	if (s.device != VK_NULL_HANDLE) {
-		vkDeviceWaitIdle(s.device);
-		for (uint32_t i = 0; i < _priv::MAX_FRAMES_IN_FLIGHT; ++i) {
-			if (s.frameCommandPools[i] != VK_NULL_HANDLE) {
-				vkResetCommandPool(s.device, s.frameCommandPools[i], 0);
-			}
-		}
-		s.frameAcquired = false;
-		s.mainRenderPassActive = false;
-		s.fboRenderPassActive = false;
-		for (uint32_t i = 0; i < _priv::MAX_FRAMES_IN_FLIGHT; ++i) {
-			if (s.pendingFreeSetCount[i] == 0u || s.descriptorPool == VK_NULL_HANDLE) {
-				continue;
-			}
-			vkFreeDescriptorSets(s.device, s.descriptorPool, s.pendingFreeSetCount[i], s.pendingFreeSets[i]);
-			s.pendingFreeSetCount[i] = 0u;
-		}
+		discardRecordedFrames(s);
 	}
 
 	_priv::destroySwapchainResources(s, true);
@@ -2603,138 +2295,39 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	_priv::releasePendingResourceDestroys(s);
 
 	if (s.device != VK_NULL_HANDLE) {
-		if (s.shaderHandles != nullptr) {
-			for (uint32_t i = 0; i < s.shaderHandleCount; ++i) {
-				if (s.shaderHandles[i].module != VK_NULL_HANDLE) {
-					vkDestroyShaderModule(s.device, s.shaderHandles[i].module, nullptr);
-					s.shaderHandles[i].module = VK_NULL_HANDLE;
-				}
+		for (_priv::VkState::ShaderHandle &h : s.shaders.entries) {
+			if (h.module != VK_NULL_HANDLE) {
+				vkDestroyShaderModule(s.device, h.module, nullptr);
 			}
 		}
-		if (s.programHandles != nullptr) {
-			for (uint32_t i = 0; i < s.programHandleCount; ++i) {
-				_priv::VkState::ProgramHandle &p = s.programHandles[i];
-				for (uint32_t j = 0; j < p.pipelineCount; ++j) {
-					if (p.pipelines != nullptr && p.pipelines[j].pipeline != VK_NULL_HANDLE) {
-						vkDestroyPipeline(s.device, p.pipelines[j].pipeline, nullptr);
-						p.pipelines[j].pipeline = VK_NULL_HANDLE;
-					}
-				}
-				if (p.computePipeline != VK_NULL_HANDLE) {
-					vkDestroyPipeline(s.device, p.computePipeline, nullptr);
-					p.computePipeline = VK_NULL_HANDLE;
-				}
-				if (p.layout != VK_NULL_HANDLE) {
-					vkDestroyPipelineLayout(s.device, p.layout, nullptr);
-					p.layout = VK_NULL_HANDLE;
-				}
-				if (p.descriptorSetLayout != VK_NULL_HANDLE) {
-					vkDestroyDescriptorSetLayout(s.device, p.descriptorSetLayout, nullptr);
-					p.descriptorSetLayout = VK_NULL_HANDLE;
-				}
-			}
+		for (_priv::VkState::ProgramHandle &program : s.programs.entries) {
+			_priv::invalidateProgramPipelines(s, program, true);
 		}
-		if (s.bufferHandles != nullptr) {
-			for (uint32_t i = 0; i < s.bufferHandleCount; ++i) {
-				_priv::destroyBufferAlloc(s, s.bufferHandles[i]);
-			}
+		for (_priv::VkState::BufferHandle &buffer : s.buffers.entries) {
+			_priv::destroyBufferAlloc(s, buffer);
 		}
 		for (_priv::VkState::FramebufferResources &gpu : s.pendingFboDestroys) {
 			gpu.destroy(s.device);
 		}
-		for (uint32_t i = 0; i < s.framebufferHandleCount; ++i) {
-			_priv::VkState::FramebufferHandle &fb = s.framebufferHandles[i];
-			if (fb.alive) {
-				fb.gpu.destroy(s.device);
-				fb.alive = false;
-			}
+		for (_priv::VkState::FramebufferHandle &fb : s.framebuffersById.entries) {
+			fb.gpu.destroy(s.device);
 		}
 		_priv::releasePendingResourceDestroys(s);
-		if (s.textureHandles != nullptr) {
-			for (uint32_t i = 0; i < s.textureHandleCount; ++i) {
-				_priv::VkState::TextureHandle &h = s.textureHandles[i];
-				if (!h.alive) {
-					continue;
-				}
-				destroyTextureGpu(s, h);
-				h.alive = false;
-			}
+		for (_priv::VkState::TextureHandle &h : s.textures.entries) {
+			destroyTextureGpu(s, h);
 		}
-		if (s.placeholderSampler != VK_NULL_HANDLE) {
-			vkDestroySampler(s.device, s.placeholderSampler, nullptr);
-			s.placeholderSampler = VK_NULL_HANDLE;
-		}
-		if (s.placeholderImageView != VK_NULL_HANDLE) {
-			vkDestroyImageView(s.device, s.placeholderImageView, nullptr);
-			s.placeholderImageView = VK_NULL_HANDLE;
-		}
-		if (s.placeholderImage != VK_NULL_HANDLE) {
-			vkDestroyImage(s.device, s.placeholderImage, nullptr);
-			s.placeholderImage = VK_NULL_HANDLE;
-		}
-		if (s.placeholderImageMemory != VK_NULL_HANDLE) {
-			vkFreeMemory(s.device, s.placeholderImageMemory, nullptr);
-			s.placeholderImageMemory = VK_NULL_HANDLE;
-		}
-		if (s.placeholderDepthArraySampler != VK_NULL_HANDLE) {
-			vkDestroySampler(s.device, s.placeholderDepthArraySampler, nullptr);
-			s.placeholderDepthArraySampler = VK_NULL_HANDLE;
-		}
-		if (s.placeholderDepthArrayView != VK_NULL_HANDLE) {
-			vkDestroyImageView(s.device, s.placeholderDepthArrayView, nullptr);
-			s.placeholderDepthArrayView = VK_NULL_HANDLE;
-		}
-		if (s.placeholderDepthArrayImage != VK_NULL_HANDLE) {
-			vkDestroyImage(s.device, s.placeholderDepthArrayImage, nullptr);
-			s.placeholderDepthArrayImage = VK_NULL_HANDLE;
-		}
-		if (s.placeholderDepthArrayMemory != VK_NULL_HANDLE) {
-			vkFreeMemory(s.device, s.placeholderDepthArrayMemory, nullptr);
-			s.placeholderDepthArrayMemory = VK_NULL_HANDLE;
-		}
-		if (s.accelStructHandles != nullptr) {
-			for (uint32_t i = 0; i < s.accelStructHandleCount; ++i) {
-				_priv::VkState::AccelerationStructureHandle &h = s.accelStructHandles[i];
-				if (!h.alive) {
-					continue;
-				}
-				if (h.tlas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
-					s.pfnDestroyAccelerationStructureKHR(s.device, h.tlas, nullptr);
-				}
-				if (h.blas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
-					s.pfnDestroyAccelerationStructureKHR(s.device, h.blas, nullptr);
-				}
-				if (h.tlasBuffer != VK_NULL_HANDLE) {
-					vkDestroyBuffer(s.device, h.tlasBuffer, nullptr);
-				}
-				if (h.tlasMemory != VK_NULL_HANDLE) {
-					vkFreeMemory(s.device, h.tlasMemory, nullptr);
-				}
-				if (h.blasBuffer != VK_NULL_HANDLE) {
-					vkDestroyBuffer(s.device, h.blasBuffer, nullptr);
-				}
-				if (h.blasMemory != VK_NULL_HANDLE) {
-					vkFreeMemory(s.device, h.blasMemory, nullptr);
-				}
-				h = _priv::VkState::AccelerationStructureHandle{};
-			}
+		s.placeholderColor = {};
+		s.placeholderDepthArray = {};
+		for (_priv::VkState::AccelerationStructureHandle &h : s.accelerationStructures.entries) {
+			_priv::destroyAccelerationStructure(s, h);
 		}
 	}
 	s.pendingFboDestroys.release();
-	if (s.pendingBufferDestroys != nullptr) {
-		core_free(s.pendingBufferDestroys);
-		s.pendingBufferDestroys = nullptr;
-	}
-	s.pendingBufferDestroyCapacity = 0u;
+	s.pendingBufferDestroys.release();
 	s.pendingTextureDestroys.release();
 	for (uint32_t f = 0; f < _priv::MAX_FRAMES_IN_FLIGHT; ++f) {
 		s.orphanedBuffers[f].release();
-		if (s.pendingFreeSets[f] != nullptr) {
-			core_free(s.pendingFreeSets[f]);
-			s.pendingFreeSets[f] = nullptr;
-		}
-		s.pendingFreeSetCount[f] = 0u;
-		s.pendingFreeSetCapacity[f] = 0u;
+		s.pendingFreeSets[f].release();
 	}
 	if (s.descriptorPool != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
 		vkDestroyDescriptorPool(s.device, s.descriptorPool, nullptr);
@@ -2781,73 +2374,18 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 		vkDestroyInstance(s.instance, nullptr);
 		s.instance = VK_NULL_HANDLE;
 	}
-	if (s.shaderHandles != nullptr) {
-		delete[] s.shaderHandles;
-		s.shaderHandles = nullptr;
+	for (_priv::VkState::BufferHandle &h : s.buffers.entries) {
+		core_free(h.data);
+		core_free(h.stableData);
 	}
-	s.shaderHandleCount = 0;
-	s.shaderHandleCapacity = 0;
-	if (s.programHandles != nullptr) {
-		for (uint32_t i = 0; i < s.programHandleCount; ++i) {
-			delete[] s.programHandles[i].pipelines;
-			s.programHandles[i].pipelines = nullptr;
-		}
-		delete[] s.programHandles;
-		s.programHandles = nullptr;
-	}
-	s.programHandleCount = 0;
-	s.programHandleCapacity = 0;
-	if (s.bufferHandles != nullptr) {
-		for (uint32_t i = 0; i < s.bufferHandleCount; ++i) {
-			if (s.bufferHandles[i].data != nullptr) {
-				core_free((void *)s.bufferHandles[i].data);
-				s.bufferHandles[i].data = nullptr;
-			}
-			if (s.bufferHandles[i].stableData != nullptr) {
-				core_free(s.bufferHandles[i].stableData);
-				s.bufferHandles[i].stableData = nullptr;
-				s.bufferHandles[i].stableDataSize = 0u;
-			}
-		}
-		delete[] s.bufferHandles;
-		s.bufferHandles = nullptr;
-	}
-	s.bufferHandleCount = 0;
-	s.bufferHandleCapacity = 0;
-	if (s.bufferIdIndex != nullptr) {
-		core_free(s.bufferIdIndex);
-		s.bufferIdIndex = nullptr;
-	}
-	s.bufferIdIndexCapacity = 0u;
-	if (s.vaoHandles != nullptr) {
-		delete[] s.vaoHandles;
-		s.vaoHandles = nullptr;
-	}
-	s.vaoHandleCount = 0;
-	s.vaoHandleCapacity = 0;
-	if (s.vaoIdIndex != nullptr) {
-		core_free(s.vaoIdIndex);
-		s.vaoIdIndex = nullptr;
-	}
-	s.vaoIdIndexCapacity = 0u;
-	if (s.textureHandles != nullptr) {
-		delete[] s.textureHandles;
-		s.textureHandles = nullptr;
-	}
-	s.textureHandleCount = 0;
-	s.textureHandleCapacity = 0;
-	if (s.framebufferHandles != nullptr) {
-		delete[] s.framebufferHandles;
-		s.framebufferHandles = nullptr;
-	}
-	s.framebufferHandleCount = 0;
-	s.framebufferHandleCapacity = 0;
-	if (s.accelStructHandles != nullptr) {
-		delete[] s.accelStructHandles;
-		s.accelStructHandles = nullptr;
-	}
-	s.accelStructHandleCount = 0;
-	s.accelStructHandleCapacity = 0;
+	s.shaders.entries.release();
+	s.programs.entries.release();
+	s.buffers.entries.release();
+	s.vaos.entries.release();
+	s.textures.entries.release();
+	s.framebuffersById.entries.release();
+	s.accelerationStructures.entries.release();
+	s.handleIndices.release();
 	for (uint32_t i = 0; i < 16u; ++i) {
 		s.boundAccelStructs[i] = InvalidId;
 	}
@@ -2861,7 +2399,6 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	s.pfnDestroyAccelerationStructureKHR = nullptr;
 	s.pfnGetAccelerationStructureDeviceAddressKHR = nullptr;
 	s.pfnCmdBuildAccelerationStructuresKHR = nullptr;
-	s.nextHandleId = 1u;
 	s.validationEnabled = false;
 	flextVkShutdown();
 	context = nullptr;
@@ -3374,250 +2911,27 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 					  BlendMode::OneMinusSourceAlpha);
 	enable(State::DepthMask);
 
-	// Create the 1x1 placeholder image used by every combined-image-sampler
-	// descriptor binding until the engine's texture upload path is wired
-	// through. This guarantees vkCmdDraw never sees an unbound sampler slot.
-	if (s.placeholderImage == VK_NULL_HANDLE) {
-		VkImageCreateInfo ici;
-		ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		ici.pNext = nullptr;
-		ici.flags = 0;
-		ici.imageType = VK_IMAGE_TYPE_2D;
-		ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-		ici.extent.width = 1;
-		ici.extent.height = 1;
-		ici.extent.depth = 1;
-		ici.mipLevels = 1;
-		ici.arrayLayers = 1;
-		ici.samples = VK_SAMPLE_COUNT_1_BIT;
-		ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-		ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-		ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-		ici.queueFamilyIndexCount = 0;
-		ici.pQueueFamilyIndices = nullptr;
-		ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		if (vkCreateImage(s.device, &ici, nullptr, &s.placeholderImage) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder image");
+	// Keep descriptors valid when a shader samples an unbound or uninitialized texture.
+	auto createPlaceholder = [&](VkDescriptorImageInfo &info, const TextureConfig &cfg, int size, const uint8_t *data) {
+		const _priv::VkState::TextureHandle &texture = s.textures.create();
+		uploadTexture(texture.id, size, size, data, 0, cfg);
+		if (!texture.view || !texture.sampler || texture.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
+			Log::error("Failed to create Vulkan placeholder texture (format %d)", (int)cfg.format());
 			return false;
 		}
-		VkMemoryRequirements mr;
-		vkGetImageMemoryRequirements(s.device, s.placeholderImage, &mr);
-		if (!_priv::dedicatedAlloc(s, mr.size, mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-								   &s.placeholderImageMemory, nullptr) ||
-			vkBindImageMemory(s.device, s.placeholderImage, s.placeholderImageMemory, 0) != VK_SUCCESS) {
-			Log::error("Failed to allocate placeholder image memory");
-			return false;
-		}
-
-		// Transition layout to SHADER_READ_ONLY_OPTIMAL via a one-shot command
-		// buffer. The image content is left undefined; samplers will return
-		// undefined data which is fine for the placeholder use case.
-		VkCommandBufferAllocateInfo cbai;
-		cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		cbai.pNext = nullptr;
-		cbai.commandPool = s.commandPool;
-		cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-		cbai.commandBufferCount = 1;
-		VkCommandBuffer ccb = VK_NULL_HANDLE;
-		if (vkAllocateCommandBuffers(s.device, &cbai, &ccb) == VK_SUCCESS && ccb != VK_NULL_HANDLE) {
-			VkCommandBufferBeginInfo cbbi;
-			cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-			cbbi.pNext = nullptr;
-			cbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-			cbbi.pInheritanceInfo = nullptr;
-			vkBeginCommandBuffer(ccb, &cbbi);
-			VkImageMemoryBarrier bar;
-			bar.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-			bar.pNext = nullptr;
-			bar.srcAccessMask = 0;
-			bar.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			bar.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-			bar.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			bar.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			bar.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			bar.image = s.placeholderImage;
-			bar.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			bar.subresourceRange.baseMipLevel = 0;
-			bar.subresourceRange.levelCount = 1;
-			bar.subresourceRange.baseArrayLayer = 0;
-			bar.subresourceRange.layerCount = 1;
-			vkCmdPipelineBarrier(ccb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
-								 0, nullptr, 1, &bar);
-			VkClearColorValue clearColor{};
-			vkCmdClearColorImage(ccb, s.placeholderImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearColor, 1,
-								 &bar.subresourceRange);
-			bar.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			bar.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-			bar.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			bar.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-			vkCmdPipelineBarrier(ccb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
-								 nullptr, 0, nullptr, 1, &bar);
-			vkEndCommandBuffer(ccb);
-			VkSubmitInfo si;
-			si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-			si.pNext = nullptr;
-			si.waitSemaphoreCount = 0;
-			si.pWaitSemaphores = nullptr;
-			si.pWaitDstStageMask = nullptr;
-			si.commandBufferCount = 1;
-			si.pCommandBuffers = &ccb;
-			si.signalSemaphoreCount = 0;
-			si.pSignalSemaphores = nullptr;
-			vkQueueSubmit(s.graphicsQueue, 1, &si, VK_NULL_HANDLE);
-			vkQueueWaitIdle(s.graphicsQueue);
-			vkFreeCommandBuffers(s.device, s.commandPool, 1, &ccb);
-		}
-
-		VkImageViewCreateInfo ivci;
-		ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		ivci.pNext = nullptr;
-		ivci.flags = 0;
-		ivci.image = s.placeholderImage;
-		ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		ivci.format = VK_FORMAT_R8G8B8A8_UNORM;
-		ivci.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-		ivci.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-		ivci.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-		ivci.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-		ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		ivci.subresourceRange.baseMipLevel = 0;
-		ivci.subresourceRange.levelCount = 1;
-		ivci.subresourceRange.baseArrayLayer = 0;
-		ivci.subresourceRange.layerCount = 1;
-		if (vkCreateImageView(s.device, &ivci, nullptr, &s.placeholderImageView) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder image view");
-			return false;
-		}
-		VkSamplerCreateInfo sci;
-		sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-		sci.pNext = nullptr;
-		sci.flags = 0;
-		sci.magFilter = VK_FILTER_NEAREST;
-		sci.minFilter = VK_FILTER_NEAREST;
-		sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-		sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		sci.mipLodBias = 0.0f;
-		sci.anisotropyEnable = VK_FALSE;
-		sci.maxAnisotropy = 1.0f;
-		sci.compareEnable = VK_FALSE;
-		sci.compareOp = VK_COMPARE_OP_NEVER;
-		sci.minLod = 0.0f;
-		sci.maxLod = 0.0f;
-		sci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-		sci.unnormalizedCoordinates = VK_FALSE;
-		if (vkCreateSampler(s.device, &sci, nullptr, &s.placeholderSampler) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder sampler");
-			return false;
-		}
-
-		// Depth 2D array + compare sampler for sampler2DArrayShadow (e.g. u_shadowmaptex).
-		const uint32_t placeholderLayers = 4u;
-		VkImageCreateInfo dici{};
-		dici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		dici.imageType = VK_IMAGE_TYPE_2D;
-		dici.format = VK_FORMAT_D32_SFLOAT;
-		dici.extent.width = 4u;
-		dici.extent.height = 4u;
-		dici.extent.depth = 1;
-		dici.mipLevels = 1;
-		dici.arrayLayers = placeholderLayers;
-		dici.samples = VK_SAMPLE_COUNT_1_BIT;
-		dici.tiling = VK_IMAGE_TILING_OPTIMAL;
-		dici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-					 VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-		dici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-		dici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		if (vkCreateImage(s.device, &dici, nullptr, &s.placeholderDepthArrayImage) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder depth array image");
-			return false;
-		}
-		VkMemoryRequirements dmr;
-		vkGetImageMemoryRequirements(s.device, s.placeholderDepthArrayImage, &dmr);
-		if (!_priv::dedicatedAlloc(s, dmr.size, dmr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-								   &s.placeholderDepthArrayMemory, nullptr) ||
-			vkBindImageMemory(s.device, s.placeholderDepthArrayImage, s.placeholderDepthArrayMemory, 0) != VK_SUCCESS) {
-			Log::error("Failed to allocate placeholder depth array memory");
-			return false;
-		}
-
-		VkCommandBufferAllocateInfo pcbai{};
-		pcbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		pcbai.commandPool = s.commandPool;
-		pcbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-		pcbai.commandBufferCount = 1;
-		VkCommandBuffer pccb = VK_NULL_HANDLE;
-		if (vkAllocateCommandBuffers(s.device, &pcbai, &pccb) == VK_SUCCESS && pccb != VK_NULL_HANDLE) {
-			VkCommandBufferBeginInfo pcbbi{};
-			pcbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-			pcbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-			vkBeginCommandBuffer(pccb, &pcbbi);
-			VkImageMemoryBarrier pbar{};
-			pbar.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-			pbar.srcAccessMask = 0;
-			pbar.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			pbar.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-			pbar.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			pbar.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			pbar.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			pbar.image = s.placeholderDepthArrayImage;
-			pbar.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-			pbar.subresourceRange.levelCount = 1;
-			pbar.subresourceRange.layerCount = placeholderLayers;
-			vkCmdPipelineBarrier(pccb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
-								 0, nullptr, 1, &pbar);
-			VkClearDepthStencilValue clearDepth{};
-			clearDepth.depth = 1.0f;
-			vkCmdClearDepthStencilImage(pccb, s.placeholderDepthArrayImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-										&clearDepth, 1, &pbar.subresourceRange);
-			pbar.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			pbar.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-			pbar.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			pbar.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-			vkCmdPipelineBarrier(pccb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
-								 nullptr, 0, nullptr, 1, &pbar);
-			vkEndCommandBuffer(pccb);
-			VkSubmitInfo psi{};
-			psi.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-			psi.commandBufferCount = 1;
-			psi.pCommandBuffers = &pccb;
-			vkQueueSubmit(s.graphicsQueue, 1, &psi, VK_NULL_HANDLE);
-			vkQueueWaitIdle(s.graphicsQueue);
-			vkFreeCommandBuffers(s.device, s.commandPool, 1, &pccb);
-		}
-
-		VkImageViewCreateInfo divci{};
-		divci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		divci.image = s.placeholderDepthArrayImage;
-		divci.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-		divci.format = VK_FORMAT_D32_SFLOAT;
-		divci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-		divci.subresourceRange.levelCount = 1;
-		divci.subresourceRange.layerCount = placeholderLayers;
-		if (vkCreateImageView(s.device, &divci, nullptr, &s.placeholderDepthArrayView) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder depth array image view");
-			return false;
-		}
-
-		VkSamplerCreateInfo dsci{};
-		dsci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-		dsci.magFilter = VK_FILTER_LINEAR;
-		dsci.minFilter = VK_FILTER_LINEAR;
-		dsci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-		dsci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-		dsci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-		dsci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-		dsci.anisotropyEnable = VK_FALSE;
-		dsci.compareEnable = VK_TRUE;
-		dsci.compareOp = VK_COMPARE_OP_LESS;
-		dsci.minLod = 0.0f;
-		dsci.maxLod = 0.0f;
-		dsci.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
-		if (vkCreateSampler(s.device, &dsci, nullptr, &s.placeholderDepthArraySampler) != VK_SUCCESS) {
-			Log::error("Failed to create placeholder depth array sampler");
-			return false;
-		}
+		info = {texture.sampler, texture.view, texture.layout};
+		return true;
+	};
+	TextureConfig color;
+	color.filter(TextureFilter::Nearest).wrap(TextureWrap::ClampToEdge);
+	const uint8_t transparent[4] = {};
+	TextureConfig shadow;
+	shadow.type(TextureType::Texture2DArray).format(TextureFormat::D32F).layers(4);
+	shadow.filter(TextureFilter::Linear).wrap(TextureWrap::ClampToBorder);
+	shadow.compareMode(TextureCompareMode::RefToTexture).compareFunc(CompareFunc::Less);
+	if (!createPlaceholder(s.placeholderColor, color, 1, transparent) ||
+		!createPlaceholder(s.placeholderDepthArray, shadow, 4, nullptr)) {
+		return false;
 	}
 
 	// Set renderer feature flags. In Vulkan 1.0, instanced arrays, compute shaders, SSBOs,
@@ -3710,7 +3024,6 @@ namespace _priv {
 // Forward decls for helpers defined further down in this file.
 static void releasePendingDescriptorSets(VkState &s, uint32_t frame);
 static void releasePendingFboDestroys(VkState &s);
-static void resetUniformRingFrame(VkState &s, uint32_t frame);
 
 // Record-time: acquire the next swapchain image and start the main render pass so that
 // subsequent draw calls (including ImGui) record into a valid, in-progress command buffer.
@@ -3754,7 +3067,7 @@ static bool beginVulkanFrame(VkState &s) {
 	// Free descriptor sets allocated during the previous iteration of this frame slot.
 	// The GPU is guaranteed to be done with them because we just waited on its fence.
 	releasePendingDescriptorSets(s, s.currentFrame);
-	releaseOrphanedBuffers(s, s.currentFrame);
+	releaseBuffers(s, s.orphanedBuffers[s.currentFrame]);
 	// Destroy off-screen FBO objects replaced during the last frame(s). Must run before
 	// vkResetFences: waitAllInFlightFrames waits every fence, including the current slot
 	// which is still signaled here but unsignaled immediately after reset.
@@ -4056,7 +3369,7 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 		return;
 	}
 	if (s.fboRenderPassActive && s.boundFboHandle != InvalidId) {
-		_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, s.boundFboHandle);
+		_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(s.boundFboHandle);
 		if (fb != nullptr) {
 			const bool wantColor = (flag & ClearFlag::Color) != ClearFlag::None;
 			const bool wantDepth = (flag & ClearFlag::Depth) != ClearFlag::None ||
@@ -4135,7 +3448,7 @@ void _priv::VkRenderer::clear(ClearFlag flag) {
 	rect.rect.offset.x = 0;
 	rect.rect.offset.y = 0;
 	if (s.fboRenderPassActive && s.boundFboHandle != InvalidId) {
-		_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, s.boundFboHandle);
+		_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(s.boundFboHandle);
 		rect.rect.extent.width = fb != nullptr ? fb->width : s.swapchainExtent.width;
 		rect.rect.extent.height = fb != nullptr ? fb->height : s.swapchainExtent.height;
 	} else {
@@ -4166,7 +3479,7 @@ bool _priv::VkRenderer::readTexture(TextureUnit unit, TextureType type, TextureF
 	if (s.device == VK_NULL_HANDLE || handle == InvalidId || w <= 0 || h <= 0) {
 		return false;
 	}
-	_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, handle);
+	_priv::VkState::TextureHandle *th = s.textures.find(handle);
 	if (th == nullptr || th->image == VK_NULL_HANDLE) {
 		Log::error("readTexture: unknown texture %u", handle);
 		return false;
@@ -4521,14 +3834,14 @@ static bool bufferUseDeviceLocal(BufferType type) {
 		   type == BufferType::ShaderStorageBuffer || type == BufferType::IndirectBuffer;
 }
 
-static void releaseOrphanedBuffers(VkState &s, uint32_t frame) {
-	for (const VkState::PendingBufferDestroy &p : s.orphanedBuffers[frame]) {
+static void releaseBuffers(VkState &s, core::DynamicArray<VkState::PendingBufferDestroy> &buffers) {
+	for (const VkState::PendingBufferDestroy &p : buffers) {
 		if (p.buffer != VK_NULL_HANDLE) {
 			vkDestroyBuffer(s.device, p.buffer, nullptr);
 		}
 		freeGpuMemory(s, p.memory, p.slabRange, p.mapped);
 	}
-	s.orphanedBuffers[frame].clear();
+	buffers.clear();
 }
 
 static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h, bool orphan) {
@@ -4542,23 +3855,10 @@ static void destroyBufferAlloc(VkState &s, VkState::BufferHandle &h, bool orphan
 	// Defer GPU destroy: the old VkBuffer may still be referenced by an in-flight
 	// or currently recording command buffer (common when meshes grow on upload).
 	const VkState::PendingBufferDestroy allocation{h.buffer, h.memory, h.mapped, h.slabRange};
-	if (orphan && s.frameAcquired) {
-		s.orphanedBuffers[s.currentFrame].push_back(allocation);
-	} else {
-		if (s.pendingBufferDestroyCount >= s.pendingBufferDestroyCapacity) {
-			const uint32_t newCap = s.pendingBufferDestroyCapacity == 0u ? 64u : s.pendingBufferDestroyCapacity * 2u;
-			VkState::PendingBufferDestroy *newArr =
-				(VkState::PendingBufferDestroy *)core_malloc(sizeof(VkState::PendingBufferDestroy) * newCap);
-			if (s.pendingBufferDestroys != nullptr) {
-				core_memcpy(newArr, s.pendingBufferDestroys,
-							sizeof(VkState::PendingBufferDestroy) * s.pendingBufferDestroyCount);
-				core_free(s.pendingBufferDestroys);
-			}
-			s.pendingBufferDestroys = newArr;
-			s.pendingBufferDestroyCapacity = newCap;
-		}
-		s.pendingBufferDestroys[s.pendingBufferDestroyCount++] = allocation;
-	}
+	core::DynamicArray<VkState::PendingBufferDestroy> &pending =
+		orphan && s.frameAcquired ? s.orphanedBuffers[s.currentFrame] : s.pendingBufferDestroys;
+	reserveForAppend(pending);
+	pending.push_back(allocation);
 	h.buffer = VK_NULL_HANDLE;
 	h.memory = VK_NULL_HANDLE;
 	h.mapped = nullptr;
@@ -4718,23 +4018,8 @@ static bool uploadBufferRegion(VkState &s, VkState::BufferHandle &h, size_t offs
 								 VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
 							 0, 0, nullptr, 1, &after, 0, nullptr);
 		// Staging must stay alive until this frame finishes.
-		if (s.pendingBufferDestroyCount >= s.pendingBufferDestroyCapacity) {
-			const uint32_t newCap = s.pendingBufferDestroyCapacity == 0u ? 64u : s.pendingBufferDestroyCapacity * 2u;
-			VkState::PendingBufferDestroy *newArr =
-				(VkState::PendingBufferDestroy *)core_malloc(sizeof(VkState::PendingBufferDestroy) * newCap);
-			if (s.pendingBufferDestroys != nullptr) {
-				core_memcpy(newArr, s.pendingBufferDestroys,
-							sizeof(VkState::PendingBufferDestroy) * s.pendingBufferDestroyCount);
-				core_free(s.pendingBufferDestroys);
-			}
-			s.pendingBufferDestroys = newArr;
-			s.pendingBufferDestroyCapacity = newCap;
-		}
-		VkState::PendingBufferDestroy &pend = s.pendingBufferDestroys[s.pendingBufferDestroyCount++];
-		pend.buffer = staging;
-		pend.memory = stagingMem;
-		pend.mapped = stagingPtr;
-		pend.slabRange = {};
+		reserveForAppend(s.pendingBufferDestroys);
+		s.pendingBufferDestroys.push_back({staging, stagingMem, stagingPtr, {}});
 		return true;
 	}
 
@@ -4833,18 +4118,11 @@ static void releasePendingFboDestroys(VkState &s) {
 
 static void releasePendingResourceDestroys(VkState &s) {
 	if (s.frameAcquired || s.device == VK_NULL_HANDLE ||
-		(s.pendingBufferDestroyCount == 0u && s.pendingTextureDestroys.empty())) {
+		(s.pendingBufferDestroys.empty() && s.pendingTextureDestroys.empty())) {
 		return;
 	}
 	waitAllInFlightFrames(s);
-	for (uint32_t i = 0; i < s.pendingBufferDestroyCount; ++i) {
-		const VkState::PendingBufferDestroy &p = s.pendingBufferDestroys[i];
-		if (p.buffer != VK_NULL_HANDLE) {
-			vkDestroyBuffer(s.device, p.buffer, nullptr);
-		}
-		freeGpuMemory(s, p.memory, p.slabRange, p.mapped);
-	}
-	s.pendingBufferDestroyCount = 0u;
+	releaseBuffers(s, s.pendingBufferDestroys);
 	for (VkState::TextureHandle &texture : s.pendingTextureDestroys) {
 		destroyTextureGpu(s, texture);
 	}
@@ -4991,7 +4269,7 @@ static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
 	VkImageView views[9]; // up to 8 color + 1 depth
 	uint32_t viewCount = 0;
 	for (uint32_t i = 0; i < fb.colorCount; ++i) {
-		VkState::TextureHandle *th = findTextureHandle(s, fb.colorAttachments[i]);
+		VkState::TextureHandle *th = s.textures.find(fb.colorAttachments[i]);
 		if (th == nullptr || th->view == VK_NULL_HANDLE) {
 			Log::error("FBO %u: color attachment %u has no view", fb.id, i);
 			return false;
@@ -5009,7 +4287,7 @@ static bool buildFboResources(VkState &s, VkState::FramebufferHandle &fb) {
 	}
 	VkState::TextureHandle *depthTex = nullptr;
 	if (fb.depthAttachment != InvalidId) {
-		depthTex = findTextureHandle(s, fb.depthAttachment);
+		depthTex = s.textures.find(fb.depthAttachment);
 		if (depthTex == nullptr || depthTex->view == VK_NULL_HANDLE) {
 			Log::error("FBO %u: depth attachment has no view", fb.id);
 			return false;
@@ -5095,16 +4373,16 @@ static void endFboRenderPassIfActive(VkState &s) {
 		return;
 	}
 	if (s.boundFboHandle != InvalidId) {
-		VkState::FramebufferHandle *fb = findFramebufferHandle(s, s.boundFboHandle);
+		VkState::FramebufferHandle *fb = s.framebuffersById.find(s.boundFboHandle);
 		if (fb != nullptr) {
 			if (fb->depthAttachment != InvalidId) {
-				VkState::TextureHandle *th = findTextureHandle(s, fb->depthAttachment);
+				VkState::TextureHandle *th = s.textures.find(fb->depthAttachment);
 				if (th != nullptr) {
 					th->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 				}
 			}
 			for (uint32_t i = 0; i < fb->colorCount; ++i) {
-				VkState::TextureHandle *cth = findTextureHandle(s, fb->colorAttachments[i]);
+				VkState::TextureHandle *cth = s.textures.find(fb->colorAttachments[i]);
 				if (cth != nullptr) {
 					cth->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 				}
@@ -5236,11 +4514,11 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 	bool colorDefined = false;
 	bool depthDefined = false;
 	if (fb.colorCount > 0u) {
-		VkState::TextureHandle *th = findTextureHandle(s, fb.colorAttachments[0]);
+		VkState::TextureHandle *th = s.textures.find(fb.colorAttachments[0]);
 		colorDefined = th != nullptr && th->layout != VK_IMAGE_LAYOUT_UNDEFINED;
 	}
 	if (fb.depthAttachment != InvalidId) {
-		VkState::TextureHandle *th = findTextureHandle(s, fb.depthAttachment);
+		VkState::TextureHandle *th = s.textures.find(fb.depthAttachment);
 		depthDefined = th != nullptr && th->layout != VK_IMAGE_LAYOUT_UNDEFINED;
 	}
 	const bool anyDefined = (fb.colorCount > 0u ? colorDefined : depthDefined);
@@ -5332,7 +4610,7 @@ bool _priv::VkRenderer::readFramebuffer(int x, int y, int w, int h, uint8_t **pi
 	}
 	const Id boundFb = rendererState().framebufferHandle;
 	if (boundFb != InvalidId) {
-		_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, boundFb);
+		_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(boundFb);
 		if (fb == nullptr || fb->colorCount == 0u || fb->colorAttachments[0] == InvalidId) {
 			Log::error("readFramebuffer: bound framebuffer %u has no color attachment", boundFb);
 			return false;
@@ -5606,7 +4884,7 @@ bool _priv::VkRenderer::bindBuffer(BufferType type, Id handle) {
 	// to use.
 	if (type == BufferType::IndexBuffer) {
 		_priv::VkState &s = vkstate();
-		_priv::VkState::VaoHandle *vao = _priv::findVaoHandle(s, rendererState().vertexArrayHandle);
+		_priv::VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 		if (vao != nullptr) {
 			vao->indexBuffer = handle;
 		}
@@ -5637,21 +4915,7 @@ void _priv::VkRenderer::genBuffers(uint8_t amount, Id *ids) {
 	statsResourceCreate(amount);
 	_priv::VkState &s = vkstate();
 	for (uint8_t i = 0; i < amount; ++i) {
-		if (!_priv::ensureBufferCapacity(s)) {
-			ids[i] = InvalidId;
-			continue;
-		}
-		const uint32_t index = s.bufferHandleCount++;
-		_priv::VkState::BufferHandle &h = s.bufferHandles[index];
-		h.id = _priv::allocHandleId(s);
-		h.alive = true;
-		h.type = BufferType::Max;
-		h.size = 0u;
-		h.data = nullptr;
-		if (_priv::ensureIdIndexCapacity(&s.bufferIdIndex, &s.bufferIdIndexCapacity, h.id)) {
-			s.bufferIdIndex[h.id] = index;
-		}
-		ids[i] = h.id;
+		ids[i] = s.buffers.create().id;
 	}
 }
 
@@ -5666,27 +4930,12 @@ void _priv::VkRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 		if (id == InvalidId) {
 			continue;
 		}
-		_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, id);
+		_priv::VkState::BufferHandle *h = s.buffers.find(id);
 		if (h != nullptr) {
 			_priv::destroyBufferAlloc(s, *h);
-			h->alive = false;
-			h->type = BufferType::Max;
-			h->size = 0u;
-			if (h->data != nullptr) {
-				core_free((void *)h->data);
-				h->data = nullptr;
-			}
-			if (h->stableData != nullptr) {
-				core_free(h->stableData);
-				h->stableData = nullptr;
-				h->stableDataSize = 0u;
-			}
-			h->pushOverlayFieldCount = 0u;
-			h->pushConstantSize = 0u;
-			h->stableRingBuffer = VK_NULL_HANDLE;
-		}
-		if ((uint32_t)id < s.bufferIdIndexCapacity) {
-			s.bufferIdIndex[id] = ~0u;
+			core_free(h->data);
+			core_free(h->stableData);
+			s.buffers.remove(*h);
 		}
 		id = InvalidId;
 	}
@@ -5696,23 +4945,7 @@ void _priv::VkRenderer::genVertexArrays(uint8_t amount, Id *ids) {
 	statsResourceCreate(amount);
 	_priv::VkState &s = vkstate();
 	for (uint8_t i = 0; i < amount; ++i) {
-		if (!_priv::ensureVaoCapacity(s)) {
-			ids[i] = InvalidId;
-			continue;
-		}
-		const uint32_t index = s.vaoHandleCount++;
-		_priv::VkState::VaoHandle &v = s.vaoHandles[index];
-		v.id = _priv::allocHandleId(s);
-		v.alive = true;
-		v.attributeCount = 0u;
-		v.indexBuffer = InvalidId;
-		for (int j = 0; j < 16; ++j) {
-			v.arrayBuffers[j] = InvalidId;
-		}
-		if (_priv::ensureIdIndexCapacity(&s.vaoIdIndex, &s.vaoIdIndexCapacity, v.id)) {
-			s.vaoIdIndex[v.id] = index;
-		}
-		ids[i] = v.id;
+		ids[i] = s.vaos.create().id;
 	}
 }
 
@@ -5721,27 +4954,21 @@ void _priv::VkRenderer::deleteShader(Id &id) {
 		return;
 	}
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ShaderHandle *h = _priv::findShaderHandle(s, id);
+	_priv::VkState::ShaderHandle *h = s.shaders.find(id);
 	if (h != nullptr) {
 		if (h->module != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
 			vkDestroyShaderModule(s.device, h->module, nullptr);
 			h->module = VK_NULL_HANDLE;
 		}
-		h->alive = false;
+		s.shaders.remove(*h);
 	}
 	id = InvalidId;
 }
 
 Id _priv::VkRenderer::genShader(ShaderType type) {
 	_priv::VkState &s = vkstate();
-	if (!_priv::ensureShaderCapacity(s)) {
-		Log::error("Failed to allocate shader handle registry");
-		return InvalidId;
-	}
-	_priv::VkState::ShaderHandle &h = s.shaderHandles[s.shaderHandleCount++];
-	h.id = _priv::allocHandleId(s);
+	_priv::VkState::ShaderHandle &h = s.shaders.create();
 	h.type = type;
-	h.alive = true;
 	return h.id;
 }
 
@@ -5750,62 +4977,20 @@ void _priv::VkRenderer::deleteProgram(Id &id) {
 		return;
 	}
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ProgramHandle *h = _priv::findProgramHandle(s, id);
+	_priv::VkState::ProgramHandle *h = s.programs.find(id);
 	if (h != nullptr) {
 		if (s.device != VK_NULL_HANDLE) {
-			vkDeviceWaitIdle(s.device);
-			for (uint32_t i = 0; i < _priv::MAX_FRAMES_IN_FLIGHT; ++i) {
-				if (s.frameCommandPools[i] != VK_NULL_HANDLE) {
-					vkResetCommandPool(s.device, s.frameCommandPools[i], 0);
-				}
-			}
-			s.frameAcquired = false;
-			s.mainRenderPassActive = false;
-			s.fboRenderPassActive = false;
+			discardRecordedFrames(s);
 		}
-		if (h->computePipeline != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
-			vkDestroyPipeline(s.device, h->computePipeline, nullptr);
-			h->computePipeline = VK_NULL_HANDLE;
-		}
-		h->computeShader = InvalidId;
-		for (uint32_t j = 0; j < h->pipelineCount; ++j) {
-			if (h->pipelines != nullptr && h->pipelines[j].pipeline != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
-				vkDestroyPipeline(s.device, h->pipelines[j].pipeline, nullptr);
-			}
-		}
-		delete[] h->pipelines;
-		h->pipelines = nullptr;
-		h->pipelineCount = 0u;
-		h->pipelineCapacity = 0u;
-		if (h->layout != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
-			vkDestroyPipelineLayout(s.device, h->layout, nullptr);
-			h->layout = VK_NULL_HANDLE;
-		}
-		if (h->descriptorSetLayout != VK_NULL_HANDLE && s.device != VK_NULL_HANDLE) {
-			vkDestroyDescriptorSetLayout(s.device, h->descriptorSetLayout, nullptr);
-			h->descriptorSetLayout = VK_NULL_HANDLE;
-		}
-		h->name.clear();
-		h->uniformOffsets.clear();
-		h->uniforms.clear();
-		h->attributes.clear();
-		h->registeredBindingCount = 0u;
-		h->pushConstantSize = 0u;
-		h->alive = false;
+		_priv::invalidateProgramPipelines(s, *h, true);
+		s.programs.remove(*h);
 	}
 	id = InvalidId;
 }
 
 Id _priv::VkRenderer::genProgram() {
 	_priv::VkState &s = vkstate();
-	if (!_priv::ensureProgramCapacity(s)) {
-		Log::error("Failed to allocate program handle registry");
-		return InvalidId;
-	}
-	_priv::VkState::ProgramHandle &h = s.programHandles[s.programHandleCount++];
-	h.id = _priv::allocHandleId(s);
-	h.alive = true;
-	return h.id;
+	return s.programs.create().id;
 }
 
 void _priv::VkRenderer::deleteVertexArrays(uint8_t amount, Id *ids) {
@@ -5819,14 +5004,9 @@ void _priv::VkRenderer::deleteVertexArrays(uint8_t amount, Id *ids) {
 		if (id == InvalidId) {
 			continue;
 		}
-		_priv::VkState::VaoHandle *v = _priv::findVaoHandle(s, id);
+		_priv::VkState::VaoHandle *v = s.vaos.find(id);
 		if (v != nullptr) {
-			v->alive = false;
-			v->attributeCount = 0u;
-			v->indexBuffer = InvalidId;
-		}
-		if ((uint32_t)id < s.vaoIdIndexCapacity) {
-			s.vaoIdIndex[id] = ~0u;
+			s.vaos.remove(*v);
 		}
 		id = InvalidId;
 	}
@@ -5836,14 +5016,7 @@ void _priv::VkRenderer::genTextures(const TextureConfig &cfg, uint8_t amount, Id
 	statsResourceCreate(amount);
 	_priv::VkState &s = vkstate();
 	for (uint8_t i = 0; i < amount; ++i) {
-		if (!_priv::ensureTextureCapacity(s)) {
-			ids[i] = InvalidId;
-			continue;
-		}
-		_priv::VkState::TextureHandle &h = s.textureHandles[s.textureHandleCount++];
-		h = _priv::VkState::TextureHandle{};
-		h.id = _priv::allocHandleId(s);
-		h.alive = true;
+		_priv::VkState::TextureHandle &h = s.textures.create();
 		h.type = cfg.type();
 		h.format = cfg.format();
 		h.layers = cfg.layers();
@@ -5880,7 +5053,7 @@ static void destroyTextureGpu(_priv::VkState &s, _priv::VkState::TextureHandle &
 	h.memory = VK_NULL_HANDLE;
 	h.slabRange = {};
 	h.storageBit = false;
-	h.hasContent = false;
+
 	h.layout = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
@@ -5897,10 +5070,10 @@ void _priv::VkRenderer::deleteTextures(uint8_t amount, Id *ids) {
 		if (ids[i] == InvalidId) {
 			continue;
 		}
-		_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, ids[i]);
+		_priv::VkState::TextureHandle *h = s.textures.find(ids[i]);
 		if (h != nullptr) {
 			destroyTextureGpu(s, *h);
-			h->alive = false;
+			s.textures.remove(*h);
 		}
 		ids[i] = InvalidId;
 	}
@@ -5910,15 +5083,7 @@ void _priv::VkRenderer::genFramebuffers(uint8_t amount, Id *ids) {
 	statsResourceCreate(amount);
 	_priv::VkState &s = vkstate();
 	for (uint8_t i = 0; i < amount; ++i) {
-		if (!_priv::ensureFramebufferCapacity(s)) {
-			ids[i] = InvalidId;
-			continue;
-		}
-		_priv::VkState::FramebufferHandle &h = s.framebufferHandles[s.framebufferHandleCount++];
-		h = _priv::VkState::FramebufferHandle{};
-		h.id = _priv::allocHandleId(s);
-		h.alive = true;
-		ids[i] = h.id;
+		ids[i] = s.framebuffersById.create().id;
 	}
 }
 
@@ -5932,7 +5097,7 @@ void _priv::VkRenderer::deleteFramebuffers(uint8_t amount, Id *ids) {
 		if (ids[i] == InvalidId) {
 			continue;
 		}
-		_priv::VkState::FramebufferHandle *h = _priv::findFramebufferHandle(s, ids[i]);
+		_priv::VkState::FramebufferHandle *h = s.framebuffersById.find(ids[i]);
 		if (h != nullptr) {
 			if (s.frameAcquired && s.fboRenderPassActive && s.boundFboHandle == h->id) {
 				_priv::endFboRenderPassIfActive(s);
@@ -5943,25 +5108,18 @@ void _priv::VkRenderer::deleteFramebuffers(uint8_t amount, Id *ids) {
 			}
 			_priv::releasePendingFboDestroys(s);
 			_priv::releasePendingResourceDestroys(s);
-			h->alive = false;
+			s.framebuffersById.remove(*h);
 		}
 		ids[i] = InvalidId;
 	}
 }
 
 void _priv::VkRenderer::genRenderbuffers(uint8_t amount, Id *ids) {
-	// Allocate as texture handles so FBO depth attachments can use findTextureHandle().
+	// Allocate as texture handles for FBO depth attachments.
 	statsResourceCreate(amount);
 	_priv::VkState &s = vkstate();
 	for (uint8_t i = 0; i < amount; ++i) {
-		if (!_priv::ensureTextureCapacity(s)) {
-			ids[i] = InvalidId;
-			continue;
-		}
-		_priv::VkState::TextureHandle &h = s.textureHandles[s.textureHandleCount++];
-		h = _priv::VkState::TextureHandle{};
-		h.id = _priv::allocHandleId(s);
-		h.alive = true;
+		_priv::VkState::TextureHandle &h = s.textures.create();
 		h.isDepth = true;
 		ids[i] = h.id;
 	}
@@ -5974,7 +5132,7 @@ void _priv::VkRenderer::deleteRenderbuffers(uint8_t amount, Id *ids) {
 
 void _priv::VkRenderer::configureAttribute(const Attribute &a) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::VaoHandle *vao = _priv::findVaoHandle(s, rendererState().vertexArrayHandle);
+	_priv::VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 	if (vao == nullptr) {
 		return;
 	}
@@ -6007,7 +5165,7 @@ Id _priv::VkRenderer::bindFramebuffer(Id handle, FrameBufferMode mode) {
 		// Binding may have been recorded outside a frame (no render pass started yet).
 		if (s.frameAcquired) {
 			if (handle != InvalidId && !s.fboRenderPassActive) {
-				_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, handle);
+				_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(handle);
 				if (fb != nullptr) {
 					_priv::endFboRenderPassIfActive(s);
 					_priv::endMainRenderPassIfActive(s);
@@ -6031,7 +5189,7 @@ Id _priv::VkRenderer::bindFramebuffer(Id handle, FrameBufferMode mode) {
 		_priv::endFboRenderPassIfActive(s);
 		_priv::resumeMainRenderPass(s);
 	} else {
-		_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, handle);
+		_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(handle);
 		if (fb == nullptr) {
 			Log::warn("bindFramebuffer: unknown handle %u", handle);
 			return previous;
@@ -6076,12 +5234,12 @@ static void blitColorFramebuffer(Id handle, Id target, int colorIdx, int width, 
 		return;
 	}
 	statsBlit();
-	_priv::VkState::FramebufferHandle *srcFb = _priv::findFramebufferHandle(s, handle);
+	_priv::VkState::FramebufferHandle *srcFb = s.framebuffersById.find(handle);
 	if (srcFb == nullptr || (uint32_t)colorIdx >= srcFb->colorCount) {
 		Log::error("blitFramebuffer: source framebuffer %u missing color attachment %d", handle, colorIdx);
 		return;
 	}
-	_priv::VkState::TextureHandle *srcTex = _priv::findTextureHandle(s, srcFb->colorAttachments[colorIdx]);
+	_priv::VkState::TextureHandle *srcTex = s.textures.find(srcFb->colorAttachments[colorIdx]);
 	if (srcTex == nullptr || srcTex->image == VK_NULL_HANDLE) {
 		Log::error("blitFramebuffer: source color attachment %d has no image", colorIdx);
 		return;
@@ -6089,12 +5247,12 @@ static void blitColorFramebuffer(Id handle, Id target, int colorIdx, int width, 
 
 	_priv::VkState::TextureHandle *dstTex = nullptr;
 	if (target != InvalidId) {
-		_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
+		_priv::VkState::FramebufferHandle *dstFb = s.framebuffersById.find(target);
 		if (dstFb == nullptr || (uint32_t)colorIdx >= dstFb->colorCount) {
 			Log::error("blitFramebuffer: target framebuffer %u missing color attachment %d", target, colorIdx);
 			return;
 		}
-		dstTex = _priv::findTextureHandle(s, dstFb->colorAttachments[colorIdx]);
+		dstTex = s.textures.find(dstFb->colorAttachments[colorIdx]);
 		if (dstTex == nullptr || dstTex->image == VK_NULL_HANDLE) {
 			Log::error("blitFramebuffer: target color attachment %d has no image", colorIdx);
 			return;
@@ -6235,14 +5393,14 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 		return;
 	}
 	statsBlit();
-	_priv::VkState::FramebufferHandle *srcFb = _priv::findFramebufferHandle(s, handle);
-	_priv::VkState::FramebufferHandle *dstFb = _priv::findFramebufferHandle(s, target);
+	_priv::VkState::FramebufferHandle *srcFb = s.framebuffersById.find(handle);
+	_priv::VkState::FramebufferHandle *dstFb = s.framebuffersById.find(target);
 	if (!srcFb || !dstFb || srcFb->depthAttachment == InvalidId || dstFb->depthAttachment == InvalidId) {
 		Log::error("blitFramebuffer: depth blit requires depth attachments on source and target");
 		return;
 	}
-	_priv::VkState::TextureHandle *srcDepth = _priv::findTextureHandle(s, srcFb->depthAttachment);
-	_priv::VkState::TextureHandle *dstDepth = _priv::findTextureHandle(s, dstFb->depthAttachment);
+	_priv::VkState::TextureHandle *srcDepth = s.textures.find(srcFb->depthAttachment);
+	_priv::VkState::TextureHandle *dstDepth = s.textures.find(dstFb->depthAttachment);
 	if (!srcDepth || !srcDepth->image || !dstDepth || !dstDepth->image) {
 		Log::error("blitFramebuffer: depth attachment has no image");
 		return;
@@ -6320,7 +5478,7 @@ void _priv::VkRenderer::drawBuffers(uint8_t n, const FrameBufferAttachment *atta
 
 bool _priv::VkRenderer::setupRenderBuffer(Id rbo, TextureFormat format, int w, int h, int samples) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, rbo);
+	_priv::VkState::TextureHandle *th = s.textures.find(rbo);
 	if (th == nullptr || w <= 0 || h <= 0) {
 		return false;
 	}
@@ -6356,7 +5514,7 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, handle);
+	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		statsUploadScopeEnd();
 		return;
@@ -6409,7 +5567,7 @@ void _priv::VkRenderer::bufferSubData(Id handle, BufferType type, intptr_t offse
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, handle);
+	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr || data == nullptr) {
 		statsUploadScopeEnd();
 		return;
@@ -6440,7 +5598,7 @@ bool _priv::VkRenderer::bufferStorage(Id handle, BufferType type, size_t size, B
 		return false;
 	}
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, handle);
+	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return false;
 	}
@@ -6470,8 +5628,8 @@ bool _priv::VkRenderer::copyBufferSubData(Id readBuffer, intptr_t readOffset, Id
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *src = _priv::findBufferHandle(s, readBuffer);
-	_priv::VkState::BufferHandle *dst = _priv::findBufferHandle(s, writeBuffer);
+	_priv::VkState::BufferHandle *src = s.buffers.find(readBuffer);
+	_priv::VkState::BufferHandle *dst = s.buffers.find(writeBuffer);
 	if (src == nullptr || dst == nullptr || src->buffer == VK_NULL_HANDLE || dst->buffer == VK_NULL_HANDLE) {
 		statsUploadScopeEnd();
 		return false;
@@ -6611,7 +5769,7 @@ bool _priv::VkRenderer::bindFrameBufferAttachment(Id fbo, Id texture, FrameBuffe
 	if (fbo == InvalidId || texture == InvalidId) {
 		return false;
 	}
-	_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, fbo);
+	_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(fbo);
 	if (fb == nullptr) {
 		return false;
 	}
@@ -6661,7 +5819,7 @@ bool _priv::VkRenderer::bindFrameBufferAttachment(Id fbo, Id texture, FrameBuffe
 bool _priv::VkRenderer::setupFramebuffer(Id fbo, const TexturePtr (&colorTextures)[core::enumVal(FrameBufferAttachment::Max)],
 					  const RenderBufferPtr (&bufferAttachments)[core::enumVal(FrameBufferAttachment::Max)]) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, fbo);
+	_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(fbo);
 	if (fb == nullptr) {
 		return false;
 	}
@@ -6710,7 +5868,7 @@ bool _priv::VkRenderer::setupFramebuffer(Id fbo, const TexturePtr (&colorTexture
 
 void _priv::VkRenderer::setupTexture(Id texture, const TextureConfig &config) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, texture);
+	_priv::VkState::TextureHandle *h = s.textures.find(texture);
 	if (h == nullptr) {
 		return;
 	}
@@ -6751,7 +5909,7 @@ static VkSamplerAddressMode textureWrapToVk(TextureWrap w) {
 void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg) {
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, texture);
+	_priv::VkState::TextureHandle *h = s.textures.find(texture);
 	if (h == nullptr || width <= 0 || height <= 0) {
 		statsUploadScopeEnd();
 		return;
@@ -6989,7 +6147,7 @@ void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const u
 		vkDestroyBuffer(s.device, staging, nullptr);
 		vkUnmapMemory(s.device, stagingMem);
 		vkFreeMemory(s.device, stagingMem, nullptr);
-		h->hasContent = true;
+
 		h->layout = sampleLayout;
 	} else if (h->isDepth && arrayLayers > 1u) {
 		// Shadow-map arrays are sampled as a whole. Only the layers that a
@@ -7045,10 +6203,10 @@ void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const u
 		vkQueueSubmit(s.graphicsQueue, 1, &si, VK_NULL_HANDLE);
 		vkQueueWaitIdle(s.graphicsQueue);
 		vkFreeCommandBuffers(s.device, s.commandPool, 1, &ccb);
-		h->hasContent = true;
+
 		h->layout = sampleLayout;
 	} else {
-		h->hasContent = false;
+
 		h->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	}
 	if (expanded != nullptr) {
@@ -7109,7 +6267,7 @@ void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const u
 
 bool getVulkanTextureHandles(Id handle, void **outView, void **outSampler) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, handle);
+	_priv::VkState::TextureHandle *h = s.textures.find(handle);
 	if (h == nullptr || h->view == VK_NULL_HANDLE || h->sampler == VK_NULL_HANDLE) {
 		return false;
 	}
@@ -7120,7 +6278,7 @@ bool getVulkanTextureHandles(Id handle, void **outView, void **outSampler) {
 
 void *getVulkanImGuiDescriptorSet(Id handle) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, handle);
+	_priv::VkState::TextureHandle *h = s.textures.find(handle);
 	if (h == nullptr || h->imguiSet == VK_NULL_HANDLE) {
 		return nullptr;
 	}
@@ -7129,7 +6287,7 @@ void *getVulkanImGuiDescriptorSet(Id handle) {
 
 void setVulkanImGuiDescriptorSet(Id handle, void *set) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::TextureHandle *h = _priv::findTextureHandle(s, handle);
+	_priv::VkState::TextureHandle *h = s.textures.find(handle);
 	if (h == nullptr) {
 		return;
 	}
@@ -7201,8 +6359,6 @@ static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopolo
 	return h;
 }
 
-static VkState::AccelerationStructureHandle *findAccelStructHandle(VkState &s, Id id);
-
 // Reuse a set only while all its descriptors match. Dynamic UBO offsets can change independently.
 static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id programId, VkCommandBuffer cmd,
 								   VkPipelineBindPoint bindPoint) {
@@ -7230,7 +6386,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			return false;
 		}
 		const Id id = storage ? s.boundStorageBuffers[binding] : s.boundUniformBuffers[binding];
-		VkState::BufferHandle *bh = findBufferHandle(s, id);
+		VkState::BufferHandle *bh = s.buffers.find(id);
 		VkDescriptorBufferInfo &info = bufferInfos[binding];
 		if (storage) {
 			const void *src = bh != nullptr ? (bh->mapped != nullptr ? bh->mapped : bh->data) : nullptr;
@@ -7249,7 +6405,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			} else {
 				// Optional storage bindings still need a valid descriptor when the shader skips them.
 				const VkState::UniformRingFrame &ring = s.uniformRings[s.currentFrame];
-				if (ring.chunkCount == 0u || ring.chunks[0].buffer == VK_NULL_HANDLE) {
+				if (ring.chunks.empty() || ring.chunks[0].buffer == VK_NULL_HANDLE) {
 					Log::error("bindDescriptorsForDraw: missing storage buffer for %s binding %u", prog.name.c_str(),
 							   binding);
 					return false;
@@ -7358,7 +6514,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			} else if (rb.type == ShaderResourceBinding::AccelerationStructure) {
 				const Id asId = binding < lengthof(s.boundAccelStructs) ? s.boundAccelStructs[binding] : InvalidId;
 				VkState::AccelerationStructureHandle *ash =
-					asId != InvalidId ? findAccelStructHandle(s, asId) : nullptr;
+					asId != InvalidId ? s.accelerationStructures.find(asId) : nullptr;
 				if (ash == nullptr || ash->tlas == VK_NULL_HANDLE || asWriteCount >= 16u) {
 					Log::error("bindDescriptorsForDraw: missing acceleration structure for %s binding %u",
 							   prog.name.c_str(), binding);
@@ -7380,7 +6536,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 				if (imgId == InvalidId && binding < (uint32_t)lengthof(s.boundTextures)) {
 					imgId = s.boundTextures[binding];
 				}
-				VkState::TextureHandle *th = findTextureHandle(s, imgId);
+				VkState::TextureHandle *th = s.textures.find(imgId);
 				if (th == nullptr || th->view == VK_NULL_HANDLE) {
 					continue;
 				}
@@ -7395,41 +6551,17 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 				w.pBufferInfo = nullptr;
 				++imageInfoCount;
 			} else {
-				VkImageView view = VK_NULL_HANDLE;
-				VkSampler sampler = VK_NULL_HANDLE;
-				VkImageLayout layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-				VkState::TextureHandle *th = nullptr;
-				if (binding < (uint32_t)lengthof(s.boundTextures)) {
-					const Id tid = s.boundTextures[binding];
-					if (tid != InvalidId) {
-						th = findTextureHandle(s, tid);
-						if (th != nullptr && th->view != VK_NULL_HANDLE && th->sampler != VK_NULL_HANDLE &&
-							th->layout != VK_IMAGE_LAYOUT_UNDEFINED) {
-							view = th->view;
-							sampler = th->sampler;
-							layout = th->layout;
-						}
-					}
-				}
-				if (view == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE) {
-					if (th != nullptr && th->type == TextureType::Texture2DArray) {
-						view = s.placeholderDepthArrayView;
-						sampler = s.placeholderDepthArraySampler;
-						layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-					} else {
-						view = s.placeholderImageView;
-						sampler = s.placeholderSampler;
-					}
-				}
-				if (view == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE) {
-					continue;
-				}
-				if (imageInfoCount >= 16u) {
+				if (imageInfoCount >= lengthof(imageInfos)) {
 					break;
 				}
-				imageInfos[imageInfoCount].sampler = sampler;
-				imageInfos[imageInfoCount].imageView = view;
-				imageInfos[imageInfoCount].imageLayout = layout;
+				const VkState::TextureHandle *th =
+					binding < lengthof(s.boundTextures) ? s.textures.find(s.boundTextures[binding]) : nullptr;
+				if (th && th->view && th->sampler && th->layout != VK_IMAGE_LAYOUT_UNDEFINED) {
+					imageInfos[imageInfoCount] = {th->sampler, th->view, th->layout};
+				} else {
+					imageInfos[imageInfoCount] = th && th->type == TextureType::Texture2DArray
+						? s.placeholderDepthArray : s.placeholderColor;
+				}
 				w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				w.pImageInfo = &imageInfos[imageInfoCount];
 				w.pBufferInfo = nullptr;
@@ -7443,18 +6575,8 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 		}
 		vkUpdateDescriptorSets(s.device, writeCount, writes, 0, nullptr);
 
-		const uint32_t frame = s.currentFrame;
-		if (s.pendingFreeSetCount[frame] >= s.pendingFreeSetCapacity[frame]) {
-			const uint32_t newCap = s.pendingFreeSetCapacity[frame] == 0u ? 64u : s.pendingFreeSetCapacity[frame] * 2u;
-			VkDescriptorSet *newArr = (VkDescriptorSet *)core_malloc(sizeof(VkDescriptorSet) * newCap);
-			if (s.pendingFreeSets[frame] != nullptr) {
-				core_memcpy(newArr, s.pendingFreeSets[frame], sizeof(VkDescriptorSet) * s.pendingFreeSetCount[frame]);
-				core_free(s.pendingFreeSets[frame]);
-			}
-			s.pendingFreeSets[frame] = newArr;
-			s.pendingFreeSetCapacity[frame] = newCap;
-		}
-		s.pendingFreeSets[frame][s.pendingFreeSetCount[frame]++] = set;
+		reserveForAppend(s.pendingFreeSets[s.currentFrame]);
+		s.pendingFreeSets[s.currentFrame].push_back(set);
 
 		if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) {
 			s.descCacheSet = set;
@@ -7498,11 +6620,11 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 }
 
 static void releasePendingDescriptorSets(VkState &s, uint32_t frame) {
-	if (s.pendingFreeSetCount[frame] == 0u) {
-		return;
+	core::Buffer<VkDescriptorSet, 64u> &sets = s.pendingFreeSets[frame];
+	if (!sets.empty()) {
+		vkFreeDescriptorSets(s.device, s.descriptorPool, (uint32_t)sets.size(), sets.data());
+		sets.clear();
 	}
-	vkFreeDescriptorSets(s.device, s.descriptorPool, s.pendingFreeSetCount[frame], s.pendingFreeSets[frame]);
-	s.pendingFreeSetCount[frame] = 0u;
 }
 
 static void applyPendingViewportScissor(VkState &s, VkCommandBuffer cmd) {
@@ -7632,7 +6754,7 @@ static bool ensureActiveRenderPassForDraw(VkState &s) {
 		if (s.fboRenderPassActive && s.boundFboHandle == s.currentFramebuffer) {
 			return true;
 		}
-		VkState::FramebufferHandle *fb = findFramebufferHandle(s, s.currentFramebuffer);
+		VkState::FramebufferHandle *fb = s.framebuffersById.find(s.currentFramebuffer);
 		if (fb == nullptr) {
 			Log::warn("prepareDrawState: bound framebuffer %u missing", s.currentFramebuffer);
 			return false;
@@ -7668,11 +6790,11 @@ static VkCommandBuffer prepareDrawState(VkState &s, VkPrimitiveTopology topology
 	if (programId == InvalidId) {
 		programId = rendererState().programHandle;
 	}
-	VkState::ProgramHandle *prog = findProgramHandle(s, programId);
+	VkState::ProgramHandle *prog = s.programs.find(programId);
 	if (prog == nullptr) {
 		return VK_NULL_HANDLE;
 	}
-	VkState::VaoHandle *vao = findVaoHandle(s, rendererState().vertexArrayHandle);
+	VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 
 	VkPipeline pipe = findOrCreatePipeline(s, *prog, vao, topology);
 	if (pipe == VK_NULL_HANDLE) {
@@ -7721,7 +6843,7 @@ static VkCommandBuffer prepareDrawState(VkState &s, VkPrimitiveTopology topology
 			if (a.bufferIndex >= 0 && a.bufferIndex < 16) {
 				arrId = vao->arrayBuffers[a.bufferIndex];
 			}
-			VkState::BufferHandle *bh = findBufferHandle(s, arrId);
+			VkState::BufferHandle *bh = s.buffers.find(arrId);
 			if (bh == nullptr || bh->buffer == VK_NULL_HANDLE) {
 				return VK_NULL_HANDLE;
 			}
@@ -7748,9 +6870,9 @@ void _priv::VkRenderer::drawElements(Primitive mode, size_t numIndices, DataType
 	if (cmd == VK_NULL_HANDLE) {
 		return;
 	}
-	_priv::VkState::VaoHandle *vao = _priv::findVaoHandle(s, rendererState().vertexArrayHandle);
+	_priv::VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 	Id indexId = vao != nullptr ? vao->indexBuffer : rendererState().bufferHandle[core::enumVal(BufferType::IndexBuffer)];
-	_priv::VkState::BufferHandle *ibh = _priv::findBufferHandle(s, indexId);
+	_priv::VkState::BufferHandle *ibh = s.buffers.find(indexId);
 	if (ibh == nullptr || ibh->buffer == VK_NULL_HANDLE) {
 		return;
 	}
@@ -7769,9 +6891,9 @@ void _priv::VkRenderer::drawElementsInstanced(Primitive mode, size_t numIndices,
 	if (cmd == VK_NULL_HANDLE) {
 		return;
 	}
-	_priv::VkState::VaoHandle *vao = _priv::findVaoHandle(s, rendererState().vertexArrayHandle);
+	_priv::VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 	Id indexId = vao != nullptr ? vao->indexBuffer : rendererState().bufferHandle[core::enumVal(BufferType::IndexBuffer)];
-	_priv::VkState::BufferHandle *ibh = _priv::findBufferHandle(s, indexId);
+	_priv::VkState::BufferHandle *ibh = s.buffers.find(indexId);
 	if (ibh == nullptr || ibh->buffer == VK_NULL_HANDLE) {
 		return;
 	}
@@ -7794,16 +6916,16 @@ void _priv::VkRenderer::multiDrawElementsIndirect(Primitive mode, DataType type,
 	if (cmd == VK_NULL_HANDLE) {
 		return;
 	}
-	_priv::VkState::VaoHandle *vao = _priv::findVaoHandle(s, rendererState().vertexArrayHandle);
+	_priv::VkState::VaoHandle *vao = s.vaos.find(rendererState().vertexArrayHandle);
 	Id indexId = vao != nullptr ? vao->indexBuffer : rendererState().bufferHandle[core::enumVal(BufferType::IndexBuffer)];
-	_priv::VkState::BufferHandle *ibh = _priv::findBufferHandle(s, indexId);
+	_priv::VkState::BufferHandle *ibh = s.buffers.find(indexId);
 	if (ibh == nullptr || ibh->buffer == VK_NULL_HANDLE) {
 		return;
 	}
 	vkCmdBindIndexBuffer(cmd, ibh->buffer, 0, _priv::indexTypeFor(type));
 
 	const Id indirectId = rendererState().bufferHandle[core::enumVal(BufferType::IndirectBuffer)];
-	_priv::VkState::BufferHandle *ind = _priv::findBufferHandle(s, indirectId);
+	_priv::VkState::BufferHandle *ind = s.buffers.find(indirectId);
 	if (ind == nullptr || (ind->buffer == VK_NULL_HANDLE && ind->data == nullptr)) {
 		Log::error("multiDrawElementsIndirect: no IndirectBuffer bound");
 		return;
@@ -7865,7 +6987,7 @@ void _priv::VkRenderer::enableDebug(DebugSeverity severity) {
 bool compileShaderSpirv(Id id, ShaderType shaderType, const uint8_t *spirv, size_t spirvSize,
 						const core::String &name) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ShaderHandle *h = _priv::findShaderHandle(s, id);
+	_priv::VkState::ShaderHandle *h = s.shaders.find(id);
 	if (h == nullptr) {
 		Log::error("Invalid shader handle %u for %s", id, name.c_str());
 		return false;
@@ -7905,7 +7027,7 @@ bool compileShaderSpirv(Id id, ShaderType shaderType, const uint8_t *spirv, size
 
 bool _priv::VkRenderer::compileShader(Id id, ShaderType shaderType, const core::String &source, const core::String &name) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ShaderHandle *h = _priv::findShaderHandle(s, id);
+	_priv::VkState::ShaderHandle *h = s.shaders.find(id);
 	if (h == nullptr) {
 		Log::error("Invalid shader handle %u for %s", id, name.c_str());
 		return false;
@@ -7933,7 +7055,7 @@ bool _priv::VkRenderer::loadShaderSPIRV(Id id, ShaderType shaderType, const uint
 
 void _priv::VkRenderer::registerShaderBindings(Id program, const ShaderResourceBinding *bindings, int count) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ProgramHandle *prog = _priv::findProgramHandle(s, program);
+	_priv::VkState::ProgramHandle *prog = s.programs.find(program);
 	if (prog == nullptr) {
 		return;
 	}
@@ -7948,7 +7070,7 @@ void _priv::VkRenderer::registerShaderBindings(Id program, const ShaderResourceB
 
 void _priv::VkRenderer::setProgramPushConstantSize(Id program, uint32_t size) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ProgramHandle *prog = _priv::findProgramHandle(s, program);
+	_priv::VkState::ProgramHandle *prog = s.programs.find(program);
 	if (prog == nullptr) {
 		return;
 	}
@@ -7964,7 +7086,7 @@ void _priv::VkRenderer::setProgramPushConstantSize(Id program, uint32_t size) {
 
 void _priv::VkRenderer::setUniformBufferPushOverlay(Id buffer, const UniformPushOverlayField *fields, int count) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *bh = _priv::findBufferHandle(s, buffer);
+	_priv::VkState::BufferHandle *bh = s.buffers.find(buffer);
 	if (bh == nullptr || fields == nullptr || count <= 0) {
 		return;
 	}
@@ -7996,20 +7118,20 @@ void _priv::VkRenderer::setUniformBufferPushOverlay(Id buffer, const UniformPush
 
 bool _priv::VkRenderer::linkShader(Id program, Id vert, Id frag, Id geom, const core::String &name) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ProgramHandle *prog = _priv::findProgramHandle(s, program);
+	_priv::VkState::ProgramHandle *prog = s.programs.find(program);
 	if (prog == nullptr) {
 		Log::error("Invalid program handle %u for %s", program, name.c_str());
 		return false;
 	}
 
-	_priv::VkState::ShaderHandle *vertH = _priv::findShaderHandle(s, vert);
-	_priv::VkState::ShaderHandle *fragH = _priv::findShaderHandle(s, frag);
+	_priv::VkState::ShaderHandle *vertH = s.shaders.find(vert);
+	_priv::VkState::ShaderHandle *fragH = s.shaders.find(frag);
 	if (vertH == nullptr || fragH == nullptr) {
 		Log::error("Missing vertex/fragment shader handles for %s", name.c_str());
 		return false;
 	}
 	if (geom != InvalidId) {
-		_priv::VkState::ShaderHandle *geomH = _priv::findShaderHandle(s, geom);
+		_priv::VkState::ShaderHandle *geomH = s.shaders.find(geom);
 		if (geomH == nullptr || geomH->module == VK_NULL_HANDLE) {
 			Log::error("Invalid geometry shader handle for %s", name.c_str());
 			return false;
@@ -8047,12 +7169,12 @@ bool _priv::VkRenderer::linkShader(Id program, Id vert, Id frag, Id geom, const 
 
 bool _priv::VkRenderer::linkComputeShader(Id program, Id comp, const core::String &name) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::ProgramHandle *prog = _priv::findProgramHandle(s, program);
+	_priv::VkState::ProgramHandle *prog = s.programs.find(program);
 	if (prog == nullptr) {
 		Log::error("Invalid program handle %u for %s", program, name.c_str());
 		return false;
 	}
-	_priv::VkState::ShaderHandle *compH = _priv::findShaderHandle(s, comp);
+	_priv::VkState::ShaderHandle *compH = s.shaders.find(comp);
 	if (compH == nullptr || compH->module == VK_NULL_HANDLE) {
 		Log::error("Missing compute shader handle for %s", name.c_str());
 		return false;
@@ -8096,7 +7218,7 @@ void _priv::VkRenderer::waitShader(MemoryBarrierType wait) {
 	if (wait != MemoryBarrierType::ShaderImageAccess && wait != MemoryBarrierType::All) {
 		return;
 	}
-	_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, rendererState().imageHandle);
+	_priv::VkState::TextureHandle *th = s.textures.find(rendererState().imageHandle);
 	if (th == nullptr || th->image == VK_NULL_HANDLE) {
 		return;
 	}
@@ -8104,7 +7226,7 @@ void _priv::VkRenderer::waitShader(MemoryBarrierType wait) {
 	transitionStorageImage(cmd, th, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT,
 						   VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 						   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-	th->hasContent = true;
+
 }
 
 bool _priv::VkRenderer::runShader(Id program, const math::Vec3u &workGroups, MemoryBarrierType wait) {
@@ -8129,7 +7251,7 @@ bool _priv::VkRenderer::runShader(Id program, const math::Vec3u &workGroups, Mem
 		Log::error("runShader: no recording command buffer");
 		return false;
 	}
-	_priv::VkState::ProgramHandle *prog = _priv::findProgramHandle(s, program);
+	_priv::VkState::ProgramHandle *prog = s.programs.find(program);
 	if (prog == nullptr) {
 		Log::error("runShader: invalid program %u", program);
 		return false;
@@ -8138,7 +7260,7 @@ bool _priv::VkRenderer::runShader(Id program, const math::Vec3u &workGroups, Mem
 		return false;
 	}
 
-	_priv::VkState::TextureHandle *th = _priv::findTextureHandle(s, rendererState().imageHandle);
+	_priv::VkState::TextureHandle *th = s.textures.find(rendererState().imageHandle);
 	if (th == nullptr || th->image == VK_NULL_HANDLE || th->view == VK_NULL_HANDLE) {
 		Log::error("runShader: no storage image bound");
 		return false;
@@ -8179,7 +7301,7 @@ bool _priv::VkRenderer::runShader(Id program, const math::Vec3u &workGroups, Mem
 		!_priv::bindDescriptorsForDraw(s, *prog, program, cmd, VK_PIPELINE_BIND_POINT_COMPUTE)) {
 		Log::error("runShader: failed to bind compute descriptors for %s", prog->name.c_str());
 		if (resumeFbo && savedFbo != InvalidId) {
-			_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, savedFbo);
+			_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(savedFbo);
 			if (fb != nullptr) {
 				_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::Auto);
 			}
@@ -8192,7 +7314,7 @@ bool _priv::VkRenderer::runShader(Id program, const math::Vec3u &workGroups, Mem
 	waitShader(wait);
 
 	if (resumeFbo && savedFbo != InvalidId) {
-		_priv::VkState::FramebufferHandle *fb = _priv::findFramebufferHandle(s, savedFbo);
+		_priv::VkState::FramebufferHandle *fb = s.framebuffersById.find(savedFbo);
 		if (fb != nullptr) {
 			_priv::beginFboRenderPass(s, *fb, _priv::FboBeginClear::Auto);
 		}
@@ -8275,7 +7397,7 @@ static bool ensureHostShadow(_priv::VkState::BufferHandle &h) {
 void *_priv::VkRenderer::mapBufferRange(Id handle, BufferType type, intptr_t offset, size_t length, AccessMode mode, MapBufferFlag flags) {
 	(void)flags;
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, handle);
+	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return nullptr;
 	}
@@ -8319,7 +7441,7 @@ void *_priv::VkRenderer::mapBufferRange(Id handle, BufferType type, intptr_t off
 
 void *_priv::VkRenderer::mapBuffer(Id handle, BufferType type, AccessMode mode) {
 	_priv::VkState &s = vkstate();
-	_priv::VkState::BufferHandle *h = _priv::findBufferHandle(s, handle);
+	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return nullptr;
 	}
@@ -8421,45 +7543,6 @@ void nextSubpass() {
 
 namespace _priv {
 
-static VkState::AccelerationStructureHandle *findAccelStructHandle(VkState &s, Id id) {
-	if (id == InvalidId || s.accelStructHandles == nullptr) {
-		return nullptr;
-	}
-	for (uint32_t i = 0; i < s.accelStructHandleCount; ++i) {
-		if (s.accelStructHandles[i].alive && s.accelStructHandles[i].id == id) {
-			return &s.accelStructHandles[i];
-		}
-	}
-	return nullptr;
-}
-
-static VkState::AccelerationStructureHandle *allocAccelStructHandle(VkState &s) {
-	for (uint32_t i = 0; i < s.accelStructHandleCount; ++i) {
-		if (!s.accelStructHandles[i].alive) {
-			VkState::AccelerationStructureHandle &h = s.accelStructHandles[i];
-			h = VkState::AccelerationStructureHandle{};
-			h.id = s.nextHandleId++;
-			h.alive = true;
-			return &h;
-		}
-	}
-	if (s.accelStructHandleCount >= s.accelStructHandleCapacity) {
-		const uint32_t newCap = s.accelStructHandleCapacity == 0u ? 16u : s.accelStructHandleCapacity * 2u;
-		VkState::AccelerationStructureHandle *newArr = new VkState::AccelerationStructureHandle[newCap];
-		for (uint32_t i = 0; i < s.accelStructHandleCount; ++i) {
-			newArr[i] = s.accelStructHandles[i];
-		}
-		delete[] s.accelStructHandles;
-		s.accelStructHandles = newArr;
-		s.accelStructHandleCapacity = newCap;
-	}
-	VkState::AccelerationStructureHandle &h = s.accelStructHandles[s.accelStructHandleCount++];
-	h = VkState::AccelerationStructureHandle{};
-	h.id = s.nextHandleId++;
-	h.alive = true;
-	return &h;
-}
-
 static bool createDeviceAddressBuffer(VkState &s, VkDeviceSize size, VkBufferUsageFlags usage,
 									  VkMemoryPropertyFlags memProps, VkBuffer &outBuf, VkDeviceMemory &outMem,
 									  void **outMapped, VkDeviceAddress &outAddr) {
@@ -8522,20 +7605,6 @@ static bool createDeviceAddressBuffer(VkState &s, VkDeviceSize size, VkBufferUsa
 	addrInfo.buffer = outBuf;
 	outAddr = s.pfnGetBufferDeviceAddress(s.device, &addrInfo);
 	return outAddr != 0u;
-}
-
-static void destroyTempBuffer(VkState &s, VkBuffer &buf, VkDeviceMemory &mem, void *mapped) {
-	if (mapped != nullptr && mem != VK_NULL_HANDLE) {
-		vkUnmapMemory(s.device, mem);
-	}
-	if (buf != VK_NULL_HANDLE) {
-		vkDestroyBuffer(s.device, buf, nullptr);
-		buf = VK_NULL_HANDLE;
-	}
-	if (mem != VK_NULL_HANDLE) {
-		vkFreeMemory(s.device, mem, nullptr);
-		mem = VK_NULL_HANDLE;
-	}
 }
 
 } // namespace _priv
@@ -8793,7 +7862,7 @@ Id _priv::VkRenderer::createAABBAccelerationStructure(const AccelerationStructur
 		return InvalidId;
 	}
 
-	_priv::VkState::AccelerationStructureHandle *h = _priv::allocAccelStructHandle(s);
+	_priv::VkState::AccelerationStructureHandle *h = &s.accelerationStructures.create();
 	h->blas = blas;
 	h->blasBuffer = blasBuf;
 	h->blasMemory = blasMem;
@@ -8811,18 +7880,11 @@ void _priv::VkRenderer::deleteAccelerationStructure(Id &handle) {
 		return;
 	}
 	_priv::VkState &s = vkstate();
-	_priv::VkState::AccelerationStructureHandle *h = _priv::findAccelStructHandle(s, handle);
+	_priv::VkState::AccelerationStructureHandle *h = s.accelerationStructures.find(handle);
 	if (h != nullptr) {
 		if (s.device != VK_NULL_HANDLE) {
 			vkDeviceWaitIdle(s.device);
-			if (h->tlas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
-				s.pfnDestroyAccelerationStructureKHR(s.device, h->tlas, nullptr);
-			}
-			if (h->blas != VK_NULL_HANDLE && s.pfnDestroyAccelerationStructureKHR != nullptr) {
-				s.pfnDestroyAccelerationStructureKHR(s.device, h->blas, nullptr);
-			}
-			_priv::destroyTempBuffer(s, h->tlasBuffer, h->tlasMemory, nullptr);
-			_priv::destroyTempBuffer(s, h->blasBuffer, h->blasMemory, nullptr);
+			_priv::destroyAccelerationStructure(s, *h);
 		}
 		for (uint32_t i = 0; i < 16u; ++i) {
 			if (s.boundAccelStructs[i] == handle) {
@@ -8833,7 +7895,7 @@ void _priv::VkRenderer::deleteAccelerationStructure(Id &handle) {
 				s.descCacheSet = VK_NULL_HANDLE;
 			}
 		}
-		*h = _priv::VkState::AccelerationStructureHandle{};
+		s.accelerationStructures.remove(*h);
 	}
 	handle = InvalidId;
 }
