@@ -567,13 +567,20 @@ app::AppState WindowedApp::onInit() {
 	if (!_showWindow) {
 		flags |= SDL_WINDOW_HIDDEN;
 	}
-	SDL_Rect displayBounds;
-	displayBounds.h = displayBounds.w = displayBounds.x = displayBounds.y = 0;
+	int width = _windowWidth;
+	int height = _windowHeight;
 	if (_fullScreenApplication) {
+		SDL_Rect displayBounds;
 		SDL_DisplayID primaryDisplay = SDL_GetPrimaryDisplay();
 		if (!SDL_GetDisplayUsableBounds(primaryDisplay, &displayBounds)) {
 			Log::error("Failed to query usable display bounds at %i: %s", primaryDisplay, SDL_GetError());
-			displayBounds.h = displayBounds.w = displayBounds.x = displayBounds.y = 0;
+		} else if (core::isMobilePlatform() || core::isWebPlatform()) {
+			width = core_max(width, displayBounds.w);
+			height = core_max(height, displayBounds.h);
+		} else {
+			// Leave room for decorations and avoid automatic maximization of large windows.
+			width = displayBounds.w - displayBounds.w / 5;
+			height = displayBounds.h - displayBounds.h / 5;
 		}
 	}
 	const core::VarPtr &highDPI = core::getVar(cfg::ClientWindowHighDPI);
@@ -591,8 +598,6 @@ app::AppState WindowedApp::onInit() {
 
 	Log::debug("driver: %s", SDL_GetCurrentVideoDriver());
 
-	const int width = core_max(_windowWidth, displayBounds.w);
-	const int height = core_max(_windowHeight, displayBounds.h);
 	_window = createWindow(width, height, displayIndex, flags);
 	if (!_window && !vulkan) {
 		Log::warn("Failed to create the OpenGL window, retrying without multisampling");
@@ -605,15 +610,11 @@ app::AppState WindowedApp::onInit() {
 		return app::AppState::InitFailure;
 	}
 
-	if (_fullScreenApplication) {
-		if (core::isAndroidPlatform()) {
-			// Fullscreen asks SDL to hide the status and navigation bars. The activity
-			// stays the full display, so the UI does not need a safe-area inset.
-			if (!SDL_SetWindowFullscreen(_window, true)) {
-				Log::warn("Failed to enter fullscreen: %s", SDL_GetError());
-			}
-		} else {
-			SDL_MaximizeWindow(_window);
+	if (_fullScreenApplication && core::isAndroidPlatform()) {
+		// Fullscreen asks SDL to hide the status and navigation bars. The activity
+		// stays the full display, so the UI does not need a safe-area inset.
+		if (!SDL_SetWindowFullscreen(_window, true)) {
+			Log::warn("Failed to enter fullscreen: %s", SDL_GetError());
 		}
 	}
 
