@@ -195,7 +195,22 @@ void RawVolumeRenderer::ensureSize(int idx) {
 	ensureRenderState(idx);
 }
 
-bool RawVolumeRenderer::init(bool normals) {
+bool RawVolumeRenderer::init(bool normals, int maxShadowMapSize) {
+	ShadowParameters shadowParams;
+	shadowParams.maxDepthBuffers = shader::VoxelShaderConstants::getMaxDepthBuffers();
+	shadowParams.maxMapSize = maxShadowMapSize;
+	if (!_shadow.init(shadowParams)) {
+		Log::error("Failed to initialize the shadow object");
+		return false;
+	}
+	if (!initRenderer(normals)) {
+		_shadow.shutdown();
+		return false;
+	}
+	return true;
+}
+
+bool RawVolumeRenderer::initRenderer(bool normals) {
 	_shadowMap = core::getVar(cfg::ClientShadowMap);
 	_cullNodes = core::getVar(cfg::RenderCullNodes);
 	_lod = core::getVar(cfg::RenderLod);
@@ -308,13 +323,6 @@ bool RawVolumeRenderer::init(bool normals) {
 	}
 	core_assert_always(_oitVbo.addAttribute(_oitShader.getPosAttribute(_oitBufferIndex, &math::Vec2f::x)));
 	core_assert_always(_oitVbo.addAttribute(_oitShader.getTexcoordAttribute(_oitTexBufferIndex, &math::Vec2f::x)));
-
-	voxelrender::ShadowParameters shadowParams;
-	shadowParams.maxDepthBuffers = shader::VoxelShaderConstants::getMaxDepthBuffers();
-	if (!_shadow.init(shadowParams)) {
-		Log::error("Failed to initialize the shadow object");
-		return false;
-	}
 
 	_voxelShaderFragData.diffusecolor = math::Vec3f(0.0f, 0.0f, 0.0f);
 	_voxelShaderFragData.ambientcolor = math::Vec3f(1.0f, 1.0f, 1.0f);

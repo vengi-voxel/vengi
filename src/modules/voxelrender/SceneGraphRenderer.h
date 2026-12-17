@@ -70,7 +70,7 @@ protected:
 public:
 	SceneGraphRenderer(const core::TimeProviderPtr &timeProvider);
 	void construct();
-	bool init(bool normals);
+	bool init(bool normals, int maxShadowMapSize = 0);
 	void update(const voxel::MeshStatePtr &meshState);
 	void shutdown();
 

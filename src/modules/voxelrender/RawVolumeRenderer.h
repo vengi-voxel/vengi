@@ -144,6 +144,7 @@ protected:
 	int resolveLod(const voxel::MeshStatePtr &meshState, int bufferIndex, int desiredLod);
 	void updateCulling(const voxel::MeshStatePtr &meshState, int idx, const video::Camera &camera);
 
+	bool initRenderer(bool normals);
 	bool initStateBuffers(bool normals);
 	void initStateBuffer(int idx);
 	void shutdownStateBuffers();
@@ -222,7 +223,7 @@ public:
 	/**
 	 * @sa shutdown()
 	 */
-	bool init(bool normals);
+	bool init(bool normals, int maxShadowMapSize = 0);
 
 	void update(const voxel::MeshStatePtr &meshState, bool ignoreTimeBudget = false);
 

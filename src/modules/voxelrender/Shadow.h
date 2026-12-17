@@ -32,6 +32,9 @@ struct ShadowParameters {
 	 */
 	int maxDepthBuffers = -1;
 
+	/** Optional per-instance limit for the configured shadow map resolution. */
+	int maxMapSize = 0;
+
 	/** Used to slice the camera frustum. 0 = linear, 1 = logarithmic (tighter near cascades). */
 	float sliceWeight = 0.75f;
 };

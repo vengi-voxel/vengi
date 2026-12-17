@@ -774,9 +774,6 @@ app::AppState VoxEdit::onInit() {
 		Log::error("Failed to initialize the main window");
 		return app::AppState::InitFailure;
 	}
-	if (!_fileDialogPreview.init()) {
-		Log::warn("Failed to initialize file dialog scene preview");
-	}
 
 	video::clearColor(::color::Black());
 	video::enable(video::State::DepthTest);

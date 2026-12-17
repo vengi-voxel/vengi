@@ -42,12 +42,39 @@ TEST_F(ScenePreviewTest, testInitShutdown) {
 	preview.shutdown();
 }
 
+TEST_F(ScenePreviewTest, testShadowMapSizeLimit) {
+	if (IsSkipped()) {
+		return;
+	}
+	const int oversized = video::limiti(video::Limit::MaxTextureSize) + 1;
+	const core::VarPtr &shadowMapSize = core::getVar(cfg::ClientShadowMapSize);
+	ASSERT_TRUE(shadowMapSize->setVal(oversized));
+
+	ScenePreview preview(_testApp->timeProvider());
+	ASSERT_TRUE(preview.init());
+	EXPECT_EQ(oversized, shadowMapSize->intVal());
+	preview.shutdown();
+}
+
+TEST_F(ScenePreviewTest, testRetryAfterShadowInitFailure) {
+	if (IsSkipped()) {
+		return;
+	}
+	const core::VarPtr &shadowMapSize = core::getVar(cfg::ClientShadowMapSize);
+	ASSERT_TRUE(shadowMapSize->setVal(0));
+	ScenePreview preview(_testApp->timeProvider());
+	EXPECT_FALSE(preview.init());
+
+	ASSERT_TRUE(shadowMapSize->setVal(128));
+	ASSERT_TRUE(preview.init());
+	preview.shutdown();
+}
+
 TEST_F(ScenePreviewTest, testSetSceneGraph) {
 	if (IsSkipped()) {
 		return;
 	}
 	ScenePreview preview(_testApp->timeProvider());
-	ASSERT_TRUE(preview.init());
 
 	scenegraph::SceneGraph sceneGraph;
 	voxel::RawVolume *volume = new voxel::RawVolume(voxel::Region(0, 0, 0, 7, 7, 7));

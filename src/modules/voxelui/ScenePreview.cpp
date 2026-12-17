@@ -52,11 +52,14 @@ bool ScenePreview::init() {
 	_meshState->construct();
 	if (!_meshState->init()) {
 		Log::error("Failed to init MeshState for ScenePreview");
+		_meshState.release();
 		return false;
 	}
 	_renderer.construct();
-	if (!_renderer.init(_meshState->hasNormals())) {
+	constexpr int MaxShadowMapSize = 512;
+	if (!_renderer.init(_meshState->hasNormals(), MaxShadowMapSize)) {
 		Log::error("Failed to init SceneGraphRenderer for ScenePreview");
+		_meshState.release();
 		return false;
 	}
 	if (!_renderContext.init(math::Vec2i(64, 64))) {
@@ -108,9 +111,6 @@ const core::String &ScenePreview::loadedPath() const {
 }
 
 bool ScenePreview::load(const core::String &path) {
-	if (!ensureInit()) {
-		return false;
-	}
 	if (path.empty()) {
 		clear();
 		return false;
@@ -132,6 +132,9 @@ bool ScenePreview::load(const core::String &path) {
 	if (!voxelformat::loadFormat(fileDesc, archive, loaded, loadCtx)) {
 		clear();
 		_loadedPath = path; // avoid reload spam on persistent failure
+		return false;
+	}
+	if (!ensureInit()) {
 		return false;
 	}
 	_renderer.clear(_meshState);
@@ -235,7 +238,7 @@ const video::FrameBuffer &ScenePreview::displayFrameBuffer() const {
 }
 
 void ScenePreview::render(double deltaSeconds, const math::Vec2i &pixelSize) {
-	if (!ensureInit() || empty()) {
+	if (empty()) {
 		return;
 	}
 	resize(pixelSize);
@@ -261,10 +264,6 @@ void ScenePreview::drawImage(const math::Vec2f &size) const {
 }
 
 void ScenePreview::updateAndRender(double deltaSeconds, const math::Vec2f &size, bool interactive) {
-	if (!ensureInit()) {
-		ImGui::TextUnformatted(_("Preview unavailable"));
-		return;
-	}
 	if (size.x < 1.0f || size.y < 1.0f) {
 		return;
 	}

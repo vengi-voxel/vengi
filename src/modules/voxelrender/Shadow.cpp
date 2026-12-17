@@ -33,17 +33,23 @@ bool Shadow::init(const ShadowParameters& parameters) {
 	if (parameters.maxDepthBuffers > shader::VoxelShaderConstants::getMaxDepthBuffers()) {
 		return false;
 	}
-	_parameters = parameters;
-	const math::Vec3f sunPos(25.0f, 100.0f, 25.0f);
-	setPosition(sunPos, math::Vec3f(0.0f), math::up());
-
-	const math::Vec2i smSize(core::getVar(cfg::ClientShadowMapSize)->intVal());
-	const video::FrameBufferConfig& cfg = video::defaultDepthBufferConfig(smSize, _parameters.maxDepthBuffers);
+	const int configuredSize = core::getVar(cfg::ClientShadowMapSize)->intVal();
+	const int size = parameters.maxMapSize > 0 ? core_min(configuredSize, parameters.maxMapSize) : configuredSize;
+	const int maxTextureSize = video::limiti(video::Limit::MaxTextureSize);
+	if (size <= 0 || size > maxTextureSize) {
+		Log::error("Invalid shadow map size %i (device limit: %i)", size, maxTextureSize);
+		return false;
+	}
+	const video::FrameBufferConfig& cfg = video::defaultDepthBufferConfig(math::Vec2i(size), parameters.maxDepthBuffers);
 	if (!_depthBuffer.init(cfg)) {
 		Log::error("Failed to init the depthbuffer");
+		_depthBuffer.shutdown();
 		return false;
 	}
 
+	_parameters = parameters;
+	const math::Vec3f sunPos(25.0f, 100.0f, 25.0f);
+	setPosition(sunPos, math::Vec3f(0.0f), math::up());
 	return true;
 }
 

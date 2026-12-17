@@ -59,11 +59,14 @@ void SceneGraphRenderer::construct() {
 	_volumeRenderer.construct();
 }
 
-bool SceneGraphRenderer::init(bool normals) {
+bool SceneGraphRenderer::init(bool normals, int maxShadowMapSize) {
+	if (!_volumeRenderer.init(normals, maxShadowMapSize)) {
+		return false;
+	}
 	if (!_cameraRenderer.init(0)) {
 		Log::warn("Failed to initialize camera renderer");
 	}
-	return _volumeRenderer.init(normals);
+	return true;
 }
 
 void SceneGraphRenderer::update(const voxel::MeshStatePtr &meshState) {
