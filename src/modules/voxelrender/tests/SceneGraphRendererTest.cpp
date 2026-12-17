@@ -335,6 +335,43 @@ TEST_F(SceneGraphRendererTest, testUnsupportedMultisamplingStaysOffAfterUpdateAn
 	context.shutdown();
 }
 
+TEST_F(SceneGraphRendererTest, testSharedOitDepthResolveInvalidation) {
+	if (!video::isVulkanRenderer() || video::supportedSamples(4) < 2) {
+		GTEST_SKIP() << "Requires Vulkan with MSAA";
+	}
+	util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 4);
+	RenderContext context;
+	ASSERT_TRUE(context.init(math::Vec2i(32)));
+	ASSERT_TRUE(context.enableMultisampling && context.hasOit());
+	context.beginFrame();
+	const video::Id scene = context.frameBuffer.handle();
+	const video::Id oit = context.oitFrameBuffer.handle();
+	const video::Id display = context.displayFrameBuffer().handle();
+	const uint64_t before = video::renderStats().blits;
+	video::blitFramebuffer(scene, oit, video::ClearFlag::Depth, 32, 32);
+	context.oitFrameBuffer.bind(false);
+	video::clear(video::ClearFlag::Color);
+	context.oitFrameBuffer.unbind();
+	context.resolveMultisampling();
+	// One depth resolve serves both targets. Both color attachments still resolve.
+	EXPECT_EQ(before + 3, video::renderStats().blits);
+
+	video::bindFramebuffer(scene);
+	video::clear(video::ClearFlag::Depth);
+	video::blitFramebuffer(scene, display, video::ClearFlag::Depth, 32, 32);
+	EXPECT_EQ(before + 4, video::renderStats().blits);
+	context.oitFrameBuffer.bind(true);
+	context.oitFrameBuffer.unbind();
+	video::blitFramebuffer(scene, display, video::ClearFlag::Depth, 32, 32);
+	EXPECT_EQ(before + 5, video::renderStats().blits);
+	video::blitFramebuffer(scene, display, video::ClearFlag::Depth, 16, 16);
+	video::blitFramebuffer(scene, display, video::ClearFlag::Depth, 32, 32);
+	EXPECT_EQ(before + 7, video::renderStats().blits);
+	context.beginOverlays();
+	context.endFrame();
+	context.shutdown();
+}
+
 TEST_F(SceneGraphRendererTest, testSceneBackgroundDoesNotPolluteBloomAttachment) {
 	for (int samples : {0, 4}) {
 		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);
@@ -513,6 +550,22 @@ TEST_F(SceneGraphRendererTest, testRenderTransparentWeightedOIT) {
 	renderContext.frameBuffer.bind(true);
 	_renderer.render(_meshState, renderContext, camera, false, true);
 	renderContext.frameBuffer.unbind();
+	if (video::isVulkanRenderer() && video::supportedSamples(4) >= 2) {
+		util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 4);
+		ASSERT_TRUE(renderContext.updateMultisampling());
+		ASSERT_TRUE(renderContext.enableMultisampling && renderContext.hasOit());
+		renderContext.beginFrame();
+		const uint64_t before = video::renderStats().blits;
+		_renderer.render(_meshState, renderContext, camera, false, true);
+		EXPECT_EQ(before + 1, video::renderStats().blits);
+		// The second opaque draw requires new depth for transparency.
+		_renderer.render(_meshState, renderContext, camera, false, true);
+		EXPECT_EQ(before + 2, video::renderStats().blits);
+		renderContext.resolveMultisampling();
+		EXPECT_EQ(before + 4, video::renderStats().blits);
+		renderContext.beginOverlays();
+		renderContext.endFrame();
+	}
 	renderContext.shutdown();
 }
 

@@ -46,7 +46,8 @@ private:
 public:
 	~FrameBuffer();
 
-	bool init(const FrameBufferConfig& cfg);
+	/** An optional depth renderbuffer is borrowed from depthSource, which must outlive this framebuffer. */
+	bool init(const FrameBufferConfig& cfg, const FrameBuffer *depthSource = nullptr);
 	void shutdown();
 
 	bool bindTextureAttachment(FrameBufferAttachment attachment, int layerIndex, bool clear);

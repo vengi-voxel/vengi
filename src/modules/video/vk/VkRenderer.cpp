@@ -438,6 +438,11 @@ struct VkState : public RendererState {
 	bool currentRenderPassHasDepth = false;
 	VkSampleCountFlagBits currentSamples = VK_SAMPLE_COUNT_1_BIT;
 	math::Vec4f fboPassClearColors[8]{};
+	// Valid only within one command buffer and until the next potential depth write.
+	struct {
+		VkImage source = VK_NULL_HANDLE;
+		VkImage target = VK_NULL_HANDLE;
+	} depthResolve;
 	uint8_t drawBufferMask = 0xFFu;
 	// Per-texture-unit currently bound texture. Picked up by acquireDescriptorSet
 	// to wire combined image samplers in shaders to actual VkImages.
@@ -3149,6 +3154,7 @@ static bool beginVulkanFrame(VkState &s) {
 		return false;
 	}
 	resetUniformRingFrame(s, s.currentFrame);
+	s.depthResolve = {};
 	s.boundGraphicsPipeline = VK_NULL_HANDLE;
 	s.boundVaoId = InvalidId;
 	s.descCacheProgramId = InvalidId;
@@ -3478,6 +3484,7 @@ void _priv::VkRenderer::clear(ClearFlag flag, const math::Vec4f *colors, uint32_
 		((flag & ClearFlag::Depth) != ClearFlag::None || (flag & ClearFlag::Stencil) != ClearFlag::None)) {
 		atts[attCount].aspectMask = 0;
 		if ((flag & ClearFlag::Depth) != ClearFlag::None) {
+			s.depthResolve = {};
 			atts[attCount].aspectMask |= VK_IMAGE_ASPECT_DEPTH_BIT;
 		}
 		if ((flag & ClearFlag::Stencil) != ClearFlag::None) {
@@ -4108,12 +4115,19 @@ static bool buildFboRenderPasses(VkState &s, VkState::FramebufferHandle &fb) {
 		deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 		deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 		if (hasDepth) {
-			deps[0].dstStageMask |=
-				VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-			deps[0].dstAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
-									 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-			deps[1].srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+			// A depth attachment can be loaded by another framebuffer in the next pass.
+			const VkPipelineStageFlags tests = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+											   VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+			const VkAccessFlags depth = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+										VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			deps[0].srcStageMask |= tests;
+			deps[0].srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			deps[0].dstStageMask |= tests;
+			deps[0].dstAccessMask |= depth;
+			deps[1].srcStageMask |= tests;
 			deps[1].srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			deps[1].dstStageMask |= tests;
+			deps[1].dstAccessMask |= depth;
 		}
 		VkRenderPassCreateInfo rpci{};
 		rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
@@ -4485,6 +4499,9 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb, FboBe
 	s.currentColorAttachmentCount = fb.colorCount;
 	s.currentRenderPassHasDepth = (fb.depthAttachment != InvalidId);
 	s.currentSamples = fb.samples;
+	if (clearDepth) {
+		s.depthResolve = {};
+	}
 	return true;
 }
 
@@ -4766,6 +4783,9 @@ void _priv::VkRenderer::genTextures(const TextureConfig &cfg, uint8_t amount, Id
 }
 
 static void destroyTextureGpu(_priv::VkState &s, _priv::VkState::TextureHandle &h) {
+	if (h.isDepth) {
+		s.depthResolve = {};
+	}
 	if (h.image != VK_NULL_HANDLE || h.view != VK_NULL_HANDLE) {
 		s.descCacheSet = VK_NULL_HANDLE;
 	}
@@ -5111,7 +5131,6 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	if (s.device == VK_NULL_HANDLE || (!s.frameAcquired && !_priv::beginVulkanFrame(s))) {
 		return;
 	}
-	statsBlit();
 	_priv::VkState::FramebufferHandle *srcFb = s.framebuffersById.find(handle);
 	_priv::VkState::FramebufferHandle *dstFb = s.framebuffersById.find(target);
 	if (!srcFb || !dstFb || srcFb->depthAttachment == InvalidId || dstFb->depthAttachment == InvalidId) {
@@ -5133,8 +5152,23 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	const bool resumeMain = s.mainRenderPassActive;
 	_priv::endMainRenderPassIfActive(s);
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
+	const bool fullResolve = srcDepth->samples != VK_SAMPLE_COUNT_1_BIT && srcDepth->format == TextureFormat::D32F &&
+							 srcDepth->layers == 1 && dstDepth->layers == 1 && width == srcDepth->width &&
+							 height == srcDepth->height && width == dstDepth->width && height == dstDepth->height;
+	if (fullResolve && s.depthResolve.source == srcDepth->image && s.depthResolve.target == dstDepth->image) {
+		statsStateChangeSkipped();
+		if (resumeMain) {
+			_priv::resumeMainRenderPass(s);
+		}
+		return;
+	}
+	statsBlit();
+	s.depthResolve = {};
 	if (srcDepth->samples != VK_SAMPLE_COUNT_1_BIT) {
 		resolveDepth(s, cmd, *srcDepth, *dstDepth, width, height);
+		if (fullResolve) {
+			s.depthResolve = {srcDepth->image, dstDepth->image};
+		}
 	} else {
 		const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
 		const VkImageLayout srcOldLayout = srcDepth->layout != VK_IMAGE_LAYOUT_UNDEFINED
@@ -6302,6 +6336,11 @@ static VkCommandBuffer prepareDrawState(VkState &s, VkPrimitiveTopology topology
 
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
 
+	if (s.depthResolve.source && s.currentRenderPassHasDepth &&
+		rendererState().pendingStates[core::enumVal(State::DepthMask)] &&
+		rendererState().pendingStates[core::enumVal(State::DepthTest)]) {
+		s.depthResolve = {};
+	}
 	applyPendingViewportScissor(s, cmd);
 
 	if (s.boundGraphicsPipeline != pipe) {

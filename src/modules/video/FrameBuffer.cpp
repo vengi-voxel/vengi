@@ -96,13 +96,28 @@ bool FrameBuffer::prepareAttachments(const FrameBufferConfig& cfg) {
 	return true;
 }
 
-bool FrameBuffer::init(const FrameBufferConfig& cfg) {
+bool FrameBuffer::init(const FrameBufferConfig& cfg, const FrameBuffer *depthSource) {
+	const int depth = core::enumVal(FrameBufferAttachment::Depth);
 	_dimension = cfg.dimension();
 	_fbo = genFramebuffer();
 	Id prev = video::bindFramebuffer(_fbo);
 	bool retVal = prepareAttachments(cfg);
+	const bool hasDepthOrStencil = (_clearFlag & (ClearFlag::Depth | ClearFlag::Stencil)) != ClearFlag::None;
+	if (depthSource && (!depthSource->_bufferAttachments[depth] || depthSource->_dimension != _dimension ||
+						depthSource->_samples != _samples || hasDepthOrStencil)) {
+		Log::error("Cannot share a depth renderbuffer with this framebuffer");
+		retVal = false;
+	}
 	if (retVal) {
+		if (depthSource) {
+			_bufferAttachments[depth] = depthSource->_bufferAttachments[depth];
+			_clearFlag |= ClearFlag::Depth;
+		}
 		retVal = video::setupFramebuffer(_fbo, _colorAttachments, _bufferAttachments);
+		if (depthSource) {
+			// Only the owner shuts down the renderbuffer.
+			_bufferAttachments[depth] = RenderBufferPtr();
+		}
 	}
 	video::bindFramebuffer(prev);
 	return retVal;

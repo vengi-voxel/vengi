@@ -50,8 +50,8 @@ static void addDepthBuffer(video::FrameBufferConfig &cfg) {
 	cfg.depthBuffer(true);
 }
 
-static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::Vec2i &size) {
-	oitFrameBuffer.shutdown();
+static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::Vec2i &size,
+							   const video::FrameBuffer *depthSource) {
 	if (size.x <= 0 || size.y <= 0) {
 		return false;
 	}
@@ -68,8 +68,10 @@ static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::V
 		video::TextureConfig revealCfg = colorCfg;
 		revealCfg.format(revealFormat);
 		cfg.addTextureAttachment(revealCfg, video::FrameBufferAttachment::Color1);
-		addDepthBuffer(cfg);
-		return oitFrameBuffer.init(cfg);
+		if (!depthSource) {
+			addDepthBuffer(cfg);
+		}
+		return oitFrameBuffer.init(cfg, depthSource);
 	};
 
 	// Log revealage accumulates and samples only the red channel.
@@ -114,6 +116,7 @@ static bool initSceneBuffer(video::FrameBuffer &buffer, const math::Vec2i &size,
 }
 
 bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
+	oitFrameBuffer.shutdown();
 	frameBuffer.shutdown();
 	resolveFrameBuffer.shutdown();
 	_requestedSamples = samples;
@@ -123,15 +126,20 @@ bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
 		if (initSceneBuffer(frameBuffer, size, samples) && initSceneBuffer(resolveFrameBuffer, size, 0)) {
 			enableMultisampling = true;
 			multisampleSamples = samples;
-			return true;
+		} else {
+			Log::warn("Failed to initialize %dx MSAA, retrying without multisampling", samples);
+			frameBuffer.shutdown();
+			resolveFrameBuffer.shutdown();
 		}
-		Log::warn("Failed to initialize %dx MSAA, retrying without multisampling", samples);
-		frameBuffer.shutdown();
-		resolveFrameBuffer.shutdown();
 	}
-	if (!initSceneBuffer(frameBuffer, size, 0)) {
+	if (!enableMultisampling && !initSceneBuffer(frameBuffer, size, 0)) {
 		Log::error("Failed to initialize the volume renderer framebuffer");
 		return false;
+	}
+	// OIT tests against resolved opaque depth without writing it.
+	const video::FrameBuffer *depthSource = enableMultisampling && video::isVulkanRenderer() ? &resolveFrameBuffer : nullptr;
+	if (!initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
+		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
 	return true;
 }
@@ -146,9 +154,6 @@ bool RenderContext::init(const math::Vec2i &size) {
 		Log::error("Failed to initialize the bloom renderer");
 		return false;
 	}
-	if (!initOitFrameBuffer(oitFrameBuffer, size)) {
-		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
-	}
 	return true;
 }
 
@@ -162,9 +167,6 @@ bool RenderContext::resize(const math::Vec2i &size) {
 	if (!bloomRenderer.resize(size.x, size.y)) {
 		Log::error("Failed to initialize the bloom renderer");
 		return false;
-	}
-	if (!initOitFrameBuffer(oitFrameBuffer, size)) {
-		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
 	return true;
 }
@@ -259,9 +261,9 @@ void RenderContext::endFrame() {
 void RenderContext::shutdown() {
 	_samplesVar.release();
 	surfaceOverlay.shutdown();
+	oitFrameBuffer.shutdown();
 	frameBuffer.shutdown();
 	resolveFrameBuffer.shutdown();
-	oitFrameBuffer.shutdown();
 	bloomRenderer.shutdown();
 }
 
