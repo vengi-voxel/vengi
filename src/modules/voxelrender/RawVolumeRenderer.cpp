@@ -1631,7 +1631,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	_shadowCasterScratch.clear();
 	_offscreenLightBounds.clear();
-	if (_shadowMap->boolVal()) {
+	const bool renderShadows = _shadowMap->boolVal() && shadow;
+	if (renderShadows) {
 		const bool cullNodes = _cullNodes->boolVal();
 		math::Vec3f receiverMins(1.0e8f);
 		math::Vec3f receiverMaxs(-1.0e8f);
@@ -1652,7 +1653,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 					receiverMins = math::min(receiverMins, mins);
 					receiverMaxs = math::max(receiverMaxs, maxs);
 				}
-				if (shadow && _state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
+				if (_state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
 					_shadowCasterScratch.push_back(idx);
 					if (!receiver) {
 						_offscreenLightBounds.push_back(_shadow.lightSpaceBounds(mins, maxs));
@@ -1661,6 +1662,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			}
 		}
 		_shadow.update(camera, true, receiverMins, receiverMaxs, _offscreenLightBounds);
+	} else {
+		_shadow.update(camera, false);
 	}
 
 	RenderFrame &frame = _renderFrames[_submitFrameIdx];
@@ -1677,7 +1680,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 		video::ScopedState scopedScissor(video::State::Scissor, false);
 		video::ScopedState scopedBlend(video::State::Blend, false);
 		video::ScopedState scopedDepthMask(video::State::DepthMask);
-		if (_shadowMap->boolVal() && shadow) {
+		if (renderShadows) {
 			video::ScopedShader scoped(_shadowMapShader);
 			// Filtering a sorted list preserves mesh/cull-face runs in every cascade.
 			{
@@ -1711,12 +1714,6 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				return true;
 			};
 			_shadow.render(renderFunc, true);
-		} else {
-			auto renderFunc = [](int i, const math::Mat4f &lightViewProjection) {
-				video::clear(video::ClearFlag::Depth);
-				return true;
-			};
-			_shadow.render(renderFunc);
 		}
 
 		{
@@ -1739,7 +1736,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderFragData.debugcascade = _debugCascade->intVal();
 			_voxelShaderFragData.tonemapping = renderContext.enableSceneLights ? _tonemapping->intVal() : ToneMappingNone;
 			_voxelShaderFragData.renderoutline = _renderOutline->intVal();
-			_voxelShaderFragData.shadowmap = _shadowMap->boolVal() && shadow ? 1 : 0;
+			_voxelShaderFragData.shadowmap = renderShadows ? 1 : 0;
 			core_assert_always(_voxelData.update(_voxelShaderFragData));
 		}
 
@@ -1752,6 +1749,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			} else {
 				_voxelShader.activate();
 			}
+			// Vulkan initializes all depth array layers at creation. The shader only samples them with shadows enabled.
 			core_assert_always(_shadow.bind(video::TextureUnit::Two));
 		}
 

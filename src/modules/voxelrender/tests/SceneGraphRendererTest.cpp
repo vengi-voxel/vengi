@@ -201,6 +201,14 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	// Both positions project onto the center of the floor. Only the nearer one is in range.
 	const image::ImagePtr lit = render(68, {0, -100, 0});
 	const image::ImagePtr shadow = render(42, {0, -100, 0});
+	context.beginFrame();
+	const uint64_t passes = video::renderStats().renderPasses;
+	_renderer.render(_meshState, context, camera, false, true);
+	EXPECT_EQ(passes, video::renderStats().renderPasses);
+	context.endFrame();
+	const image::ImagePtr disabled = context.frameBuffer.image("disabled shadows");
+	ASSERT_TRUE(disabled && shadow);
+	EXPECT_GT(disabled->colorAt(64, 64).r, shadow->colorAt(64, 64).r + 20);
 	const image::ImagePtr below = render(42, {0, -5000, 0});
 	const image::ImagePtr culled = render(42, {0, -5000, 0}, true);
 	EXPECT_FALSE(_renderer.isVisible(_meshState, scene.node(outlier).uuid()));
