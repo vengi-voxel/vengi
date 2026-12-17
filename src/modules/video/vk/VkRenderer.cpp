@@ -8,6 +8,8 @@
 
 #include "VkRenderer.h"
 #include "core/Bits.h"
+#include "core/ConfigVar.h"
+#include "core/Var.h"
 #include "core/Log.h"
 #include "core/Common.h"
 #include "core/StandardLib.h"
@@ -278,6 +280,8 @@ struct VkState : public RendererState {
 	VkFormat swapchainFormat = (VkFormat)0;
 	VkExtent2D swapchainExtent = {0, 0};
 	VkExtent2D swapchainWindowExtent = {0, 0};
+	core::VarPtr vsyncVar;
+	bool swapchainVsync = true;
 	uint32_t swapchainImageCount = 0;
 	uint32_t swapchainMinImageCount = 0;
 	VkImage *swapchainImages = nullptr;
@@ -1001,31 +1005,22 @@ static bool createSwapchain(VkState &s) {
 	}
 	core_free(formats);
 
-	// Choose present mode (prefer MAILBOX for low latency, fallback to FIFO)
+	const bool vsync = s.vsyncVar->boolVal();
 	uint32_t presentModeCount = 0;
 	result = vkGetPhysicalDeviceSurfacePresentModesKHR(s.physicalDevice, s.surface, &presentModeCount, nullptr);
 	if (result != VK_SUCCESS || presentModeCount == 0) {
 		Log::error("vkGetPhysicalDeviceSurfacePresentModesKHR (count) failed: %s", vkResultStr(result));
 		return false;
 	}
-	uint32_t *presentModesRaw = (uint32_t *)core_malloc(sizeof(uint32_t) * presentModeCount);
+	core::Buffer<VkPresentModeKHR, 8u> presentModes;
+	presentModes.resize(presentModeCount);
 	result = vkGetPhysicalDeviceSurfacePresentModesKHR(s.physicalDevice, s.surface, &presentModeCount,
-													   (VkPresentModeKHR *)presentModesRaw);
+													   presentModes.data());
 	if (result != VK_SUCCESS) {
 		Log::error("vkGetPhysicalDeviceSurfacePresentModesKHR (values) failed: %s", vkResultStr(result));
-		core_free((void *)presentModesRaw);
 		return false;
 	}
-
-	uint32_t chosenPresentModeRaw = (uint32_t)VK_PRESENT_MODE_FIFO_KHR;
-	for (uint32_t i = 0; i < presentModeCount; ++i) {
-		if (presentModesRaw[i] == (uint32_t)VK_PRESENT_MODE_MAILBOX_KHR) {
-			chosenPresentModeRaw = (uint32_t)VK_PRESENT_MODE_MAILBOX_KHR;
-			break;
-		}
-	}
-	core_free((void *)presentModesRaw);
-	const VkPresentModeKHR chosenPresentMode = (VkPresentModeKHR)chosenPresentModeRaw;
+	const VkPresentModeKHR chosenPresentMode = choosePresentMode(vsync, presentModes.data(), presentModeCount);
 
 	// Choose swapchain extent
 	VkExtent2D extent;
@@ -1279,8 +1274,9 @@ static bool createSwapchain(VkState &s) {
 	s.currentFrame = 0;
 	s.frameAcquired = false;
 	s.swapchainWindowExtent = {(uint32_t)s.windowWidth, (uint32_t)s.windowHeight};
+	s.swapchainVsync = vsync;
 	Log::info("Swapchain created: %ux%u, %u images, format=%d, presentMode=%u", extent.width, extent.height,
-			  s.swapchainImageCount, (int)chosenFormat.format, chosenPresentModeRaw);
+			  s.swapchainImageCount, (int)chosenFormat.format, (uint32_t)chosenPresentMode);
 	return true;
 }
 
@@ -2595,6 +2591,7 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	}
 
 	_priv::destroySwapchainResources(s, true);
+	s.vsyncVar.release();
 	_priv::destroyUniformRingBuffer(s);
 	_priv::releasePendingResourceDestroys(s);
 
@@ -3270,6 +3267,7 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		return false;
 	}
 
+	s.vsyncVar = core::getVar(cfg::ClientVSync);
 	if (!_priv::createSwapchain(s)) {
 		return false;
 	}
@@ -3791,8 +3789,9 @@ void _priv::VkRenderer::syncPendingState() {
 	// The surface may choose an extent different from the last window size.
 	const uint32_t desiredW = (uint32_t)s.windowWidth;
 	const uint32_t desiredH = (uint32_t)s.windowHeight;
-	if (desiredW != 0u && desiredH != 0u &&
-		(s.swapchainWindowExtent.width != desiredW || s.swapchainWindowExtent.height != desiredH)) {
+	if (!s.frameAcquired && desiredW != 0u && desiredH != 0u &&
+		(s.swapchainWindowExtent.width != desiredW || s.swapchainWindowExtent.height != desiredH ||
+		 s.swapchainVsync != s.vsyncVar->boolVal())) {
 		_priv::destroySwapchainResources(s, false);
 		if (!_priv::createSwapchain(s)) {
 			Log::error("Failed to recreate swapchain in syncPendingState");

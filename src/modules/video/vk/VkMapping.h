@@ -12,6 +12,22 @@
 namespace video {
 namespace _priv {
 
+inline VkPresentModeKHR choosePresentMode(bool vsync, const VkPresentModeKHR *modes, uint32_t count) {
+	if (vsync) {
+		return VK_PRESENT_MODE_FIFO_KHR;
+	}
+	VkPresentModeKHR fallback = VK_PRESENT_MODE_FIFO_KHR;
+	for (uint32_t i = 0; i < count; ++i) {
+		if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+			return modes[i];
+		}
+		if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) {
+			fallback = modes[i];
+		}
+	}
+	return fallback;
+}
+
 static const VkCompareOp CompareFuncs[] = {
 	VK_COMPARE_OP_NEVER,			// Never
 	VK_COMPARE_OP_LESS,				// Less

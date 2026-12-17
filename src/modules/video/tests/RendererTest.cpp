@@ -14,6 +14,7 @@
 #include "video/UploadRing.h"
 #include "video/tests/AbstractGLTest.h"
 #ifdef USE_VK_RENDERER
+#include "video/vk/VkMapping.h"
 #include "video/vk/VkMemoryRanges.h"
 #include "math/Vec4f.h"
 #include "math/Vec3f.h"
@@ -26,6 +27,14 @@ class RendererTest : public app::AbstractTest {};
 class RendererStreamingTest : public AbstractGLTest {};
 
 #ifdef USE_VK_RENDERER
+TEST_F(RendererTest, testVulkanPresentModeFollowsVSync) {
+	const VkPresentModeKHR modes[] = {VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR};
+	EXPECT_EQ(VK_PRESENT_MODE_FIFO_KHR, _priv::choosePresentMode(true, modes, 3));
+	EXPECT_EQ(VK_PRESENT_MODE_IMMEDIATE_KHR, _priv::choosePresentMode(false, modes, 3));
+	EXPECT_EQ(VK_PRESENT_MODE_MAILBOX_KHR, _priv::choosePresentMode(false, modes, 2));
+	EXPECT_EQ(VK_PRESENT_MODE_FIFO_KHR, _priv::choosePresentMode(false, modes, 1));
+}
+
 TEST_F(RendererTest, testVulkanSlabReusesAlignedRanges) {
 	_priv::VkMemoryRanges ranges;
 	ranges.reset(1024);

@@ -108,7 +108,7 @@ with a description and hints how to modify/use them.
 
 | Name                          | Description                                                                              |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
-| `cl_vsync`                    | enable or disable v-sync                                                                 |
+| `cl_vsync`                    | Toggle VSync. Vulkan uses FIFO when enabled and prefers immediate, then mailbox, then FIFO when disabled. |
 | `cl_gamma`                    | tweak the gamma value that is applied last on rendering                                  |
 | `cl_display`                  | the display index if you are using multiple monitors `[0-numDisplays)`                   |
 
