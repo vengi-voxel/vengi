@@ -468,6 +468,8 @@ struct VkState : public RendererState {
 	uint32_t descBoundDynOffsets[16] = {};
 	uint32_t descBoundDynOffsetCount = 0u;
 	VkDescriptorSet descBoundSet = VK_NULL_HANDLE;
+	// Graphics layouts containing only immutable ring snapshots can keep their dynamic offsets.
+	bool boundSnapshotsCurrent = false;
 	int descCacheViewport[4] = {0, 0, -1, -1};
 	int descCacheScissor[4] = {0, 0, -1, -1};
 	VkClearColorValue clearColor = {{0.0f, 0.0f, 0.0f, 1.0f}};
@@ -3161,6 +3163,7 @@ static bool beginVulkanFrame(VkState &s) {
 	s.descCacheSet = VK_NULL_HANDLE;
 	s.descCacheImage = InvalidId;
 	s.descBoundSet = VK_NULL_HANDLE;
+	s.boundSnapshotsCurrent = false;
 	s.descBoundDynOffsetCount = 0u;
 	s.descCacheViewport[2] = -1;
 	s.descCacheScissor[2] = -1;
@@ -4665,6 +4668,7 @@ bool _priv::VkRenderer::bindBufferBase(BufferType type, Id handle, uint32_t inde
 		return false;
 	}
 	bound = handle;
+	s.boundSnapshotsCurrent = false;
 	return true;
 }
 
@@ -4682,6 +4686,7 @@ void _priv::VkRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 	}
 	statsResourceDestroy(amount);
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	for (uint8_t i = 0; i < amount; ++i) {
 		Id &id = ids[i];
 		if (id == InvalidId) {
@@ -5267,6 +5272,7 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		statsUploadScopeEnd();
@@ -5320,6 +5326,7 @@ void _priv::VkRenderer::bufferSubData(Id handle, BufferType type, intptr_t offse
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr || data == nullptr) {
 		statsUploadScopeEnd();
@@ -5351,6 +5358,7 @@ bool _priv::VkRenderer::bufferStorage(Id handle, BufferType type, size_t size, B
 		return false;
 	}
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return false;
@@ -5381,6 +5389,7 @@ bool _priv::VkRenderer::copyBufferSubData(Id readBuffer, intptr_t readOffset, Id
 	}
 	statsUploadScopeBegin();
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *src = s.buffers.find(readBuffer);
 	_priv::VkState::BufferHandle *dst = s.buffers.find(writeBuffer);
 	if (src == nullptr || dst == nullptr || src->buffer == VK_NULL_HANDLE || dst->buffer == VK_NULL_HANDLE) {
@@ -5901,19 +5910,37 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 
 	const Id imageId = rendererState().imageHandle;
 	bool cacheHit = bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && s.descCacheSet != VK_NULL_HANDLE &&
-					s.descCacheProgramId == programId && s.descCacheImage == imageId &&
-					core_memcmp(s.descCacheTextures, s.boundTextures, sizeof(s.boundTextures)) == 0 &&
-					core_memcmp(s.descCacheAccelStructs, s.boundAccelStructs, sizeof(s.boundAccelStructs)) == 0;
+					s.descCacheProgramId == programId;
+	if (cacheHit && s.boundSnapshotsCurrent && s.descCacheSet == s.descBoundSet) {
+		statsStateChangeSkipped();
+		return true;
+	}
+	s.boundSnapshotsCurrent = false;
+	bool snapshotsOnly = bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && prog.pushConstantSize == 0;
 	VkDescriptorBufferInfo bufferInfos[16];
 	uint32_t uboOffsetByBinding[16];
 	uint32_t uboMask = 0u;
 	for (uint32_t bi = 0; bi < prog.registeredBindingCount; ++bi) {
 		const ShaderResourceBinding &rb = prog.registeredBindings[bi];
+		const uint32_t binding = rb.binding;
 		const bool storage = rb.type == ShaderResourceBinding::StorageBuffer;
 		if (!storage && rb.type != ShaderResourceBinding::UniformBuffer) {
+			snapshotsOnly = false;
+			// Only resources referenced by this layout can change its descriptors.
+			if (cacheHit) {
+				if (rb.type == ShaderResourceBinding::AccelerationStructure) {
+					cacheHit = binding < lengthof(s.boundAccelStructs) &&
+							   s.descCacheAccelStructs[binding] == s.boundAccelStructs[binding];
+				} else if (rb.type == ShaderResourceBinding::StorageImage && imageId != InvalidId) {
+					cacheHit = s.descCacheImage == imageId;
+				} else {
+					cacheHit = binding < lengthof(s.boundTextures) &&
+							   s.descCacheTextures[binding] == s.boundTextures[binding] &&
+							   (rb.type != ShaderResourceBinding::StorageImage || s.descCacheImage == InvalidId);
+				}
+			}
 			continue;
 		}
-		const uint32_t binding = rb.binding;
 		if (binding >= lengthof(bufferInfos)) {
 			Log::error("bindDescriptorsForDraw: invalid buffer binding %u for %s", binding, prog.name.c_str());
 			return false;
@@ -5922,6 +5949,8 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 		VkState::BufferHandle *bh = s.buffers.find(id);
 		VkDescriptorBufferInfo &info = bufferInfos[binding];
 		if (storage) {
+			// Non-stream storage may change through a persistent mapping.
+			snapshotsOnly &= bh != nullptr && bh->drawStream;
 			const void *src = bh != nullptr ? (bh->mapped != nullptr ? bh->mapped : bh->data) : nullptr;
 			if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS && src != nullptr && bh->size > 0u) {
 				const bool ok = bh->drawStream
@@ -6134,6 +6163,7 @@ static bool bindDescriptorsForDraw(VkState &s, VkState::ProgramHandle &prog, Id 
 			}
 		}
 	}
+	s.boundSnapshotsCurrent = snapshotsOnly;
 	if (offsetsMatch) {
 		statsStateChangeSkipped();
 		return true;
@@ -6624,6 +6654,7 @@ void _priv::VkRenderer::setProgramPushConstantSize(Id program, uint32_t size) {
 
 void _priv::VkRenderer::setUniformBufferPushOverlay(Id buffer, const UniformPushOverlayField *fields, int count) {
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *bh = s.buffers.find(buffer);
 	if (bh == nullptr || fields == nullptr || count <= 0) {
 		return;
@@ -6935,6 +6966,7 @@ static bool ensureHostShadow(_priv::VkState::BufferHandle &h) {
 void *_priv::VkRenderer::mapBufferRange(Id handle, BufferType type, intptr_t offset, size_t length, AccessMode mode, MapBufferFlag flags) {
 	(void)flags;
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return nullptr;
@@ -6979,6 +7011,7 @@ void *_priv::VkRenderer::mapBufferRange(Id handle, BufferType type, intptr_t off
 
 void *_priv::VkRenderer::mapBuffer(Id handle, BufferType type, AccessMode mode) {
 	_priv::VkState &s = vkstate();
+	s.boundSnapshotsCurrent = false;
 	_priv::VkState::BufferHandle *h = s.buffers.find(handle);
 	if (h == nullptr) {
 		return nullptr;
