@@ -50,6 +50,8 @@ public:
 	template<class F>
 	auto enqueue(F&& f) -> core::Future<core::invoke_result_t<F>>;
 	void schedule(core::Function<void()> &&f);
+	/** Run each index once, including on the calling thread, and wait for completion. */
+	void parallelFor(int count, const core::Function<void(int)> &fn);
 
 	void dump() const;
 	size_t size() const;
@@ -70,6 +72,9 @@ private:
 	// Synchronization
 	core_trace_mutex(core::Lock, _queueMutex, "ThreadPoolQueue");
 	core::ConditionVariable _queueCondition;
+	struct ParallelFor;
+	ParallelFor *_parallel core_thread_guarded_by(_queueMutex) = nullptr;
+	core::ConditionVariable _parallelDone;
 	core::AtomicBool _stop { false };
 	core::AtomicBool _force { false };
 	core::AtomicInt _activeWorkers { 0 };

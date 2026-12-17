@@ -5,7 +5,6 @@
 #include "Async.h"
 #include "core/TraceScoped.h"
 #include "app/App.h"
-#include "core/collection/DynamicArray.h"
 #include "core/concurrent/ThreadPool.h"
 #include "core/Log.h"
 #include <SDL3/SDL_init.h>
@@ -27,19 +26,31 @@ static void SDLCALL runOnMainThreadCallback(void *userdata) {
 	}
 }
 
+struct ParallelChunks {
+	int start;
+	int end;
+	int64_t size = 0;
+	int count = 0;
+
+	ParallelChunks(int first, int last) : start(first), end(last) {
+		if (start >= end) {
+			return;
+		}
+		const int threads = app::App::getInstance()->threads();
+		const int64_t length = (int64_t)end - start;
+		size = threads > 1 ? (length + threads - 1) / threads : length;
+		count = (int)((length + size - 1) / size);
+	}
+
+	int offset(int index) const {
+		return (int)core_min(start + index * size, end);
+	}
+};
+
 } // namespace
 
 int for_parallel_size(int start, int end) {
-	if (start >= end) {
-		return 0;
-	}
-	const int threadPoolSize = app::App::getInstance()->threads();
-	if (end - start == 1 || threadPoolSize <= 1) {
-		return 1;
-	}
-	const int threadCnt = core_max(2, threadPoolSize);
-	const int chunkSize = core_max((end - start + threadCnt - 1) / threadCnt, 1);
-	return (end - start) / chunkSize + 1;
+	return ParallelChunks(start, end).count;
 }
 
 void for_not_parallel_impl(int start, int end, ForParallelFunc fn, void *ctx) {
@@ -51,32 +62,26 @@ void for_not_parallel_impl(int start, int end, ForParallelFunc fn, void *ctx) {
 
 void for_parallel_impl(int start, int end, ForParallelFunc fn, void *ctx, bool wait) {
 	core_trace_scoped(for_parallel);
-	if (start >= end)
+	const ParallelChunks chunks(start, end);
+	if (chunks.count == 0) {
 		return;
-
-	const int threadPoolSize = app::App::getInstance()->threads();
-	if (end - start == 1 || threadPoolSize <= 1) {
-		// if we are not on the main thread, we can just call the taskLambda directly
+	}
+	if (chunks.count == 1) {
 		fn(ctx, start, end);
 		return;
 	}
 
-	const int threadCnt = core_max(2, threadPoolSize);
-	const int chunkSize = core_max((end - start + threadCnt - 1) / threadCnt, 1);
-	const int taskCnt = (end - start) / chunkSize + 1;
-	core::DynamicArray<core::Future<void>> futures;
-	futures.reserve(taskCnt);
-
-	for (int i = start; i < end; i += chunkSize) {
-		uint32_t chunk_end = core_min(i + chunkSize, end);
-		futures.emplace_back(app::App::getInstance()->threadPool()->enqueue([i, chunk_end, fn, ctx]() { fn(ctx, i, chunk_end); }));
-	}
-
-	if (!wait) {
+	const core::ThreadPoolPtr &pool = app::App::getInstance()->threadPool();
+	if (wait) {
+		pool->parallelFor(chunks.count, [&](int i) {
+			fn(ctx, chunks.offset(i), chunks.offset(i + 1));
+		});
 		return;
 	}
-	for (auto &fut : futures) {
-		fut.wait();
+	for (int i = 0; i < chunks.count; ++i) {
+		const int first = chunks.offset(i);
+		const int last = chunks.offset(i + 1);
+		pool->schedule([first, last, fn, ctx]() { fn(ctx, first, last); });
 	}
 }
 

@@ -12,6 +12,48 @@ namespace core {
 
 thread_local bool ThreadPool::_inThreadPool = false;
 
+struct ThreadPool::ParallelFor {
+	const core::Function<void(int)> &fn;
+	const int count;
+	core::AtomicInt next{1}; // The caller owns index zero.
+	int workers = 0; // Protected by _queueMutex
+
+	void run(int i, core::ConditionVariable &queueCondition) {
+		// Wake another worker only if there is still work to claim.
+		if (i + 1 < count) {
+			queueCondition.notify_one();
+		}
+		while (i < count) {
+			fn(i);
+			i = next.increment();
+		}
+	}
+};
+
+void ThreadPool::parallelFor(int count, const core::Function<void(int)> &fn) {
+	ParallelFor range{fn, count};
+	bool published = false;
+	{
+		core::ScopedLock lock(_queueMutex);
+		if (_parallel == nullptr && !_stop && count > 1) {
+			_parallel = &range;
+			published = true;
+		}
+	}
+	if (!published) {
+		// Nested or concurrent loops must not wait for an occupied pool.
+		for (int i = 0; i < count; ++i) {
+			fn(i);
+		}
+		return;
+	}
+	range.run(0, _queueCondition);
+	// No indices remain. Wait for every worker that borrowed this stack frame.
+	core::ScopedLock lock(_queueMutex);
+	_parallelDone.wait(_queueMutex, [&range]() { return range.workers == 0; });
+	_parallel = nullptr;
+}
+
 ThreadPool::ThreadPool(size_t threads, const char *name) : _threads(threads), _name(name) {
 	if (_name == nullptr) {
 		_name = "ThreadPool";
@@ -61,46 +103,43 @@ void ThreadPool::init() {
 			core_trace_thread(n.c_str());
 			for (;;) {
 				core::Function<void()> task;
-				bool shouldExit = false;
-				bool haveActive = false;
-
+				ParallelFor *range = nullptr;
 				{
 					core::ScopedLock lock(this->_queueMutex);
-					// wait until stop or a task is available
-					this->_queueCondition.wait(this->_queueMutex,
-											   [this]() core_thread_no_thread_safety_analysis { return this->_stop || !this->_tasks.empty(); });
+					_queueCondition.wait(_queueMutex, [this]() core_thread_no_thread_safety_analysis {
+						return _stop || !_tasks.empty() || (_parallel != nullptr && _parallel->next < _parallel->count);
+					});
 
-					if (this->_stop && (this->_force || this->_tasks.empty())) {
-						shouldExit = true;
-					} else if (!this->_tasks.empty()) {
-						task = core::move(this->_tasks.front());
-						this->_tasks.pop();
-						this->_activeWorkers.increment();
-						haveActive = true;
+					if (_stop && (_force || _tasks.empty())) {
+						break;
 					}
-				}
-
-				if (shouldExit) {
-					Log::debug("Shutdown worker thread for %i", (int)i);
-					break;
-				}
-
-				if (!task) {
-					// spurious wake or no task to run
-					continue;
+					if (!_tasks.empty()) {
+						task = _tasks.pop();
+					} else {
+						range = _parallel;
+						++range->workers;
+					}
+					_activeWorkers.increment();
 				}
 
 				core_trace_begin_frame(n.c_str());
 				core_trace_scoped(ThreadPoolWorker);
 				Log::trace("Execute task in %i", (int)i);
-				task();
+				if (range != nullptr) {
+					range->run(range->next.increment(), _queueCondition);
+					core::ScopedLock lock(_queueMutex);
+					if (--range->workers == 0) {
+						_parallelDone.notify_one();
+					}
+				} else if (task) {
+					task();
+				}
 				Log::trace("End of task in %i", (int)i);
 				core_trace_end_frame(n.c_str());
 
-				if (haveActive) {
-					this->_activeWorkers.decrement();
-				}
+				_activeWorkers.decrement();
 			}
+			Log::debug("Shutdown worker thread for %i", (int)i);
 		}), threadName.c_str()));
 	}
 }

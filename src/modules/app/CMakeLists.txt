@@ -71,6 +71,7 @@ if (USE_BENCHMARKS)
 	engine_add_module(TARGET benchmark-${LIB} SRCS ${BENCHMARK_SRCS} DEPENDENCIES benchmark ${LIB})
 
 	set(BENCHMARK_APP_SRCS
+		benchmarks/AsyncBenchmark.cpp
 		benchmarks/DictionaryBenchmark.cpp
 	)
 	engine_add_executable(TARGET benchmarks-${LIB} SRCS ${BENCHMARK_APP_SRCS} NOINSTALL)

@@ -30,6 +30,56 @@ TEST_F(AsyncTest, testForParallel) {
 	ASSERT_EQ(buf[size], -1);
 }
 
+TEST_F(AsyncTest, testForParallelChunkCount) {
+	EXPECT_EQ(0, app::for_parallel_size(4, 4));
+	for (int size = 1; size <= 33; ++size) {
+		core::AtomicInt chunks;
+		core::AtomicInt visits[33];
+		app::for_parallel(-16, size - 16, [&](int start, int end) {
+			++chunks;
+			for (int i = start; i < end; ++i) {
+				++visits[i + 16];
+			}
+		});
+		EXPECT_EQ(app::for_parallel_size(-16, size - 16), (int)chunks);
+		for (int i = 0; i < size; ++i) {
+			ASSERT_EQ(1, (int)visits[i]);
+		}
+	}
+}
+
+TEST_F(AsyncTest, testForParallelNestedRanges) {
+	int result[17][31] = {};
+	app::for_parallel(0, 17, [&](int start, int end) {
+		for (int i = start; i < end; ++i) {
+			app::for_parallel(0, 31, [&](int first, int last) {
+				for (int j = first; j < last; ++j) {
+					result[i][j] = i * 31 + j + 1;
+				}
+			});
+		}
+	});
+	for (int i = 0; i < 17; ++i) {
+		for (int j = 0; j < 31; ++j) {
+			ASSERT_EQ(i * 31 + j + 1, result[i][j]);
+		}
+	}
+}
+
+TEST_F(AsyncTest, testForParallelNoWait) {
+	int values[16] = {};
+	const auto fill = [&](int start, int end) {
+		for (int i = start; i < end; ++i) {
+			values[i] = i + 1;
+		}
+	};
+	app::for_parallel(0, 16, fill, false);
+	app::App::getInstance()->threadPool()->shutdown(true);
+	for (int i = 0; i < 16; ++i) {
+		EXPECT_EQ(i + 1, values[i]);
+	}
+}
+
 TEST_F(AsyncTest, testSort) {
 	core::Array<int, 8> foo{{1, 5, 3, 7, 8, 10, 100, -100}};
 	app::sort_parallel(foo.begin(), foo.end(), core::Less<int>());

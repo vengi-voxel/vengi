@@ -37,6 +37,41 @@ TEST_F(ThreadPoolTest, testPush) {
 	ASSERT_TRUE(_executed) << "Thread wasn't executed";
 }
 
+TEST_F(ThreadPoolTest, testParallelForCallerAndWorker) {
+	core::ThreadPool pool(2);
+	pool.init();
+	core_trace_mutex(core::Lock, lock, "ParallelForTest");
+	core::ConditionVariable ready;
+	core::ThreadId threads[2] = {};
+	pool.parallelFor(2, [&](int i) {
+		core::ScopedLock guard(lock);
+		threads[i] = core::getCurrentThreadId();
+		if (i == 0) {
+			while (threads[1] == 0 && ready.waitTimeout(lock, 2000) == core::ConditionVariableState::Signaled) {
+			}
+		} else {
+			ready.notify_one();
+		}
+	});
+	EXPECT_EQ(core::getCurrentThreadId(), threads[0]);
+	EXPECT_NE(0u, threads[1]);
+	EXPECT_NE(threads[0], threads[1]);
+}
+
+TEST_F(ThreadPoolTest, testConcurrentParallelFor) {
+	core::ThreadPool pool(3);
+	pool.init();
+	auto run = [&]() {
+		for (int i = 0; i < 50; ++i) {
+			pool.parallelFor(37, [&](int) { ++_count; });
+		}
+	};
+	auto future = pool.enqueue(run);
+	run();
+	future.wait();
+	EXPECT_EQ(2 * 50 * 37, (int)_count);
+}
+
 TEST_F(ThreadPoolTest, testMultiplePush) {
 	const int x = 1000;
 	core::ThreadPool pool(2);
