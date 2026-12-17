@@ -7,7 +7,6 @@
 #include "app/I18N.h"
 #include "core/Common.h"
 #include "core/Log.h"
-#include "dearimgui/imgui.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "io/FilesystemEntry.h"
@@ -18,6 +17,7 @@
 #include "math/Vec3f.h"
 #include "math/Vec4f.h"
 #include "ui/IMGUIApp.h"
+#include "ui/IMGUIEx.h"
 #include "video/Renderer.h"
 #include "voxelformat/Preview.h"
 #include "voxelrender/RenderUtil.h"
@@ -289,8 +289,11 @@ void ScenePreview::renderForFileDialog(const io::FilesystemEntry &entry, video::
 									   const io::FormatDescription *desc) {
 	(void)desc;
 	const float size = 20.0f * ImGui::GetTextLineHeightWithSpacing();
-	ImGui::BeginChild("##filedialog_scenepreview", ImVec2(size, size), ImGuiChildFlags_Borders,
-					  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	if (!ImGui::BeginChild("##filedialog_scenepreview", ImVec2(size, size), ImGuiChildFlags_Borders,
+						   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+		ImGui::EndChild();
+		return;
+	}
 	if (mode == video::OpenFileMode::Directory || entry.name.empty() || entry.isDirectory()) {
 		ImGui::TextWrapped("%s", _("Select a model"));
 		ImGui::EndChild();

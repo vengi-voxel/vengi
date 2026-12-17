@@ -27,7 +27,7 @@ namespace voxedit {
 static void contextMenuForNode(const SceneManagerPtr &sceneMgr, ImGuiTestContext *ctx, int nodeId, const char *uiId) {
 	const scenegraph::SceneGraphNode *node = sceneMgr->sceneGraphNode(nodeId);
 	IM_CHECK(node != nullptr);
-	const core::String uiNodeId = core::String::format("##nodelist/%s##%s", node->name().c_str(), node->uuid().str().c_str());
+	const core::String uiNodeId = "##nodelist/" + node->uuid().str() + "/###node";
 	// move to the node and open the context menu
 	ctx->MouseMove(uiNodeId.c_str());
 	ctx->MouseClick(ImGuiMouseButton_Right);
@@ -60,7 +60,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK_NE(sourceId, InvalidNodeId);
 		const core::UUID sourceUUID = _sceneMgr->sceneGraph().uuid(sourceId);
 		ctx->Yield();
-		const core::String row = "##nodelist/test sprite##" + uuid.str();
+		const core::String row = "##nodelist/" + uuid.str() + "/###node";
 		ctx->ItemDoubleClick(row.c_str());
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
@@ -100,7 +100,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const core::UUID uuid = clip.uuid();
 		IM_CHECK_NE(_sceneMgr->moveNodeToSceneGraph(clip, 0), InvalidNodeId);
 		ctx->Yield();
-		const core::String row = "##nodelist/test audio##" + uuid.str();
+		const core::String row = "##nodelist/" + uuid.str() + "/###node";
 		ctx->ItemDoubleClick(row.c_str());
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->activeNodeUUID(), uuid);
@@ -176,7 +176,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		_sceneMgr->setSceneScriptEnabled(true);
 		IM_CHECK(_sceneMgr->sceneScriptEnabled());
 		ctx->Yield();
-		const core::String row = "##nodelist/test module##" + uuid.str();
+		const core::String row = "##nodelist/" + uuid.str() + "/###node";
 		ctx->ItemDoubleClick(row.c_str());
 		ctx->Yield();
 		IM_CHECK_EQ(_sceneMgr->sceneGraph().activeNodeUUID(), uuid);
@@ -459,7 +459,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 		const bool before = sceneGraph.node(nodeId).visible();
 		const core::String checkboxId =
-			core::String::format("##nodelist/##%sv", sceneGraph.node(nodeId).uuid().str().c_str());
+			core::String::format("##nodelist/%s/##visible", sceneGraph.node(nodeId).uuid().str().c_str());
 		ctx->ItemClick(checkboxId.c_str());
 		ctx->Yield();
 		IM_CHECK(sceneGraph.node(nodeId).visible() != before);
@@ -477,7 +477,7 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 		const bool before = sceneGraph.node(nodeId).locked();
 		const core::String checkboxId =
-			core::String::format("##nodelist/##%sl", sceneGraph.node(nodeId).uuid().str().c_str());
+			core::String::format("##nodelist/%s/##locked", sceneGraph.node(nodeId).uuid().str().c_str());
 		ctx->ItemClick(checkboxId.c_str());
 		ctx->Yield();
 		IM_CHECK(sceneGraph.node(nodeId).locked() != before);
@@ -549,10 +549,8 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(firstNode != nullptr);
 		IM_CHECK(secondNode != nullptr);
 
-		const core::String firstLabel =
-			core::String::format("##nodelist/%s##%s", firstNode->name().c_str(), firstNode->uuid().str().c_str());
-		const core::String secondLabel =
-			core::String::format("##nodelist/%s##%s", secondNode->name().c_str(), secondNode->uuid().str().c_str());
+		const core::String firstLabel = "##nodelist/" + firstNode->uuid().str() + "/###node";
+		const core::String secondLabel = "##nodelist/" + secondNode->uuid().str() + "/###node";
 
 		// use ItemDragAndDrop to drag the second node onto the first
 		ctx->ItemDragAndDrop(secondLabel.c_str(), firstLabel.c_str());
@@ -576,14 +574,12 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 
 		// click the color editor button
 		const core::String colorId =
-			core::String::format("##nodelist/##%sc", sceneGraph.node(nodeId).uuid().str().c_str());
-		const ImGuiTestItemInfo colorInfo = ctx->ItemInfo(colorId.c_str(), ImGuiTestOpFlags_NoError);
-		if (colorInfo.ID != 0) {
-			ctx->ItemClick(colorId.c_str());
-			ctx->Yield();
-			ctx->KeyPress(ImGuiKey_Escape);
-			ctx->Yield();
-		}
+			core::String::format("##nodelist/%s/##color", sceneGraph.node(nodeId).uuid().str().c_str());
+		ctx->ItemClick(colorId.c_str());
+		ctx->Yield();
+		IM_CHECK(ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
+		ctx->KeyPress(ImGuiKey_Escape);
+		ctx->Yield();
 	};
 }
 

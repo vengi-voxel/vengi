@@ -19,6 +19,7 @@
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxel/RawVolume.h"
+#include "voxelui/ScenePreview.h"
 #include "math/Vec3i.h"
 
 namespace voxedit {
@@ -56,6 +57,34 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	// viewport tests are registered at init phase
 
 	// main window itself
+	struct PreviewVars {
+		voxelui::ScenePreview preview{app::App::getInstance()->timeProvider()};
+		bool clipped = true;
+	};
+	ImGuiTest *previewTest = IM_REGISTER_TEST(engine, testCategory(), "defer clipped file preview");
+	previewTest->SetVarsDataType<PreviewVars>();
+	previewTest->GuiFunc = [](ImGuiTestContext *ctx) {
+		PreviewVars &vars = ctx->GetVars<PreviewVars>();
+		ImGui::SetNextWindowSize(ImVec2(480, 480));
+		if (ImGui::Begin("File preview test", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+			if (vars.clipped) {
+				ImGui::SetCursorPosX(ImGui::GetWindowWidth() + 1.0f);
+			}
+			io::FilesystemEntry entry;
+			entry.name = "test.kvx";
+			vars.preview.renderForFileDialog(entry, video::OpenFileMode::Open, nullptr);
+		}
+		ImGui::End();
+	};
+	previewTest->TestFunc = [](ImGuiTestContext *ctx) {
+		PreviewVars &vars = ctx->GetVars<PreviewVars>();
+		ctx->Yield(2);
+		IM_CHECK(vars.preview.loadedPath().empty());
+		vars.clipped = false;
+		ctx->Yield(2);
+		IM_CHECK(!vars.preview.empty());
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "play network")->TestFunc = [=](ImGuiTestContext *ctx) {
 		if (!network::isNetworkSupported()) {
 			ctx->LogInfo("SKIP: Native TCP is unavailable");
@@ -289,7 +318,7 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const int nodeId = sceneGraph.activeNode();
 		scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphModelNode(nodeId);
 		IM_CHECK(node != nullptr);
-		const core::String uiNodeId = core::String::format("##nodelist/%s##%s", node->name().c_str(), node->uuid().str().c_str());
+		const core::String uiNodeId = "##nodelist/" + node->uuid().str() + "/###node";
 		ctx->MouseMove(uiNodeId.c_str());
 		ctx->MouseClick(ImGuiMouseButton_Right);
 		ctx->MenuClick("//$FOCUSED/Resize");
@@ -320,7 +349,7 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const int nodeId = sceneGraph.activeNode();
 		scenegraph::SceneGraphNode *node = _sceneMgr->sceneGraphModelNode(nodeId);
 		IM_CHECK(node != nullptr);
-		const core::String uiNodeId = core::String::format("##nodelist/%s##%s", node->name().c_str(), node->uuid().str().c_str());
+		const core::String uiNodeId = "##nodelist/" + node->uuid().str() + "/###node";
 		ctx->MouseMove(uiNodeId.c_str());
 		ctx->MouseClick(ImGuiMouseButton_Right);
 		ctx->MenuClick("//$FOCUSED/Rescale content");

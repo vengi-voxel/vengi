@@ -53,7 +53,7 @@ void ModelAssetPanel::registerImageUITests(ImGuiTestEngine *engine, const char *
 		ctx->Yield(2);
 		IM_CHECK(_state.images());
 		IM_CHECK_EQ(_state.matches, 1);
-		const core::String row = "//" TITLE_SCENEGRAPH "/##nodelist/image drop target##" + uuid.str();
+		const core::String row = "//" TITLE_SCENEGRAPH "/##nodelist/" + uuid.str() + "/###node";
 		ctx->ItemDragAndDrop("**/##image-drag.png", row.c_str());
 		ctx->Yield();
 		IM_CHECK(_dragImage);

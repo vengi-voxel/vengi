@@ -23,6 +23,7 @@
 #include "voxel/RawVolume.h"
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
+#include "ui/ScopedID.h"
 #include "ui/ScopedPanel.h"
 #include "ui/Style.h"
 #include "ui/IconsLucide.h"
@@ -99,9 +100,7 @@ void SceneGraphPanel::contextMenu(video::Camera &camera, const scenegraph::Scene
 								  scenegraph::SceneGraphNode &node, ModelNodeSettings *modelNodeSettings,
 								  command::CommandExecutionListener &listener) {
 	const int nodeId = node.id();
-	char contextMenuId[64];
-	core::String::formatBuf(contextMenuId, sizeof(contextMenuId), "Edit##context-node-%i", nodeId);
-	if (ImGui::BeginPopupContextItem(contextMenuId)) {
+	if (ImGui::BeginPopupContextItem("Edit")) {
 		const int validModels = (int)sceneGraph.size();
 		scenegraph::SceneGraphNodeType nodeType = node.type();
 
@@ -447,62 +446,52 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		return;
 	}
 	scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
-	const core::String nodeUUIDStr = node.uuid().str();
+	const core::UUID nodeUUID = node.uuid();
+	ui::ScopedID rowId(nodeUUID.str());
 	const int activeNode = sceneGraph.activeNode();
 	const bool referenceNode = node.referenceUUID() == sceneGraph.activeNodeUUID();
 	const bool referencedNode = referencedNodeId == nodeId;
 	const bool referenceHighlight = referenceNode || referencedNode;
 
-	ImGui::TableNextRow();
-	char idbuf[80];
-	int l = core::String::formatBuf(idbuf, sizeof(idbuf), "##%sX", nodeUUIDStr.c_str());
-	{ // column 1
-		ImGui::TableNextColumn();
+	// Keep the clipper's row height stable even when all framed controls are scrolled out.
+	ImGui::TableNextRow(0, ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().CellPadding.y);
+	if (ImGui::TableNextColumn()) {
 		bool visible = node.visible();
-		{
-			ui::ScopedStyle style;
-			ImGui::BeginDisabled(_hideInactive->boolVal());
-			idbuf[l - 1] = 'v';
-			if (ImGui::Checkbox(idbuf, &visible)) {
-				command::executeCommands("nodetogglevisible " + nodeUUIDStr, &listener);
-			}
-			ImGui::EndDisabled();
+		const bool hideInactive = _hideInactive->boolVal();
+		ImGui::BeginDisabled(hideInactive);
+		if (ImGui::Checkbox("##visible", &visible)) {
+			command::executeCommands("nodetogglevisible " + nodeUUID.str(), &listener);
 		}
-		if (_hideInactive->boolVal()) {
+		ImGui::EndDisabled();
+		if (hideInactive) {
 			ImGui::TooltipTextUnformatted(_("Disabled because inactive nodes are hidden and the active node is always visible"));
 		}
 	}
-	{ // column 2
-		ImGui::TableNextColumn();
+	if (ImGui::TableNextColumn()) {
 		bool locked = node.locked();
-		idbuf[l - 1] = 'l';
-		if (ImGui::Checkbox(idbuf, &locked)) {
-			command::executeCommands("nodetogglelock " + nodeUUIDStr, &listener);
+		if (ImGui::Checkbox("##locked", &locked)) {
+			command::executeCommands("nodetogglelock " + nodeUUID.str(), &listener);
 		}
 	}
-	{ // column 3
-		ImGui::TableNextColumn();
+	if (ImGui::TableNextColumn()) {
 		const color::RGBA color = node.color();
 		const ImVec4 colvec((float)color.r / 255.0f, (float)color.g / 255.0f, (float)color.b / 255.0f,
 							(float)color.a / 255.0f);
-		idbuf[l - 1] = 'c';
-		char popupId[80];
-		core::String::formatBuf(popupId, sizeof(popupId), "##nodecolor%s", nodeUUIDStr.c_str());
-		if (ImGui::ColorButton(idbuf, colvec, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop)) {
-			ImGui::OpenPopup(popupId);
-		}
-		if (ImGui::BeginPopup(popupId)) {
-			math::Vec4f editCol = color::fromRGBA(color);
-			if (ImGui::ColorPicker4("##picker", math::value_ptr(editCol),
-									ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoSmallPreview)) {
-				node.setColor(color::getRGBA(editCol));
-			}
-			ImGui::EndPopup();
+		if (ImGui::ColorButton("##color", colvec, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop)) {
+			ImGui::OpenPopup("##nodecolor");
 		}
 	}
-	{ // column 4
+	if (ImGui::BeginPopup("##nodecolor")) {
+		math::Vec4f editCol = color::fromRGBA(node.color());
+		if (ImGui::ColorPicker4("##picker", math::value_ptr(editCol),
+								ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoSmallPreview)) {
+			node.setColor(color::getRGBA(editCol));
+		}
+		ImGui::EndPopup();
+	}
+	// The name cell also handles scrolling to the active node, drag and drop and the context menu.
+	{
 		ImGui::TableNextColumn();
-
 		const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(&node);
 		const bool luaData = data && data->isLuaDataNode();
 		const bool imageData = data && data->imageDataFormat();
@@ -510,7 +499,7 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		const char *icon = luaData ? ICON_LC_FILE_CODE : imageData ? ICON_LC_FILE_IMAGE :
 						   audioData ? ICON_LC_FILE_AUDIO : nodeIcon(node.type());
 		char name[256];
-		core::String::formatBuf(name, sizeof(name), "%s##%s", node.name().c_str(), nodeUUIDStr.c_str());
+		core::String::formatBuf(name, sizeof(name), "%s###node", node.name().c_str());
 		const bool selected = nodeId == activeNode;
 		ImGuiTreeNodeFlags treeFlags = ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 		if (node.isLeaf()) {
@@ -576,9 +565,8 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 
 		if (nodeId != sceneGraph.root().id()) {
 			if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
-				ImGui::TextUnformatted(name);
-				const core::UUID sourceNodeUUID = node.uuid();
-				ImGui::SetDragDropPayload(dragdrop::SceneNodePayload, (const void *)&sourceNodeUUID, sizeof(core::UUID),
+				ImGui::TextUnformatted(node.name().c_str());
+				ImGui::SetDragDropPayload(dragdrop::SceneNodePayload, (const void *)&nodeUUID, sizeof(core::UUID),
 										  ImGuiCond_Always);
 				ImGui::EndDragDropSource();
 			}
@@ -611,8 +599,8 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 		}
 		contextMenu(camera, sceneGraph, node, modelNodeSettings, listener);
 		if (ImGui::IsItemActivated()) {
-			_sceneMgr->nodeActivate(node.uuid());
-			_lastActivedNodeUUID = node.uuid();
+			_sceneMgr->nodeActivate(nodeUUID);
+			_lastActivedNodeUUID = nodeUUID;
 		}
 		if (referenceNode) {
 			ImGui::TooltipTextUnformatted(_("Reference Node"));
@@ -620,11 +608,9 @@ void SceneGraphPanel::renderNode(video::Camera &camera, const scenegraph::SceneG
 			ImGui::TooltipTextUnformatted(_("Reference Target Node"));
 		}
 	}
-	{ // column 5
-		ImGui::TableNextColumn();
-		core::String::formatBuf(idbuf, sizeof(idbuf), ICON_LC_TRASH"##delete-node-%s", nodeUUIDStr.c_str());
-		if (ImGui::Button(idbuf)) {
-			_sceneMgr->nodeRemove(node.uuid(), false);
+	if (ImGui::TableNextColumn()) {
+		if (ImGui::Button(ICON_LC_TRASH)) {
+			_sceneMgr->nodeRemove(nodeUUID, false);
 		}
 		ImGui::TooltipTextUnformatted(_("Delete this model"));
 	}

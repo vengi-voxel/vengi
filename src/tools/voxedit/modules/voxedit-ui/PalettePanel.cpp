@@ -332,18 +332,18 @@ void PalettePanel::addColor(ImVec2 &cursorPos, float startingPosX, float content
 
 	const bool usableColor = existingColor && color.a > 0;
 	const bool editable = node.isModelNode();
-	const ImGuiID id = ImGui::GetID((int)paletteColorIdx);
 	const ImRect bb(cursorPos, ImVec2(cursorPos.x + colorButtonSize, cursorPos.y + colorButtonSize));
 
 	bool hovered = false;
 	bool held = false;
-	const char popupId[2] = {(char)paletteColorIdx, '\0'};
 	const bool isMouseHovering = bb.Contains(ImGui::GetMousePos());
-	const bool isActive = (id == ImGui::GetActiveID());
-	const bool isPopupOpen = ImGui::IsPopupOpen(popupId);
-
-	if (isMouseHovering || isActive || isPopupOpen) {
-		if (ImGui::ItemAdd(bb, id)) {
+	const ImGuiID activeId = ImGui::GetActiveID();
+	const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+	if (isMouseHovering || activeId != 0 || popupOpen) {
+		const ImGuiID id = ImGui::GetID((int)paletteColorIdx);
+		const char popupId[2] = {(char)paletteColorIdx, '\0'};
+		const bool isPopupOpen = popupOpen && ImGui::IsPopupOpen(popupId);
+		if ((isMouseHovering || id == activeId || isPopupOpen) && ImGui::ItemAdd(bb, id)) {
 			if (usableColor && ImGui::ButtonBehavior(bb, id, &hovered, &held) && editable) {
 				if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl)) {
 					if (!_selectedIndices.remove(paletteColorIdx)) {
