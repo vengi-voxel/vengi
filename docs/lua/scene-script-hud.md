@@ -65,3 +65,4 @@ Add a world-space line segment to the HUD for this scene update.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if the segment fits in the HUD's 256-line budget for this update. |
+
