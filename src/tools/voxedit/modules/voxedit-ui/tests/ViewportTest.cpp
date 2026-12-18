@@ -55,6 +55,13 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(!view->showIKChain(graph.node(tip), 0));
 		ImVec2 p;
 		IM_CHECK(view->projectIK(view->camera().target(), p));
+		_sceneMgr->nodeActivate(graph.uuid(tip));
+		ctx->Yield(2);
+		ctx->MouseMoveToPos(p);
+		ctx->MouseClick(ImGuiMouseButton_Left);
+		ctx->Yield(2);
+		IM_CHECK_EQ(graph.activeNode(), target);
+		IM_CHECK_EQ(view->gizmoOperation(graph.node(target)), (uint32_t)ImGuizmo::TRANSLATE);
 		c.visible = false;
 		IM_CHECK(_sceneMgr->nodeSetIKConstraint(graph.uuid(tip), c));
 		IM_CHECK(!view->showIKChain(graph.node(tip), 2));

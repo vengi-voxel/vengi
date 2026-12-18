@@ -1057,6 +1057,9 @@ bool Viewport::wantGizmo() const {
 }
 
 uint32_t Viewport::gizmoOperation(const scenegraph::SceneGraphNode &node) const {
+	if (node.isPointNode() && _sceneMgr->sceneGraph().isEffector(node.uuid())) {
+		return ImGuizmo::TRANSLATE;
+	}
 	if (node.isLightNode() || (isSceneMode() && !_pivotMode->boolVal())) {
 		// create reference mode - only allow translation
 		if (node.isModelNode() && _sceneMgr->isCreateReferencePressed()) {
@@ -1324,7 +1327,7 @@ bool Viewport::renderGizmo(video::Camera &camera, float headerSize, const ImVec2
 		_sceneMgr->modifier().setBrushGizmoActive(false);
 	}
 
-	const bool gizmoActive = ImGuizmo::IsOver() || ImGuizmo::IsUsing() || ImGuizmo::IsUsingAny() ||
+	const bool gizmoActive = _viewportUIElementHovered || ImGuizmo::IsOver() || ImGuizmo::IsUsing() || ImGuizmo::IsUsingAny() ||
 							 ImGuizmo::IsViewManipulateHovered();
 	_sceneMgr->setViewportGizmoActive(gizmoActive);
 

@@ -6,6 +6,7 @@
 #include "imgui_internal.h"
 #include "scenegraph/IKSolver.h"
 #include "scenegraph/SceneGraph.h"
+#include "ui/dearimgui/ImGuizmo.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/SceneManager.h"
 
@@ -93,6 +94,13 @@ void Viewport::renderIK() {
 		ImVec2 p;
 		if (!target || !projectIK(position(*target), p)) {
 			continue;
+		}
+		if (ImGui::IsItemHovered() && !ImGuizmo::IsUsingAny() && !_sceneMgr->isAddNodeModeActive() &&
+			ImLengthSqr(ImVec2(ImGui::GetIO().MousePos.x - p.x, ImGui::GetIO().MousePos.y - p.y)) <= 14.0f * 14.0f) {
+			_viewportUIElementHovered = true;
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+				_sceneMgr->nodeActivate(target->uuid());
+			}
 		}
 		const float error = math::distance(position(*target), tipPos);
 		const bool reached = error < scenegraph::IKSolver::DistanceThreshold;
