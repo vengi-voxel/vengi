@@ -14,7 +14,7 @@ namespace scenegraph {
 class SceneGraph;
 class SceneGraphNode;
 
-enum class IKSolveStatus { InvalidChain, InvalidTarget, Reached, Unreachable, Stalled, IterationLimit };
+enum class IKSolveStatus { InvalidChain, InvalidTarget, Muted, Blended, Reached, Unreachable, Stalled, IterationLimit };
 
 struct IKSolveResult {
 	IKSolveStatus status = IKSolveStatus::InvalidChain;
@@ -58,6 +58,7 @@ public:
 	static IKSolveResult solve(const SceneGraph &sceneGraph, const SceneGraphNode &node, FrameIndex frameIdx,
 							   math::Mat4f *pose = nullptr);
 
+	static float influence(const SceneGraphNode &node, FrameIndex frame);
 	static math::Vec3f coneDirection(const math::Vec2f &center);
 	static math::Quatf swingFromDirection(const math::Vec3f &dir);
 

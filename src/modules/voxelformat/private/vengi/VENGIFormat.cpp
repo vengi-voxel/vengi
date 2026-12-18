@@ -42,7 +42,7 @@
 
 namespace voxelformat {
 
-static constexpr uint32_t VengiVersion = 13;
+static constexpr uint32_t VengiVersion = 14;
 
 static scenegraph::SceneGraphNodeType toNodeType(const core::String &type) {
 	for (int i = 0; i < (int)scenegraph::SceneGraphNodeType::Max; ++i) {
@@ -313,6 +313,7 @@ bool VENGIFormat::loadIKConstraint(scenegraph::SceneGraph &sceneGraph, scenegrap
 bool VENGIFormat::saveNodeKeyFrame(const scenegraph::SceneGraphKeyFrame &keyframe, io::WriteStream &stream) {
 	wrapBool(stream.writeUInt32(FourCC('K', 'E', 'Y', 'F')))
 	wrapBool(stream.writeUInt32(keyframe.frameIdx))
+	wrapBool(stream.writeFloat(keyframe.ikInfluence))
 	wrapBool(stream.writeBool(keyframe.longRotation))
 	wrapBool(stream.writePascalStringUInt16LE(scenegraph::InterpolationTypeStr[(int)keyframe.interpolation]))
 	const scenegraph::SceneGraphTransform &transform = keyframe.transform();
@@ -737,6 +738,12 @@ bool VENGIFormat::loadNodeKeyFrame(scenegraph::SceneGraph &sceneGraph, scenegrap
 		keyFrameIdx = node.keyFrameForFrame(frameIdx);
 	}
 	scenegraph::SceneGraphKeyFrame &keyframe = node.keyFrame(keyFrameIdx);
+	if (version >= 14) {
+		wrap(stream.readFloat(keyframe.ikInfluence))
+		if (!(keyframe.ikInfluence >= 0 && keyframe.ikInfluence <= 1)) {
+			return false;
+		}
+	}
 	keyframe.longRotation = stream.readBool();
 	core::String interpolationType;
 	wrapBool(stream.readPascalStringUInt16LE(interpolationType))

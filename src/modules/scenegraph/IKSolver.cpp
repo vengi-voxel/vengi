@@ -11,6 +11,7 @@
 #include "math/Vec3f.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphUtil.h"
 
 namespace scenegraph {
 
@@ -124,6 +125,22 @@ static void applyDelta(const SceneGraph &graph, const SceneGraphNode &node, math
 	}
 }
 
+float IKSolver::influence(const SceneGraphNode &node, FrameIndex frame) {
+	const SceneGraphKeyFrames &keys = node.keyFrames();
+	if (keys.empty()) {
+		return 1.0f;
+	}
+	const size_t i = node.keyFrameForFrame(frame);
+	const SceneGraphKeyFrame &a = keys[i];
+	if (i + 1 == keys.size() || frame <= a.frameIdx) {
+		return a.ikInfluence;
+	}
+	const SceneGraphKeyFrame &b = keys[i + 1];
+	const double time = interpolate(a.interpolation, frame, a.frameIdx, b.frameIdx);
+	const float t = (float)((time - a.frameIdx) / (b.frameIdx - a.frameIdx));
+	return math::mix(a.ikInfluence, b.ikInfluence, math::clamp(t, 0.0f, 1.0f));
+}
+
 IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode &node, FrameIndex frameIdx,
 							  math::Mat4f *pose) {
 	const IKConstraint *constraint = node.ikConstraint();
@@ -173,6 +190,27 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 	const bool unreachable = math::distance(position(chain.back()), targetPos) > reach + DistanceThreshold;
 	IKSolveResult result;
 	result.initialDistance = result.finalDistance = math::distance(position(node.id()), targetPos);
+	const float weight = influence(node, frameIdx);
+	if (weight <= 0) {
+		result.status = IKSolveStatus::Muted;
+		return result;
+	}
+	core::DynamicArray<math::Quatf> original;
+	const auto localRotation = [&](int id) {
+		const int parent = sceneGraph.parentId(sceneGraph.node(id));
+		math::Quatf q;
+		math::Vec3f scale, pos, skew;
+		math::Vec4f perspective;
+		if (!math::decompose(math::inverse(pose[parent]) * pose[id], scale, q, pos, skew, perspective)) {
+			return math::Quatf::identity();
+		}
+		return q;
+	};
+	if (weight < 1) {
+		for (size_t i = 1; i < chain.size(); ++i) {
+			original.push_back(localRotation(chain[i]));
+		}
+	}
 	const auto aim = [&](int jointId, int endId, const math::Vec3f &destination) {
 		const SceneGraphNode &jointNode = sceneGraph.node(jointId);
 		const math::Vec3f jointPos = position(jointId);
@@ -252,6 +290,22 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 			++result.iterations;
 			break;
 		}
+	}
+	// Blend local rotations once after convergence, preserving segment lengths.
+	if (weight < 1 && result.changed) {
+		for (size_t i = 1; i < chain.size(); ++i) {
+			const SceneGraphNode &joint = sceneGraph.node(chain[i]);
+			const math::Mat4f &parent = pose[sceneGraph.parentId(joint)];
+			const math::Mat4f inv = math::inverse(parent);
+			const math::Vec3f pivot((inv * pose[chain[i]])[3]);
+			const math::Quatf solved = localRotation(chain[i]);
+			const math::Quatf delta = math::slerp(original[i - 1], solved, weight) * math::conjugate(solved);
+			applyDelta(sceneGraph, joint, pose,
+					   parent * math::translate(pivot) * math::mat4_cast(delta) * math::translate(-pivot) * inv);
+		}
+		result.finalDistance = math::distance(position(node.id()), targetPos);
+		result.status = IKSolveStatus::Blended;
+		return result;
 	}
 	if (result.finalDistance < DistanceThreshold) {
 		result.status = IKSolveStatus::Reached;

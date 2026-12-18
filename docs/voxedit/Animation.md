@@ -40,6 +40,11 @@ Choose **Twist axis** and enable **Hinge** to allow only rotation around that lo
 For a two-segment arm or leg, assign an independent point as the **Pole target** on the tip.
 The purple guide controls the elbow or knee direction. Adjust **Pole angle** to rotate that plane.
 
+**IK influence** keys the blend on the tip at the current frame. Zero uses forward kinematics (FK),
+one uses the solved pose, and intermediate values blend the joint rotations.
+**Bake IK** samples the selected inclusive range into local joint keys and sets the tip influence to
+zero there. Undo restores the previous animation. Bake before exporting to a format without IK.
+
 ## Scripting
 
 You can also create animations from [scripts](../LUAScript.md). There is an example available with `animate.lua` where you can create a few character animations based on node names.

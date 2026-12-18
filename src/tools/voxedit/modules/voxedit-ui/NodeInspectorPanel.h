@@ -33,6 +33,7 @@ private:
 	core::Buffer<math::Vec3i> _validRegionSizes;
 	math::Vec3i _newRegionSize{32, 32, 32};
 	SceneManagerPtr _sceneMgr;
+	int _bakeRange[2] = {0, 0};
 	core::String _propertyKey;
 	core::String _propertyValue;
 

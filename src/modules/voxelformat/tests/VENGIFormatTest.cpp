@@ -57,7 +57,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 		io::ZipReadStream payload(stream, stream.size());
 		uint32_t version = 0;
 		ASSERT_NE(-1, payload.readUInt32(version));
-		EXPECT_EQ(12u, version);
+		EXPECT_EQ(14u, version);
 	}
 	stream.seek(0);
 	scenegraph::SceneGraph loaded;
@@ -343,6 +343,7 @@ TEST_F(VENGIFormatTest, testSaveLoadIKConstraint) {
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 		node.setUnownedVolume(&original);
 		node.setPalette(pal);
+		node.keyFrame(0).ikInfluence = 0.3f;
 		node.setName("ik-node");
 
 		scenegraph::IKConstraint ik;
@@ -383,6 +384,7 @@ TEST_F(VENGIFormatTest, testSaveLoadIKConstraint) {
 	}
 	ASSERT_NE(nullptr, loadedIKNode);
 	ASSERT_NE(nullptr, loadedEffectorNode);
+	EXPECT_FLOAT_EQ(0.3f, loadedIKNode->keyFrame(0)->ikInfluence);
 	ASSERT_TRUE(loadedIKNode->hasIKConstraint());
 	const scenegraph::IKConstraint *loadedIK = loadedIKNode->ikConstraint();
 	ASSERT_NE(nullptr, loadedIK);
@@ -565,7 +567,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 			io::ZipReadStream payload(*stream, stream->size());
 			uint32_t version = 0;
 			ASSERT_NE(-1, payload.readUInt32(version));
-			EXPECT_EQ(12u, version);
+			EXPECT_EQ(14u, version);
 		}
 
 		scenegraph::SceneGraph loaded;

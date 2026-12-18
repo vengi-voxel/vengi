@@ -77,6 +77,7 @@ protected:
 		scenegraph::SceneGraphKeyFrames keyFrames;
 		scenegraph::SceneGraphKeyFrame kf1;
 		kf1.frameIdx = 0;
+		kf1.ikInfluence = 0.5f;
 		kf1.longRotation = false;
 		kf1.interpolation = scenegraph::InterpolationType::Linear;
 		kf1.transform().setLocalTranslation(math::Vec3f(10.0f, 20.0f, 30.0f));
@@ -336,6 +337,7 @@ protected:
 				const auto &stateFrame = stateFrames[i];
 				const auto &deserializedFrame = deserializedFrames[i];
 				EXPECT_EQ(stateFrame.frameIdx, deserializedFrame.frameIdx) << messageName << ": Frame index mismatch";
+				EXPECT_EQ(stateFrame.ikInfluence, deserializedFrame.ikInfluence);
 				EXPECT_EQ(stateFrame.longRotation, deserializedFrame.longRotation)
 					<< messageName << ": Long rotation mismatch";
 				EXPECT_EQ(stateFrame.triggerEvent, deserializedFrame.triggerEvent) << messageName << ": Event mismatch";

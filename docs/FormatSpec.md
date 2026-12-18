@@ -12,7 +12,7 @@ A VENGI file consists of the following main sections:
 
 1. **Magic Number**: A 4-byte identifier `VENG`.
 2. **Zip data**: zlib header (0x78, 0xDA)
-    * **Version**: A 4-byte version number. The current supported version is `13`.
+    * **Version**: A 4-byte version number. The current supported version is `14`.
     * **Scene Graph Data**: Contains information about the scene graph nodes.
 
 ## Node Structure
@@ -164,6 +164,7 @@ Animations are stored in the `ANIM` chunk:
 * **Keyframes**: Each keyframe starts with the `KEYF` chunk:
     * **FourCC**: `KEYF`
     * **Frame Index**: 4-byte unsigned integer
+    * **IK Influence**: 4-byte float from 0 to 1 (since version 14, defaults to 1)
     * **Long Rotation**: 1-byte boolean
     * **Interpolation Type**: String (16-bit length prefix, followed by UTF-8 encoded string)
     * **Local Matrix**: Sixteen 4-byte floats (4x4 matrix in column-major order)

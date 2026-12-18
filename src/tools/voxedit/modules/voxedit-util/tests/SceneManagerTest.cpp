@@ -413,6 +413,26 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 }
 
+TEST_F(SceneManagerTest, bakeIK) {
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const core::UUID anchor = graph.activeNodeUUID();
+	scenegraph::SceneGraphNode end(scenegraph::SceneGraphNodeType::Point);
+	end.transform(0).setLocalTranslation({5, 0, 0});
+	const int id = _sceneMgr->moveNodeToSceneGraph(end, graph.activeNode());
+	const core::UUID tip = graph.uuid(id);
+	ASSERT_TRUE(_sceneMgr->createIKChain(tip, anchor));
+	const core::UUID target = graph.activeNodeUUID();
+	ASSERT_TRUE(_sceneMgr->nodeUpdateTransform(target, math::Vec3f(0), math::Vec3f(1), math::Vec3f(0,5,0), 0, true));
+	ASSERT_TRUE(_sceneMgr->setIKInfluence(tip, 2, 0.5f));
+	ASSERT_TRUE(_sceneMgr->bakeIK(tip, 0, 2));
+	EXPECT_EQ(3u, graph.findNodeByUUID(anchor)->keyFrames()->size());
+	EXPECT_FLOAT_EQ(0, graph.node(id).keyFrame(0).ikInfluence);
+	EXPECT_LT(math::distance(graph.transformForFrame(graph.node(id), 0).worldTranslation(), math::Vec3f(0,5,0)), 0.01f);
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_EQ(1u, graph.findNodeByUUID(anchor)->keyFrames()->size());
+	EXPECT_FLOAT_EQ(1, graph.node(id).keyFrame(0).ikInfluence);
+}
+
 TEST_F(SceneManagerTest, createIKChain) {
 	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 	const core::UUID anchor = graph.activeNodeUUID();

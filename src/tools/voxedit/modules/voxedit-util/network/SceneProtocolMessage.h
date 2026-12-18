@@ -252,6 +252,9 @@ protected:
 					Log::error("Failed to serialize frame index");
 					return false;
 				}
+				if (!writeFloat(keyFrame.ikInfluence)) {
+					return false;
+				}
 				if (!writeBool(keyFrame.longRotation)) {
 					Log::error("Failed to serialize long rotation");
 					return false;
@@ -296,6 +299,9 @@ protected:
 				scenegraph::SceneGraphKeyFrame keyFrame;
 				if (in.readInt32(keyFrame.frameIdx) == -1) {
 					Log::error("Failed to read frame index");
+					return false;
+				}
+				if (in.readFloat(keyFrame.ikInfluence) == -1 || !(keyFrame.ikInfluence >= 0 && keyFrame.ikInfluence <= 1)) {
 					return false;
 				}
 				keyFrame.longRotation = in.readBool();

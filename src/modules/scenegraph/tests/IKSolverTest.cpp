@@ -3,16 +3,16 @@
  */
 
 #include "scenegraph/IKSolver.h"
+#include "app/tests/AbstractTest.h"
+#include "math/Quatf.h"
+#include "math/Scalar.h"
+#include "math/Vec3f.h"
 #include "scenegraph/IKConstraint.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "app/tests/AbstractTest.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxel/Voxel.h"
-#include "math/Quatf.h"
-#include "math/Vec3f.h"
-#include "math/Scalar.h"
 
 namespace scenegraph {
 
@@ -158,8 +158,9 @@ struct TestChain {
 TEST_F(IKSolverTest, oppositeTarget) {
 	TestChain chain;
 	SceneGraph &graph = chain.graph;
-	EXPECT_LT(math::distance(graph.transformForFrame(graph.node(chain.tip), 0).worldTranslation(),
-							 math::Vec3f(-5, 0, 0)), 0.001f);
+	EXPECT_LT(
+		math::distance(graph.transformForFrame(graph.node(chain.tip), 0).worldTranslation(), math::Vec3f(-5, 0, 0)),
+		0.001f);
 	SceneGraphNode direct(SceneGraphNodeType::Point);
 	direct.transform(0).setLocalTranslation({0, 5, 0});
 	direct.setIkConstraint(*graph.node(chain.tip).ikConstraint());
@@ -182,6 +183,7 @@ TEST_F(IKSolverTest, diagnostics) {
 	EXPECT_FLOAT_EQ(5, stalled.finalDistance);
 	EXPECT_FALSE(stalled.changed);
 }
+
 TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 	TestChain c;
 	SceneGraphNode &target = c.graph.node(c.target);
@@ -189,7 +191,8 @@ TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 	c.graph.updateTransforms();
 	const SceneGraphNode &tip = c.graph.node(c.tip);
 	for (int frame : {10, 5, 0, 10}) {
-		const math::Vec3f expected = math::normalize(c.graph.transformForFrame(target, frame).worldTranslation()) * 5.0f;
+		const math::Vec3f expected =
+			math::normalize(c.graph.transformForFrame(target, frame).worldTranslation()) * 5.0f;
 		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
 		c.graph.buildFrameTransforms(frame);
 		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
@@ -197,6 +200,7 @@ TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 	EXPECT_EQ(c.graph.node(c.joint).transform(0).localOrientation(), math::Quatf::identity());
 	EXPECT_EQ(tip.keyFrames().size(), 1u);
 }
+
 TEST_F(IKSolverTest, continuousSwing) {
 	IKConstraint c;
 	c.swingLimits.push_back({{0, -0.5f}, 0.2f});
@@ -209,26 +213,37 @@ TEST_F(IKSolverTest, continuousSwing) {
 	c.swingLimits[1].radius = 0.6f;
 	EXPECT_GT((IKSolver::clampOrientation(math::angleAxis(1, x), c) * y).z, edge.z);
 }
+
 TEST_F(IKSolverTest, hingeAndPole) {
 	IKConstraint constraint;
 	constraint.axis = 2;
 	constraint.hinge = true;
-	constraint.rest = math::angleAxis(0.6f, math::Vec3f(1,0,0));
-	const math::Quatf q = constraint.rest * math::angleAxis(0.5f, math::Vec3f(0,0,1));
+	constraint.rest = math::angleAxis(0.6f, math::Vec3f(1, 0, 0));
+	const math::Quatf q = constraint.rest * math::angleAxis(0.5f, math::Vec3f(0, 0, 1));
 	EXPECT_NEAR(1, math::abs(math::dot(q, IKSolver::clampOrientation(q, constraint))), 0.0001f);
 	TestChain c;
 	SceneGraph &g = c.graph;
 	const int end = g.emplace(SceneGraphNode(SceneGraphNodeType::Point), c.tip);
 	const int pole = g.emplace(SceneGraphNode(SceneGraphNodeType::Point));
-	g.node(end).transform(0).setLocalTranslation({5,0,0});
-	g.node(pole).transform(0).setLocalTranslation({0,5,0});
+	g.node(end).transform(0).setLocalTranslation({5, 0, 0});
+	g.node(pole).transform(0).setLocalTranslation({0, 5, 0});
 	IKConstraint tip = *g.node(c.tip).ikConstraint();
 	g.node(c.tip).removeIkConstraint();
 	tip.poleUUID = g.uuid(pole);
 	g.node(end).setIkConstraint(tip);
 	g.updateTransforms();
 	EXPECT_GT(g.transformForFrame(g.node(c.tip), 0).worldTranslation().y, 4);
-	EXPECT_LT(math::distance(g.transformForFrame(g.node(end), 0).worldTranslation(), math::Vec3f(-5,0,0)), 0.01f);
+	EXPECT_LT(math::distance(g.transformForFrame(g.node(end), 0).worldTranslation(), math::Vec3f(-5, 0, 0)), 0.01f);
+}
+
+TEST_F(IKSolverTest, interpolatedInfluence) {
+	TestChain c;
+	SceneGraphNode &tip = c.graph.node(c.tip);
+	tip.keyFrame(0).ikInfluence = 0;
+	tip.transform(tip.addKeyFrame(10)).setLocalTranslation({5, 0, 0});
+	c.graph.updateTransforms();
+	EXPECT_NEAR(c.graph.transformForFrame(tip, 0).worldTranslation().x, 5, 0.01f);
+	EXPECT_NEAR(c.graph.transformForFrame(tip, 5).worldTranslation().x, 0, 0.01f);
+	EXPECT_NEAR(c.graph.transformForFrame(tip, 10).worldTranslation().x, -5, 0.01f);
 }
 } // namespace scenegraph
-

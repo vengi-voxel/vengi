@@ -862,9 +862,31 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 	ImGui::TooltipTextUnformatted(_("The target node the IK chain tries to reach"));
 
 	if (effectorNode) {
+		const int frame = _sceneMgr->currentFrame();
+		float weight = scenegraph::IKSolver::influence(node, frame);
+		if (ImGui::SliderFloat(_("IK influence"), &weight, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+			_sceneMgr->setIKInfluence(node.uuid(), frame, weight);
+		}
+		ImGui::TooltipTextUnformatted(_("Keys the influence at this frame. Zero uses the authored pose."));
+		if (ImGui::Button(_("Bake IK"))) {
+			_bakeRange[0] = 0;
+			_bakeRange[1] = sceneGraph.maxFrames();
+			ImGui::OpenPopup("##bakeIK");
+		}
+		if (ImGui::BeginPopup("##bakeIK")) {
+			ImGui::InputInt2(_("Frame range"), _bakeRange);
+			ImGui::BeginDisabled(_bakeRange[0] < 0 || _bakeRange[1] < _bakeRange[0] || _bakeRange[1] > sceneGraph.maxFrames());
+			if (ImGui::Button(_("Bake selected frames")) && _sceneMgr->bakeIK(node.uuid(), _bakeRange[0], _bakeRange[1])) {
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndPopup();
+		}
 		const scenegraph::IKSolveResult result = scenegraph::IKSolver::solve(sceneGraph, node, _sceneMgr->currentFrame());
 		const char *status = _("Invalid chain");
 		switch (result.status) {
+		case scenegraph::IKSolveStatus::Muted: status = _("FK"); break;
+		case scenegraph::IKSolveStatus::Blended: status = _("Blended"); break;
 		case scenegraph::IKSolveStatus::InvalidTarget: status = _("Target inside chain"); break;
 		case scenegraph::IKSolveStatus::Reached: status = _("Reached"); break;
 		case scenegraph::IKSolveStatus::Unreachable: status = _("Out of reach"); break;

@@ -57,6 +57,7 @@ public:
 	// ones of different polarity takes the longer path
 	// Controls the segment to the next keyframe. The quaternion dot must be <= 0 for the long path.
 	bool longRotation = false;
+	float ikInfluence = 1.0f;
 	KeyFrameVisibility visibility = KeyFrameVisibility::Inherit;
 	bool triggerEvent = false;
 

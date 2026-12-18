@@ -112,6 +112,7 @@
 #include "math/Vec4f.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
+#include "scenegraph/IKSolver.h"
 #include "math/Mat4Ops.h"
 
 namespace voxedit {
@@ -7630,6 +7631,7 @@ bool SceneManager::nodeResetTransform(int nodeId, scenegraph::KeyFrameIndex keyF
 
 bool SceneManager::nodeAddKeyframe(scenegraph::SceneGraphNode &node, scenegraph::FrameIndex frameIdx) {
 	beforeSceneMutation();
+	const float ikInfluence = node.hasIKConstraint() ? scenegraph::IKSolver::influence(node, frameIdx) : 1.0f;
 	const scenegraph::KeyFrameIndex newKeyFrameIdx = node.addKeyFrame(frameIdx);
 	if (newKeyFrameIdx == InvalidKeyFrame) {
 		Log::warn("Failed to add keyframe for frame %i", (int)frameIdx);
@@ -7654,6 +7656,7 @@ bool SceneManager::nodeAddKeyframe(scenegraph::SceneGraphNode &node, scenegraph:
 			Log::debug("Assign transform from key frame %d to frame %d", (int)copyFromKeyFrameIdx, (int)frameIdx);
 		}
 		scenegraph::SceneGraphKeyFrame &copyToKeyFrame = node.keyFrame(newKeyFrameIdx);
+		copyToKeyFrame.ikInfluence = ikInfluence;
 		copyToKeyFrame.setTransform(copyFromTransform);
 		_sceneGraph.updateTransforms();
 		core_assert_msg(copyToKeyFrame.frameIdx == frameIdx, "Expected frame idx %d, got %d", (int)frameIdx, (int)copyToKeyFrame.frameIdx);
@@ -8201,6 +8204,104 @@ void SceneManager::setSceneScriptEnabled(bool enabled) {
 
 const core::String &SceneManager::sceneScriptError() const {
 	return _runtime->error();
+}
+
+bool SceneManager::setIKInfluence(const core::UUID &tip, int frame, float weight) {
+	beforeSceneMutation();
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(tip);
+	if (!node || !node->hasIKConstraint() || isLocked() || frame < 0 || !(weight >= 0 && weight <= 1)) {
+		return false;
+	}
+	scenegraph::KeyFrameIndex index;
+	if (!node->hasKeyFrameForFrame(frame, &index)) {
+		const scenegraph::SceneGraphTransform sampled = scenegraph::sampleLocalTransform(*node->keyFrames(), frame);
+		index = node->addKeyFrame(frame);
+		if (index == InvalidKeyFrame) {
+			return false;
+		}
+		node->keyFrame(index).setTransform(sampled);
+	}
+	node->keyFrame(index).ikInfluence = weight;
+	nodeKeyFramesChanged(*node);
+	return true;
+}
+
+bool SceneManager::bakeIK(const core::UUID &tip, int first, int last) {
+	beforeSceneMutation();
+	scenegraph::SceneGraphNode *end = sceneGraphNodeByUUID(tip);
+	if (!end || !end->hasIKConstraint() || !end->ikConstraint()->hasEffector() || first < 0 || first > last ||
+		last >= INT_MAX - 1 || isLocked()) {
+		return false;
+	}
+	_sceneGraph.updateTransforms();
+	const scenegraph::IKSolveStatus status = scenegraph::IKSolver::solve(_sceneGraph, *end, first).status;
+	if (status == scenegraph::IKSolveStatus::InvalidChain || status == scenegraph::IKSolveStatus::InvalidTarget) {
+		return false;
+	}
+	core::DynamicArray<scenegraph::SceneGraphNode *> chain;
+	for (scenegraph::SceneGraphNode *n = end; n && !n->isRootNode(); n = _sceneGraph.parentNode(*n)) {
+		chain.push_back(n);
+		if (n != end && n->isIKAnchor()) {
+			break;
+		}
+	}
+	// Include the neighboring FK samples to isolate a partial bake.
+	const int start = core_max(0, first - 1);
+	const int stop = last < _sceneGraph.maxFrames() ? last + 1 : last;
+	struct Sample {
+		math::Mat4f local;
+		float influence;
+	};
+	core::DynamicArray<Sample> samples;
+	for (int frame = start; frame <= stop; ++frame) {
+		const bool bake = frame >= first && frame <= last;
+		if (bake) {
+			_sceneGraph.buildFrameTransforms(frame);
+		}
+		for (const scenegraph::SceneGraphNode *joint : chain) {
+			Sample sample;
+			sample.influence = joint == end && bake ? 0.0f : scenegraph::IKSolver::influence(*joint, frame);
+			if (bake) {
+				const scenegraph::SceneGraphNode *parent = _sceneGraph.parentNode(*joint);
+				const math::Mat4f world = _sceneGraph.transformForFrame(*parent, frame).worldMatrix();
+				if (math::abs(math::determinant(world)) < 1e-8f) {
+					return false;
+				}
+				sample.local = math::inverse(world) * _sceneGraph.transformForFrame(*joint, frame).worldMatrix();
+			} else {
+				sample.local = scenegraph::sampleLocalTransform(joint->keyFrames(), frame).calculateLocalMatrix();
+			}
+			samples.push_back(sample);
+		}
+	}
+	memento::ScopedMementoGroup group(*_mementoHandler, "bake IK");
+	for (size_t i = 0; i < chain.size(); ++i) {
+		scenegraph::SceneGraphNode &joint = *chain[i];
+		const scenegraph::SceneGraphKeyFrames &old = *joint.keyFrames();
+		scenegraph::SceneGraphKeyFrames keys;
+		size_t next = 0;
+		while (next < old.size() && old[next].frameIdx < start) {
+			keys.push_back(old[next++]);
+		}
+		for (int frame = start; frame <= stop; ++frame) {
+			scenegraph::SceneGraphKeyFrame key;
+			if (next < old.size() && old[next].frameIdx == frame) {
+				key = old[next++];
+			}
+			const Sample &sample = samples[(frame - start) * chain.size() + i];
+			key.frameIdx = frame;
+			key.transform().setLocalMatrix(sample.local);
+			key.ikInfluence = sample.influence;
+			keys.push_back(key);
+		}
+		while (next < old.size()) {
+			keys.push_back(old[next++]);
+		}
+		joint.setKeyFrames(keys);
+		nodeKeyFramesChanged(joint);
+	}
+	_sceneGraph.updateTransforms();
+	return true;
 }
 
 bool SceneManager::createIKChain(core::UUID tip, core::UUID anchor) {
