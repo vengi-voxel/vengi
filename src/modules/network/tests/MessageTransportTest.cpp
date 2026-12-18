@@ -18,6 +18,17 @@ protected:
 		}
 	}
 
+	bool waitForDisconnect(MessageTransport &client) {
+		for (int elapsed = 0; elapsed < 10000; elapsed += 5) {
+			client.update();
+			if (!client.active()) {
+				return true;
+			}
+			wait(5);
+		}
+		return false;
+	}
+
 	template<class Predicate>
 	bool pump(MessageTransport &host, MessageTransport &first, MessageTransport &second, Predicate done) {
 		for (int i = 0; i < 2000; ++i) {
@@ -210,8 +221,8 @@ TEST_F(MessageTransportTest, testInvalidFramesDisconnectOnlyTheSender) {
 	EXPECT_TRUE(host.send(client.localPeer(), "still here"));
 }
 
-TEST_F(MessageTransportTest, testConnectDeadlineAndRefusal) {
-	MessageTransport host, client(100), spare;
+TEST_F(MessageTransportTest, testHandshakeDeadline) {
+	MessageTransport host, client(100);
 	ASSERT_TRUE(host.host(0));
 	const uint16_t port = host.port();
 	ASSERT_TRUE(client.connect("localhost", port));
@@ -219,12 +230,19 @@ TEST_F(MessageTransportTest, testConnectDeadlineAndRefusal) {
 	EXPECT_STREQ("offline", client.connectionState());
 	ASSERT_TRUE(client.connect("127.0.0.1", port));
 	// Leave the listener idle so the TCP connection never receives a welcome.
-	ASSERT_TRUE(pump(client, spare, spare, [&] { return !client.active(); }));
+	ASSERT_TRUE(waitForDisconnect(client));
 	ASSERT_EQ(1u, client.events().size());
 	EXPECT_STREQ("handshake_timeout", client.events()[0].reason);
+}
+
+TEST_F(MessageTransportTest, testConnectRefusal) {
+	// Winsock can take several seconds to report a refused loopback connection.
+	MessageTransport host, client;
+	ASSERT_TRUE(host.host(0));
+	const uint16_t port = host.port();
 	host.close();
 	if (client.connect("127.0.0.1", port)) {
-		ASSERT_TRUE(pump(client, spare, spare, [&] { return !client.active(); }));
+		ASSERT_TRUE(waitForDisconnect(client));
 		ASSERT_EQ(1u, client.events().size());
 		EXPECT_STREQ("connect_failed", client.events()[0].reason);
 	} else {
