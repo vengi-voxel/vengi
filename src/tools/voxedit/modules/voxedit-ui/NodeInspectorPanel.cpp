@@ -776,6 +776,28 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 
 	bool changed = false;
 
+	const scenegraph::SceneGraphNode *first = sceneGraph.parentNode(node);
+	if (!constraint.hasEffector() && first && !first->isRootNode() && ImGui::BeginMenu(_("Create IK chain"))) {
+		ImGui::TextDisabled("%s", _("Choose the anchor"));
+		core::UUID anchor;
+		for (const scenegraph::SceneGraphNode *parent = first; parent && !parent->isRootNode();
+			 parent = sceneGraph.parentNode(*parent)) {
+			ImGui::PushID(parent->id());
+			if (ImGui::MenuItem(parent->name().c_str())) {
+				anchor = parent->uuid();
+			}
+			ImGui::PopID();
+			if (parent->isIKAnchor()) {
+				break;
+			}
+		}
+		ImGui::EndMenu();
+		if (anchor.isValid()) {
+			_sceneMgr->createIKChain(node.uuid(), anchor);
+			return;
+		}
+	}
+
 	// Enable/disable IK constraint
 	bool enabled = hasConstraint;
 	if (ImGui::Checkbox(_("Enable IK"), &enabled)) {
@@ -811,7 +833,7 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 			effectorName = effectorNode->name().c_str();
 		}
 	}
-	if (ImGui::BeginCombo(_("Effector"), effectorName)) {
+	if (ImGui::BeginCombo(_("Target"), effectorName)) {
 		// Option to clear the effector
 		if (ImGui::Selectable(_("None"), !constraint.hasEffector())) {
 			constraint.effectorUUID = core::UUID();
@@ -823,6 +845,7 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 			if (candidate.uuid() == node.uuid()) {
 				continue;
 			}
+			ImGui::PushID(candidate.id());
 			const bool isSelected = (constraint.effectorUUID == candidate.uuid());
 			if (ImGui::Selectable(candidate.name().c_str(), isSelected)) {
 				constraint.effectorUUID = candidate.uuid();
@@ -831,10 +854,16 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 			if (isSelected) {
 				ImGui::SetItemDefaultFocus();
 			}
+			ImGui::PopID();
 		}
 		ImGui::EndCombo();
 	}
 	ImGui::TooltipTextUnformatted(_("The target node the IK chain tries to reach"));
+
+	if (effectorNode && ImGui::Button(_("Select target"))) {
+		_sceneMgr->nodeActivate(effectorNode->uuid());
+		return;
+	}
 
 	// Roll limits
 	float rollMinDeg = math::degrees(constraint.rollMin);

@@ -8203,6 +8203,34 @@ const core::String &SceneManager::sceneScriptError() const {
 	return _runtime->error();
 }
 
+bool SceneManager::createIKChain(core::UUID tip, core::UUID anchor) {
+	beforeSceneMutation();
+	const scenegraph::SceneGraphNode *end = sceneGraphNodeByUUID(tip);
+	if (!end || isLocked() || (end->hasIKConstraint() && end->ikConstraint()->hasEffector())) {
+		return false;
+	}
+	const scenegraph::SceneGraphNode *joint = _sceneGraph.parentNode(*end);
+	while (joint && joint->uuid() != anchor && !joint->isIKAnchor()) {
+		joint = _sceneGraph.parentNode(*joint);
+	}
+	if (!joint || joint->uuid() != anchor || joint->isRootNode()) {
+		return false;
+	}
+	scenegraph::IKConstraint rootIK = joint->hasIKConstraint() ? *joint->ikConstraint() : scenegraph::IKConstraint();
+	scenegraph::IKConstraint tipIK = end->hasIKConstraint() ? *end->ikConstraint() : scenegraph::IKConstraint();
+	rootIK.anchor = true;
+	scenegraph::SceneGraphNode target(scenegraph::SceneGraphNodeType::Point);
+	target.setName(end->name() + " Target");
+	target.transform(0).setWorldTranslation(_sceneGraph.transformForFrame(*end, currentFrame()).worldTranslation());
+	memento::ScopedMementoGroup group(*_mementoHandler, "create IK chain");
+	const int id = moveNodeToSceneGraph(target, _sceneGraph.root().id());
+	if (id == InvalidNodeId) {
+		return false;
+	}
+	tipIK.effectorUUID = _sceneGraph.uuid(id);
+	return nodeSetIKConstraint(anchor, rootIK) && nodeSetIKConstraint(tip, tipIK);
+}
+
 bool SceneManager::nodeSetIKConstraint(int nodeId, const scenegraph::IKConstraint &constraint) {
 	beforeSceneMutation();
 	if (isLocked()) {

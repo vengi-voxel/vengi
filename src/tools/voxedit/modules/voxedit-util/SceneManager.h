@@ -994,6 +994,7 @@ public:
 	bool canRunSceneScript() const;
 	void setSceneScriptEnabled(bool enabled);
 	const core::String &sceneScriptError() const;
+	bool createIKChain(core::UUID tip, core::UUID anchor);
 	bool nodeSetIKConstraint(const core::UUID &nodeUUID, const scenegraph::IKConstraint &constraint);
 	bool nodeRemoveIKConstraint(const core::UUID &nodeUUID);
 	bool nodeRename(const core::UUID &nodeUUID, const core::String &name);

@@ -413,6 +413,27 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 }
 
+TEST_F(SceneManagerTest, createIKChain) {
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const core::UUID anchor = graph.activeNodeUUID();
+	scenegraph::SceneGraphNode end(scenegraph::SceneGraphNodeType::Point);
+	end.transform(0).setLocalTranslation({5, 0, 0});
+	const int id = _sceneMgr->moveNodeToSceneGraph(end, graph.activeNode());
+	const core::UUID tip = graph.uuid(id);
+	ASSERT_FALSE(_sceneMgr->createIKChain(tip, graph.root().uuid()));
+	ASSERT_TRUE(_sceneMgr->createIKChain(tip, anchor));
+	const core::UUID target = graph.activeNodeUUID();
+	EXPECT_TRUE(graph.isEffector(target));
+	EXPECT_TRUE(graph.findNodeByUUID(anchor)->isIKAnchor());
+	EXPECT_EQ(graph.root().uuid(), graph.findNodeByUUID(target)->parentUUID());
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	EXPECT_FALSE(graph.findNodeByUUID(anchor)->hasIKConstraint());
+	EXPECT_FALSE(graph.findNodeByUUID(tip)->hasIKConstraint());
+	EXPECT_EQ(nullptr, graph.findNodeByUUID(target));
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	EXPECT_TRUE(graph.isEffector(target));
+}
+
 TEST_F(SceneManagerTest, testGeneratorIKTargetTransform) {
 	ASSERT_TRUE(_sceneMgr->runScriptSync(R"(
 		function main()

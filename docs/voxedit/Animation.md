@@ -23,6 +23,10 @@ for a full turn; add an intermediate keyframe to animate a full turn.
 
 ## IK guides
 
+Select the last node of a limb in scene mode. In **IK Constraints**, open **Create IK chain** and
+choose an ancestor as the anchor. VoxEdit places a point target at the tip, outside the limb hierarchy,
+and selects it. Undo removes the entire setup in one step.
+
 In scene mode, set **IK guides** to **Selected chain**, **All chains** or **Off** in the viewport options.
 Select a tip, target or joint to reveal its chain. A diamond marks the anchor. The target crosshair
 turns green when reached. A red crosshair and dashed line show the remaining distance in voxels.
