@@ -3615,6 +3615,9 @@ bool SceneManager::loadSceneGraph(scenegraph::SceneGraph&& sceneGraph, bool disc
 	if (!replaceSceneGraph(core::move(sceneGraph), disconnect)) {
 		return false;
 	}
+	if (_sceneGraph.size() > 1u && !_sceneGraph.empty(scenegraph::SceneGraphNodeType::Group)) {
+		nodeActivate(_sceneGraph.root().id());
+	}
 	_sceneFile.clear();
 	_needAutoSave = false;
 	return true;

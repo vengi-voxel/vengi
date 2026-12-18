@@ -4233,6 +4233,20 @@ TEST_F(SceneManagerTest, testSceneScriptEmitParticles) {
 	EXPECT_TRUE(particles.empty());
 }
 
+TEST_F(SceneManagerTest, testLoadGroupedModelSceneSelectsRoot) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);
+	const int groupId = scene.emplace(core::move(group));
+	ASSERT_NE(InvalidNodeId, groupId);
+	for (int i = 0; i < 2; ++i) {
+		scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+		model.createVolume(voxel::Region(0, 0));
+		ASSERT_NE(InvalidNodeId, scene.emplace(core::move(model), groupId));
+	}
+	ASSERT_TRUE(_sceneMgr->loadSceneGraph(core::move(scene)));
+	EXPECT_EQ(_sceneMgr->sceneGraph().root().id(), _sceneMgr->activeNode());
+}
+
 TEST_F(SceneManagerTest, testLoadDataOnlySceneGraph) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNodeData node;
