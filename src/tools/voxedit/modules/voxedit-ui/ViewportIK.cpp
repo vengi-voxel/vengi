@@ -43,6 +43,66 @@ bool Viewport::showIKChain(const scenegraph::SceneGraphNode &tip, int mode) cons
 	return false;
 }
 
+void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
+	const scenegraph::IKConstraint &ik = *node.ikConstraint();
+	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const int frame = _sceneMgr->currentFrame();
+	const math::Vec3f origin = graph.transformForFrame(node, frame).worldTranslation();
+	ImVec2 center;
+	if (!projectIK(origin, center)) {
+		return;
+	}
+	math::Quatf basis = math::Quatf::identity();
+	math::Vec3f scale, pos;
+	if (const scenegraph::SceneGraphNode *parent = graph.parentNode(node)) {
+		graph.transformForFrame(*parent, frame).decompose(scale, basis, pos);
+	}
+	const float radius = 130.0f * math::abs((camera().viewProjectionMatrix() * math::Vec4f(origin, 1)).w) /
+						 ((_canvasMax.y - _canvasMin.y) * math::abs(camera().projectionMatrix()[1][1]));
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	const auto line = [&](const math::Vec3f &a, const math::Vec3f &b, ImU32 color) {
+		ImVec2 from, to;
+		if (projectIK(origin + basis * a * radius, from) && projectIK(origin + basis * b * radius, to)) {
+			draw->AddLine(from, to, color, 1.8f);
+		}
+	};
+	const ImU32 cone = IM_COL32(92, 207, 255, 210);
+	const ImU32 roll = IM_COL32(255, 182, 63, 240);
+	const math::Vec3f zero(0);
+	math::Vec3f previous(0);
+	for (const scenegraph::IKConstraint::RadiusConstraint &limit : ik.swingLimits) {
+		const math::Vec3f axis = scenegraph::IKSolver::coneDirection(limit.center);
+		const math::Quatf swing = scenegraph::IKSolver::swingFromDirection(axis);
+		line(previous, axis, cone);
+		previous = axis;
+		const auto rim = [&](float angle) {
+			return swing * math::Vec3f(math::sin(limit.radius) * math::cos(angle), math::cos(limit.radius),
+									   math::sin(limit.radius) * math::sin(angle));
+		};
+		for (int i = 0; i < 48; ++i) {
+			const math::Vec3f a = rim(math::twoPi * i / 48);
+			line(a, rim(math::twoPi * (i + 1) / 48), cone);
+			if (i % 12 == 0) {
+				line(zero, a, cone);
+			}
+		}
+	}
+	math::Quatf world;
+	graph.transformForFrame(node, frame).decompose(scale, world, pos);
+	const math::Quatf local = math::conjugate(basis) * world;
+	const math::Vec3f axis = local * math::Vec3f(0, 1, 0);
+	line(zero, axis, IM_COL32_WHITE);
+	const math::Quatf swing = scenegraph::IKSolver::swingFromDirection(axis);
+	const auto twist = [&](float angle) {
+		return swing * math::Vec3f(0.55f * math::cos(angle), 0, -0.55f * math::sin(angle));
+	};
+	for (int i = 0; i < 48; ++i) {
+		line(twist(math::mix(ik.rollMin, ik.rollMax, i / 48.0f)),
+			 twist(math::mix(ik.rollMin, ik.rollMax, (i + 1) / 48.0f)), roll);
+	}
+	line(zero, local * math::Vec3f(0.55f, 0, 0), roll);
+}
+
 void Viewport::renderIK() {
 	const int mode = core::getVar(cfg::VoxEditShowIK)->intVal();
 	if (!mode || !isSceneMode() || _sceneMgr->isPlaying()) {
@@ -58,6 +118,9 @@ void Viewport::renderIK() {
 	const ImU32 anchor = IM_COL32(255, 195, 55, 255);
 	for (const auto &entry : graph.nodes()) {
 		const scenegraph::SceneGraphNode &tip = entry->second;
+		if (tip.id() == graph.activeNode() && tip.hasIKConstraint() && tip.ikConstraint()->visible) {
+			renderIKLimits(tip);
+		}
 		if (!showIKChain(tip, mode)) {
 			continue;
 		}

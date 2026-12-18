@@ -58,6 +58,9 @@ public:
 	static IKSolveResult solve(const SceneGraph &sceneGraph, const SceneGraphNode &node, FrameIndex frameIdx,
 							   math::Mat4f *pose = nullptr);
 
+	static math::Vec3f coneDirection(const math::Vec2f &center);
+	static math::Quatf swingFromDirection(const math::Vec3f &dir);
+
 	/**
 	 * @brief Clamp a local orientation to the constraint limits defined in the IKConstraint
 	 *

@@ -4,14 +4,13 @@
 
 #include "IKSolver.h"
 #include "core/collection/DynamicArray.h"
+#include "math/Mat4Ops.h"
+#include "math/QuatOps.h"
+#include "math/Scalar.h"
+#include "math/Vec2f.h"
+#include "math/Vec3f.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "math/QuatOps.h"
-#include "math/Mat4Ops.h"
-#include "math/Vec3f.h"
-#include "math/Vec2f.h"
-#include "math/Scalar.h"
-
 
 namespace scenegraph {
 
@@ -19,84 +18,69 @@ namespace scenegraph {
  * @brief Convert a swing limit's polar center (yaw, pitch) to a 3D unit direction vector.
  * Applies rotateX(yaw) then rotateZ(pitch) to the Y-up vector.
  */
-static math::Vec3f coneDirection(const math::Vec2f &center) {
+math::Vec3f IKSolver::coneDirection(const math::Vec2f &center) {
 	const float cx = math::cos(center.x), sx = math::sin(center.x);
 	const float cz = math::cos(center.y), sz = math::sin(center.y);
 	return math::Vec3f(-sz * cx, cz * cx, sx);
 }
 
-/**
- * @brief Rotate unit vector @p v toward @p target by @p angle radians.
- */
-static math::Vec3f rotateToward(const math::Vec3f &v, const math::Vec3f &target, float angle) {
-	const math::Vec3f axis = math::cross(v, target);
-	if (math::length2(axis) < 0.0001f) {
-		return v;
+static math::Vec3f arcAxis(const math::Vec3f &a, const math::Vec3f &b) {
+	const math::Vec3f axis = math::cross(a, b);
+	if (math::length2(axis) < 1e-12f) {
+		return math::normalize(math::cross(a, math::abs(a.x) < 0.9f ? math::Vec3f(1, 0, 0) : math::Vec3f(0, 1, 0)));
 	}
-	return math::normalize(math::angleAxis(angle, math::normalize(axis)) * v);
+	return math::normalize(axis);
 }
 
-/**
- * @brief Build a swing quaternion that rotates Y-axis to the given direction.
- */
-static math::Quatf swingFromDirection(const math::Vec3f &dir) {
-	const math::Vec3f yAxis(0.0f, 1.0f, 0.0f);
-	const math::Vec3f axis = math::cross(yAxis, dir);
-	if (math::length2(axis) < 0.0001f) {
-		return math::Quatf::identity();
-	}
-	const float angle = math::acos(math::clamp(math::dot(yAxis, dir), -1.0f, 1.0f));
-	return math::angleAxis(angle, math::normalize(axis));
+math::Quatf IKSolver::swingFromDirection(const math::Vec3f &dir) {
+	const math::Vec3f y(0, 1, 0);
+	return math::angleAxis(math::acos(math::clamp(dir.y, -1.0f, 1.0f)), arcAxis(y, dir));
 }
 
-/**
- * @brief Check if @p input lies in the tangent path region between two consecutive cones
- * on the unit sphere.
- *
- * Between consecutive cones A and B, there is a smooth allowed region defined by tangent
- * circles. The tangent circle radius = (PI - radiusA - radiusB) / 2, which is half the
- * angular gap between the two cone boundaries along the great arc connecting them.
- *
- * @param[out] result The clamped direction if the point is in the path region
- * @return true if the point is in the path region (result is set)
- */
-static bool checkConePairPath(const math::Vec3f &coneA, float radiusA, const math::Vec3f &coneB, float radiusB,
-							  const math::Vec3f &input, math::Vec3f &result) {
-	const float tRadius = (math::pi - (radiusA + radiusB)) / 2.0f;
-	if (tRadius <= 0.0f) {
-		return false;
+// Sweep a circular cap along each shortest great-circle arc. Its radius varies
+// linearly with arc length. Compare distances to boundaries, including both ends.
+static math::Vec3f clampSwing(const math::Vec3f &input, const IKConstraint &constraint) {
+	float best = math::twoPi;
+	math::Vec3f result = input;
+	const auto consider = [&](const math::Vec3f &center, float radius) {
+		const float gap = math::acos(math::clamp(math::dot(center, input), -1.0f, 1.0f)) - radius;
+		if (gap < best) {
+			best = gap;
+			result = gap <= 0 ? input : math::angleAxis(radius, arcAxis(center, input)) * center;
+		}
+	};
+	math::Vec3f prev(0);
+	float prevRadius = 0;
+	for (size_t i = 0; i < constraint.swingLimits.size() && best > 0; ++i) {
+		const IKConstraint::RadiusConstraint &limit = constraint.swingLimits[i];
+		const math::Vec3f center = IKSolver::coneDirection(limit.center);
+		consider(center, limit.radius);
+		if (i > 0) {
+			const float arc = math::acos(math::clamp(math::dot(prev, center), -1.0f, 1.0f));
+			const float dr = limit.radius - prevRadius;
+			if (arc > math::abs(dr) + 1e-6f) {
+				const math::Vec3f axis = arcAxis(prev, center);
+				const float x = math::dot(input, prev);
+				const float y = math::dot(input, math::cross(axis, prev));
+				const float r2 = math::clamp(x * x + y * y, 0.0f, 1.0f);
+				const float slope = dr / arc;
+				// Interior minimum of acos(r*cos(t-phase)) - slope*t.
+				if (r2 > slope * slope) {
+					const float offset = slope * math::sqrt((1 - r2) / (r2 * (1 - slope * slope)));
+					float t = math::atan(y, x) + math::asin(math::clamp(offset, -1.0f, 1.0f));
+					if (t < 0) {
+						t += math::twoPi;
+					}
+					if (t < arc) {
+						consider(math::angleAxis(t, axis) * prev, prevRadius + slope * t);
+					}
+				}
+			}
+		}
+		prev = center;
+		prevRadius = limit.radius;
 	}
-
-	const math::Vec3f arcNormal = math::cross(coneA, coneB);
-	if (math::length2(arcNormal) < 0.0001f) {
-		return false;
-	}
-	const math::Vec3f normArc = math::normalize(arcNormal);
-
-	// Compute two tangent circle centers (one on each side of the great arc)
-	const math::Vec3f tan1 = math::normalize(math::angleAxis(radiusA + tRadius, normArc) * coneA);
-	const math::Vec3f tan2 = math::normalize(math::angleAxis(-(radiusA + tRadius), normArc) * coneA);
-
-	// Determine which side of the great arc the input is on
-	const float side = math::dot(input, math::cross(coneA, coneB));
-	const math::Vec3f &tanCenter = (side < 0.0f) ? tan1 : tan2;
-
-	// Check if input is in the triangle region bounded by coneA, tanCenter, coneB
-	// using cross-product half-plane tests
-	const math::Vec3f edge1 = (side < 0.0f) ? math::cross(coneA, tanCenter) : math::cross(tanCenter, coneA);
-	const math::Vec3f edge2 = (side < 0.0f) ? math::cross(tanCenter, coneB) : math::cross(coneB, tanCenter);
-
-	if (math::dot(input, edge1) <= 0.0f || math::dot(input, edge2) <= 0.0f) {
-		return false;
-	}
-
-	// In the path region. Check if inside the tangent circle (= out of bounds, needs clamping)
-	if (math::dot(input, tanCenter) > math::cos(tRadius)) {
-		result = math::normalize(rotateToward(tanCenter, input, tRadius));
-	} else {
-		result = input;
-	}
-	return true;
+	return result;
 }
 
 math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, const IKConstraint &constraint) {
@@ -106,7 +90,7 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, cons
 	// half turn perpendicular to Y, the twist is undefined, so keep the swing.
 	const float norm = localOrientation.w * localOrientation.w + localOrientation.y * localOrientation.y;
 	math::Quatf twist = norm < 1e-12f ? math::Quatf::identity()
-			: math::normalize(math::Quatf(localOrientation.w, 0, localOrientation.y, 0));
+									  : math::normalize(math::Quatf(localOrientation.w, 0, localOrientation.y, 0));
 	math::Quatf swing = localOrientation * math::conjugate(twist);
 	if (constraint.rollMax - constraint.rollMin < math::twoPi) {
 		const float middle = (constraint.rollMax + constraint.rollMin) * 0.5f;
@@ -115,59 +99,18 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, cons
 		twist = math::angleAxis(math::clamp(angle, constraint.rollMin, constraint.rollMax), yAxis);
 	}
 
-	// Clamp swing: per-cone containment + inter-cone path interpolation
-	const int numCones = (int)constraint.swingLimits.size();
-	if (numCones > 0) {
-		const math::Vec3f swingDir = math::normalize(swing * yAxis);
-
-		// Step 1: Check if inside any individual cone
-		bool inBounds = false;
-		for (int i = 0; i < numCones; ++i) {
-			if (math::dot(swingDir, coneDirection(constraint.swingLimits[i].center)) >=
-				math::cos(constraint.swingLimits[i].radius)) {
-				inBounds = true;
-				break;
-			}
-		}
-
-		// Step 2: Check inter-cone path regions between consecutive cones
-		if (!inBounds && numCones > 1) {
-			for (int i = 0; i < numCones - 1; ++i) {
-				const auto &limA = constraint.swingLimits[i];
-				const auto &limB = constraint.swingLimits[i + 1];
-				math::Vec3f pathResult;
-				if (checkConePairPath(coneDirection(limA.center), limA.radius, coneDirection(limB.center), limB.radius,
-									  swingDir, pathResult)) {
-					inBounds = true;
-					// pathResult == swingDir means already in bounds, otherwise clamped
-					if (math::distance(pathResult, swingDir) > 0.0001f) {
-						swing = swingFromDirection(pathResult);
-					}
-					break;
-				}
-			}
-		}
-
-		// Step 3: If still out of bounds, clamp to the closest cone boundary
-		if (!inBounds) {
-			float bestDot = -2.0f;
-			int bestCone = 0;
-			for (int i = 0; i < numCones; ++i) {
-				const float d = math::dot(swingDir, coneDirection(constraint.swingLimits[i].center));
-				if (d > bestDot) {
-					bestDot = d;
-					bestCone = i;
-				}
-			}
-			const auto &limit = constraint.swingLimits[bestCone];
-			swing = swingFromDirection(rotateToward(coneDirection(limit.center), swingDir, limit.radius));
+	if (!constraint.swingLimits.empty()) {
+		const math::Vec3f dir = math::normalize(swing * yAxis);
+		const math::Vec3f clamped = clampSwing(dir, constraint);
+		if (math::distance(dir, clamped) > 1e-6f) {
+			swing = swingFromDirection(clamped);
 		}
 	}
-
 	return swing * twist;
 }
 
-static void applyDelta(const SceneGraph &graph, const SceneGraphNode &node, math::Mat4f *pose, const math::Mat4f &delta) {
+static void applyDelta(const SceneGraph &graph, const SceneGraphNode &node, math::Mat4f *pose,
+					   const math::Mat4f &delta) {
 	pose[node.id()] = delta * pose[node.id()];
 	for (const core::UUID &id : node.children()) {
 		if (const SceneGraphNode *child = graph.findNodeByUUID(id)) {
@@ -278,8 +221,8 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 				!math::decompose(local, scale, orientation, translation, skew, perspective)) {
 				continue;
 			}
-			math::Quatf newLocalOrientation = math::normalize(math::conjugate(parentRotation) * worldRotation *
-															 parentRotation * orientation);
+			math::Quatf newLocalOrientation =
+				math::normalize(math::conjugate(parentRotation) * worldRotation * parentRotation * orientation);
 
 			// Apply constraints if this joint has an IK constraint
 			const IKConstraint *jointConstraint = jointNode.ikConstraint();
@@ -291,7 +234,8 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 				continue;
 			}
 			const math::Quatf delta = newLocalOrientation * math::conjugate(orientation);
-			const math::Mat4f rotation = math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
+			const math::Mat4f rotation =
+				math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
 			applyDelta(sceneGraph, jointNode, pose, parent * rotation * invParent);
 			result.changed = true;
 		}

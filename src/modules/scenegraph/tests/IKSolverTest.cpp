@@ -197,5 +197,17 @@ TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 	EXPECT_EQ(c.graph.node(c.joint).transform(0).localOrientation(), math::Quatf::identity());
 	EXPECT_EQ(tip.keyFrames().size(), 1u);
 }
+TEST_F(IKSolverTest, continuousSwing) {
+	IKConstraint c;
+	c.swingLimits.push_back({{0, -0.5f}, 0.2f});
+	c.swingLimits.push_back({{0, 0.5f}, 0.2f});
+	const math::Vec3f y(0, 1, 0);
+	const math::Vec3f x(1, 0, 0);
+	EXPECT_NEAR(1, IKSolver::clampOrientation(math::Quatf::identity(), c).w, 0.0001f);
+	const math::Vec3f edge = IKSolver::clampOrientation(math::angleAxis(1, x), c) * y;
+	EXPECT_NEAR(math::sin(0.2f), edge.z, 0.001f);
+	c.swingLimits[1].radius = 0.6f;
+	EXPECT_GT((IKSolver::clampOrientation(math::angleAxis(1, x), c) * y).z, edge.z);
+}
 } // namespace scenegraph
 

@@ -48,6 +48,8 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		goal.transform(0).setLocalTranslation(view->camera().target());
 		const int target = _sceneMgr->moveNodeToSceneGraph(goal, 0);
 		scenegraph::IKConstraint c;
+		c.swingLimits.push_back({{0, 0}, 0.6f});
+		c.rollMax = 1.0f;
 		c.effectorUUID = graph.uuid(target);
 		IM_CHECK(_sceneMgr->nodeSetIKConstraint(graph.uuid(tip), c));
 		ctx->Yield(3);

@@ -32,6 +32,7 @@ Select a tip, target or joint to reveal its chain. A diamond marks the anchor. T
 turns green when reached. A red crosshair and dashed line show the remaining distance in voxels.
 Click the crosshair to select a point target and drag its translation gizmo to pose the chain. Enable auto-keyframe to key the target at the playhead.
 The solver samples interpolated targets at the playhead. Key only the target to animate the limb. Previewing a pose leaves joint keys intact.
+Select a joint to see the blue swing cones, white joint direction and orange twist arc. Consecutive cones connect along the shorter spherical arc.
 Clear **Visible** on the tip to hide its guides without disabling the solver.
 
 ## Scripting
