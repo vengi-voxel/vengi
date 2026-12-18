@@ -5,6 +5,7 @@
 #include "../MainWindow.h"
 #include "../Viewport.h"
 #include "../WindowTitles.h"
+#include "app/Async.h"
 #include "core/ConfigVar.h"
 #include "TestUtil.h"
 #include "network/MessageTransport.h"
@@ -100,8 +101,11 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 				g_scenegraph.get(0):setProperty("state", state)
 			end
 		)"));
-		IM_CHECK(startPlay(true));
+		// The game viewport needs the main thread's graphics context.
+		IM_CHECK(app::runOnMainThread([this]() { startPlay(true); }, false));
 		ctx->Yield(3);
+		IM_CHECK(gameViewport() != nullptr);
+		IM_CHECK(_sceneMgr->playScene() != nullptr);
 		ctx->SetRef("###viewport-2");
 		ctx->MenuClick("Network");
 		ctx->SetRef("###Menu_00");
@@ -120,7 +124,10 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->ItemClick("Host");
 		ctx->Yield(3);
 		IM_CHECK(root.property("state") == "listening");
-		stopPlay();
+		IM_CHECK(app::runOnMainThread([this]() { stopPlay(); }, false));
+		ctx->Yield(2);
+		IM_CHECK(gameViewport() == nullptr);
+		IM_CHECK(_sceneMgr->playScene() == nullptr);
 		IM_CHECK(host.host(port));
 	};
 	IM_REGISTER_TEST(engine, testCategory(), "resize volume with pending extraction")->TestFunc = [=](ImGuiTestContext *ctx) {
