@@ -29,7 +29,7 @@ bool Viewport::showIKChain(const scenegraph::SceneGraphNode &tip, int mode) cons
 		return false;
 	}
 	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
-	if (mode == 2 || ik->effectorUUID == graph.activeNodeUUID()) {
+	if (mode == 2 || ik->effectorUUID == graph.activeNodeUUID() || ik->poleUUID == graph.activeNodeUUID()) {
 		return true;
 	}
 	for (const scenegraph::SceneGraphNode *n = &tip; n && !n->isRootNode(); n = graph.parentNode(*n)) {
@@ -57,6 +57,7 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 	if (const scenegraph::SceneGraphNode *parent = graph.parentNode(node)) {
 		graph.transformForFrame(*parent, frame).decompose(scale, basis, pos);
 	}
+	basis = basis * ik.rest * ik.axisRotation();
 	const float radius = 130.0f * math::abs((camera().viewProjectionMatrix() * math::Vec4f(origin, 1)).w) /
 						 ((_canvasMax.y - _canvasMin.y) * math::abs(camera().projectionMatrix()[1][1]));
 	ImDrawList *draw = ImGui::GetWindowDrawList();
@@ -71,6 +72,9 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 	const math::Vec3f zero(0);
 	math::Vec3f previous(0);
 	for (const scenegraph::IKConstraint::RadiusConstraint &limit : ik.swingLimits) {
+		if (ik.hinge) {
+			break;
+		}
 		const math::Vec3f axis = scenegraph::IKSolver::coneDirection(limit.center);
 		const math::Quatf swing = scenegraph::IKSolver::swingFromDirection(axis);
 		line(previous, axis, cone);
@@ -89,7 +93,7 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 	}
 	math::Quatf world;
 	graph.transformForFrame(node, frame).decompose(scale, world, pos);
-	const math::Quatf local = math::conjugate(basis) * world;
+	const math::Quatf local = math::conjugate(basis) * world * ik.axisRotation();
 	const math::Vec3f axis = local * math::Vec3f(0, 1, 0);
 	line(zero, axis, IM_COL32_WHITE);
 	const math::Quatf swing = scenegraph::IKSolver::swingFromDirection(axis);
@@ -152,6 +156,18 @@ void Viewport::renderIK() {
 		}
 		if (endVisible) {
 			draw->AddCircle(end, 5, IM_COL32_WHITE, 0, 2);
+		}
+		if (const scenegraph::SceneGraphNode *pole = graph.findNodeByUUID(tip.ikConstraint()->poleUUID)) {
+			ImVec2 guide;
+			if (projectIK(position(*pole), guide)) {
+				const ImU32 purple = IM_COL32(210, 135, 255, 255);
+				draw->AddCircle(guide, 7, purple, 0, 2);
+				const scenegraph::SceneGraphNode *joint = graph.parentNode(tip);
+				ImVec2 elbow;
+				if (joint && projectIK(position(*joint), elbow)) {
+					draw->AddLine(elbow, guide, purple);
+				}
+			}
 		}
 		const scenegraph::SceneGraphNode *target = graph.findNodeByUUID(tip.ikConstraint()->effectorUUID);
 		ImVec2 p;

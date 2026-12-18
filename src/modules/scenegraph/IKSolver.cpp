@@ -83,7 +83,10 @@ static math::Vec3f clampSwing(const math::Vec3f &input, const IKConstraint &cons
 	return result;
 }
 
-math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, const IKConstraint &constraint) {
+math::Quatf IKSolver::clampOrientation(const math::Quatf &orientation, const IKConstraint &constraint) {
+	const math::Quatf axis = constraint.axisRotation();
+	const math::Quatf basis = constraint.rest * axis;
+	const math::Quatf localOrientation = math::conjugate(basis) * orientation * axis;
 	const math::Vec3f yAxis(0.0f, 1.0f, 0.0f);
 
 	// The projected vector component carries the sign of the twist. At a
@@ -99,14 +102,16 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, cons
 		twist = math::angleAxis(math::clamp(angle, constraint.rollMin, constraint.rollMax), yAxis);
 	}
 
-	if (!constraint.swingLimits.empty()) {
+	if (constraint.hinge) {
+		swing = math::Quatf::identity();
+	} else if (!constraint.swingLimits.empty()) {
 		const math::Vec3f dir = math::normalize(swing * yAxis);
 		const math::Vec3f clamped = clampSwing(dir, constraint);
 		if (math::distance(dir, clamped) > 1e-6f) {
 			swing = swingFromDirection(clamped);
 		}
 	}
-	return swing * twist;
+	return math::normalize(basis * swing * twist * math::conjugate(axis));
 }
 
 static void applyDelta(const SceneGraph &graph, const SceneGraphNode &node, math::Mat4f *pose,
@@ -168,76 +173,79 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 	const bool unreachable = math::distance(position(chain.back()), targetPos) > reach + DistanceThreshold;
 	IKSolveResult result;
 	result.initialDistance = result.finalDistance = math::distance(position(node.id()), targetPos);
+	const auto aim = [&](int jointId, int endId, const math::Vec3f &destination) {
+		const SceneGraphNode &jointNode = sceneGraph.node(jointId);
+		const math::Vec3f jointPos = position(jointId);
+		const math::Vec3f currentEndPos = position(endId);
+
+		math::Vec3f toEnd = currentEndPos - jointPos;
+		math::Vec3f toTarget = destination - jointPos;
+		if (math::length2(toEnd) < 1e-10f || math::length2(toTarget) < 1e-10f) {
+			return;
+		}
+		toEnd = math::normalize(toEnd);
+		toTarget = math::normalize(toTarget);
+		const float angle = math::acos(math::clamp(math::dot(toEnd, toTarget), -1.0f, 1.0f));
+		if (angle <= 0) {
+			return;
+		}
+		const math::Quatf worldRotation = math::angleAxis(angle, arcAxis(toEnd, toTarget));
+		const math::Mat4f &parent = pose[sceneGraph.parentId(jointNode)];
+		const math::Mat4f invParent = math::inverse(parent);
+		const math::Mat4f local = invParent * pose[jointId];
+		math::Vec3f scale, translation, skew;
+		math::Vec4f perspective;
+		math::Quatf orientation, parentRotation;
+		if (!math::decompose(parent, scale, parentRotation, translation, skew, perspective) ||
+			!math::decompose(local, scale, orientation, translation, skew, perspective)) {
+			return;
+		}
+		math::Quatf newLocalOrientation =
+			math::normalize(math::conjugate(parentRotation) * worldRotation * parentRotation * orientation);
+
+		// Apply constraints if this joint has an IK constraint
+		const IKConstraint *jointConstraint = jointNode.ikConstraint();
+		if (jointConstraint != nullptr) {
+			newLocalOrientation = clampOrientation(newLocalOrientation, *jointConstraint);
+		}
+
+		if (newLocalOrientation == orientation) {
+			return;
+		}
+		const math::Quatf delta = newLocalOrientation * math::conjugate(orientation);
+		const math::Mat4f rotation =
+			math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
+		applyDelta(sceneGraph, jointNode, pose, parent * rotation * invParent);
+		result.changed = true;
+	};
+	// Place the elbow on the intersection circle of the two link spheres.
+	// CCD refines the result after joint limits have been applied.
+	const SceneGraphNode *pole = sceneGraph.findNodeByUUID(constraint->poleUUID);
+	if (pole && chain.size() == 3) {
+		const math::Vec3f start = position(chain.back());
+		const math::Vec3f offset = targetPos - start;
+		const float d = math::length(offset);
+		const float a = math::distance(position(chain[1]), start);
+		const float b = math::distance(position(chain[1]), position(node.id()));
+		if (d > 1e-5f && a > 1e-5f && b > 1e-5f) {
+			const math::Vec3f axis = offset / d;
+			const math::Vec3f guide = position(pole->id()) - start;
+			const math::Vec3f perpendicular = guide - axis * math::dot(guide, axis);
+			if (math::length2(perpendicular) > 1e-8f) {
+				const math::Vec3f bend = math::angleAxis(constraint->poleAngle, axis) * math::normalize(perpendicular);
+				const float x = math::clamp((a * a + d * d - b * b) / (2 * d), -a, a);
+				aim(chain.back(), chain[1], start + x * axis + math::sqrt(math::max(0.0f, a * a - x * x)) * bend);
+				aim(chain[1], node.id(), targetPos);
+				result.finalDistance = math::distance(position(node.id()), targetPos);
+			}
+		}
+	}
 	for (; result.iterations < MaxIterations && result.finalDistance >= DistanceThreshold; ++result.iterations) {
 		const float before = result.finalDistance;
 		// Iterate from the node's parent up through the chain (skip index 0 which is the end-effector itself)
 		for (size_t i = 1; i < chain.size(); ++i) {
 			const int jointId = chain[i];
-			const SceneGraphNode &jointNode = sceneGraph.node(jointId);
-			const math::Vec3f jointPos = position(jointId);
-			const math::Vec3f currentEndPos = position(node.id());
-
-			// Vectors from joint to end-effector and target
-			math::Vec3f toEnd = currentEndPos - jointPos;
-			math::Vec3f toTarget = targetPos - jointPos;
-
-			const float toEndLen = math::length(toEnd);
-			const float toTargetLen = math::length(toTarget);
-
-			if (toEndLen < 0.0001f || toTargetLen < 0.0001f) {
-				continue;
-			}
-
-			toEnd /= toEndLen;
-			toTarget /= toTargetLen;
-
-			// Calculate the rotation needed
-			const float dotProduct = math::clamp(math::dot(toEnd, toTarget), -1.0f, 1.0f);
-			if (dotProduct >= 1.0f) {
-				continue; // Already aligned
-			}
-
-			const float angle = math::acos(dotProduct);
-			math::Vec3f rotAxis = math::cross(toEnd, toTarget);
-
-			if (math::length2(rotAxis) < 1e-12f) {
-				if (dotProduct > 0.0f) {
-					continue;
-				}
-				rotAxis = math::cross(toEnd, math::abs(toEnd.x) < 0.9f ? math::Vec3f(1, 0, 0) : math::Vec3f(0, 1, 0));
-			}
-			rotAxis = math::normalize(rotAxis);
-
-			// Create the rotation in world space
-			const math::Quatf worldRotation = math::angleAxis(angle, rotAxis);
-
-			const math::Mat4f &parent = pose[sceneGraph.parentId(jointNode)];
-			const math::Mat4f invParent = math::inverse(parent);
-			const math::Mat4f local = invParent * pose[jointId];
-			math::Vec3f scale, translation, skew;
-			math::Vec4f perspective;
-			math::Quatf orientation, parentRotation;
-			if (!math::decompose(parent, scale, parentRotation, translation, skew, perspective) ||
-				!math::decompose(local, scale, orientation, translation, skew, perspective)) {
-				continue;
-			}
-			math::Quatf newLocalOrientation =
-				math::normalize(math::conjugate(parentRotation) * worldRotation * parentRotation * orientation);
-
-			// Apply constraints if this joint has an IK constraint
-			const IKConstraint *jointConstraint = jointNode.ikConstraint();
-			if (jointConstraint != nullptr) {
-				newLocalOrientation = clampOrientation(newLocalOrientation, *jointConstraint);
-			}
-
-			if (newLocalOrientation == orientation) {
-				continue;
-			}
-			const math::Quatf delta = newLocalOrientation * math::conjugate(orientation);
-			const math::Mat4f rotation =
-				math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
-			applyDelta(sceneGraph, jointNode, pose, parent * rotation * invParent);
-			result.changed = true;
+			aim(jointId, node.id(), targetPos);
 		}
 		result.finalDistance = math::distance(position(node.id()), targetPos);
 		if (math::abs(before - result.finalDistance) < 1e-6f) {

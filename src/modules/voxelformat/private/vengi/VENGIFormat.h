@@ -35,6 +35,7 @@ private:
 	struct PendingIKEffector {
 		int nodeId;
 		int fileEffectorId;
+		bool pole = false;
 	};
 	using PendingIKEffectors = core::DynamicArray<PendingIKEffector>;
 

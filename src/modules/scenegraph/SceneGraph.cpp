@@ -1436,6 +1436,9 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 		}
 
 		IKConstraint *ikConstraint = n.ikConstraint();
+		if (ikConstraint->poleUUID == iter->value.uuid()) {
+			ikConstraint->poleUUID = core::UUID();
+		}
 		if (ikConstraint->effectorUUID == iter->value.uuid()) {
 			ikConstraint->effectorUUID = core::UUID();
 		}

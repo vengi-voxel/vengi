@@ -347,6 +347,11 @@ TEST_F(VENGIFormatTest, testSaveLoadIKConstraint) {
 
 		scenegraph::IKConstraint ik;
 		ik.effectorUUID = sceneGraphSave.node(effectorNodeId).uuid();
+		ik.poleUUID = ik.effectorUUID;
+		ik.hinge = true;
+		ik.axis = 2;
+		ik.poleAngle = 0.8f;
+		ik.rest = math::angleAxis(1.0f, math::Vec3f(1,0,0));
 		ik.rollMin = -1.5f;
 		ik.rollMax = 2.0f;
 		ik.visible = false;
@@ -382,6 +387,11 @@ TEST_F(VENGIFormatTest, testSaveLoadIKConstraint) {
 	const scenegraph::IKConstraint *loadedIK = loadedIKNode->ikConstraint();
 	ASSERT_NE(nullptr, loadedIK);
 	EXPECT_EQ(loadedEffectorNode->uuid(), loadedIK->effectorUUID);
+	EXPECT_EQ(loadedIK->poleUUID, loadedEffectorNode->uuid());
+	EXPECT_EQ(2, loadedIK->axis);
+	EXPECT_TRUE(loadedIK->hinge);
+	EXPECT_FLOAT_EQ(0.8f, loadedIK->poleAngle);
+	EXPECT_FLOAT_EQ(math::sin(0.5f), loadedIK->rest.x);
 	EXPECT_FLOAT_EQ(-1.5f, loadedIK->rollMin);
 	EXPECT_FLOAT_EQ(2.0f, loadedIK->rollMax);
 	EXPECT_FALSE(loadedIK->visible);

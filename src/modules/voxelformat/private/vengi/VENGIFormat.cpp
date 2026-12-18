@@ -42,7 +42,7 @@
 
 namespace voxelformat {
 
-static constexpr uint32_t VengiVersion = 12;
+static constexpr uint32_t VengiVersion = 13;
 
 static scenegraph::SceneGraphNodeType toNodeType(const core::String &type) {
 	for (int i = 0; i < (int)scenegraph::SceneGraphNodeType::Max; ++i) {
@@ -247,6 +247,15 @@ bool VENGIFormat::saveIKConstraint(const scenegraph::SceneGraph &sceneGraph, con
 	wrapBool(stream.writeFloat(ik->rollMax))
 	wrapBool(stream.writeBool(ik->visible))
 	wrapBool(stream.writeBool(ik->anchor))
+	const scenegraph::SceneGraphNode *pole = sceneGraph.findNodeByUUID(ik->poleUUID);
+	wrapBool(stream.writeInt32(pole ? pole->id() : InvalidNodeId))
+	wrapBool(stream.writeFloat(ik->poleAngle))
+	wrapBool(stream.writeUInt8((uint8_t)ik->axis))
+	wrapBool(stream.writeBool(ik->hinge))
+	wrapBool(stream.writeFloat(ik->rest.w))
+	wrapBool(stream.writeFloat(ik->rest.x))
+	wrapBool(stream.writeFloat(ik->rest.y))
+	wrapBool(stream.writeFloat(ik->rest.z))
 	wrapBool(stream.writeUInt32((uint32_t)ik->swingLimits.size()))
 	for (const auto &swing : ik->swingLimits) {
 		wrapBool(stream.writeFloat(swing.center.x))
@@ -266,6 +275,25 @@ bool VENGIFormat::loadIKConstraint(scenegraph::SceneGraph &sceneGraph, scenegrap
 	wrap(stream.readFloat(ik.rollMax))
 	ik.visible = stream.readBool();
 	ik.anchor = stream.readBool();
+	if (version >= 13) {
+		int pole;
+		uint8_t axis;
+		wrap(stream.readInt32(pole))
+		wrap(stream.readFloat(ik.poleAngle))
+		wrap(stream.readUInt8(axis))
+		ik.axis = axis;
+		ik.hinge = stream.readBool();
+		wrap(stream.readFloat(ik.rest.w))
+		wrap(stream.readFloat(ik.rest.x))
+		wrap(stream.readFloat(ik.rest.y))
+		wrap(stream.readFloat(ik.rest.z))
+		if (!ik.validBasis()) {
+			return false;
+		}
+		if (pole != InvalidNodeId) {
+			pendingIKEffectors.push_back({node.id(), pole, true});
+		}
+	}
 	uint32_t swingCount;
 	wrap(stream.readUInt32(swingCount))
 	ik.swingLimits.resize(swingCount);
@@ -928,6 +956,10 @@ bool VENGIFormat::loadGroups(const core::String &filename, const io::ArchivePtr 
 				continue;
 			}
 			scenegraph::IKConstraint *ik = node.ikConstraint();
+			if (pendingIK.pole) {
+				ik->poleUUID = sceneGraph.node(mappedEffectorId).uuid();
+				continue;
+			}
 			ik->effectorUUID = sceneGraph.node(mappedEffectorId).uuid();
 			Log::debug("Update IK effector node for node %i to UUID %s", node.id(), ik->effectorUUID.str().c_str());
 		}

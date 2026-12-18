@@ -4,4 +4,4 @@
 
 #pragma once
 
-#define PROTOCOL_VERSION 11
+#define PROTOCOL_VERSION 12

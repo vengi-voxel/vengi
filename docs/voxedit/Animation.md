@@ -35,6 +35,11 @@ The solver samples interpolated targets at the playhead. Key only the target to 
 Select a joint to see the blue swing cones, white joint direction and orange twist arc. Consecutive cones connect along the shorter spherical arc.
 Clear **Visible** on the tip to hide its guides without disabling the solver.
 
+Choose **Twist axis** and enable **Hinge** to allow only rotation around that local axis.
+**Set rest pose** uses the authored local rotation at the playhead as the reference for joint limits.
+For a two-segment arm or leg, assign an independent point as the **Pole target** on the tip.
+The purple guide controls the elbow or knee direction. Adjust **Pole angle** to rotate that plane.
+
 ## Scripting
 
 You can also create animations from [scripts](../LUAScript.md). There is an example available with `animate.lua` where you can create a few character animations based on node names.

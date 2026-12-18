@@ -211,6 +211,9 @@ static void remapIKEffectors(SceneGraph &scene, const UUIDRemap &uuidMap) {
 		}
 		IKConstraint *constraint = node->ikConstraint();
 		core::UUID mapped;
+		if (constraint->poleUUID.isValid() && uuidMap.get(constraint->poleUUID, mapped)) {
+			constraint->poleUUID = mapped;
+		}
 		if (constraint->hasEffector() && uuidMap.get(constraint->effectorUUID, mapped)) {
 			constraint->effectorUUID = mapped;
 		}

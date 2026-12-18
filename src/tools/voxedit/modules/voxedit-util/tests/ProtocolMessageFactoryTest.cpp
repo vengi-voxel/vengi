@@ -17,6 +17,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "voxedit-util/Config.h"
 #include "voxedit-util/network/protocol/InitSessionMessage.h"
+#include "voxedit-util/network/protocol/NodeIKConstraintMessage.h"
 #include "voxedit-util/network/protocol/NodeAddedMessage.h"
 #include "voxedit-util/network/protocol/NodeKeyFramesMessage.h"
 #include "voxedit-util/network/protocol/NodeMovedMessage.h"
@@ -412,6 +413,28 @@ TEST_F(ProtocolMessageFactoryTest, testNodeMovedMessage) {
 TEST_F(ProtocolMessageFactoryTest, testNodeRenamedMessage) {
 	memento::MementoState state = createTestMementoState();
 	testRoundTripSerializationWithState<voxedit::NodeRenamedMessage>(state, "NodeRenamedMessage");
+}
+
+TEST_F(ProtocolMessageFactoryTest, testIKConstraint) {
+	memento::MementoState state = createTestMementoState();
+	scenegraph::IKConstraint ik;
+	ik.poleUUID = core::UUID::generate();
+	ik.hinge = true;
+	ik.axis = 0;
+	ik.rest = math::angleAxis(0.7f, math::Vec3f(0, 1, 0));
+	state.ikConstraint.setValue(ik);
+	scenegraph::SceneGraph graph;
+	voxedit::NodeIKConstraintMessage message(state, graph);
+	network::MessageStream stream;
+	stream.write(message.getBuffer(), message.size());
+	core::ScopedPtr<network::ProtocolMessage> decoded(voxedit::ProtocolMessageFactory::create(stream));
+	ASSERT_NE(nullptr, decoded);
+	const core::Optional<scenegraph::IKConstraint> &constraint = ((voxedit::NodeIKConstraintMessage *)((network::ProtocolMessage *)decoded))->ikConstraint();
+	ASSERT_TRUE(constraint.hasValue());
+	EXPECT_EQ(ik.poleUUID, constraint.value()->poleUUID);
+	EXPECT_EQ(ik.rest, constraint.value()->rest);
+	EXPECT_TRUE(constraint.value()->hinge);
+	EXPECT_EQ(0, constraint.value()->axis);
 }
 
 TEST_F(ProtocolMessageFactoryTest, testNodePropertiesMessage) {

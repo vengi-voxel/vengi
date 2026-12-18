@@ -56,6 +56,11 @@ private:
 			Log::error("Failed to write anchor");
 			return false;
 		}
+		if (!writeUUID(ik->poleUUID) || !writeFloat(ik->poleAngle) || !writeUInt8((uint8_t)ik->axis) ||
+			!writeBool(ik->hinge) || !writeFloat(ik->rest.w) || !writeFloat(ik->rest.x) || !writeFloat(ik->rest.y) ||
+			!writeFloat(ik->rest.z)) {
+			return false;
+		}
 		if (!writeUInt16((uint16_t)ik->swingLimits.size())) {
 			Log::error("Failed to write swing limits count");
 			return false;
@@ -92,6 +97,16 @@ private:
 		}
 		ik.visible = in.readBool();
 		ik.anchor = in.readBool();
+		uint8_t axis;
+		if (in.readUUID(ik.poleUUID) == -1 || in.readFloat(ik.poleAngle) == -1 || in.readUInt8(axis) == -1) {
+			return false;
+		}
+		ik.axis = axis;
+		ik.hinge = in.readBool();
+		if (in.readFloat(ik.rest.w) == -1 || in.readFloat(ik.rest.x) == -1 || in.readFloat(ik.rest.y) == -1 ||
+			in.readFloat(ik.rest.z) == -1 || !ik.validBasis()) {
+			return false;
+		}
 		uint16_t swingCount = 0;
 		if (in.readUInt16(swingCount) == -1) {
 			Log::error("Failed to read swing limits count");

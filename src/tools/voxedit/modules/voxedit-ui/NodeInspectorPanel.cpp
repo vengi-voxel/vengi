@@ -879,6 +879,49 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 		return;
 	}
 
+	if (constraint.hasEffector()) {
+		const scenegraph::SceneGraphNode *pole = sceneGraph.findNodeByUUID(constraint.poleUUID);
+		if (ImGui::BeginCombo(_("Pole target"), pole ? pole->name().c_str() : _("None"))) {
+			if (ImGui::Selectable(_("None"), !pole)) {
+				constraint.poleUUID = core::UUID();
+				changed = true;
+			}
+			for (auto it = sceneGraph.beginAll(); it != sceneGraph.end(); ++it) {
+				const scenegraph::SceneGraphNode &candidate = *it;
+				if (&candidate == &node || &candidate == effectorNode || candidate.isRootNode()) {
+					continue;
+				}
+				ImGui::PushID(candidate.id());
+				if (ImGui::Selectable(candidate.name().c_str(), &candidate == pole)) {
+					constraint.poleUUID = candidate.uuid();
+					changed = true;
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::TooltipTextUnformatted(_("Sets the bend direction of a two-segment limb"));
+		if (pole) {
+			changed |= ImGui::SliderAngle(_("Pole angle"), &constraint.poleAngle, -180, 180);
+			if (ImGui::Button(_("Select pole"))) {
+				_sceneMgr->nodeActivate(pole->uuid());
+				return;
+			}
+		}
+	}
+	static const char *axes[] = {"X", "Y", "Z"};
+	changed |= ImGui::Combo(_("Twist axis"), &constraint.axis, axes, 3);
+	changed |= ImGui::Checkbox(_("Hinge"), &constraint.hinge);
+	if (ImGui::Button(_("Set rest pose"))) {
+		constraint.rest = scenegraph::sampleLocalTransform(*node.keyFrames(), _sceneMgr->currentFrame()).localOrientation();
+		changed = true;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button(_("Reset rest pose"))) {
+		constraint.rest = math::Quatf::identity();
+		changed = true;
+	}
+
 	// Roll limits
 	float rollMinDeg = math::degrees(constraint.rollMin);
 	float rollMaxDeg = math::degrees(constraint.rollMax);
@@ -898,7 +941,7 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 	}
 
 	// Swing limits
-	if (ImGui::IconCollapsingHeader(ICON_LC_CIRCLE, _("Swing Limits"))) {
+	if (!constraint.hinge && ImGui::IconCollapsingHeader(ICON_LC_CIRCLE, _("Swing Limits"))) {
 		int removeIdx = -1;
 		static const uint32_t swingTableFlags =
 			ImGuiTableFlags_BordersInner | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;

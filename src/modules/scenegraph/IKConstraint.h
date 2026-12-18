@@ -6,6 +6,7 @@
 
 #include "core/UUID.h"
 #include "core/collection/DynamicArray.h"
+#include "math/Quatf.h"
 #include "math/Vec2f.h"
 
 namespace scenegraph {
@@ -26,6 +27,17 @@ struct IKConstraint {
 	 * and can be any node in the scene graph, or an empty UUID if no effector is assigned.
 	 */
 	core::UUID effectorUUID;
+	core::UUID poleUUID;
+	math::Quatf rest = math::Quatf::identity();
+	int axis = 1; // X, Y, Z
+	bool hinge = false;
+	float poleAngle = 0.0f;
+
+	bool validBasis() const {
+		return axis >= 0 && axis < 3 && math::isfinite(poleAngle) && math::abs(math::dot(rest, rest) - 1.0f) < 0.001f;
+	}
+
+	math::Quatf axisRotation() const;
 	/** @brief Minimum roll angle in radians */
 	float rollMin = 0.0f;
 	/** @brief Maximum roll angle in radians */

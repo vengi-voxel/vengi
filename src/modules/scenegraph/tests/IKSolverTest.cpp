@@ -209,5 +209,26 @@ TEST_F(IKSolverTest, continuousSwing) {
 	c.swingLimits[1].radius = 0.6f;
 	EXPECT_GT((IKSolver::clampOrientation(math::angleAxis(1, x), c) * y).z, edge.z);
 }
+TEST_F(IKSolverTest, hingeAndPole) {
+	IKConstraint constraint;
+	constraint.axis = 2;
+	constraint.hinge = true;
+	constraint.rest = math::angleAxis(0.6f, math::Vec3f(1,0,0));
+	const math::Quatf q = constraint.rest * math::angleAxis(0.5f, math::Vec3f(0,0,1));
+	EXPECT_NEAR(1, math::abs(math::dot(q, IKSolver::clampOrientation(q, constraint))), 0.0001f);
+	TestChain c;
+	SceneGraph &g = c.graph;
+	const int end = g.emplace(SceneGraphNode(SceneGraphNodeType::Point), c.tip);
+	const int pole = g.emplace(SceneGraphNode(SceneGraphNodeType::Point));
+	g.node(end).transform(0).setLocalTranslation({5,0,0});
+	g.node(pole).transform(0).setLocalTranslation({0,5,0});
+	IKConstraint tip = *g.node(c.tip).ikConstraint();
+	g.node(c.tip).removeIkConstraint();
+	tip.poleUUID = g.uuid(pole);
+	g.node(end).setIkConstraint(tip);
+	g.updateTransforms();
+	EXPECT_GT(g.transformForFrame(g.node(c.tip), 0).worldTranslation().y, 4);
+	EXPECT_LT(math::distance(g.transformForFrame(g.node(end), 0).worldTranslation(), math::Vec3f(-5,0,0)), 0.01f);
+}
 } // namespace scenegraph
 

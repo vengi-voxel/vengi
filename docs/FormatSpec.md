@@ -12,7 +12,7 @@ A VENGI file consists of the following main sections:
 
 1. **Magic Number**: A 4-byte identifier `VENG`.
 2. **Zip data**: zlib header (0x78, 0xDA)
-    * **Version**: A 4-byte version number. The current supported version is `12`.
+    * **Version**: A 4-byte version number. The current supported version is `13`.
     * **Scene Graph Data**: Contains information about the scene graph nodes.
 
 ## Node Structure
@@ -189,6 +189,7 @@ Inverse kinematics constraints are stored in the `IKCO` chunk (since version 7):
 * **Roll Max**: 4-byte float (maximum roll angle in radians)
 * **Visible**: 1-byte boolean
 * **Anchor**: 1-byte boolean
+* From version 13, a 4-byte signed pole node ID (-1 for none), float pole angle in radians, byte axis (0 = X, 1 = Y, 2 = Z), boolean hinge and four rest quaternion floats (w, x, y, z)
 * **Swing Limit Count**: 4-byte unsigned integer
 * **Swing Limits**: For each swing limit:
     * **Center X**: 4-byte float
