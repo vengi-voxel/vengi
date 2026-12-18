@@ -12,6 +12,7 @@ set(LUA_SRCS
 	scripts/anim_export.lua
 	scripts/anim_import.lua
 	scripts/animate.lua
+	scripts/animate_quadruped.lua
 	scripts/aos_caves.lua
 	scripts/aos_forest-river.lua
 	scripts/aos_incomplete-fortress.lua
