@@ -123,5 +123,47 @@ TEST_F(IKSolverTest, testSolveSimpleChain) {
 	EXPECT_TRUE(result);
 }
 
+TEST_F(IKSolverTest, signedTwist) {
+	IKConstraint c;
+	const math::Vec3f axis(0, 1, 0);
+	const math::Quatf q = math::angleAxis(-0.5f, axis);
+	EXPECT_NEAR(1.0f, math::dot(q, IKSolver::clampOrientation(q, c)), 0.0001f);
+	c.rollMin = -0.25f;
+	c.rollMax = 0.25f;
+	EXPECT_NEAR(1.0f, math::abs(math::dot(math::angleAxis(-0.25f, axis), IKSolver::clampOrientation(-q, c))), 0.0001f);
+}
+
+struct TestChain {
+	SceneGraph graph;
+	int joint;
+	int tip;
+	int target;
+
+	TestChain() {
+		joint = graph.emplace(SceneGraphNode(SceneGraphNodeType::Group));
+		tip = graph.emplace(SceneGraphNode(SceneGraphNodeType::Point), joint);
+		target = graph.emplace(SceneGraphNode(SceneGraphNodeType::Point));
+		graph.node(tip).transform(0).setLocalTranslation({5, 0, 0});
+		graph.node(target).transform(0).setLocalTranslation({-5, 0, 0});
+		IKConstraint c;
+		c.effectorUUID = graph.node(target).uuid();
+		graph.node(tip).setIkConstraint(c);
+		graph.updateTransforms();
+	}
+};
+
+TEST_F(IKSolverTest, oppositeTarget) {
+	TestChain chain;
+	SceneGraph &graph = chain.graph;
+	EXPECT_LT(math::distance(graph.transformForFrame(graph.node(chain.tip), 0).worldTranslation(),
+							 math::Vec3f(-5, 0, 0)), 0.001f);
+	SceneGraphNode direct(SceneGraphNodeType::Point);
+	direct.transform(0).setLocalTranslation({0, 5, 0});
+	direct.setIkConstraint(*graph.node(chain.tip).ikConstraint());
+	graph.emplace(core::move(direct));
+	graph.updateTransforms();
+	EXPECT_EQ(math::Quatf::identity(), graph.root().transform(0).localOrientation());
+}
+
 } // namespace scenegraph
 

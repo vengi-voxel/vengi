@@ -100,34 +100,19 @@ static bool checkConePairPath(const math::Vec3f &coneA, float radiusA, const mat
 
 math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, const IKConstraint &constraint) {
 	const math::Vec3f yAxis(0.0f, 1.0f, 0.0f);
-	const math::Vec3f rotatedAxis = localOrientation * yAxis;
 
-	math::Quatf swing;
-	math::Quatf twist;
-
-	if (math::abs(math::dot(yAxis, rotatedAxis)) > 0.9999f) {
-		twist = localOrientation;
-		swing = math::Quatf::identity();
-	} else {
-		const math::Vec3f projection =
-			yAxis * math::dot(math::Vec3f(localOrientation.x, localOrientation.y, localOrientation.z), yAxis);
-		twist = math::normalize(math::Quatf(localOrientation.w, projection));
-		swing = localOrientation * math::conjugate(twist);
+	// The projected vector component carries the sign of the twist. At a
+	// half turn perpendicular to Y, the twist is undefined, so keep the swing.
+	const float norm = localOrientation.w * localOrientation.w + localOrientation.y * localOrientation.y;
+	math::Quatf twist = norm < 1e-12f ? math::Quatf::identity()
+			: math::normalize(math::Quatf(localOrientation.w, 0, localOrientation.y, 0));
+	math::Quatf swing = localOrientation * math::conjugate(twist);
+	if (constraint.rollMax - constraint.rollMin < math::twoPi) {
+		const float middle = (constraint.rollMax + constraint.rollMin) * 0.5f;
+		const float delta = 2.0f * math::atan(twist.y, twist.w) - middle;
+		const float angle = middle + math::atan(math::sin(delta), math::cos(delta));
+		twist = math::angleAxis(math::clamp(angle, constraint.rollMin, constraint.rollMax), yAxis);
 	}
-
-	// Clamp twist to [rollMin, rollMax] using [0, 2*PI] convention
-	float twistAngle = 2.0f * math::atan(math::length(math::Vec3f(twist.x, twist.y, twist.z)), twist.w);
-	if (twistAngle < 0.0f) {
-		twistAngle += math::twoPi;
-	}
-	if (twistAngle < constraint.rollMin || twistAngle > constraint.rollMax) {
-		const float distToMin = math::min(math::abs(twistAngle - constraint.rollMin),
-										 math::twoPi - math::abs(twistAngle - constraint.rollMin));
-		const float distToMax = math::min(math::abs(twistAngle - constraint.rollMax),
-										 math::twoPi - math::abs(twistAngle - constraint.rollMax));
-		twistAngle = (distToMin <= distToMax) ? constraint.rollMin : constraint.rollMax;
-	}
-	twist = math::angleAxis(twistAngle, yAxis);
 
 	// Clamp swing: per-cone containment + inter-cone path interpolation
 	const int numCones = (int)constraint.swingLimits.size();
@@ -202,9 +187,9 @@ bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex fr
 	chain.push_back(node.id());
 
 	const SceneGraphNode *current = sceneGraph.parentNode(node);
-	while (current != nullptr) {
+	while (current != nullptr && !current->isRootNode()) {
 		chain.push_back(current->id());
-		if (current->isIKAnchor() || current->isRootNode()) {
+		if (current->isIKAnchor()) {
 			break;
 		}
 		current = sceneGraph.parentNode(*current);
@@ -259,15 +244,18 @@ bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex fr
 
 			// Calculate the rotation needed
 			const float dotProduct = math::clamp(math::dot(toEnd, toTarget), -1.0f, 1.0f);
-			if (dotProduct > 0.9999f) {
+			if (dotProduct >= 1.0f) {
 				continue; // Already aligned
 			}
 
 			const float angle = math::acos(dotProduct);
 			math::Vec3f rotAxis = math::cross(toEnd, toTarget);
 
-			if (math::length2(rotAxis) < 0.0001f) {
-				continue;
+			if (math::length2(rotAxis) < 1e-12f) {
+				if (dotProduct > 0.0f) {
+					continue;
+				}
+				rotAxis = math::cross(toEnd, math::abs(toEnd.x) < 0.9f ? math::Vec3f(1, 0, 0) : math::Vec3f(0, 1, 0));
 			}
 			rotAxis = math::normalize(rotAxis);
 

@@ -839,12 +839,18 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 	// Roll limits
 	float rollMinDeg = math::degrees(constraint.rollMin);
 	float rollMaxDeg = math::degrees(constraint.rollMax);
-	if (ImGui::DragFloat(_("Roll min"), &rollMinDeg, 1.0f, -180.0f, 180.0f, "%.1f deg")) {
-		constraint.rollMin = math::radians(rollMinDeg);
+	if (constraint.rollMax - constraint.rollMin >= math::twoPi) {
+		rollMinDeg = -180.0f;
+		rollMaxDeg = 180.0f;
+	}
+	if (ImGui::DragFloat(_("Roll min"), &rollMinDeg, 1.0f, -180.0f, rollMaxDeg, "%.1f deg")) {
+		constraint.rollMin = math::radians(math::min(rollMinDeg, rollMaxDeg));
+		constraint.rollMax = math::radians(rollMaxDeg);
 		changed = true;
 	}
-	if (ImGui::DragFloat(_("Roll max"), &rollMaxDeg, 1.0f, -180.0f, 180.0f, "%.1f deg")) {
-		constraint.rollMax = math::radians(rollMaxDeg);
+	if (ImGui::DragFloat(_("Roll max"), &rollMaxDeg, 1.0f, rollMinDeg, 180.0f, "%.1f deg")) {
+		constraint.rollMin = math::radians(rollMinDeg);
+		constraint.rollMax = math::radians(math::max(rollMinDeg, rollMaxDeg));
 		changed = true;
 	}
 
