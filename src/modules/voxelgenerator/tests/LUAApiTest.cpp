@@ -1018,6 +1018,9 @@ TEST_F(LUAApiTest, testKeyFrames) {
 			if kf:frame() ~= 0 then
 				error('Expected frame 0')
 			end
+			kf:setVisible(false)
+			node:addKeyFrame(2):setVisible(true)
+			node:addKeyFrame(3):setVisible(false)
 			if not g_scenegraph.addAnimation("test") then
 				error('Failed to add animation')
 			end
@@ -1028,6 +1031,11 @@ TEST_F(LUAApiTest, testKeyFrames) {
 	)";
 	scenegraph::SceneGraph sceneGraph;
 	run(sceneGraph, script);
+	ASSERT_TRUE(sceneGraph.setAnimation("Default"));
+	const scenegraph::SceneGraphNode &node = sceneGraph.node(sceneGraph.activeNode());
+	EXPECT_FALSE(sceneGraph.visibleForFrame(node, 0));
+	EXPECT_TRUE(sceneGraph.visibleForFrame(node, 2));
+	EXPECT_FALSE(sceneGraph.visibleForFrame(node, 3));
 }
 
 TEST_F(LUAApiTest, testNodePivot) {

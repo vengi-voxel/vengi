@@ -2402,6 +2402,20 @@ static int luaVoxel_keyframe_setinterpolation(lua_State *s) {
 	return 0;
 }
 
+static int luaVoxel_keyframe_setvisible(lua_State *s) {
+	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
+	scenegraph::SceneGraphKeyFrame &kf = keyFrame->keyFrame();
+	using Visibility = scenegraph::KeyFrameVisibility;
+	if (lua_isnil(s, 2)) {
+		kf.visibility = Visibility::Inherit;
+	} else {
+		luaL_checktype(s, 2, LUA_TBOOLEAN);
+		kf.visibility = lua_toboolean(s, 2) ? Visibility::Visible : Visibility::Hidden;
+	}
+	luaVoxel_scenegraph(s)->markKeyFramesDirty(keyFrame->node->id());
+	return 0;
+}
+
 static int luaVoxel_keyframe_localscale(lua_State *s) {
 	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
 	const scenegraph::SceneGraphKeyFrame &kf = keyFrame->keyFrame();
@@ -4961,6 +4975,18 @@ static int luaVoxel_keyframe_setinterpolation_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_keyframe_setvisible_jsonhelp(lua_State *s) {
+	const char *json = R"({
+		"name": "setVisible",
+		"summary": "Set the keyframe visibility override.",
+		"parameters": [
+			{"name": "visible", "type": "boolean or nil", "description": "True to show, false to hide, nil to inherit visibility."}
+		],
+		"returns": []})";
+	lua_pushstring(s, json);
+	return 1;
+}
+
 static int luaVoxel_keyframe_localscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "localScale",
@@ -5251,6 +5277,7 @@ void registerLuaBindings(lua_State *s) {
 		{"frame", luaVoxel_keyframe_frame, luaVoxel_keyframe_frame_jsonhelp},
 		{"interpolation", luaVoxel_keyframe_interpolation, luaVoxel_keyframe_interpolation_jsonhelp},
 		{"setInterpolation", luaVoxel_keyframe_setinterpolation, luaVoxel_keyframe_setinterpolation_jsonhelp},
+		{"setVisible", luaVoxel_keyframe_setvisible, luaVoxel_keyframe_setvisible_jsonhelp},
 		{"localScale", luaVoxel_keyframe_localscale, luaVoxel_keyframe_localscale_jsonhelp},
 		{"setLocalScale", luaVoxel_keyframe_setlocalscale, luaVoxel_keyframe_setlocalscale_jsonhelp},
 		{"localOrientation", luaVoxel_keyframe_localorientation, luaVoxel_keyframe_localorientation_jsonhelp},

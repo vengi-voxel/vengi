@@ -14,6 +14,7 @@
 | `setLocalOrientation(orientation)` | Set the local orientation. |
 | `setLocalScale(scale)` | Set the local scale. |
 | `setLocalTranslation(translation)` | Set the local translation. |
+| `setVisible(visible)` | Set the keyframe visibility override. |
 | `setWorldOrientation(orientation)` | Set the world orientation. |
 | `setWorldScale(scale)` | Set the world scale. |
 | `setWorldTranslation(translation)` | Set the world translation. |
@@ -122,6 +123,16 @@ Set the local translation.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `translation` | [`vec3`](vector.md) | The new local translation. |
+
+### setVisible
+
+Set the keyframe visibility override.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `visible` | `boolean or nil` | True to show, false to hide, nil to inherit visibility. |
 
 ### setWorldOrientation
 
