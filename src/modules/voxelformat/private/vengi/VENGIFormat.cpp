@@ -42,7 +42,7 @@
 
 namespace voxelformat {
 
-static constexpr uint32_t VengiVersion = 11;
+static constexpr uint32_t VengiVersion = 12;
 
 static scenegraph::SceneGraphNodeType toNodeType(const core::String &type) {
 	for (int i = 0; i < (int)scenegraph::SceneGraphNodeType::Max; ++i) {
@@ -103,6 +103,10 @@ bool VENGIFormat::saveAnimation(const scenegraph::SceneGraphNode &node, const co
 			wrapBool(stream.writeUInt32(FourCC('V', 'I', 'S', 'I')))
 			wrapBool(stream.writeInt32(keyframe.frameIdx))
 			wrapBool(stream.writeUInt32((uint32_t)keyframe.visibility))
+		}
+		if (keyframe.triggerEvent) {
+			wrapBool(stream.writeUInt32(FourCC('E', 'V', 'N', 'T')))
+			wrapBool(stream.writeInt32(keyframe.frameIdx))
 		}
 	}
 	wrapBool(stream.writeUInt32(FourCC('E', 'N', 'D', 'A')))
@@ -680,6 +684,14 @@ bool VENGIFormat::loadAnimation(scenegraph::SceneGraph &sceneGraph, scenegraph::
 				return false;
 			}
 			node.keyFrame(key).visibility = (scenegraph::KeyFrameVisibility)visibility;
+		} else if (chunkMagic == FourCC('E', 'V', 'N', 'T')) {
+			scenegraph::FrameIndex frame;
+			wrap(stream.readInt32(frame))
+			scenegraph::KeyFrameIndex key;
+			if (!node.hasKeyFrameForFrame(frame, &key)) {
+				return false;
+			}
+			node.keyFrame(key).triggerEvent = true;
 		} else if (chunkMagic == FourCC('E', 'N', 'D', 'A')) {
 			return true;
 		}

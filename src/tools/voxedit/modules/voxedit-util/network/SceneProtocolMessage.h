@@ -256,6 +256,9 @@ protected:
 					Log::error("Failed to serialize long rotation");
 					return false;
 				}
+				if (!writeBool(keyFrame.triggerEvent)) {
+					return false;
+				}
 				if (!writeUInt8((uint8_t)keyFrame.interpolation)) {
 					Log::error("Failed to serialize interpolation");
 					return false;
@@ -296,6 +299,11 @@ protected:
 					return false;
 				}
 				keyFrame.longRotation = in.readBool();
+				uint8_t triggerEvent;
+				if (in.readUInt8(triggerEvent) == -1 || triggerEvent > 1) {
+					return false;
+				}
+				keyFrame.triggerEvent = triggerEvent != 0;
 				uint8_t interpolationValue;
 				if (in.readUInt8(interpolationValue) == -1) {
 					Log::error("Failed to read interpolation value");

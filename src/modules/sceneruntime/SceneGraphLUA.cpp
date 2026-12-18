@@ -2416,6 +2416,24 @@ static int luaVoxel_keyframe_setvisible(lua_State *s) {
 	return 0;
 }
 
+static int luaVoxel_keyframe_eventenabled(lua_State *s) {
+	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
+	lua_pushboolean(s, keyFrame->keyFrame().triggerEvent);
+	return 1;
+}
+
+static int luaVoxel_keyframe_seteventenabled(lua_State *s) {
+	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
+	luaL_checktype(s, 2, LUA_TBOOLEAN);
+	const bool enabled = lua_toboolean(s, 2);
+	if (enabled && !SceneGraph::supportsAnimationEvents(*keyFrame->node)) {
+		return luaL_error(s, "Expected a particle emitter or audio data node");
+	}
+	keyFrame->keyFrame().triggerEvent = enabled;
+	luaVoxel_scenegraph(s)->markKeyFramesDirty(keyFrame->node->id());
+	return 0;
+}
+
 static int luaVoxel_keyframe_localscale(lua_State *s) {
 	LuaKeyFrame *keyFrame = luaVoxel_tokeyframe(s, 1);
 	const scenegraph::SceneGraphKeyFrame &kf = keyFrame->keyFrame();
@@ -4987,6 +5005,26 @@ static int luaVoxel_keyframe_setvisible_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+static int luaVoxel_keyframe_eventenabled_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "eventEnabled",
+		"summary": "Check whether this keyframe triggers an animation event.",
+		"returns": [
+			{"type": "boolean", "description": "True if the keyframe triggers an event."}
+		]})");
+	return 1;
+}
+
+static int luaVoxel_keyframe_seteventenabled_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setEventEnabled",
+		"summary": "Schedule a particle burst or one-shot audio playback at this keyframe.",
+		"parameters": [
+			{"name": "enabled", "type": "boolean", "description": "Whether the keyframe triggers the event."}
+		]})");
+	return 1;
+}
+
 static int luaVoxel_keyframe_localscale_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "localScale",
@@ -5278,6 +5316,8 @@ void registerLuaBindings(lua_State *s) {
 		{"interpolation", luaVoxel_keyframe_interpolation, luaVoxel_keyframe_interpolation_jsonhelp},
 		{"setInterpolation", luaVoxel_keyframe_setinterpolation, luaVoxel_keyframe_setinterpolation_jsonhelp},
 		{"setVisible", luaVoxel_keyframe_setvisible, luaVoxel_keyframe_setvisible_jsonhelp},
+		{"eventEnabled", luaVoxel_keyframe_eventenabled, luaVoxel_keyframe_eventenabled_jsonhelp},
+		{"setEventEnabled", luaVoxel_keyframe_seteventenabled, luaVoxel_keyframe_seteventenabled_jsonhelp},
 		{"localScale", luaVoxel_keyframe_localscale, luaVoxel_keyframe_localscale_jsonhelp},
 		{"setLocalScale", luaVoxel_keyframe_setlocalscale, luaVoxel_keyframe_setlocalscale_jsonhelp},
 		{"localOrientation", luaVoxel_keyframe_localorientation, luaVoxel_keyframe_localorientation_jsonhelp},

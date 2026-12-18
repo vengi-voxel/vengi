@@ -85,6 +85,36 @@ TEST_F(SceneGraphScriptTest, testSceneStateSurvivesSceneRestart) {
 	}
 }
 
+TEST_F(SceneGraphScriptTest, testAnimationEvents) {
+	SceneGraph graph;
+	SceneGraphNode emitter(SceneGraphNodeType::ParticleEmitter);
+	emitter.keyFrame(emitter.addKeyFrame(2)).triggerEvent = true;
+	emitter.keyFrame(emitter.addKeyFrame(6)).triggerEvent = true;
+	const int emitterId = graph.emplace(core::move(emitter));
+	const int audioId = addData(graph, "sound", "audio/wav", "sound", "");
+	ASSERT_NE(InvalidNodeId, audioId);
+	SceneGraphNode &audio = graph.node(audioId);
+	audio.keyFrame(audio.addKeyFrame(4)).triggerEvent = true;
+	SceneRuntime runtime;
+	runtime.tick(graph, 0.016, 0.0, 0);
+	EXPECT_TRUE(runtime.events().empty());
+	runtime.tick(graph, 0.016, 0.016, 6);
+	const SceneScriptEvents &events = runtime.events();
+	ASSERT_EQ(3u, events.size());
+	EXPECT_EQ(emitterId, events[0].nodeId);
+	EXPECT_EQ(2, events[0].frame);
+	EXPECT_EQ(audioId, events[1].nodeId);
+	EXPECT_EQ(SceneScriptEvent::Type::PlaySound, events[1].type);
+	EXPECT_EQ(4, events[1].frame);
+	EXPECT_EQ(6, events[2].frame);
+	runtime.tick(graph, 0.016, 0.032, 6);
+	EXPECT_TRUE(runtime.events().empty());
+	runtime.tick(graph, 0.016, 0.048, 0);
+	runtime.tick(graph, 0.016, 0.064, 2);
+	ASSERT_EQ(1u, runtime.events().size());
+	EXPECT_EQ(2, runtime.events().front().frame);
+}
+
 TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	io::BufferedReadWriteStream stream;
 	ASSERT_TRUE(sceneScriptApiJsonToStream(stream));

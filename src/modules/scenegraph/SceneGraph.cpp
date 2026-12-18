@@ -227,6 +227,39 @@ const SceneGraphAnimationIds &SceneGraph::animations() const {
 	return _animations;
 }
 
+bool SceneGraph::supportsAnimationEvents(const SceneGraphNode &node) {
+	if (node.isParticleEmitterNode()) {
+		return true;
+	}
+	const SceneGraphNodeData *data = toDataNode(&node);
+	return data && data->audioDataFormat() && data->hasBlobData();
+}
+
+AnimationEvents SceneGraph::animationEvents(FrameIndex first, FrameIndex last) const {
+	AnimationEvents events;
+	if (first > last) {
+		return events;
+	}
+	for (const auto &entry : _nodes) {
+		const SceneGraphNode &node = entry->value;
+		if (!supportsAnimationEvents(node)) {
+			continue;
+		}
+		for (const SceneGraphKeyFrame &key : node.keyFrames()) {
+			if (key.frameIdx > last) {
+				break;
+			}
+			if (key.triggerEvent && key.frameIdx >= first) {
+				events.push_back({key.frameIdx, node.id()});
+			}
+		}
+	}
+	core::sort(events.begin(), events.end(), [](const AnimationEvent &a, const AnimationEvent &b) {
+		return a.frame == b.frame ? a.nodeId < b.nodeId : a.frame < b.frame;
+	});
+	return events;
+}
+
 bool SceneGraph::duplicateAnimation(const core::String &animation, const core::String &newName) {
 	if (animation.empty() || newName.empty()) {
 		Log::error("Invalid animation names given");

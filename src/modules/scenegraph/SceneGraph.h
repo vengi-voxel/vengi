@@ -51,6 +51,11 @@ using CollisionNodes = core::DynamicArray<CollisionNode>;
 class SceneGraphNodeCamera;
 class SceneGraphNodeData;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
+struct AnimationEvent {
+	FrameIndex frame;
+	int nodeId;
+};
+using AnimationEvents = core::DynamicArray<AnimationEvent>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
 
 enum class NodeMoveFlag : uint8_t {
@@ -239,6 +244,9 @@ public:
 	 */
 	bool setAnimation(const core::String &animation);
 	const core::String &activeAnimation() const;
+	/** Collect events in the active animation, including both frame boundaries. */
+	AnimationEvents animationEvents(FrameIndex first, FrameIndex last) const;
+	static bool supportsAnimationEvents(const SceneGraphNode &node);
 
 	void updateTransforms();
 	/**

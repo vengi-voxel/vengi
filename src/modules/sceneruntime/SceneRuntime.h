@@ -28,6 +28,7 @@ struct SceneScriptEvent {
 	enum class Type : uint8_t { PlaySound, EmitParticles };
 	Type type;
 	int nodeId;
+	FrameIndex frame = InvalidFrame;
 };
 using SceneScriptEvents = core::DynamicArray<SceneScriptEvent>;
 
@@ -55,6 +56,9 @@ private:
 	SceneScriptInput _input;
 	core::SharedPtr<network::MessageChannel> _channel;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
+	SceneScriptEvents _events;
+	core::String _eventAnimation;
+	FrameIndex _eventFrame = InvalidFrame;
 	const SceneGraph *_graph = nullptr;
 	uint64_t _simulationRevision = 0;
 	uint64_t _nodeRemovalRevision = 0;
@@ -68,6 +72,7 @@ private:
 		SceneGraphNodeBlobData source;
 	};
 	core::DynamicArray<ApprovedModule> _approvedModules;
+	bool tickScene(SceneGraph &graph, double deltaSeconds, double nowSeconds, FrameIndex frameIdx);
 
 public:
 	explicit SceneRuntime(const core::SharedPtr<network::MessageChannel> &channel = {});

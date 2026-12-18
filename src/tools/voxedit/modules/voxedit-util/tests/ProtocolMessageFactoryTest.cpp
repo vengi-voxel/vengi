@@ -87,6 +87,7 @@ protected:
 		scenegraph::SceneGraphKeyFrame kf2;
 		kf2.frameIdx = 10;
 		kf2.longRotation = true;
+		kf2.triggerEvent = true;
 		kf2.interpolation = scenegraph::InterpolationType::QuadEaseIn;
 		kf2.transform().setLocalTranslation(math::Vec3f(40.0f, 50.0f, 60.0f));
 		kf2.transform().setLocalOrientation(math::Quatf::wxyz(1.0f, 0.0f, 0.0f, 0.0f));
@@ -336,6 +337,7 @@ protected:
 				EXPECT_EQ(stateFrame.frameIdx, deserializedFrame.frameIdx) << messageName << ": Frame index mismatch";
 				EXPECT_EQ(stateFrame.longRotation, deserializedFrame.longRotation)
 					<< messageName << ": Long rotation mismatch";
+				EXPECT_EQ(stateFrame.triggerEvent, deserializedFrame.triggerEvent) << messageName << ": Event mismatch";
 				EXPECT_EQ(stateFrame.interpolation, deserializedFrame.interpolation)
 					<< messageName << ": Interpolation mismatch";
 

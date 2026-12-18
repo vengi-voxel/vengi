@@ -104,7 +104,7 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 	const int count = (int)math::floor(math::clamp(settings.value(Param::Count), 0.0f, 1024.0f));
 	const float baseSpeed = math::clamp(settings.value(Param::Speed), 0.0f, 200.0f);
 	const float speedVar = math::clamp(settings.value(Param::SpeedVariation), 0.0f, 1.0f);
-	const float baseLife = math::clamp(settings.value(Param::Life), 0.02f, 10.0f);
+	const float baseLife = math::clamp(settings.value(Param::Life), 0.02f, MaxLifetime);
 	const float lifeVar = math::clamp(settings.value(Param::LifeVariation), 0.0f, 0.9f);
 	const float baseSize = math::clamp(settings.value(Param::Size), 0.02f, 32.0f);
 	const float baseSpin = math::clamp(settings.value(Param::Spin), -20.0f, 20.0f);
@@ -281,7 +281,7 @@ void ParticleSystem::stop() {
 	_seed = 1;
 }
 
-bool ParticleSystem::emit(int nodeId) {
+bool ParticleSystem::emit(int nodeId, bool immediate) {
 	if (!running() || !_scene->hasNode(nodeId)) {
 		return false;
 	}
@@ -297,7 +297,13 @@ bool ParticleSystem::emit(int nodeId) {
 			_seed = 1;
 		}
 	}
-	return emitNode(nodeId);
+	if (!emitNode(nodeId)) {
+		return false;
+	}
+	if (immediate) {
+		simulate(0.0f);
+	}
+	return true;
 }
 
 bool ParticleSystem::emitAutomaticBursts() {

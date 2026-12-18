@@ -15,6 +15,8 @@ SceneRuntime::~SceneRuntime() = default;
 
 void SceneRuntime::reset() {
 	_graph = nullptr;
+	_eventFrame = InvalidFrame;
+	_eventAnimation.clear();
 	_simulationFailed = false;
 	_simulationRemainder = 0.0;
 	_approvedModules.clear();
@@ -24,6 +26,7 @@ void SceneRuntime::reset() {
 }
 
 void SceneRuntime::resetScript() {
+	_events.clear();
 	_input.uiValues.clear();
 	_input.clearFixedEdges();
 	if (_scriptRuntime != nullptr) {
@@ -110,8 +113,7 @@ const SceneScriptChanges &SceneRuntime::changes() const {
 }
 
 const SceneScriptEvents &SceneRuntime::events() const {
-	static const SceneScriptEvents empty;
-	return _scriptRuntime ? _scriptRuntime->events() : empty;
+	return _events;
 }
 
 const SceneScriptHud &SceneRuntime::hud() const {
@@ -120,6 +122,32 @@ const SceneScriptHud &SceneRuntime::hud() const {
 }
 
 bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
+	if (_graph != &graph) {
+		_eventFrame = InvalidFrame;
+	}
+	const bool result = tickScene(graph, deltaSeconds, nowSeconds, frameIdx);
+	_events.clear();
+	if (_scriptRuntime) {
+		_events.append(_scriptRuntime->events());
+	}
+	if (_eventAnimation != graph.activeAnimation() || _eventFrame == InvalidFrame || frameIdx != _eventFrame) {
+		FrameIndex first = frameIdx;
+		if (_eventAnimation == graph.activeAnimation() && _eventFrame != InvalidFrame) {
+			first = frameIdx > _eventFrame ? _eventFrame + 1 : 0;
+		}
+		for (const AnimationEvent &event : graph.animationEvents(first, frameIdx)) {
+			const bool isEmitter = graph.node(event.nodeId).isParticleEmitterNode();
+			const SceneScriptEvent::Type type =
+				isEmitter ? SceneScriptEvent::Type::EmitParticles : SceneScriptEvent::Type::PlaySound;
+			_events.push_back({type, event.nodeId, event.frame});
+		}
+		_eventAnimation = graph.activeAnimation();
+		_eventFrame = frameIdx;
+	}
+	return result;
+}
+
+bool SceneRuntime::tickScene(SceneGraph &graph, double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
 	if (_channel) {
 		_channel->update();
 	}

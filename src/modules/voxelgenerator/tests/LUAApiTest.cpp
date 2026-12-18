@@ -1038,6 +1038,24 @@ TEST_F(LUAApiTest, testKeyFrames) {
 	EXPECT_FALSE(sceneGraph.visibleForFrame(node, 3));
 }
 
+TEST_F(LUAApiTest, testAnimationEvents) {
+	scenegraph::SceneGraph graph;
+	run(graph, R"(
+		function main(node)
+			assert(not pcall(function() node:keyFrame(0):setEventEnabled(true) end))
+			local emitter = g_scenegraph.new("Emitter", "ParticleEmitter")
+			local key = emitter:addKeyFrame(6)
+			assert(not key:eventEnabled())
+			key:setEventEnabled(true)
+			assert(key:eventEnabled())
+			assert(not emitter:addKeyFrame(7):eventEnabled())
+		end
+	)");
+	const scenegraph::AnimationEvents events = graph.animationEvents(0, 7);
+	ASSERT_EQ(1u, events.size());
+	EXPECT_EQ(6, events.front().frame);
+}
+
 TEST_F(LUAApiTest, testNodePivot) {
 	const core::String script = R"(
 		function main(node, region, color)

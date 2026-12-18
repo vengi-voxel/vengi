@@ -4,12 +4,14 @@
 
 | Method | Description |
 | ------ | ----------- |
+| `eventEnabled()` | Check whether this keyframe triggers an animation event. |
 | `frame()` | Get the frame number of this keyframe. |
 | `index()` | Get the keyframe index. |
 | `interpolation()` | Get the interpolation type. |
 | `localOrientation()` | Get the local orientation quaternion. |
 | `localScale()` | Get the local scale. |
 | `localTranslation()` | Get the local translation. |
+| `setEventEnabled(enabled)` | Schedule a particle burst or one-shot audio playback at this keyframe. |
 | `setInterpolation(type)` | Set the interpolation type. |
 | `setLocalOrientation(orientation)` | Set the local orientation. |
 | `setLocalScale(scale)` | Set the local scale. |
@@ -23,6 +25,16 @@
 | `worldTranslation()` | Get the world translation. |
 
 ## Detailed Documentation
+
+### eventEnabled
+
+Check whether this keyframe triggers an animation event.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the keyframe triggers an event. |
 
 ### frame
 
@@ -83,6 +95,16 @@ Get the local translation.
 | Type | Description |
 | ---- | ----------- |
 | [`vec3`](vector.md) | The local translation. |
+
+### setEventEnabled
+
+Schedule a particle burst or one-shot audio playback at this keyframe.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `enabled` | `boolean` | Whether the keyframe triggers the event. |
 
 ### setInterpolation
 

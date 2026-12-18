@@ -45,6 +45,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 	emitter.setName("Smoke emitter");
 	emitter.setCount(24.0f);
 	emitter.transform().setLocalTranslation(math::Vec3f(2, 3, 4));
+	emitter.keyFrame(emitter.addKeyFrame(6)).triggerEvent = true;
 	const core::UUID uuid = emitter.uuid();
 	scene.emplace(core::move(emitter));
 	scene.updateTransforms();
@@ -56,7 +57,7 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 		io::ZipReadStream payload(stream, stream.size());
 		uint32_t version = 0;
 		ASSERT_NE(-1, payload.readUInt32(version));
-		EXPECT_EQ(11u, version);
+		EXPECT_EQ(12u, version);
 	}
 	stream.seek(0);
 	scenegraph::SceneGraph loaded;
@@ -70,6 +71,10 @@ TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefiniti
 	EXPECT_FLOAT_EQ(24.0f, loadedEmitter.count());
 	EXPECT_EQ(math::Vec3f(2, 3, 4), node->transform().localTranslation());
 	EXPECT_FALSE(loadedEmitter.hasBlobData());
+	const scenegraph::AnimationEvents events = loaded.animationEvents(0, 10);
+	ASSERT_EQ(1u, events.size());
+	EXPECT_EQ(6, events.front().frame);
+	EXPECT_EQ(node->id(), events.front().nodeId);
 
 	stream.seek(0);
 	io::FileDescription description;
@@ -528,6 +533,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	node.setProperty(scenegraph::PropAudioFalloff, "quadratic");
 	const uint8_t bytes[] = {42, 0, 17};
 	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
+	node.keyFrame(node.addKeyFrame(18)).triggerEvent = true;
 	const core::UUID uuid = node.uuid();
 	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(node)));
 	const io::MemoryArchivePtr archive = io::openMemoryArchive();
@@ -549,7 +555,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 			io::ZipReadStream payload(*stream, stream->size());
 			uint32_t version = 0;
 			ASSERT_NE(-1, payload.readUInt32(version));
-			EXPECT_EQ(11u, version);
+			EXPECT_EQ(12u, version);
 		}
 
 		scenegraph::SceneGraph loaded;
@@ -558,6 +564,9 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 		ASSERT_TRUE(loadFormat(description, archive, loaded, testLoadCtx));
 		const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(loaded.findNodeByUUID(uuid));
 		ASSERT_TRUE(data && data->isDataNode());
+		const scenegraph::AnimationEvents events = loaded.animationEvents(18, 18);
+		ASSERT_EQ(1u, events.size());
+		EXPECT_EQ(data->id(), events.front().nodeId);
 		EXPECT_EQ(io::format::audio(), data->audioDataFormat());
 		EXPECT_FLOAT_EQ(128.0f, data->audioRange());
 		EXPECT_FLOAT_EQ(0.5f, data->audioVolume());

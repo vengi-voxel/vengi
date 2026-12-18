@@ -351,6 +351,15 @@ void NodeInspectorPanel::keyFrameInterpolationSettings(scenegraph::SceneGraphNod
 		_sceneMgr->nodeUpdateKeyFrameLongRotation(node.uuid(), keyFrameIdx, longRotation);
 	}
 	ImGui::TooltipTextUnformatted(_("Take the longer rotation path to the next keyframe. For a full turn, add an intermediate keyframe."));
+	if (scenegraph::SceneGraph::supportsAnimationEvents(node)) {
+		bool triggerEvent = keyFrame.triggerEvent;
+		ImGui::BeginDisabled(keyFrame.frameIdx != _sceneMgr->currentFrame());
+		if (ImGui::Checkbox(node.isParticleEmitterNode() ? _("Emit particles") : _("Play sound"), &triggerEvent)) {
+			_sceneMgr->nodeUpdateKeyFrameEvent(node.uuid(), keyFrameIdx, triggerEvent);
+		}
+		ImGui::EndDisabled();
+		ImGui::TooltipTextUnformatted(_("Trigger the event once when this keyframe is reached."));
+	}
 	if (ImGui::IconCollapsingHeader(ICON_LC_CHART_LINE, _("Interpolation details"))) {
 		double p0 = 0.0;
 		double p1 = 0.0;

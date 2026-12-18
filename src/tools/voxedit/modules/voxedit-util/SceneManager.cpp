@@ -6714,10 +6714,10 @@ bool SceneManager::startParticlePreview(const core::UUID &emitter) {
 }
 
 void SceneManager::stopParticlePreview() {
-	if (hasParticlePreview()) {
-		_particlePreview.stop();
-		_particlePreviewNode = InvalidNodeId;
-	}
+	_particlePreview.stop();
+	_particlePreviewNode = InvalidNodeId;
+	_animationEventFrame = InvalidFrame;
+	_animationEventPlaying = false;
 }
 
 scenegraph::FrameIndex SceneManager::particlePreviewEndFrame(double fps) const {
@@ -6763,6 +6763,69 @@ void SceneManager::updateParticlePreview(double fps) {
 	}
 }
 
+void SceneManager::updateAnimationEvents(double fps, bool playing) {
+	if (hasParticlePreview() || !math::isfinite(fps) || fps <= 0.0 || _playScene) {
+		return;
+	}
+	const scenegraph::FrameIndex frame = currentFrame();
+	const bool sameAnimation = _animationEventAnimation == _sceneGraph.activeAnimation() && _animationEventFps == fps;
+	const bool forward = sameAnimation && _animationEventFrame != InvalidFrame && frame > _animationEventFrame;
+	const bool changed = !sameAnimation || frame != _animationEventFrame;
+	const bool starting = playing && !_animationEventPlaying;
+	if (!changed && !starting) {
+		_animationEventPlaying = playing;
+		return;
+	}
+	const scenegraph::FrameIndex history = (scenegraph::FrameIndex)ceil(particle::ParticleSystem::MaxLifetime * fps);
+	const scenegraph::FrameIndex first = core_max(0, frame - history);
+	const bool replay = changed && (!forward || frame - _animationEventFrame > history);
+	if (replay) {
+		_particlePreview.stop();
+	}
+	const scenegraph::FrameIndex from = replay ? first : (forward ? _animationEventFrame + 1 : frame);
+	scenegraph::FrameIndex cursor = replay ? first : (forward ? _animationEventFrame : frame);
+	const auto advance = [&](scenegraph::FrameIndex target) {
+		double elapsed = (target - cursor) / fps;
+		while (_particlePreview.running() && elapsed > 0.0) {
+			const double step = core_min(elapsed, 0.25);
+			_particlePreview.update(step, false);
+			elapsed -= step;
+		}
+		cursor = target;
+	};
+	for (const scenegraph::AnimationEvent &event : _sceneGraph.animationEvents(from, frame)) {
+		const scenegraph::SceneGraphNode &node = _sceneGraph.node(event.nodeId);
+		if (node.isParticleEmitterNode()) {
+			if (!changed) {
+				continue;
+			}
+			advance(event.frame);
+			if (!_particlePreview.running()) {
+				_particlePreview.start(_sceneGraph, event.frame);
+			}
+			_particlePreview.setSceneFrame(event.frame);
+			if (!_particlePreview.emit(event.nodeId, true)) {
+				Log::warn("Failed to emit animation event for node %i: %s", event.nodeId,
+						  _particlePreview.error().c_str());
+			}
+		} else if (playing && (event.frame == frame || (!replay && forward))) {
+			const scenegraph::SceneGraphNodeData *audio = scenegraph::toDataNode(&node);
+			if (audio && _sceneScriptSounds.size() < MaxSceneScriptSounds) {
+				if (sound::SoundHandle handle = playNodeSound(*audio, false)) {
+					_sceneScriptSounds.push_back(handle);
+				}
+			}
+		}
+	}
+	if (changed) {
+		advance(frame);
+	}
+	_animationEventAnimation = _sceneGraph.activeAnimation();
+	_animationEventFrame = frame;
+	_animationEventFps = fps;
+	_animationEventPlaying = playing;
+}
+
 bool SceneManager::startPlay(bool approveScript) {
 	if (_playScene || isLoading() || isLocked() || _lsystemRunning || _luaApi->scriptStillRunning() ||
 		client().isConnected() || server().isRunning() || isPlaying() || isRecording() || _modifier->isEditActive() ||
@@ -6805,7 +6868,7 @@ void SceneManager::updatePlay(double nowSeconds) {
 	_soundManager->update(nowSeconds);
 	updateSceneScriptSounds();
 	_playRuntime->tick(*_playScene, deltaSeconds(), nowSeconds, _playFrame);
-	handleSceneScriptEvents(*_playScene, *_playRuntime.get(), _playFrame);
+	handleSceneScriptEvents(*_playScene, *_playRuntime.get(), _playFrame, true);
 	for (const auto *entry : _playRuntime->changes()) {
 		const scenegraph::SceneGraphNode &node = _playScene->node(entry->key);
 		if (entry->value.volume.isValid()) {
@@ -7925,6 +7988,7 @@ bool SceneManager::nodeSetProperty(int nodeId, const core::String &key, const co
 			if (particle) {
 				// Keep the preview timeline and rebuild the simulation at its current frame.
 				_particlePreview.stop();
+				_animationEventFrame = InvalidFrame;
 			}
 			_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 			markDirty();
@@ -7958,6 +8022,7 @@ bool SceneManager::nodeSetProperties(const core::UUID &nodeUUID, const scenegrap
 		if (particle) {
 			// Keep the preview timeline and rebuild the simulation at its current frame.
 			_particlePreview.stop();
+			_animationEventFrame = InvalidFrame;
 		}
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();
@@ -7975,6 +8040,7 @@ void SceneManager::nodeReplaceProperties(scenegraph::SceneGraphNode &node,
 	_runtime->invalidateScriptApproval(_sceneGraph);
 	if (node.isParticleEmitterNode() || node.isDataNode()) {
 		_particlePreview.stop();
+		_animationEventFrame = InvalidFrame;
 	}
 	_mementoHandler->markNodePropertyChange(_sceneGraph, node);
 	markDirty();
@@ -7995,6 +8061,7 @@ bool SceneManager::nodeSetParticleSprite(const core::UUID &nodeUUID, const core:
 	scenegraph::SceneGraphNodeParticleEmitter &emitter = scenegraph::toParticleEmitterNode(*node);
 	if (emitter.setSpriteUUID(spriteUUID)) {
 		_particlePreview.stop();
+		_animationEventFrame = InvalidFrame;
 		_mementoHandler->markNodePropertyChange(_sceneGraph, *node);
 		markDirty();
 	}
@@ -9252,6 +9319,24 @@ bool SceneManager::nodeUpdateKeyFrameLongRotation(const core::UUID &nodeUUID, sc
 	return true;
 }
 
+bool SceneManager::nodeUpdateKeyFrameEvent(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx,
+										   bool enabled) {
+	if (isLocked()) {
+		return false;
+	}
+	scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID);
+	if (!node || !scenegraph::SceneGraph::supportsAnimationEvents(*node) || keyFrameIdx < 0 ||
+		(size_t)keyFrameIdx >= node->keyFrames()->size()) {
+		return false;
+	}
+	scenegraph::SceneGraphKeyFrame &keyframe = node->keyFrame(keyFrameIdx);
+	if (keyframe.triggerEvent != enabled) {
+		keyframe.triggerEvent = enabled;
+		nodeKeyFramesChanged(*node);
+	}
+	return true;
+}
+
 bool SceneManager::nodeUpdateKeyFrameInterpolation(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx,
 													scenegraph::InterpolationType interpolation) {
 	if (scenegraph::SceneGraphNode *node = sceneGraphNodeByUUID(nodeUUID)) {
@@ -9499,9 +9584,13 @@ void SceneManager::stopSceneScriptSounds() {
 	_sceneScriptSounds.clear();
 }
 
-void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, const scenegraph::ISceneRuntime &runtime,
-							 scenegraph::FrameIndex frame) {
+void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph,
+										   const scenegraph::ISceneRuntime &runtime, scenegraph::FrameIndex frame,
+										   bool animationEvents) {
 	for (const scenegraph::SceneScriptEvent &event : runtime.events()) {
+		if (event.frame != InvalidFrame && !animationEvents) {
+			continue;
+		}
 		if (!graph.hasNode(event.nodeId)) {
 			continue;
 		}
@@ -9519,8 +9608,8 @@ void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph, 
 			if (!_sceneScriptParticles.running()) {
 				_sceneScriptParticles.start(graph);
 			}
-			_sceneScriptParticles.setSceneFrame(frame);
-			_sceneScriptParticles.emit(event.nodeId);
+			_sceneScriptParticles.setSceneFrame(event.frame == InvalidFrame ? frame : event.frame);
+			_sceneScriptParticles.emit(event.nodeId, event.frame != InvalidFrame);
 			break;
 		}
 	}

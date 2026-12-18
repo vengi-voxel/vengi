@@ -142,7 +142,8 @@ private:
 				if (!_particles.running()) {
 					_particles.start(_scene);
 				}
-				_particles.emit(event.nodeId);
+				_particles.setSceneFrame(event.frame == InvalidFrame ? 0 : event.frame);
+				_particles.emit(event.nodeId, event.frame != InvalidFrame);
 			} else if (_voices.size() < 32) {
 				const scenegraph::SceneGraphNodeData *audio = scenegraph::toDataNode(&_scene.node(event.nodeId));
 				if (!audio || !audio->blobData()) {

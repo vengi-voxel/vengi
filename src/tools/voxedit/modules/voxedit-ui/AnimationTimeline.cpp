@@ -332,11 +332,13 @@ bool AnimationTimeline::update(const char *id, double deltaFrameSeconds) {
 	static ui::ScopedPanel panel(cfg::VoxEditShowAnimationTimeline);
 	if (!panel.isOpen()) {
 		_sceneMgr->updateParticlePreview(_fps);
+		_sceneMgr->updateAnimationEvents(_fps, false);
 		return false;
 	}
 	scenegraph::FrameIndex currentFrame = _sceneMgr->currentFrame();
 	const scenegraph::SceneGraph &sceneGraph = _sceneMgr->sceneGraph();
 	const scenegraph::FrameIndex maxFrame = core_max(sceneGraph.maxFrames(), _sceneMgr->particlePreviewEndFrame(_fps));
+	const bool wasPlaying = _animationPlaying->boolVal();
 
 	if (_animationPlaying->boolVal()) {
 		_frameTimeSeconds += deltaFrameSeconds;
@@ -370,6 +372,7 @@ bool AnimationTimeline::update(const char *id, double deltaFrameSeconds) {
 		sequencer(currentFrame, maxFrame);
 	}
 	_sceneMgr->updateParticlePreview(_fps);
+	_sceneMgr->updateAnimationEvents(_fps, wasPlaying || _animationPlaying->boolVal());
 	return true;
 }
 

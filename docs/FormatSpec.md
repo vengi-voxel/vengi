@@ -12,7 +12,7 @@ A VENGI file consists of the following main sections:
 
 1. **Magic Number**: A 4-byte identifier `VENG`.
 2. **Zip data**: zlib header (0x78, 0xDA)
-    * **Version**: A 4-byte version number. The current supported version is `11`.
+    * **Version**: A 4-byte version number. The current supported version is `12`.
     * **Scene Graph Data**: Contains information about the scene graph nodes.
 
 ## Node Structure
@@ -167,6 +167,13 @@ Animations are stored in the `ANIM` chunk:
     * **Long Rotation**: 1-byte boolean
     * **Interpolation Type**: String (16-bit length prefix, followed by UTF-8 encoded string)
     * **Local Matrix**: Sixteen 4-byte floats (4x4 matrix in column-major order)
+
+An optional `EVNT` chunk following a `KEYF` marks that keyframe as an animation event (since version 12):
+
+* **FourCC**: `EVNT`
+* **Frame Index**: 4-byte signed integer referencing the keyframe
+
+For particle emitter nodes the event emits a burst. For audio data nodes it plays the audio once.
 
 The end of the animation chunk is marked by the `ENDA` FourCC.
 

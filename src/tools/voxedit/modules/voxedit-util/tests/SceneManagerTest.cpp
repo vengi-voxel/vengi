@@ -4233,6 +4233,65 @@ TEST_F(SceneManagerTest, testSceneScriptEmitParticles) {
 	EXPECT_TRUE(particles.empty());
 }
 
+TEST_F(SceneManagerTest, testAnimationParticleEvents) {
+	using Parameter = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setCount(3.0f);
+	emitter.setLife(0.1f);
+	emitter.setParameter(Parameter::LifeVariation, 0.0f);
+	emitter.setParameter(Parameter::Speed, 0.0f);
+	emitter.setParameter(Parameter::Gravity, 0.0f);
+	emitter.setParameter(Parameter::Radius, 0.0f);
+	const scenegraph::KeyFrameIndex key = emitter.addKeyFrame(6);
+	emitter.keyFrame(key).transform().setLocalTranslation(math::Vec3f(3.0f, 4.0f, 5.0f));
+	const core::UUID uuid = emitter.uuid();
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(emitter, 0));
+	ASSERT_TRUE(_sceneMgr->nodeUpdateKeyFrameEvent(uuid, key, true));
+	_sceneMgr->setCurrentFrame(0);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	EXPECT_TRUE(_sceneMgr->particlePreview().particles().empty());
+	_sceneMgr->setCurrentFrame(6);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	const core::DynamicArray<particle::Particle> &particles = _sceneMgr->particlePreview().particles();
+	ASSERT_EQ(3u, particles.size());
+	EXPECT_VEC_NEAR(math::Vec3f(3.0f, 4.0f, 5.0f), particles.front().position, 0.001f);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	EXPECT_EQ(3u, particles.size());
+	_sceneMgr->setCurrentFrame(10);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	EXPECT_TRUE(particles.empty());
+	_sceneMgr->setCurrentFrame(6);
+	_sceneMgr->updateAnimationEvents(20.0, false);
+	EXPECT_EQ(3u, particles.size());
+	ASSERT_TRUE(_sceneMgr->nodeSetProperty(uuid, "particle.count", "5"));
+	_sceneMgr->updateAnimationEvents(20.0, false);
+	EXPECT_EQ(5u, particles.size());
+	ASSERT_TRUE(_sceneMgr->nodeUpdateKeyFrameEvent(uuid, key, false));
+	_sceneMgr->updateAnimationEvents(20.0, false);
+	EXPECT_TRUE(particles.empty());
+}
+
+TEST_F(SceneManagerTest, testAnimationAudioEvents) {
+	const io::FilePtr wav = _testApp->filesystem()->open("chat-ping.wav");
+	const long length = wav->length();
+	ASSERT_GT(length, 0);
+	const core::SharedPtr<scenegraph::BlobData> blob = core::make_shared<scenegraph::BlobData>((size_t)length);
+	ASSERT_EQ(length, wav->read(blob->data(), (int)length));
+	scenegraph::SceneGraphNodeData node;
+	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
+	node.setBlobData(blob);
+	node.keyFrame(node.addKeyFrame(6)).triggerEvent = true;
+	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));
+	sound::SoundManager &sound = _sceneMgr->soundManager();
+	ASSERT_TRUE(sound.startSceneCapture());
+	_sceneMgr->setCurrentFrame(0);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	_sceneMgr->setCurrentFrame(6);
+	_sceneMgr->updateAnimationEvents(20.0, true);
+	EXPECT_TRUE(hasSceneAudio(*_testApp, sound));
+	sound.stopSceneCapture();
+}
+
 TEST_F(SceneManagerTest, testLoadGroupedModelSceneSelectsRoot) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);

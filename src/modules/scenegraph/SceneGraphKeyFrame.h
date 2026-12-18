@@ -58,6 +58,7 @@ public:
 	// Controls the segment to the next keyframe. The quaternion dot must be <= 0 for the long path.
 	bool longRotation = false;
 	KeyFrameVisibility visibility = KeyFrameVisibility::Inherit;
+	bool triggerEvent = false;
 
 	inline void setTransform(const SceneGraphTransform &transform) {
 		_transform = transform;

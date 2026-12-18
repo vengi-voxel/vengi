@@ -63,13 +63,15 @@ private:
 
 public:
 	static constexpr double FixedTimeStep = 1.0 / 60.0;
+	static constexpr float MaxLifetime = 10.0f;
 	static image::ImagePtr loadSprite(const core::String &name, const scenegraph::BlobData &bytes);
 
 	bool start(const scenegraph::SceneGraph &scene, scenegraph::FrameIndex frame = 0,
 			   const scenegraph::SceneGraph *resources = nullptr);
 	bool spriteResourcesChanged() const;
 	void stop();
-	bool emit(int nodeId);
+	/** Publish particles immediately when previewing an exact animation frame. */
+	bool emit(int nodeId, bool immediate = false);
 	bool update(double seconds, bool autoEmit = true);
 	void setSceneFrame(scenegraph::FrameIndex frame) {
 		_frame = frame;

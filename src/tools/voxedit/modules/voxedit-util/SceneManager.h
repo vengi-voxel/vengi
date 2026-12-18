@@ -151,6 +151,10 @@ protected:
 	scenegraph::FrameIndex _particlePreviewStart = 0;
 	int _particlePreviewTicks = 0;
 	double _particlePreviewFps = 0;
+	core::String _animationEventAnimation;
+	scenegraph::FrameIndex _animationEventFrame = InvalidFrame;
+	double _animationEventFps = 0.0;
+	bool _animationEventPlaying = false;
 	voxelrender::CameraMovement *_camMovement = nullptr;
 	memento::MementoHandler *_mementoHandler = nullptr;
 	voxel::ClipboardData _copy;
@@ -548,6 +552,7 @@ public:
 	}
 	scenegraph::FrameIndex particlePreviewEndFrame(double fps) const;
 	void updateParticlePreview(double fps);
+	void updateAnimationEvents(double fps, bool playing);
 	particle::ParticleSystem &particlePreview() {
 		return _particlePreview;
 	}
@@ -957,6 +962,7 @@ public:
 	bool nodeResetTransform(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx);
 	bool nodeTransformMirror(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx, math::Axis axis);
 	bool nodeUpdateKeyFrameLongRotation(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx, bool enabled);
+	bool nodeUpdateKeyFrameEvent(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx, bool enabled);
 	bool nodeUpdateKeyFrameInterpolation(const core::UUID &nodeUUID, scenegraph::KeyFrameIndex keyFrameIdx,
 										 scenegraph::InterpolationType interpolation);
 	bool nodeUpdatePivot(const core::UUID &nodeUUID, const math::Vec3f &pivot);
@@ -1076,7 +1082,7 @@ public:
 	void updateSceneScriptSounds();
 	void stopSceneScriptSounds();
 	void handleSceneScriptEvents(const scenegraph::SceneGraph &graph, const scenegraph::ISceneRuntime &runtime,
-							 scenegraph::FrameIndex frame);
+								 scenegraph::FrameIndex frame, bool animationEvents = false);
 	/**
 	 * @note This is not related to the group node type
 	 * @note Visitor may accept @c int, @c core::UUID, or @c scenegraph::SceneGraphNode&

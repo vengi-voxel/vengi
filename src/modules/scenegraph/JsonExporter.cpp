@@ -191,6 +191,9 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 				stream.writeStringFormat(false, "{");
 				stream.writeStringFormat(false, "\"id\":%i,", kf.frameIdx);
 				stream.writeStringFormat(false, "\"long_rotation\":%s,", kf.longRotation ? "true" : "false");
+				if (kf.triggerEvent) {
+					stream.writeStringFormat(false, "\"trigger_event\":true,");
+				}
 				stream.writeStringFormat(false, "\"interpolation\":\"%s\",",
 										 scenegraph::InterpolationTypeStr[core::enumVal(kf.interpolation)]);
 				stream.writeStringFormat(false, "\"transform\":{");
