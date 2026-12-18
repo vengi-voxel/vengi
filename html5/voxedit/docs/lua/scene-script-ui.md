@@ -1,0 +1,227 @@
+# SceneScript UI
+
+Global: `g_ui`
+
+## Functions
+
+| Function | Description |
+| -------- | ----------- |
+| `beginWindow(title, x, y, width, height, titleSize)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
+| `button(id, label, width, height)` | Report a click once on the next tick. |
+| `checkbox(id, label, value)` | Return the edited or current checkbox state. |
+| `closeNetwork()` | Ask the player to close its active game connection. |
+| `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
+| `frameCamera(node, follow)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
+| `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
+| `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
+| `popStyleColor()` | Restore the previous style color. |
+| `popStyleVar()` | Restore the previous style variable. |
+| `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
+| `pushStyleVar(name, x, y)` | Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables. |
+| `sameLine()` | Place the next widget on the same line. |
+| `separator()` | Draw a separator. |
+| `setViewport(x, y, width, height)` | Place the 3D view inside the player or Game View for this tick. The default fills the available area. |
+| `size()` | Read the full scene UI area in the player or Game View. Returns zero dimensions when unavailable. |
+| `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
+| `text(text, size)` | Display unformatted text, up to 256 bytes. |
+| `thumbnail(node, width, height)` | Display a cached preview of a model or group at frame zero, including hidden models in the subtree. |
+| `useGameMenu()` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
+
+## Detailed Documentation
+
+### beginWindow
+
+Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `title` | `string` |  |
+| `x` | `number` |  |
+| `y` | `number` |  |
+| `width` | `number` |  |
+| `height` | `number` |  |
+| `titleSize` | `integer` | Title font size in UI pixels, from 8 to 64. |
+
+### button
+
+Report a click once on the next tick.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+| `width` | `number` | Button width in UI pixels. Zero uses the label width. |
+| `height` | `number` | Button height in UI pixels. Zero uses the label height. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` |  |
+
+### checkbox
+
+Return the edited or current checkbox state.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+| `value` | `boolean` |  |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` |  |
+
+### closeNetwork
+
+Ask the player to close its active game connection.
+
+### endWindow
+
+Close the current panel. Pop styles pushed inside it first.
+
+### frameCamera
+
+Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. Omit to frame the visible scene. |
+| `follow` | [`scene-script-node`](scene-script-node.md) | Translate the camera with this node after framing. |
+
+### leaveGame
+
+Ask the standalone player to quit or VoxEdit to leave Game View.
+
+### networkSetup
+
+Draw the host's network setup controls inside the current scene UI window.
+
+### pauseSimulation
+
+Skip physics and fixedTick for this update. Call again each tick until play resumes.
+
+### popStyleColor
+
+Restore the previous style color.
+
+### popStyleVar
+
+Restore the previous style variable.
+
+### pushStyleColor
+
+Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` |  |
+| `r` | `number` |  |
+| `g` | `number` |  |
+| `b` | `number` |  |
+| `a` | `number` |  |
+
+### pushStyleVar
+
+Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` |  |
+| `x` | `number` |  |
+| `y` | `number` |  |
+
+### sameLine
+
+Place the next widget on the same line.
+
+### separator
+
+Draw a separator.
+
+### setViewport
+
+Place the 3D view inside the player or Game View for this tick. The default fills the available area.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Left position in UI pixels. |
+| `y` | `number` | Top position in UI pixels. |
+| `width` | `number` | Width in UI pixels. |
+| `height` | `number` | Height in UI pixels. |
+
+### size
+
+Read the full scene UI area in the player or Game View. Returns zero dimensions when unavailable.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec2`](vector.md) | Width and height in UI pixels. |
+
+### slider
+
+Return the edited or current slider value within the given range.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `id` | `string` |  |
+| `label` | `string` |  |
+| `value` | `number` |  |
+| `min` | `number` |  |
+| `max` | `number` |  |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` |  |
+
+### text
+
+Display unformatted text, up to 256 bytes.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `text` | `string` |  |
+| `size` | `integer` | Font size in UI pixels, from 8 to 64. |
+
+### thumbnail
+
+Display a cached preview of a model or group at frame zero, including hidden models in the subtree.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `node` | [`scene-script-node`](scene-script-node.md) |  |
+| `width` | `number` | Width in UI pixels. |
+| `height` | `number` | Height in UI pixels. |
+
+### useGameMenu
+
+Use script menus for this tick. Escape is passed to the script and the host network menu is hidden.
+
