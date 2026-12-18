@@ -2115,6 +2115,9 @@ bool SceneManager::mementoStateToNode(const memento::MementoState &s) {
 	newNode.setPalette(s.palette);
 	_sceneGraph.setAllKeyFramesForNode(newNode, s.keyFrames);
 	newNode.setProperties(s.properties);
+	if (s.ikConstraint.hasValue()) {
+		newNode.setIkConstraint(*s.ikConstraint.value());
+	}
 	if (s.blobData && newNode.isDataNode()) {
 		scenegraph::toDataNode(newNode).setBlobData(s.blobData);
 	}

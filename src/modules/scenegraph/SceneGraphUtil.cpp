@@ -150,6 +150,9 @@ int moveNodeToSceneGraph(SceneGraph &sceneGraph, SceneGraphNode &node, int paren
 	}
 	SceneGraphNode newNode(node.type(), uuid);
 	copy(node, newNode);
+	if (const IKConstraint *constraint = node.ikConstraint()) {
+		newNode.setIkConstraint(*constraint);
+	}
 	if (newNode.type() == SceneGraphNodeType::Model) {
 		core_assert(node.owns());
 		newNode.setVolume(node.volume());
@@ -196,6 +199,20 @@ static void remapParticleSprites(SceneGraph &scene, const UUIDRemap &uuidMap) {
 		core::UUID mapped;
 		if (sprite.isValid() && uuidMap.get(sprite, mapped)) {
 			emitter.setSpriteUUID(mapped);
+		}
+	}
+}
+
+static void remapIKEffectors(SceneGraph &scene, const UUIDRemap &uuidMap) {
+	for (const auto *entry : uuidMap) {
+		SceneGraphNode *node = scene.findNodeByUUID(entry->value);
+		if (node == nullptr || !node->hasIKConstraint()) {
+			continue;
+		}
+		IKConstraint *constraint = node->ikConstraint();
+		core::UUID mapped;
+		if (constraint->hasEffector() && uuidMap.get(constraint->effectorUUID, mapped)) {
+			constraint->effectorUUID = mapped;
 		}
 	}
 }
@@ -264,6 +281,7 @@ int addSceneGraphNodes(SceneGraph &target, SceneGraph &source, int parent, const
 	// moveNodeToSceneGraph copies reference UUIDs as-is; remap them if model UUIDs changed
 	remapModelReferences(target, uuidMap);
 	remapParticleSprites(target, uuidMap);
+	remapIKEffectors(target, uuidMap);
 	if (onSubtreeAdded) {
 		for (int id : addedRoots) {
 			onSubtreeAdded(id);
@@ -279,6 +297,9 @@ static int copySceneGraphNode_r(SceneGraph &target, const SceneGraph &source, co
 								core::DynamicMap<int, int> &nodeMap, UUIDRemap &uuidMap, bool copyVolumes) {
 	SceneGraphNode newNode(sourceNode.type());
 	copy(sourceNode, newNode);
+	if (const IKConstraint *constraint = sourceNode.ikConstraint()) {
+		newNode.setIkConstraint(*constraint);
+	}
 	if (newNode.type() == SceneGraphNodeType::Model) {
 		if (copyVolumes) {
 			newNode.setVolume(new voxel::RawVolume(sourceNode.volume()));
@@ -326,6 +347,7 @@ core::Buffer<int> copySceneGraph(SceneGraph &target, const SceneGraph &source, i
 
 	remapModelReferences(target, uuidMap);
 	remapParticleSprites(target, uuidMap);
+	remapIKEffectors(target, uuidMap);
 
 	return nodesAdded;
 }
@@ -338,6 +360,9 @@ static int copySceneGraphNodeResolveRef_r(SceneGraph &target, const SceneGraph &
 	}
 	SceneGraphNode newNode(type);
 	copy(sourceNode, newNode);
+	if (const IKConstraint *constraint = sourceNode.ikConstraint()) {
+		newNode.setIkConstraint(*constraint);
+	}
 	if (sourceNode.isReferenceNode()) {
 		newNode.setPalette(source.resolvePalette(sourceNode));
 	}
@@ -386,6 +411,7 @@ void copySceneGraphResolveReferences(SceneGraph &target, const SceneGraph &sourc
 		copySceneGraphNodeResolveRef_r(target, source, *sourceNode, parent, copyVolumes, uuidMap);
 	}
 	remapParticleSprites(target, uuidMap);
+	remapIKEffectors(target, uuidMap);
 }
 
 static void splitVolumes_r(const SceneGraph &src, SceneGraph &dest, int srcNodeId, int destParentId,

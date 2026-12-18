@@ -413,6 +413,38 @@ TEST_F(SceneManagerTest, testSceneScriptGroupsEditsAndStopsOnUndo) {
 	EXPECT_NE(nullptr, _sceneMgr->sceneGraph().findNodeByName("script point"));
 }
 
+TEST_F(SceneManagerTest, testGeneratorIKTargetTransform) {
+	ASSERT_TRUE(_sceneMgr->runScriptSync(R"(
+		function main()
+			local anchor = g_scenegraph.new("IK anchor", "Group", true, 0)
+			anchor:setIKConstraint({anchor=true,rollMin=0,rollMax=0,swingLimits={{radius=1}}})
+			local joint = g_scenegraph.new("IK joint", "Group", true, anchor:id())
+			joint:keyFrame(0):setLocalTranslation(0,-5,0)
+			joint:setIKConstraint({rollMin=0,rollMax=0,swingLimits={{radius=1}}})
+			local tip = g_scenegraph.new("IK tip", "Point", true, joint:id())
+			tip:keyFrame(0):setLocalTranslation(0,-5,0)
+			local target = g_scenegraph.new("IK target", "Point", true, 0)
+			target:keyFrame(0):setLocalTranslation(0,-10,0)
+			tip:setIKConstraint({effector=target:id()})
+			g_scenegraph.updateTransforms()
+		end
+	)", {}));
+	ASSERT_TRUE(_sceneMgr->undo(1));
+	ASSERT_TRUE(_sceneMgr->redo(1));
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const scenegraph::SceneGraphNode *tip = graph.findNodeByName("IK tip");
+	const scenegraph::SceneGraphNode *target = graph.findNodeByName("IK target");
+	ASSERT_NE(nullptr, tip);
+	ASSERT_NE(nullptr, target);
+	ASSERT_TRUE(tip->hasIKConstraint());
+	EXPECT_EQ(target->uuid(), tip->ikConstraint()->effectorUUID);
+	const math::Vec3f position(0.0f,-8.0f,-4.0f);
+	ASSERT_TRUE(_sceneMgr->nodeUpdateTransform(target->uuid(), math::Vec3f(0.0f), math::Vec3f(1.0f), position, 0, true));
+	_sceneMgr->update(0.016);
+	const math::Vec3f actual = graph.transformForFrame(*tip, 0).worldTranslation();
+	EXPECT_LT(math::distance(actual, position), 0.3f);
+}
+
 TEST_F(SceneManagerTest, testSceneScriptTransformAtCurrentFrame) {
 	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 	scenegraph::SceneGraphNode group(scenegraph::SceneGraphNodeType::Group);

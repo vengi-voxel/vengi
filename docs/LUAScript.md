@@ -651,6 +651,22 @@ Add animations to an existing model if you name the nodes properly.
 
 `xs animate.lua`
 
+### Inverse kinematics in generators
+
+Set IK parameters on a joint with `node:setIKConstraint(table)`. The anchor marks the start of
+an IK chain. On its final point node, specify the ID of an independent target as the `effector`.
+The solver rotates the joints to reach that target while respecting the roll and swing limits.
+All angles are in radians. Call `g_scenegraph.updateTransforms()` after moving the target.
+
+```lua
+joint:setIKConstraint({anchor=true, rollMin=0, rollMax=0,
+    swingLimits={{yaw=0, pitch=0, radius=math.rad(35)}}})
+tip:setIKConstraint({effector=target:id()})
+g_scenegraph.updateTransforms()
+```
+
+Use `node:ikConstraint()` to inspect the settings and `node:removeIKConstraint()` to remove them.
+
 ### cover.lua
 
 Generates a new voxel on top of others with the current selected color and the specified height.

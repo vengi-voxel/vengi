@@ -16,6 +16,7 @@
 | `hasNormalPalette()` | Check if the node has a normal palette. |
 | `hide()` | Hide the node. |
 | `id()` | Get the node ID. |
+| `ikConstraint()` | Get the inverse kinematics constraint of the node. |
 | `isCamera()` | Check if the node is a camera node. |
 | `isGroup()` | Check if the node is a group node. |
 | `isLocked()` | Check if the node is locked. |
@@ -54,11 +55,13 @@
 | `referenceId()` | Get the numeric ID of the model targeted by this reference. |
 | `referenceUUID()` | Get the UUID of the model targeted by this reference. |
 | `region()` | Get the region of the model node. |
+| `removeIKConstraint()` | Remove the inverse kinematics constraint from the node. |
 | `removeKeyFrame(index)` | Remove a keyframe by index. |
 | `removeKeyFrameForFrame(frame)` | Remove the keyframe at the specified frame. |
 | `removeProperty(key)` | Remove a property from a node. |
 | `removeUnusedColors(reindex)` | Remove unused colors from the node's palette. |
 | `resetPhysicsBody(position, orientation, velocity, angularVelocity)` | Move an active body to a free world-space position and clear its contacts. |
+| `setIKConstraint(constraint)` | Set the node's inverse kinematics constraint. The end of a chain references a target node; the chain extends up to an anchor. Call g_scenegraph.updateTransforms() to solve it. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setName(name)` | Set the name of the node. |
@@ -218,6 +221,16 @@ Get the node ID.
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Node ID. |
+
+### ikConstraint
+
+Get the inverse kinematics constraint of the node.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Constraint fields as described by setIKConstraint, or nil if disabled. |
 
 ### isCamera
 
@@ -700,6 +713,10 @@ Get the region of the model node.
 | ---- | ----------- |
 | [`region`](region.md) | Region, or nil for non-model nodes and references. |
 
+### removeIKConstraint
+
+Remove the inverse kinematics constraint from the node.
+
 ### removeKeyFrame
 
 Remove a keyframe by index.
@@ -770,6 +787,16 @@ Move an active body to a free world-space position and clear its contacts.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | Whether an active body was reset to a valid position. |
+
+### setIKConstraint
+
+Set the node's inverse kinematics constraint. The end of a chain references a target node; the chain extends up to an anchor. Call g_scenegraph.updateTransforms() to solve it.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `constraint` | `table` | Optional fields: effector (target node ID, -1 for no target), anchor (boolean), visible (boolean), rollMin and rollMax (radians), swingLimits (array of tables with yaw, pitch and radius in radians). |
 
 ### setLocalOrientation
 

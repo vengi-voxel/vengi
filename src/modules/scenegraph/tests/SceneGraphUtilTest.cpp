@@ -147,6 +147,49 @@ TEST_F(SceneGraphUtilTest, testAddSceneGraphNodes) {
 	ASSERT_EQ(target.node(1).uuid(), target.node(2).parentUUID());
 }
 
+TEST_F(SceneGraphUtilTest, testCopyAndImportIKEffectors) {
+	SceneGraph source;
+	SceneGraphNode targetNode(SceneGraphNodeType::Point);
+	targetNode.setName("target");
+	const core::UUID targetUUID = targetNode.uuid();
+	ASSERT_NE(InvalidNodeId, source.emplace(core::move(targetNode)));
+	SceneGraphNode joint(SceneGraphNodeType::Group);
+	joint.setName("joint");
+	IKConstraint constraint;
+	constraint.anchor = true;
+	joint.setIkConstraint(constraint);
+	const int jointId = source.emplace(core::move(joint));
+	ASSERT_NE(InvalidNodeId, jointId);
+	SceneGraphNode tip(SceneGraphNodeType::Point);
+	tip.setName("tip");
+	constraint.anchor = false;
+	constraint.effectorUUID = targetUUID;
+	tip.setIkConstraint(constraint);
+	ASSERT_NE(InvalidNodeId, source.emplace(core::move(tip), jointId));
+	SceneGraph copied;
+	copySceneGraph(copied, source);
+	const SceneGraphNode *copiedTip = copied.findNodeByName("tip");
+	const SceneGraphNode *copiedTarget = copied.findNodeByName("target");
+	ASSERT_NE(nullptr, copiedTip);
+	ASSERT_NE(nullptr, copiedTarget);
+	ASSERT_TRUE(copiedTip->hasIKConstraint());
+	EXPECT_EQ(copiedTarget->uuid(), copiedTip->ikConstraint()->effectorUUID);
+	EXPECT_NE(targetUUID, copiedTarget->uuid());
+
+	SceneGraph imported;
+	SceneGraphNode collision(SceneGraphNodeType::Point, targetUUID);
+	collision.setName("existing target");
+	ASSERT_NE(InvalidNodeId, imported.emplace(core::move(collision)));
+	addSceneGraphNodes(imported, source, 0);
+	const SceneGraphNode *importedTip = imported.findNodeByName("tip");
+	const SceneGraphNode *importedTarget = imported.findNodeByName("target");
+	ASSERT_NE(nullptr, importedTip);
+	ASSERT_NE(nullptr, importedTarget);
+	ASSERT_TRUE(importedTip->hasIKConstraint());
+	EXPECT_EQ(importedTarget->uuid(), importedTip->ikConstraint()->effectorUUID);
+	EXPECT_NE(targetUUID, importedTarget->uuid());
+}
+
 TEST_F(SceneGraphUtilTest, testCopySceneGraphWithReferences) {
 	SceneGraph source;
 	int modelNodeId = -1;

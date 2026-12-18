@@ -1432,6 +1432,27 @@ TEST_F(LUAApiTest, testScriptAnimate) {
 	runFile(sceneGraph, "animate.lua");
 }
 
+TEST_F(LUAApiTest, testIKConstraint) {
+	scenegraph::SceneGraph sceneGraph;
+	run(sceneGraph, R"(
+		function main(node)
+			local target = g_scenegraph.new("IK target", "Point", true, 0)
+			assert(node:ikConstraint() == nil)
+			node:setIKConstraint({effector=target:id(), anchor=true, visible=false, rollMin=0, rollMax=1,
+				swingLimits={{yaw=0.1,pitch=0.2,radius=0.3},{yaw=0.2,pitch=0.3,radius=0.4}}})
+			local constraint = node:ikConstraint()
+			assert(constraint.effector==target:id() and constraint.anchor and not constraint.visible)
+			assert(constraint.rollMin==0 and constraint.rollMax==1 and #constraint.swingLimits==2)
+			assert(math.abs(constraint.swingLimits[2].radius-0.4)<0.001)
+			assert(not pcall(function() node:setIKConstraint({effector=node:id()}) end))
+			assert(not pcall(function() node:setIKConstraint({swingLimits={{radius=0.3},{radius=-1}}}) end))
+			assert(node:ikConstraint().effector==target:id())
+			node:removeIKConstraint()
+			assert(node:ikConstraint()==nil)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testScriptAnimExportImport) {
 	const core::String &exportScript = fileToString("anim_export.lua");
 	ASSERT_FALSE(exportScript.empty()) << "Could not load anim_export.lua";

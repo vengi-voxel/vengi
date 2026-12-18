@@ -2753,6 +2753,150 @@ static int luaVoxel_scenegraphnode_removeproperty(lua_State *s) {
 	return 1;
 }
 
+static float ikAngleField(lua_State *s, int table, const char *name, float defaultValue, float min, float max) {
+	lua_pushstring(s, name);
+	lua_rawget(s, table);
+	const float value = (float)luaL_optnumber(s, -1, defaultValue);
+	if (!math::isfinite(value) || value < min || value > max) {
+		luaL_error(s, "IK angle %s is out of range", name);
+	}
+	lua_pop(s, 1);
+	return value;
+}
+
+static scenegraph::IKConstraint::RadiusConstraint ikSwingLimit(lua_State *s, int table, int index) {
+	lua_rawgeti(s, table, index);
+	luaL_checktype(s, -1, LUA_TTABLE);
+	const int limitTable = lua_gettop(s);
+	scenegraph::IKConstraint::RadiusConstraint limit;
+	limit.center.x = ikAngleField(s, limitTable, "yaw", 0.0f, -math::pi, math::pi);
+	limit.center.y = ikAngleField(s, limitTable, "pitch", 0.0f, -math::pi, math::pi);
+	limit.radius = ikAngleField(s, limitTable, "radius", 0.0f, 0.0f, math::pi);
+	lua_pop(s, 1);
+	return limit;
+}
+
+static int luaVoxel_scenegraphnode_setikconstraint(lua_State *s) {
+	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	SceneGraph &graph = bindingGraph(s);
+	luaL_checktype(s, 2, LUA_TTABLE);
+	lua_getfield(s, 2, "effector");
+	const int effectorId = lua_isnil(s, -1) ? InvalidNodeId : checkedInt(s, -1, InvalidNodeId, INT_MAX);
+	lua_pop(s, 1);
+	if (effectorId != InvalidNodeId && (!graph.hasNode(effectorId) || effectorId == node.id())) {
+		return clua_error(s, "Invalid IK effector node %d", effectorId);
+	}
+	scenegraph::IKConstraint constraint;
+	constraint.rollMin = ikAngleField(s, 2, "rollMin", constraint.rollMin, -math::twoPi, math::twoPi);
+	constraint.rollMax = ikAngleField(s, 2, "rollMax", constraint.rollMax, -math::twoPi, math::twoPi);
+	if (constraint.rollMin > constraint.rollMax) {
+		return clua_error(s, "IK rollMin must be less than or equal to rollMax");
+	}
+	lua_getfield(s, 2, "anchor");
+	if (!lua_isnil(s, -1)) {
+		luaL_checktype(s, -1, LUA_TBOOLEAN);
+	}
+	constraint.anchor = lua_toboolean(s, -1);
+	lua_pop(s, 1);
+	lua_getfield(s, 2, "visible");
+	if (!lua_isnil(s, -1)) {
+		luaL_checktype(s, -1, LUA_TBOOLEAN);
+	}
+	constraint.visible = lua_isnil(s, -1) || lua_toboolean(s, -1);
+	lua_pop(s, 1);
+	lua_getfield(s, 2, "swingLimits");
+	if (!lua_isnil(s, -1)) {
+		luaL_checktype(s, -1, LUA_TTABLE);
+		const int limitsTable = lua_gettop(s);
+		const size_t count = lua_rawlen(s, limitsTable);
+		luaL_argcheck(s, count <= INT_MAX, 2, "too many IK swing limits");
+		// Validate before allocating the constraint array (Lua errors unwind via longjmp).
+		for (size_t i = 1; i <= count; ++i) {
+			ikSwingLimit(s, limitsTable, (int)i);
+		}
+		for (size_t i = 1; i <= count; ++i) {
+			constraint.swingLimits.push_back(ikSwingLimit(s, limitsTable, (int)i));
+		}
+	}
+	lua_pop(s, 1);
+	if (effectorId != InvalidNodeId) {
+		constraint.effectorUUID = graph.node(effectorId).uuid();
+	}
+	node.setIkConstraint(constraint);
+	graph.markDirty();
+	return 0;
+}
+
+static int luaVoxel_scenegraphnode_ikconstraint(lua_State *s) {
+	const SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	const scenegraph::IKConstraint *constraint = node.ikConstraint();
+	if (constraint == nullptr) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const SceneGraphNode *effector = bindingGraph(s).findNodeByUUID(constraint->effectorUUID);
+	lua_createtable(s, 0, 6);
+	lua_pushinteger(s, effector ? effector->id() : InvalidNodeId);
+	lua_setfield(s, -2, "effector");
+	lua_pushboolean(s, constraint->anchor);
+	lua_setfield(s, -2, "anchor");
+	lua_pushboolean(s, constraint->visible);
+	lua_setfield(s, -2, "visible");
+	lua_pushnumber(s, constraint->rollMin);
+	lua_setfield(s, -2, "rollMin");
+	lua_pushnumber(s, constraint->rollMax);
+	lua_setfield(s, -2, "rollMax");
+	lua_createtable(s, (int)constraint->swingLimits.size(), 0);
+	for (size_t i = 0; i < constraint->swingLimits.size(); ++i) {
+		const scenegraph::IKConstraint::RadiusConstraint &limit = constraint->swingLimits[i];
+		lua_createtable(s, 0, 3);
+		lua_pushnumber(s, limit.center.x);
+		lua_setfield(s, -2, "yaw");
+		lua_pushnumber(s, limit.center.y);
+		lua_setfield(s, -2, "pitch");
+		lua_pushnumber(s, limit.radius);
+		lua_setfield(s, -2, "radius");
+		lua_rawseti(s, -2, i + 1);
+	}
+	lua_setfield(s, -2, "swingLimits");
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_removeikconstraint(lua_State *s) {
+	SceneGraphNode &node = *luaVoxel_toscenegraphnode(s, 1)->node;
+	if (node.hasIKConstraint()) {
+		node.removeIkConstraint();
+		bindingGraph(s).markDirty();
+	}
+	return 0;
+}
+
+static int luaVoxel_scenegraphnode_setikconstraint_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "setIKConstraint",
+		"summary": "Set the node's inverse kinematics constraint. The end of a chain references a target node; the chain extends up to an anchor. Call g_scenegraph.updateTransforms() to solve it.",
+		"parameters": [{"name": "constraint", "type": "table", "description": "Optional fields: effector (target node ID, -1 for no target), anchor (boolean), visible (boolean), rollMin and rollMax (radians), swingLimits (array of tables with yaw, pitch and radius in radians)."}],
+		"returns": []})");
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_ikconstraint_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "ikConstraint",
+		"summary": "Get the inverse kinematics constraint of the node.",
+		"parameters": [],
+		"returns": [{"type": "table", "description": "Constraint fields as described by setIKConstraint, or nil if disabled."}]})");
+	return 1;
+}
+
+static int luaVoxel_scenegraphnode_removeikconstraint_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "removeIKConstraint",
+		"summary": "Remove the inverse kinematics constraint from the node.",
+		"parameters": [], "returns": []})");
+	return 1;
+}
+
 static int luaVoxel_scenegraphnode_tostring(lua_State *s) {
 	LuaSceneGraphNode *node = luaVoxel_toscenegraphnode(s, 1);
 	lua_pushfstring(s, "node: [%d, %s]", node->node->id(), node->node->name().c_str());
@@ -8106,6 +8250,9 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"removeUnusedColors", luaVoxel_scenegraphnode_removeunusedcolors,
 		 luaVoxel_scenegraphnode_removeunusedcolors_jsonhelp},
 		{"setPivot", luaVoxel_scenegraphnode_setpivot, luaVoxel_scenegraphnode_setpivot_jsonhelp},
+		{"setIKConstraint", luaVoxel_scenegraphnode_setikconstraint, luaVoxel_scenegraphnode_setikconstraint_jsonhelp},
+		{"ikConstraint", luaVoxel_scenegraphnode_ikconstraint, luaVoxel_scenegraphnode_ikconstraint_jsonhelp},
+		{"removeIKConstraint", luaVoxel_scenegraphnode_removeikconstraint, luaVoxel_scenegraphnode_removeikconstraint_jsonhelp},
 		{"pivot", luaVoxel_scenegraphnode_pivot, luaVoxel_scenegraphnode_pivot_jsonhelp},
 		{"numKeyFrames", luaVoxel_scenegraphnode_numkeyframes, luaVoxel_scenegraphnode_numkeyframes_jsonhelp},
 		{"region", luaVoxel_scenegraphnode_region, luaVoxel_scenegraphnode_region_jsonhelp},
