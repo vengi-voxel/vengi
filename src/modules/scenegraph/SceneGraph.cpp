@@ -879,7 +879,7 @@ bool SceneGraph::solveIK() {
 			continue;
 		}
 		for (const SceneGraphKeyFrame &kf : *kfs) {
-			if (IKSolver::solve(*this, node, kf.frameIdx)) {
+			if (IKSolver::solve(*this, node, kf.frameIdx).changed) {
 				changed = true;
 			}
 		}

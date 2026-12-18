@@ -52,7 +52,7 @@ TEST_F(IKSolverTest, testSolveNoConstraint) {
 	const int nodeId = sceneGraph.emplace(core::move(node));
 	EXPECT_GE(nodeId, 0);
 	SceneGraphNode &addedNode = sceneGraph.node(nodeId);
-	EXPECT_FALSE(IKSolver::solve(sceneGraph, addedNode, 0));
+	EXPECT_EQ(IKSolveStatus::InvalidChain, IKSolver::solve(sceneGraph, addedNode, 0).status);
 }
 
 TEST_F(IKSolverTest, testSolveInvalidEffector) {
@@ -67,7 +67,7 @@ TEST_F(IKSolverTest, testSolveInvalidEffector) {
 	const int nodeId = sceneGraph.emplace(core::move(node));
 	EXPECT_GE(nodeId, 0);
 	SceneGraphNode &addedNode = sceneGraph.node(nodeId);
-	EXPECT_FALSE(IKSolver::solve(sceneGraph, addedNode, 0));
+	EXPECT_EQ(IKSolveStatus::InvalidTarget, IKSolver::solve(sceneGraph, addedNode, 0).status);
 }
 
 TEST_F(IKSolverTest, testSolveSimpleChain) {
@@ -119,8 +119,11 @@ TEST_F(IKSolverTest, testSolveSimpleChain) {
 	sceneGraph.node(targetId).transform(0).update(sceneGraph, sceneGraph.node(targetId), 0, true);
 
 	// Solve the IK chain
-	const bool result = IKSolver::solve(sceneGraph, endEffectorNode, 0);
-	EXPECT_TRUE(result);
+	const IKSolveResult result = IKSolver::solve(sceneGraph, endEffectorNode, 0);
+	EXPECT_EQ(IKSolveStatus::Unreachable, result.status);
+	EXPECT_LT(result.finalDistance, result.initialDistance);
+	EXPECT_TRUE(result.changed);
+	EXPECT_GT(result.iterations, 0);
 }
 
 TEST_F(IKSolverTest, signedTwist) {
@@ -165,5 +168,19 @@ TEST_F(IKSolverTest, oppositeTarget) {
 	EXPECT_EQ(math::Quatf::identity(), graph.root().transform(0).localOrientation());
 }
 
+TEST_F(IKSolverTest, diagnostics) {
+	TestChain c;
+	SceneGraphNode &tip = c.graph.node(c.tip);
+	const IKSolveResult reached = IKSolver::solve(c.graph, tip, 0);
+	EXPECT_EQ(IKSolveStatus::Reached, reached.status);
+	EXPECT_EQ(0, reached.iterations);
+	EXPECT_FALSE(reached.changed);
+	c.graph.node(c.target).transform(0).setLocalTranslation({0, 0, 0});
+	c.graph.updateTransforms();
+	const IKSolveResult stalled = IKSolver::solve(c.graph, tip, 0);
+	EXPECT_EQ(IKSolveStatus::Stalled, stalled.status);
+	EXPECT_FLOAT_EQ(5, stalled.finalDistance);
+	EXPECT_FALSE(stalled.changed);
+}
 } // namespace scenegraph
 

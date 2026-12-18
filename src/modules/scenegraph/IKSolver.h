@@ -13,6 +13,16 @@ namespace scenegraph {
 class SceneGraph;
 class SceneGraphNode;
 
+enum class IKSolveStatus { InvalidChain, InvalidTarget, Reached, Unreachable, Stalled, IterationLimit };
+
+struct IKSolveResult {
+	IKSolveStatus status = IKSolveStatus::InvalidChain;
+	int iterations = 0;
+	float initialDistance = 0;
+	float finalDistance = 0;
+	bool changed = false;
+};
+
 /**
  * @brief CCD (Cyclic Coordinate Descent) based Inverse Kinematics solver
  *
@@ -41,9 +51,9 @@ public:
 	 * @param sceneGraph The scene graph containing all nodes
 	 * @param node The node whose IK chain should be solved (must have an IKConstraint with a valid effector)
 	 * @param frameIdx The frame index to operate on
-	 * @return @c true if the solver converged or made progress, @c false if the node has no valid IK setup
+	 * @return Convergence, error and whether any joint changed
 	 */
-	static bool solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx);
+	static IKSolveResult solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx);
 
 	/**
 	 * @brief Clamp a local orientation to the constraint limits defined in the IKConstraint

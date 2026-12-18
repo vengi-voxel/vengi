@@ -166,20 +166,14 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, cons
 	return swing * twist;
 }
 
-bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx) {
+IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx) {
 	const IKConstraint *constraint = node.ikConstraint();
-	if (constraint == nullptr) {
-		return false;
+	if (!constraint) {
+		return {};
 	}
-
-	const core::UUID &effectorUUID = constraint->effectorUUID;
-	if (!effectorUUID.isValid()) {
-		return false;
-	}
-
-	const SceneGraphNode *effectorPtr = sceneGraph.findNodeByUUID(effectorUUID);
-	if (effectorPtr == nullptr) {
-		return false;
+	const SceneGraphNode *effectorPtr = sceneGraph.findNodeByUUID(constraint->effectorUUID);
+	if (!effectorPtr || effectorPtr == &node) {
+		return {IKSolveStatus::InvalidTarget};
 	}
 
 	// Build the chain from the node up to the anchor
@@ -196,7 +190,7 @@ bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex fr
 	}
 
 	if (chain.size() < 2) {
-		return false;
+		return {};
 	}
 
 	// The target position is the world position of the effector node
@@ -204,16 +198,19 @@ bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex fr
 	const KeyFrameIndex effectorKeyFrameIdx = effectorNode.keyFrameForFrame(frameIdx);
 	const math::Vec3f targetPos = effectorNode.transform(effectorKeyFrameIdx).worldTranslation();
 
-	// Get the end-effector position (the node itself)
-	for (int iter = 0; iter < MaxIterations; ++iter) {
-		// Check if we've reached the target
-		const KeyFrameIndex nodeKeyFrameIdx = node.keyFrameForFrame(frameIdx);
-		const math::Vec3f endEffectorPos = node.transform(nodeKeyFrameIdx).worldTranslation();
-		const float dist = math::distance(endEffectorPos, targetPos);
-		if (dist < DistanceThreshold) {
-			return true;
-		}
-
+	const auto position = [&](int id) {
+		const SceneGraphNode &n = sceneGraph.node(id);
+		return n.transform(n.keyFrameForFrame(frameIdx)).worldTranslation();
+	};
+	float reach = 0;
+	for (size_t i = 1; i < chain.size(); ++i) {
+		reach += math::distance(position(chain[i - 1]), position(chain[i]));
+	}
+	const bool unreachable = math::distance(position(chain.back()), targetPos) > reach + DistanceThreshold;
+	IKSolveResult result;
+	result.initialDistance = result.finalDistance = math::distance(position(node.id()), targetPos);
+	for (; result.iterations < MaxIterations && result.finalDistance >= DistanceThreshold; ++result.iterations) {
+		const float before = result.finalDistance;
 		// Iterate from the node's parent up through the chain (skip index 0 which is the end-effector itself)
 		for (size_t i = 1; i < chain.size(); ++i) {
 			const int jointId = chain[i];
@@ -283,13 +280,27 @@ bool IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex fr
 				newLocalOrientation = clampOrientation(newLocalOrientation, *jointConstraint);
 			}
 
-			// Set the new local orientation
+			if (newLocalOrientation == jointTransform.localOrientation()) {
+				continue;
+			}
+			result.changed = true;
 			jointTransform.setLocalOrientation(newLocalOrientation);
 			jointTransform.update(sceneGraph, jointNode, frameIdx, true);
 		}
+		result.finalDistance = math::distance(position(node.id()), targetPos);
+		if (math::abs(before - result.finalDistance) < 1e-6f) {
+			++result.iterations;
+			break;
+		}
 	}
-
-	return true;
+	if (result.finalDistance < DistanceThreshold) {
+		result.status = IKSolveStatus::Reached;
+	} else if (unreachable) {
+		result.status = IKSolveStatus::Unreachable;
+	} else {
+		result.status = result.iterations == MaxIterations ? IKSolveStatus::IterationLimit : IKSolveStatus::Stalled;
+	}
+	return result;
 }
 
 } // namespace scenegraph
