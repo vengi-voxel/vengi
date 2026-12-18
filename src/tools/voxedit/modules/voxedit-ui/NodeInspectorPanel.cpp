@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "scenegraph/IKSolver.h"
 #include "NodeInspectorPanel.h"
 #include "scenegraph/SceneUtil.h"
 #include "SunAngleSettings.h"
@@ -860,6 +861,19 @@ void NodeInspectorPanel::ikConstraintSettings(scenegraph::SceneGraphNode &node) 
 	}
 	ImGui::TooltipTextUnformatted(_("The target node the IK chain tries to reach"));
 
+	if (effectorNode) {
+		const scenegraph::IKSolveResult result = scenegraph::IKSolver::solve(sceneGraph, node, _sceneMgr->currentFrame());
+		const char *status = _("Invalid chain");
+		switch (result.status) {
+		case scenegraph::IKSolveStatus::InvalidTarget: status = _("Target inside chain"); break;
+		case scenegraph::IKSolveStatus::Reached: status = _("Reached"); break;
+		case scenegraph::IKSolveStatus::Unreachable: status = _("Out of reach"); break;
+		case scenegraph::IKSolveStatus::Stalled: status = _("Stalled"); break;
+		case scenegraph::IKSolveStatus::IterationLimit: status = _("Iteration limit"); break;
+		case scenegraph::IKSolveStatus::InvalidChain: break;
+		}
+		ImGui::Text(_("%s | %.3f voxels | %d iterations"), status, result.finalDistance, result.iterations);
+	}
 	if (effectorNode && ImGui::Button(_("Select target"))) {
 		_sceneMgr->nodeActivate(effectorNode->uuid());
 		return;

@@ -173,14 +173,29 @@ TEST_F(IKSolverTest, diagnostics) {
 	SceneGraphNode &tip = c.graph.node(c.tip);
 	const IKSolveResult reached = IKSolver::solve(c.graph, tip, 0);
 	EXPECT_EQ(IKSolveStatus::Reached, reached.status);
-	EXPECT_EQ(0, reached.iterations);
-	EXPECT_FALSE(reached.changed);
+	EXPECT_GT(reached.iterations, 0);
+	EXPECT_TRUE(reached.changed);
 	c.graph.node(c.target).transform(0).setLocalTranslation({0, 0, 0});
 	c.graph.updateTransforms();
 	const IKSolveResult stalled = IKSolver::solve(c.graph, tip, 0);
 	EXPECT_EQ(IKSolveStatus::Stalled, stalled.status);
 	EXPECT_FLOAT_EQ(5, stalled.finalDistance);
 	EXPECT_FALSE(stalled.changed);
+}
+TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
+	TestChain c;
+	SceneGraphNode &target = c.graph.node(c.target);
+	target.transform(target.addKeyFrame(10)).setLocalTranslation({0, 5, 0});
+	c.graph.updateTransforms();
+	const SceneGraphNode &tip = c.graph.node(c.tip);
+	for (int frame : {10, 5, 0, 10}) {
+		const math::Vec3f expected = math::normalize(c.graph.transformForFrame(target, frame).worldTranslation()) * 5.0f;
+		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
+		c.graph.buildFrameTransforms(frame);
+		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
+	}
+	EXPECT_EQ(c.graph.node(c.joint).transform(0).localOrientation(), math::Quatf::identity());
+	EXPECT_EQ(tip.keyFrames().size(), 1u);
 }
 } // namespace scenegraph
 

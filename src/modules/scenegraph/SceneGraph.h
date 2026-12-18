@@ -104,9 +104,11 @@ protected:
 
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	const voxel::RawVolume *solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const;
-	bool solveIK();
+	friend class IKSolver;
+	bool _hasIK = false;
+	void solveIK(FrameIndex frame, math::Mat4f *pose) const;
 	voxel::Region calcRegion() const;
-	void buildFrameTransforms_r(const SceneGraphNode &node, const math::Mat4f &parentWorld, FrameIndex frameIdx) const;
+	void buildFrameTransforms_r(const SceneGraphNode &node, const math::Mat4f &parentWorld, FrameIndex frameIdx, math::Mat4f *pose) const;
 	FrameTransform composeFrameTransform(const SceneGraphNode &node, const math::Mat4f &parentWorld,
 										 FrameIndex frameIdx) const;
 

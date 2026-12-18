@@ -6,7 +6,8 @@
 #include "core/collection/DynamicArray.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
-#include "math/Quatf.h"
+#include "math/QuatOps.h"
+#include "math/Mat4Ops.h"
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
 #include "math/Scalar.h"
@@ -166,7 +167,17 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &localOrientation, cons
 	return swing * twist;
 }
 
-IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx) {
+static void applyDelta(const SceneGraph &graph, const SceneGraphNode &node, math::Mat4f *pose, const math::Mat4f &delta) {
+	pose[node.id()] = delta * pose[node.id()];
+	for (const core::UUID &id : node.children()) {
+		if (const SceneGraphNode *child = graph.findNodeByUUID(id)) {
+			applyDelta(graph, *child, pose, delta);
+		}
+	}
+}
+
+IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode &node, FrameIndex frameIdx,
+							  math::Mat4f *pose) {
 	const IKConstraint *constraint = node.ikConstraint();
 	if (!constraint) {
 		return {};
@@ -193,15 +204,20 @@ IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, Fram
 		return {};
 	}
 
-	// The target position is the world position of the effector node
-	const SceneGraphNode &effectorNode = *effectorPtr;
-	const KeyFrameIndex effectorKeyFrameIdx = effectorNode.keyFrameForFrame(frameIdx);
-	const math::Vec3f targetPos = effectorNode.transform(effectorKeyFrameIdx).worldTranslation();
-
-	const auto position = [&](int id) {
-		const SceneGraphNode &n = sceneGraph.node(id);
-		return n.transform(n.keyFrameForFrame(frameIdx)).worldTranslation();
-	};
+	// A target attached to the rotating subtree would move with the chain.
+	for (const SceneGraphNode *n = effectorPtr; n; n = sceneGraph.parentNode(*n)) {
+		if (n->id() == chain.back()) {
+			return {IKSolveStatus::InvalidTarget};
+		}
+	}
+	core::Buffer<math::Mat4f> scratch;
+	if (!pose) {
+		scratch.resize(sceneGraph._nextNodeId);
+		pose = scratch.data();
+		sceneGraph.buildFrameTransforms_r(sceneGraph.root(), math::Mat4f::identity(), frameIdx, pose);
+	}
+	const auto position = [&](int id) { return math::Vec3f(pose[id][3]); };
+	const math::Vec3f targetPos = position(effectorPtr->id());
 	float reach = 0;
 	for (size_t i = 1; i < chain.size(); ++i) {
 		reach += math::distance(position(chain[i - 1]), position(chain[i]));
@@ -214,16 +230,9 @@ IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, Fram
 		// Iterate from the node's parent up through the chain (skip index 0 which is the end-effector itself)
 		for (size_t i = 1; i < chain.size(); ++i) {
 			const int jointId = chain[i];
-			SceneGraphNode &jointNode = sceneGraph.node(jointId);
-			const KeyFrameIndex jointKeyFrameIdx = jointNode.keyFrameForFrame(frameIdx);
-			SceneGraphTransform &jointTransform = jointNode.transform(jointKeyFrameIdx);
-
-			// Current positions
-			const math::Vec3f jointPos = jointTransform.worldTranslation();
-
-			// Recompute end effector position after previous joint adjustments
-			const KeyFrameIndex currentNodeKeyFrameIdx = node.keyFrameForFrame(frameIdx);
-			const math::Vec3f currentEndPos = node.transform(currentNodeKeyFrameIdx).worldTranslation();
+			const SceneGraphNode &jointNode = sceneGraph.node(jointId);
+			const math::Vec3f jointPos = position(jointId);
+			const math::Vec3f currentEndPos = position(node.id());
 
 			// Vectors from joint to end-effector and target
 			math::Vec3f toEnd = currentEndPos - jointPos;
@@ -259,20 +268,18 @@ IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, Fram
 			// Create the rotation in world space
 			const math::Quatf worldRotation = math::angleAxis(angle, rotAxis);
 
-			// Apply to local orientation
-			const math::Quatf currentWorldOrientation = jointTransform.worldOrientation();
-			math::Quatf newWorldOrientation = worldRotation * currentWorldOrientation;
-			newWorldOrientation = math::normalize(newWorldOrientation);
-
-			// Convert to local space
-			math::Quatf newLocalOrientation;
-			if (const SceneGraphNode *parentNode = sceneGraph.parentNode(jointNode)) {
-				const KeyFrameIndex parentKfIdx = parentNode->keyFrameForFrame(frameIdx);
-				const math::Quatf parentWorldOrientation = parentNode->transform(parentKfIdx).worldOrientation();
-				newLocalOrientation = math::conjugate(parentWorldOrientation) * newWorldOrientation;
-			} else {
-				newLocalOrientation = newWorldOrientation;
+			const math::Mat4f &parent = pose[sceneGraph.parentId(jointNode)];
+			const math::Mat4f invParent = math::inverse(parent);
+			const math::Mat4f local = invParent * pose[jointId];
+			math::Vec3f scale, translation, skew;
+			math::Vec4f perspective;
+			math::Quatf orientation, parentRotation;
+			if (!math::decompose(parent, scale, parentRotation, translation, skew, perspective) ||
+				!math::decompose(local, scale, orientation, translation, skew, perspective)) {
+				continue;
 			}
+			math::Quatf newLocalOrientation = math::normalize(math::conjugate(parentRotation) * worldRotation *
+															 parentRotation * orientation);
 
 			// Apply constraints if this joint has an IK constraint
 			const IKConstraint *jointConstraint = jointNode.ikConstraint();
@@ -280,12 +287,13 @@ IKSolveResult IKSolver::solve(SceneGraph &sceneGraph, SceneGraphNode &node, Fram
 				newLocalOrientation = clampOrientation(newLocalOrientation, *jointConstraint);
 			}
 
-			if (newLocalOrientation == jointTransform.localOrientation()) {
+			if (newLocalOrientation == orientation) {
 				continue;
 			}
+			const math::Quatf delta = newLocalOrientation * math::conjugate(orientation);
+			const math::Mat4f rotation = math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
+			applyDelta(sceneGraph, jointNode, pose, parent * rotation * invParent);
 			result.changed = true;
-			jointTransform.setLocalOrientation(newLocalOrientation);
-			jointTransform.update(sceneGraph, jointNode, frameIdx, true);
 		}
 		result.finalDistance = math::distance(position(node.id()), targetPos);
 		if (math::abs(before - result.finalDistance) < 1e-6f) {

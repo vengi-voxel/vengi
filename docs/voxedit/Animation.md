@@ -31,6 +31,7 @@ In scene mode, set **IK guides** to **Selected chain**, **All chains** or **Off*
 Select a tip, target or joint to reveal its chain. A diamond marks the anchor. The target crosshair
 turns green when reached. A red crosshair and dashed line show the remaining distance in voxels.
 Click the crosshair to select a point target and drag its translation gizmo to pose the chain. Enable auto-keyframe to key the target at the playhead.
+The solver samples interpolated targets at the playhead. Key only the target to animate the limb. Previewing a pose leaves joint keys intact.
 Clear **Visible** on the tip to hide its guides without disabling the solver.
 
 ## Scripting

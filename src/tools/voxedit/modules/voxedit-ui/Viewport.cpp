@@ -1092,6 +1092,9 @@ math::Mat4f Viewport::gizmoMatrix(const scenegraph::SceneGraphNode &node, sceneg
 		return math::translate(region.getLowerCornerf());
 	}
 	keyFrameIdx = node.keyFrameForFrame(_sceneMgr->currentFrame());
+	if (_autoKeyFrame->boolVal() && node.isPointNode() && sceneGraph.isEffector(node.uuid())) {
+		return sceneGraph.transformForFrame(node, _sceneMgr->currentFrame()).worldMatrix();
+	}
 	const scenegraph::SceneGraphTransform &transform = node.transform(keyFrameIdx);
 	return transform.worldMatrix();
 }

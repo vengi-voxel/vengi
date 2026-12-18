@@ -7,6 +7,7 @@
 #include "IKConstraint.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "math/Quatf.h"
+#include "math/Mat4f.h"
 
 namespace scenegraph {
 
@@ -51,9 +52,11 @@ public:
 	 * @param sceneGraph The scene graph containing all nodes
 	 * @param node The node whose IK chain should be solved (must have an IKConstraint with a valid effector)
 	 * @param frameIdx The frame index to operate on
+	 * @param pose Sampled world matrices indexed by node id, or null for a diagnostic solve.
 	 * @return Convergence, error and whether any joint changed
 	 */
-	static IKSolveResult solve(SceneGraph &sceneGraph, SceneGraphNode &node, FrameIndex frameIdx);
+	static IKSolveResult solve(const SceneGraph &sceneGraph, const SceneGraphNode &node, FrameIndex frameIdx,
+							   math::Mat4f *pose = nullptr);
 
 	/**
 	 * @brief Clamp a local orientation to the constraint limits defined in the IKConstraint

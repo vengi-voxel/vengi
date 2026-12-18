@@ -125,6 +125,7 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
+	_hasIK = other._hasIK;
 }
 
 SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
@@ -143,6 +144,7 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		_activeAnimation = core::move(other._activeAnimation);
 		_cachedMaxFrame = other._cachedMaxFrame;
 		_dirty = other.dirty();
+		_hasIK = other._hasIK;
 		other._frameTransformCache.clear();
 		_frameTransformCache.clear();
 		other._frameWorldMatricesReady = false;
@@ -683,7 +685,7 @@ void SceneGraph::invalidateFrameTransformCache(int nodeId) {
 	// completely in case the node has children
 	// we would have to delete all children cache entry recursively
 	// to get the parent transforms exposed to the children
-	if (node(nodeId).children().empty()) {
+	if (!_hasIK && node(nodeId).children().empty()) {
 		core::DynamicArray<FrameTransformCacheKey> keysToErase;
 		keysToErase.reserve(_frameTransformCache.size());
 
@@ -741,15 +743,11 @@ FrameTransform SceneGraph::composeFrameTransform(const SceneGraphNode &node, con
 }
 
 void SceneGraph::buildFrameTransforms_r(const SceneGraphNode &node, const math::Mat4f &parentWorld,
-										FrameIndex frameIdx) const {
-	const FrameTransform transform = composeFrameTransform(node, parentWorld, frameIdx);
-	const int id = node.id();
-	if (id >= 0 && id < (int)_frameWorldMatrices.size()) {
-		_frameWorldMatrices[id] = transform.worldMatrix();
-	}
+										FrameIndex frameIdx, math::Mat4f *pose) const {
+	pose[node.id()] = composeFrameTransform(node, parentWorld, frameIdx).worldMatrix();
 	for (const core::UUID &childUUID : node.children()) {
 		if (const SceneGraphNode *child = findNodeByUUID(childUUID)) {
-			buildFrameTransforms_r(*child, transform.worldMatrix(), frameIdx);
+			buildFrameTransforms_r(*child, pose[node.id()], frameIdx, pose);
 		}
 	}
 }
@@ -793,10 +791,13 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 	}
 	if (animated) {
 		const SceneGraphNode &root = node(0);
-		buildFrameTransforms_r(root, math::Mat4f(1.0f), frameIdx);
+		buildFrameTransforms_r(root, math::Mat4f(1.0f), frameIdx, _frameWorldMatrices.data());
 		_frameWorldMatricesStatic = false;
 	} else {
 		_frameWorldMatricesStatic = true;
+	}
+	if (_hasIK) {
+		solveIK(frameIdx, _frameWorldMatrices.data());
 	}
 	_frameWorldMatricesFrame = frameIdx;
 	_frameWorldMatricesReady = true;
@@ -822,6 +823,22 @@ FrameTransform SceneGraph::transformForFrame(const SceneGraphNode &node, FrameIn
 		}
 	}
 	core_trace_scoped(NoneCachePath);
+	// Random frame queries (scrubbing and export) must use the same pose as the renderer.
+	if (_hasIK) {
+		core::Buffer<math::Mat4f> pose;
+		pose.resize(_nextNodeId);
+		buildFrameTransforms_r(root(), math::Mat4f::identity(), frameIdx, pose.data());
+		solveIK(frameIdx, pose.data());
+		core::ScopedLock scoped(_mutex);
+		FrameTransform sampled;
+		for (const auto &entry : _nodes) {
+			const int id = entry->value.id();
+			sampled.setWorldMatrix(pose[id]);
+			_frameTransformCache.put({id, frameIdx}, sampled);
+		}
+		sampled.setWorldMatrix(pose[node.id()]);
+		return sampled;
+	}
 	FrameTransform parentTransform;
 	if (const SceneGraphNode *parent = parentNode(node)) {
 		parentTransform = transformForFrame(*parent, frameIdx);
@@ -863,28 +880,13 @@ bool SceneGraph::updateTransforms_r(SceneGraphNode &n, bool updateChildren) {
 	return changed;
 }
 
-bool SceneGraph::solveIK() {
-	bool changed = false;
+void SceneGraph::solveIK(FrameIndex frame, math::Mat4f *pose) const {
 	for (const auto &entry : _nodes) {
-		SceneGraphNode &node = entry->value;
-		if (!node.hasIKConstraint()) {
-			continue;
-		}
-		const IKConstraint *constraint = node.ikConstraint();
-		if (!constraint->hasEffector()) {
-			continue;
-		}
-		const SceneGraphKeyFrames *kfs = node.keyFrames();
-		if (kfs == nullptr) {
-			continue;
-		}
-		for (const SceneGraphKeyFrame &kf : *kfs) {
-			if (IKSolver::solve(*this, node, kf.frameIdx).changed) {
-				changed = true;
-			}
+		const SceneGraphNode &tip = entry->value;
+		if (tip.hasIKConstraint() && tip.ikConstraint()->hasEffector()) {
+			IKSolver::solve(*this, tip, frame, pose);
 		}
 	}
-	return changed;
 }
 
 bool SceneGraph::hasIKConstraints() const {
@@ -911,8 +913,9 @@ void SceneGraph::updateTransforms(bool updateChildren) {
 	if (_activeAnimation != animId) {
 		core_assert_always(setAnimation(animId));
 	}
-	// Run the IK solver after all transforms are updated
-	clearCache |= solveIK();
+	const bool hadIK = _hasIK;
+	_hasIK = hasIKConstraints();
+	clearCache |= hadIK || _hasIK;
 	if (clearCache) {
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
@@ -932,7 +935,9 @@ void SceneGraph::updateNodeTransforms(const int *nodeIds, size_t count, bool upd
 		clearCache |= updateTransforms_r(iter->value, updateChildren);
 	}
 	if (runIK) {
-		clearCache |= solveIK();
+		clearCache |= _hasIK;
+		_hasIK = hasIKConstraints();
+		clearCache |= _hasIK;
 	}
 	if (clearCache) {
 		_frameWorldMatricesReady = false;
@@ -1540,6 +1545,7 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
+	_hasIK = false;
 	++_scriptRevision;
 	_physics.reset();
 	invalidateFrameTransformCache(InvalidNodeId);
