@@ -33,6 +33,40 @@
 namespace voxedit {
 
 void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
+	IM_REGISTER_TEST(engine, testCategory(), "IK limit handles")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		Viewport *view = viewportById(_app, viewportSceneMode(ctx, _app));
+		IM_CHECK(view != nullptr);
+		util::ScopedVarChange guides(cfg::VoxEditShowIK, 1);
+		util::ScopedVarChange axes(cfg::VoxEditShowaxis, false);
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		scenegraph::SceneGraphNode joint(scenegraph::SceneGraphNodeType::Point);
+		const math::Vec3f position = view->camera().target();
+		joint.transform(0).setLocalTranslation(position);
+		const int id = _sceneMgr->moveNodeToSceneGraph(joint, 0);
+		scenegraph::IKConstraint c;
+		c.swingLimits.push_back({{0, 0}, 0.6f});
+		c.rollMax = 1.0f;
+		IM_CHECK(_sceneMgr->nodeSetIKConstraint(graph.uuid(id), c));
+		ctx->KeyDown(ImGuiMod_Shift);
+		ctx->Yield(3);
+		const float size = view->ikGuideRadius(position);
+		ImVec2 p;
+		IM_CHECK(view->projectIK(position + math::Vec3f(math::sin(0.6f), math::cos(0.6f), 0) * size, p));
+		ctx->MouseMoveToPos(p);
+		ctx->MouseDown(ImGuiMouseButton_Left);
+		ctx->Yield(2);
+		IM_CHECK(view->_ikHandle == IKHandle::Radius);
+		ctx->MouseMoveToPos({p.x + 15, p.y});
+		ctx->MouseUp(ImGuiMouseButton_Left);
+		ctx->KeyUp(ImGuiMod_Shift);
+		ctx->Yield(2);
+		IM_CHECK(graph.node(id).ikConstraint()->swingLimits[0].radius > 0.75f);
+		IM_CHECK(_sceneMgr->undo(1));
+		IM_CHECK(graph.node(id).ikConstraint()->swingLimits[0].radius == 0.6f);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "IK guides")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(activateViewportSceneMode(ctx, _app));

@@ -667,6 +667,15 @@ g_scenegraph.updateTransforms()
 
 Use `node:ikConstraint()` to inspect the settings and `node:removeIKConstraint()` to remove them.
 
+### rope.lua
+
+Create an articulated voxel rope in the selected color. Select **Rope Target** in scene mode and
+drag the translation gizmo. The first link anchors the rope. Each link has a swing limit and locked
+twist. The rope follows its target without gravity or collision simulation.
+
+`xs rope.lua 12 3 2 35 60` creates twelve links, three voxels long and two voxels wide, with
+35 degrees of bend per joint and a 60-frame swing. Set the last argument to zero for a static pose.
+
 ### cover.lua
 
 Generates a new voxel on top of others with the current selected color and the specified height.

@@ -179,6 +179,13 @@ private:
 	void renderCursor();
 	void renderCursorDetails() const;
 	bool renderSlicer(const math::Vec2i &contentSize);
+	enum class IKHandle { None, RollMin, RollMax, Radius, Center };
+	IKHandle _ikHandle = IKHandle::None;
+	size_t _ikCone = 0;
+	core::UUID _ikJoint;
+	bool _ikHover = false;
+	ImVec2 _ikStart;
+	float ikGuideRadius(const math::Vec3f &origin) const;
 	void renderIKLimits(const scenegraph::SceneGraphNode &node);
 	void renderIK();
 	bool projectIK(const math::Vec3f &position, ImVec2 &point) const;

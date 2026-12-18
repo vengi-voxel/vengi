@@ -45,6 +45,11 @@ one uses the solved pose, and intermediate values blend the joint rotations.
 **Bake IK** samples the selected inclusive range into local joint keys and sets the tip influence to
 zero there. Undo restores the previous animation. Bake before exporting to a format without IK.
 
+Hold **Shift** with a constrained joint selected to show drag handles. Drag the blue cone center to
+aim it, or drag horizontally on the blue rim or orange roll handles to change the limits.
+Release to commit one edit, or press Escape to cancel. Selecting an animated target shows its
+key positions connected in time order. See [rope.lua](../LUAScript.md#ropelua) for an example.
+
 ## Scripting
 
 You can also create animations from [scripts](../LUAScript.md). There is an example available with `animate.lua` where you can create a few character animations based on node names.

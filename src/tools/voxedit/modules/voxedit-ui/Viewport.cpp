@@ -1315,7 +1315,7 @@ bool Viewport::renderGizmo(video::Camera &camera, float headerSize, const ImVec2
 
 	const bool brushGizmo = !isSceneMode() && _brushGizmo->boolVal();
 	ImGuizmo::Enable(wantGizmo() || brushGizmo);
-	const bool editModeModified = runGizmo(camera);
+	const bool editModeModified = !_ikHover && _ikHandle == IKHandle::None && runGizmo(camera);
 
 	renderCameraManipulator(camera, headerSize);
 	ImGuizmo::PopID();

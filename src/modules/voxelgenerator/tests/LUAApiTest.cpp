@@ -1432,6 +1432,29 @@ TEST_F(LUAApiTest, testScriptAnimate) {
 	runFile(sceneGraph, "animate.lua");
 }
 
+TEST_F(LUAApiTest, testScriptRopeIK) {
+	scenegraph::SceneGraph graph;
+	runFile(graph, "rope.lua", {"8", "3", "2", "40", "20"});
+	graph.updateTransforms();
+	const scenegraph::SceneGraphNode *anchor = graph.findNodeByName("Rope Link 1");
+	const scenegraph::SceneGraphNode *tip = graph.findNodeByName("Rope Tip");
+	const scenegraph::SceneGraphNode *target = graph.findNodeByName("Rope Target");
+	ASSERT_NE(nullptr, anchor);
+	ASSERT_NE(nullptr, tip);
+	ASSERT_NE(nullptr, target);
+	ASSERT_TRUE(anchor->isIKAnchor());
+	ASSERT_TRUE(tip->hasIKConstraint());
+	EXPECT_EQ(target->uuid(), tip->ikConstraint()->effectorUUID);
+	EXPECT_EQ(3u, target->keyFrames().size());
+	EXPECT_EQ(42, anchor->volume()->voxel(0,0,0).getColor());
+	for (int frame : {0, 5, 10, 20}) {
+		graph.buildFrameTransforms(frame);
+		const math::Vec3f end = graph.transformForFrame(*tip, frame).worldTranslation();
+		const math::Vec3f goal = graph.transformForFrame(*target, frame).worldTranslation();
+		EXPECT_LT(math::distance(end, goal), 0.3f) << frame;
+	}
+}
+
 TEST_F(LUAApiTest, testIKConstraint) {
 	scenegraph::SceneGraph sceneGraph;
 	run(sceneGraph, R"(

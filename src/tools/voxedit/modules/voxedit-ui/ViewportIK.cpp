@@ -43,8 +43,41 @@ bool Viewport::showIKChain(const scenegraph::SceneGraphNode &tip, int mode) cons
 	return false;
 }
 
+float Viewport::ikGuideRadius(const math::Vec3f &origin) const {
+	return 130.0f * math::abs((camera().viewProjectionMatrix() * math::Vec4f(origin, 1)).w) /
+		   ((_canvasMax.y - _canvasMin.y) * math::abs(camera().projectionMatrix()[1][1]));
+}
+
 void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
-	const scenegraph::IKConstraint &ik = *node.ikConstraint();
+	scenegraph::IKConstraint ik = *node.ikConstraint();
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	const bool editing = _ikHandle != IKHandle::None && _ikJoint == node.uuid();
+	if (editing) {
+		const float dx = math::radians(mouse.x - _ikStart.x);
+		const float dy = math::radians(mouse.y - _ikStart.y);
+		if (_ikHandle == IKHandle::RollMin || _ikHandle == IKHandle::RollMax) {
+			if (ik.rollMax - ik.rollMin >= math::twoPi) {
+				ik.rollMin = -math::pi;
+				ik.rollMax = math::pi;
+			}
+			if (_ikHandle == IKHandle::RollMin) {
+				ik.rollMin = math::clamp(ik.rollMin + dx, -math::pi, ik.rollMax);
+			} else {
+				ik.rollMax = math::clamp(ik.rollMax + dx, ik.rollMin, math::pi);
+			}
+		} else if (_ikCone < ik.swingLimits.size()) {
+			scenegraph::IKConstraint::RadiusConstraint &limit = ik.swingLimits[_ikCone];
+			if (_ikHandle == IKHandle::Radius) {
+				limit.radius = math::clamp(limit.radius + dx, 0.0f, math::pi);
+			} else {
+				limit.center.x = math::clamp(limit.center.x - dy, -math::pi, math::pi);
+				limit.center.y = math::clamp(limit.center.y - dx, -math::pi, math::pi);
+			}
+		}
+		if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && (dx != 0 || dy != 0)) {
+			_sceneMgr->nodeSetIKConstraint(node.uuid(), ik);
+		}
+	}
 	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
 	const int frame = _sceneMgr->currentFrame();
 	const math::Vec3f origin = graph.transformForFrame(node, frame).worldTranslation();
@@ -58,8 +91,7 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 		graph.transformForFrame(*parent, frame).decompose(scale, basis, pos);
 	}
 	basis = basis * ik.rest * ik.axisRotation();
-	const float radius = 130.0f * math::abs((camera().viewProjectionMatrix() * math::Vec4f(origin, 1)).w) /
-						 ((_canvasMax.y - _canvasMin.y) * math::abs(camera().projectionMatrix()[1][1]));
+	const float radius = ikGuideRadius(origin);
 	ImDrawList *draw = ImGui::GetWindowDrawList();
 	const auto line = [&](const math::Vec3f &a, const math::Vec3f &b, ImU32 color) {
 		ImVec2 from, to;
@@ -67,11 +99,33 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 			draw->AddLine(from, to, color, 1.8f);
 		}
 	};
+	const auto handle = [&](const math::Vec3f &offset, ImU32 color, IKHandle type, size_t index, const char *label) {
+		ImVec2 p;
+		if ((!ImGui::GetIO().KeyShift && !editing) || !projectIK(origin + basis * offset * radius, p)) {
+			return;
+		}
+		const bool hit = !editing && !_ikHover && ImGui::IsItemHovered() && !ImGuizmo::IsUsingAny() &&
+						 ImLengthSqr(ImVec2(mouse.x - p.x, mouse.y - p.y)) <= 64;
+		const bool active = editing && type == _ikHandle && index == _ikCone;
+		if (hit || active) {
+			_ikHover = _viewportUIElementHovered = true;
+			ImGui::SetTooltip("%s", label);
+			if (hit && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+				_ikJoint = node.uuid();
+				_ikStart = mouse;
+				_ikHandle = type;
+				_ikCone = index;
+			}
+		}
+		draw->AddCircleFilled(p, 6, IM_COL32(18, 19, 24, 255));
+		draw->AddCircleFilled(p, hit || active ? 5 : 4, hit || active ? IM_COL32_WHITE : color);
+	};
 	const ImU32 cone = IM_COL32(92, 207, 255, 210);
 	const ImU32 roll = IM_COL32(255, 182, 63, 240);
 	const math::Vec3f zero(0);
 	math::Vec3f previous(0);
-	for (const scenegraph::IKConstraint::RadiusConstraint &limit : ik.swingLimits) {
+	for (size_t index = 0; index < ik.swingLimits.size(); ++index) {
+		const scenegraph::IKConstraint::RadiusConstraint &limit = ik.swingLimits[index];
 		if (ik.hinge) {
 			break;
 		}
@@ -83,6 +137,8 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 			return swing * math::Vec3f(math::sin(limit.radius) * math::cos(angle), math::cos(limit.radius),
 									   math::sin(limit.radius) * math::sin(angle));
 		};
+		handle(rim(0), cone, IKHandle::Radius, index, _("Drag horizontally to change swing radius"));
+		handle(axis, cone, IKHandle::Center, index, _("Drag to aim swing cone"));
 		for (int i = 0; i < 48; ++i) {
 			const math::Vec3f a = rim(math::twoPi * i / 48);
 			line(a, rim(math::twoPi * (i + 1) / 48), cone);
@@ -104,10 +160,20 @@ void Viewport::renderIKLimits(const scenegraph::SceneGraphNode &node) {
 		line(twist(math::mix(ik.rollMin, ik.rollMax, i / 48.0f)),
 			 twist(math::mix(ik.rollMin, ik.rollMax, (i + 1) / 48.0f)), roll);
 	}
+	const bool full = ik.rollMax - ik.rollMin >= math::twoPi;
+	handle(twist(full ? -math::pi : ik.rollMin), roll, IKHandle::RollMin, 0,
+		   _("Drag horizontally to change minimum roll"));
+	handle(twist(full ? math::pi : ik.rollMax) * 1.4f, roll, IKHandle::RollMax, 0,
+		   _("Drag horizontally to change maximum roll"));
 	line(zero, local * math::Vec3f(0.55f, 0, 0), roll);
 }
 
 void Viewport::renderIK() {
+	_ikHover = false;
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape) || _ikJoint != _sceneMgr->activeNodeUUID() ||
+		(!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))) {
+		_ikHandle = IKHandle::None;
+	}
 	const int mode = core::getVar(cfg::VoxEditShowIK)->intVal();
 	if (!mode || !isSceneMode() || _sceneMgr->isPlaying()) {
 		return;
@@ -174,11 +240,30 @@ void Viewport::renderIK() {
 		if (!target || !projectIK(position(*target), p)) {
 			continue;
 		}
-		if (ImGui::IsItemHovered() && !ImGuizmo::IsUsingAny() && !_sceneMgr->isAddNodeModeActive() &&
+		if (!_ikHover && ImGui::IsItemHovered() && !ImGuizmo::IsUsingAny() && !_sceneMgr->isAddNodeModeActive() &&
 			ImLengthSqr(ImVec2(ImGui::GetIO().MousePos.x - p.x, ImGui::GetIO().MousePos.y - p.y)) <= 14.0f * 14.0f) {
 			_viewportUIElementHovered = true;
 			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 				_sceneMgr->nodeActivate(target->uuid());
+			}
+		}
+		if (target->id() == graph.activeNode() && target->keyFrames().size() > 1) {
+			ImVec2 prev;
+			bool connected = false;
+			const ImU32 path = IM_COL32(139, 255, 195, 175);
+			for (const scenegraph::SceneGraphKeyFrame &key : target->keyFrames()) {
+				ImVec2 point;
+				const math::Vec3f world = graph.transformForFrame(*target, key.frameIdx).worldTranslation();
+				if (!projectIK(world, point)) {
+					connected = false;
+					continue;
+				}
+				if (connected) {
+					draw->AddLine(prev, point, path);
+				}
+				draw->AddCircleFilled(point, 3, path);
+				prev = point;
+				connected = true;
 			}
 		}
 		const float error = math::distance(position(*target), tipPos);

@@ -53,6 +53,7 @@ set(LUA_SRCS
 	scripts/remapcolors.lua
 	scripts/replacecolor.lua
 	scripts/replacepalette.lua
+	scripts/rope.lua
 	scripts/resize.lua
 	scripts/shadow.lua
 	scripts/similarcolor.lua
