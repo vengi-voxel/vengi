@@ -33,6 +33,8 @@ void MenuBar::viewportOptions(SceneManager &sceneMgr) {
 	ImGui::IconCheckboxVar(ICON_LC_LOCK, cfg::VoxEditShowlockedaxis);
 	ImGui::IconCheckboxVar(ICON_LC_BOX, cfg::VoxEditShowaabb);
 	ImGui::IconCheckboxVar(ICON_LC_BOXES, cfg::VoxEditShowColliders);
+	static const char *ikModes[] = {N_("Off"), N_("Selected chain"), N_("All chains")};
+	ImGui::ComboVar(cfg::VoxEditShowIK, ikModes, lengthof(ikModes));
 	ImGui::IconCheckboxVar(ICON_LC_BONE, cfg::VoxEditShowBones);
 	ImGui::IconCheckboxVar(ICON_LC_FRAME, cfg::VoxEditShowPlane);
 	ImGui::IconSliderVarInt(ICON_LC_GRIP, cfg::VoxEditPlaneSize);

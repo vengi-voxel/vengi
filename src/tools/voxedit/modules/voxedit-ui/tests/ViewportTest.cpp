@@ -33,6 +33,33 @@
 namespace voxedit {
 
 void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
+	IM_REGISTER_TEST(engine, testCategory(), "IK guides")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		Viewport *view = viewportById(_app, viewportSceneMode(ctx, _app));
+		IM_CHECK(view != nullptr);
+		util::ScopedVarChange guides(cfg::VoxEditShowIK, 1);
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		const int anchor = graph.activeNode();
+		scenegraph::SceneGraphNode end(scenegraph::SceneGraphNodeType::Point);
+		end.transform(0).setLocalTranslation({5, 0, 0});
+		const int tip = _sceneMgr->moveNodeToSceneGraph(end, anchor);
+		scenegraph::SceneGraphNode goal(scenegraph::SceneGraphNodeType::Point);
+		goal.transform(0).setLocalTranslation(view->camera().target());
+		const int target = _sceneMgr->moveNodeToSceneGraph(goal, 0);
+		scenegraph::IKConstraint c;
+		c.effectorUUID = graph.uuid(target);
+		IM_CHECK(_sceneMgr->nodeSetIKConstraint(graph.uuid(tip), c));
+		ctx->Yield(3);
+		IM_CHECK(view->showIKChain(graph.node(tip), 1));
+		IM_CHECK(!view->showIKChain(graph.node(tip), 0));
+		ImVec2 p;
+		IM_CHECK(view->projectIK(view->camera().target(), p));
+		c.visible = false;
+		IM_CHECK(_sceneMgr->nodeSetIKConstraint(graph.uuid(tip), c));
+		IM_CHECK(!view->showIKChain(graph.node(tip), 2));
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "viewport multisampling support")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(activateViewportEditMode(ctx, _app));

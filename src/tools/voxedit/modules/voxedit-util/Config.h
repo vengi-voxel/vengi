@@ -59,6 +59,7 @@ constexpr const char *VoxEditPopupRenameNode = "ve_popuprenamenode";
 constexpr const char *VoxEditPopupCreateAnimation = "ve_popupcreateanimation";
 constexpr const char *VoxEditShowColliders = "ve_showcolliders";
 constexpr const char *VoxEditShowaabb = "ve_showaabb";
+constexpr const char *VoxEditShowIK = "ve_showik";
 constexpr const char *VoxEditShowBones = "ve_showbones";
 constexpr const char *VoxEditModificationDismissMillis = "ve_modicationdismiss";
 constexpr const char *VoxEditShowgrid = "ve_showgrid";

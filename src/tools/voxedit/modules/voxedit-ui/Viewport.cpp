@@ -483,6 +483,7 @@ void Viewport::renderViewport() {
 		const ImVec2 canvasMax = ImGui::GetItemRectMax();
 		_canvasMin = {canvasMin.x, canvasMin.y};
 		_canvasMax = {canvasMax.x, canvasMax.y};
+		renderIK();
 		renderSceneScriptHud();
 		const bool modifiedRegion = renderGizmo(camera(), headerSize, contentSize);
 

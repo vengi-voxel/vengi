@@ -21,6 +21,13 @@ for a full turn; add an intermediate keyframe to animate a full turn.
 
 **CatmullRom** interpolates translation and scale with a cubic spline through the neighboring keyframe values. Rotation still uses slerp between the two keys of the current segment. The first and last segments duplicate the endpoint when a neighbor is missing.
 
+## IK guides
+
+In scene mode, set **IK guides** to **Selected chain**, **All chains** or **Off** in the viewport options.
+Select a tip, target or joint to reveal its chain. A diamond marks the anchor. The target crosshair
+turns green when reached. A red crosshair and dashed line show the remaining distance in voxels.
+Clear **Visible** on the tip to hide its guides without disabling the solver.
+
 ## Scripting
 
 You can also create animations from [scripts](../LUAScript.md). There is an example available with `animate.lua` where you can create a few character animations based on node names.

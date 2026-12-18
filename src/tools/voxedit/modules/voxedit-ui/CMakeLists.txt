@@ -57,7 +57,7 @@ set(SRCS
 	TipOfTheDay.h
 	ToolsPanel.h ToolsPanel.cpp
 	ViewMode.h ViewMode.cpp
-	Viewport.h Viewport.cpp
+	Viewport.h Viewport.cpp ViewportIK.cpp
 	VoxBoxBrowserPanel.h VoxBoxBrowserPanel.cpp
 	QuitDisallowReason.h
 	WindowTitles.h

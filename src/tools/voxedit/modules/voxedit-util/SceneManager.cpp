@@ -4270,6 +4270,7 @@ void SceneManager::construct() {
 	core::Var::registerVar(voxEditShowaabb);
 	core::Var::registerVar(core::VarDef(cfg::VoxEditShowColliders, false, N_("Collision shapes"),
 										N_("Show physics collision shapes in scene mode")));
+	core::Var::registerVar(core::VarDef(cfg::VoxEditShowIK, 1, 0, 2, N_("IK guides"), N_("Show IK chains and targets")));
 	const core::VarDef voxEditShowBones(cfg::VoxEditShowBones, false, N_("Bones"), N_("Show the bones in scene mode"));
 	core::Var::registerVar(voxEditShowBones);
 	const core::VarDef voxEditRendershadow(cfg::VoxEditRendershadow, false, N_("Render shadows"), N_("Render with shadows - make sure to set the scene lighting up properly"));

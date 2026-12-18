@@ -179,6 +179,9 @@ private:
 	void renderCursor();
 	void renderCursorDetails() const;
 	bool renderSlicer(const math::Vec2i &contentSize);
+	void renderIK();
+	bool projectIK(const math::Vec3f &position, ImVec2 &point) const;
+	bool showIKChain(const scenegraph::SceneGraphNode &tip, int mode) const;
 	void renderViewport();
 	void toggleVideoRecording();
 	void menuBarPolygonModeOptions();
