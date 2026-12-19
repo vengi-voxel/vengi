@@ -165,7 +165,8 @@ private:
 				}
 				const scenegraph::SceneGraphNodeBlobData &blob = audio->blobData();
 				const sound::SoundHandle voice = _sound.loadSound(blob->data(), blob->size(), true);
-				if (_sound.playSound(voice, audio->audioVolume(), audio->audioPitch())) {
+				if (_sound.playSound(voice, audio->audioVolume(), audio->audioPitch(), false,
+									 audio->property(scenegraph::PropAudioChannel))) {
 					_voices.push_back(voice);
 				} else {
 					_sound.freeSound(voice);

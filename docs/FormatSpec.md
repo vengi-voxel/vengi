@@ -221,3 +221,8 @@ enters its `audio_range`. A range of zero gives constant volume. Set
 to use the audio node's position. `audio_falloff` accepts `linear` (default)
 or `quadratic`. A clip plays once per visit unless `audio_loop` is true.
 Changes to `audio_volume` and `audio_pitch` apply during playback.
+
+Audio Data nodes with the same non-empty `audio_channel` share one playback
+slot. Among audible ambient sources, the highest volume after distance
+attenuation wins. A triggered sound skips playback if its channel is busy.
+Missing or empty channel names allow sounds to overlap.

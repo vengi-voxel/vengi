@@ -28,11 +28,9 @@ float AmbientSounds::volumeAt(const SceneGraph &graph, const SceneGraphNodeData 
 	return gain * audio.audioVolume();
 }
 
-void AmbientSounds::update(sound::SoundManager &sound, const SceneGraph &graph, FrameIndex frame,
-						   const math::Vec3f &listener) {
-	for (Voice &voice : _voices) {
-		voice.active = false;
-	}
+AmbientSounds::Sources AmbientSounds::selectSources(const SceneGraph &graph, FrameIndex frame,
+													const math::Vec3f &listener) {
+	Sources sources;
 	for (auto it = graph.begin(SceneGraphNodeType::Data); it != graph.end(); ++it) {
 		const SceneGraphNodeData &audio = toDataNode(*it);
 		if (audio.property(PropRole) != "ambient" || !audio.audioDataFormat() || !audio.hasBlobData()) {
@@ -42,30 +40,61 @@ void AmbientSounds::update(sound::SoundManager &sound, const SceneGraph &graph, 
 		if (!math::isfinite(gain) || gain <= 0.0f) {
 			continue;
 		}
-		Voice *playing = nullptr;
-		for (Voice &voice : _voices) {
-			if (voice.uuid == audio.uuid() && voice.clip == audio.blobData()) {
-				playing = &voice;
+		const core::String &channel = audio.property(PropAudioChannel);
+		Source *selected = nullptr;
+		if (!channel.empty()) {
+			for (Source &source : sources) {
+				if (source.node->property(PropAudioChannel) == channel) {
+					selected = &source;
+					break;
+				}
+			}
+		}
+		if (!selected) {
+			sources.push_back({&audio, gain});
+		} else if (gain > selected->gain) {
+			*selected = {&audio, gain};
+		}
+	}
+	return sources;
+}
+
+void AmbientSounds::update(sound::SoundManager &sound, const SceneGraph &graph, FrameIndex frame,
+						   const math::Vec3f &listener) {
+	Sources sources = selectSources(graph, frame, listener);
+	// Release displaced voices before starting their replacements on the same channel.
+	for (size_t i = _voices.size(); i > 0; --i) {
+		const Voice &voice = _voices[i - 1];
+		bool keep = false;
+		for (Source &source : sources) {
+			const SceneGraphNodeData *audio = source.node;
+			if (audio && voice.uuid == audio->uuid() && voice.clip == audio->blobData() &&
+				voice.channel == audio->property(PropAudioChannel)) {
+				keep = sound.setSoundParameters(voice.handle, source.gain, audio->audioPitch());
+				source.node = nullptr;
 				break;
 			}
 		}
-		if (playing) {
-			playing->active = sound.setSoundParameters(playing->handle, gain, audio.audioPitch());
-		} else if (_voices.size() < 32u) {
-			const SceneGraphNodeBlobData &clip = audio.blobData();
-			sound::SoundHandle handle = sound.loadSound(clip->data(), clip->size(), true);
-			if (sound.playSound(handle, gain, audio.audioPitch(), audio.audioLoop())) {
-				_voices.push_back({audio.uuid(), clip, handle, true});
-			} else {
-				sound.freeSound(handle);
-			}
+		if (!keep) {
+			sound.freeSound(voice.handle);
+			_voices.erase(i - 1);
 		}
 	}
-	// Keep completed one-shots registered until the listener leaves their range.
-	for (size_t i = _voices.size(); i > 0; --i) {
-		if (!_voices[i - 1].active) {
-			sound.freeSound(_voices[i - 1].handle);
-			_voices.erase(i - 1);
+	for (const Source &source : sources) {
+		if (!source.node) {
+			continue;
+		}
+		const SceneGraphNodeData &audio = *source.node;
+		const core::String &channel = audio.property(PropAudioChannel);
+		if (sound.isChannelPlaying(channel)) {
+			continue;
+		}
+		const SceneGraphNodeBlobData &clip = audio.blobData();
+		sound::SoundHandle handle = sound.loadSound(clip->data(), clip->size(), true);
+		if (sound.playSound(handle, source.gain, audio.audioPitch(), audio.audioLoop(), channel)) {
+			_voices.push_back({audio.uuid(), clip, handle, channel});
+		} else {
+			sound.freeSound(handle);
 		}
 	}
 }

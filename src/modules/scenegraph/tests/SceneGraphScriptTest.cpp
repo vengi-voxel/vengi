@@ -110,6 +110,36 @@ TEST_F(SceneGraphScriptTest, testAmbientSoundFollowsSourceAndListener) {
 	EXPECT_FLOAT_EQ(0.0f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
 }
 
+TEST_F(SceneGraphScriptTest, testAmbientChannelSelectsLoudestSource) {
+	SceneGraph graph;
+	const int left = addData(graph, "left", "audio/wav", "clip", "ambient");
+	const int right = addData(graph, "right", "audio/wav", "clip", "ambient");
+	const int bird = addData(graph, "bird", "audio/wav", "clip", "ambient");
+	graph.node(left).setProperty(PropAudioChannel, "engine");
+	graph.node(right).setProperty(PropAudioChannel, "engine");
+	graph.node(right).setTranslation(math::Vec3f(10, 0, 0));
+	graph.node(bird).setProperty(PropAudioChannel, "birds");
+	graph.updateTransforms();
+	const auto selected = [&](float x) {
+		const AmbientSounds::Sources sources = AmbientSounds::selectSources(graph, 0, math::Vec3f(x, 0, 0));
+		EXPECT_EQ(2u, sources.size());
+		for (const AmbientSounds::Source &source : sources) {
+			if (source.node->id() != bird) {
+				return source.node->id();
+			}
+		}
+		return InvalidNodeId;
+	};
+	EXPECT_EQ(left, selected(1.0f));
+	EXPECT_EQ(right, selected(9.0f));
+	graph.node(right).setProperty(PropAudioVolume, "0.1");
+	EXPECT_EQ(left, selected(9.0f));
+	graph.node(left).setProperty(PropAudioChannel, "");
+	graph.node(right).setProperty(PropAudioChannel, "");
+	EXPECT_EQ(3u, AmbientSounds::selectSources(graph, 0, math::Vec3f(0)).size());
+	EXPECT_TRUE(AmbientSounds::selectSources(graph, 0, math::Vec3f(100)).empty());
+}
+
 TEST_F(SceneGraphScriptTest, testAnimationEvents) {
 	SceneGraph graph;
 	SceneGraphNode emitter(SceneGraphNodeType::ParticleEmitter);

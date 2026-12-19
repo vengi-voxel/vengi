@@ -543,6 +543,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 	node.setProperty(scenegraph::PropAudioPitch, 1.25f);
 	node.setProperty(scenegraph::PropAudioLoop, true);
 	node.setProperty(scenegraph::PropAudioFalloff, "quadratic");
+	node.setProperty(scenegraph::PropAudioChannel, "engine");
 	const uint8_t bytes[] = {42, 0, 17};
 	ASSERT_TRUE(node.setBlobData(bytes, sizeof(bytes)));
 	node.keyFrame(node.addKeyFrame(18)).triggerEvent = true;
@@ -585,6 +586,7 @@ TEST_F(VENGIFormatTest, testDataNodeRoundTrip) {
 		EXPECT_FLOAT_EQ(1.25f, data->audioPitch());
 		EXPECT_TRUE(data->audioLoop());
 		EXPECT_EQ("quadratic", data->property(scenegraph::PropAudioFalloff));
+		EXPECT_EQ("engine", data->property(scenegraph::PropAudioChannel));
 		ASSERT_TRUE(data->hasBlobData());
 		ASSERT_EQ(sizeof(bytes), data->blobData()->size());
 		EXPECT_EQ(0, core_memcmp(bytes, data->blobData()->data(), sizeof(bytes)));

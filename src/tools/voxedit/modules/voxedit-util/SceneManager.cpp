@@ -9694,7 +9694,8 @@ sound::SoundHandle SceneManager::playNodeSound(const scenegraph::SceneGraphNodeD
 		return nullptr;
 	}
 	sound::SoundHandle handle = _soundManager->loadSound(blob->data(), blob->size(), true);
-	if (_soundManager->playSound(handle, node.audioVolume(), node.audioPitch(), loop)) {
+	if (_soundManager->playSound(handle, node.audioVolume(), node.audioPitch(), loop,
+								 node.property(scenegraph::PropAudioChannel))) {
 		return handle;
 	}
 	_soundManager->freeSound(handle);
