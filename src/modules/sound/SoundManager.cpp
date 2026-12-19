@@ -424,6 +424,12 @@ static void SDLCALL queueLoop(void *userData, SDL_AudioStream *stream, int addit
 	}
 }
 
+bool SoundManager::setSoundParameters(SoundHandle handle, float volume, float pitch) {
+	const SoundData *data = (const SoundData *)handle;
+	return data && data->stream && SDL_SetAudioStreamGain(data->stream, volume * _volume->intVal() / 100.0f) &&
+		   SDL_SetAudioStreamFrequencyRatio(data->stream, pitch);
+}
+
 bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool loop) {
 	if (!handle || !_initialized || !_enabled->boolVal()) {
 		return false;
@@ -436,8 +442,7 @@ bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool
 	SDL_LockAudioStream(stream);
 	SDL_SetAudioStreamGetCallback(stream, nullptr, nullptr);
 	SDL_ClearAudioStream(stream);
-	const bool queued = SDL_SetAudioStreamGain(stream, volume * _volume->intVal() / 100.0f) &&
-						SDL_SetAudioStreamFrequencyRatio(stream, pitch) &&
+	const bool queued = setSoundParameters(handle, volume, pitch) &&
 						SDL_PutAudioStreamData(stream, data->buffer, (int)data->length) &&
 						(loop ? SDL_SetAudioStreamGetCallback(stream, queueLoop, data) : SDL_FlushAudioStream(stream));
 	SDL_UnlockAudioStream(stream);

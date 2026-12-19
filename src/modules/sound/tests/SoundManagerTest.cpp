@@ -62,6 +62,8 @@ TEST_F(SoundManagerTest, testEmbeddedPlayback) {
 		SoundHandle handle = manager.loadSound(bytes.data(), bytes.size());
 		ASSERT_NE(nullptr, handle);
 		EXPECT_TRUE(manager.playSound(handle, 0.5f, 1.25f, true));
+		ASSERT_TRUE(manager.setSoundParameters(handle, 0.25f, 0.75f));
+		EXPECT_TRUE(manager.isSoundPlaying(handle));
 		manager.stopSound(handle);
 		EXPECT_TRUE(manager.playSound(handle));
 		manager.freeSound(handle);
