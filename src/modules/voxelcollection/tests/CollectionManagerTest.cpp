@@ -5,6 +5,7 @@
 #include "voxelcollection/CollectionManager.h"
 #include "app/tests/AbstractTest.h"
 #include "core/SharedPtr.h"
+#include "image/Image.h"
 #include "io/FileStream.h"
 #include "io/Filesystem.h"
 #include "io/ScopedTempFile.h"
@@ -137,6 +138,48 @@ TEST_F(CollectionManagerTest, testDownloadAllCachesOffscreenPreviews) {
 	EXPECT_TRUE(files[1].downloaded);
 	EXPECT_TRUE(fs->exists(previewB.path()));
 	EXPECT_TRUE(_texturePool->cache().empty());
+}
+
+TEST_F(CollectionManagerTest, testRasterModelThumbnail) {
+	const io::FilesystemPtr &fs = _testApp->filesystem();
+	VoxelSource source;
+	source.name = "Image fixture";
+	source.provider = "single";
+	source.single.url = "https://example.invalid/large.png";
+	io::ScopedTempFile input(fs->homeWritePath("image_fixture/large.png"));
+	ASSERT_TRUE(input.valid());
+	const color::RGBA color(40, 80, 120, 255);
+	const image::ImagePtr image = image::createEmptyImage("large.png");
+	ASSERT_TRUE(image->resize(640, 480));
+	for (int y = 0; y < image->height(); ++y) {
+		for (int x = 0; x < image->width(); ++x) {
+			image->setColor(color, x, y);
+		}
+	}
+	{
+		io::FileStream stream(fs->open("image_fixture/large.png", io::FileMode::Write));
+		ASSERT_TRUE(stream.valid());
+		ASSERT_TRUE(image::writePNG(image, stream));
+	}
+	ASSERT_TRUE(fs->exists(input.path()));
+	_mgr->resolve(source, false);
+	_mgr->update(0.0);
+	ASSERT_EQ(1, _mgr->collectionSize(source.name));
+	const VoxelFile &file = _mgr->voxelFilesMap().find(source.name)->value.files.front();
+	ASSERT_TRUE(file.downloaded);
+	io::ScopedTempFile preview(fs->homeWritePath(file.thumbnailFile()));
+	ASSERT_TRUE(preview.valid());
+	ASSERT_TRUE(_mgr->downloadAll(source.name));
+	for (int i = 0; i < 500 && _mgr->batchTotal() > 0; ++i) {
+		wait(5);
+		_mgr->update(0.0);
+	}
+	EXPECT_EQ(0, _mgr->batchTotal());
+	const image::ImagePtr thumbnail = image::loadImage(preview.path());
+	ASSERT_TRUE(thumbnail && thumbnail->isLoaded());
+	EXPECT_EQ(128, thumbnail->width());
+	EXPECT_EQ(96, thumbnail->height());
+	EXPECT_EQ(color, thumbnail->colorAt(64, 48));
 }
 
 TEST_F(CollectionManagerTest, testLocalFolderRescan) {

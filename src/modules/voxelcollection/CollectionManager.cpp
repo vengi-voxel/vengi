@@ -253,30 +253,34 @@ static image::ImagePtr assetThumbnail(const io::ArchivePtr &archive, const Voxel
 	if (!voxelformat::canPreviewModel(path, bytes)) {
 		return {};
 	}
-	voxelformat::LoadContext ctx;
-	image = voxelformat::loadScreenshot(path, archive, ctx);
-	if (!image || !image->isLoaded()) {
-		io::FileDescription desc;
-		desc.set(path);
-		scenegraph::SceneGraph scene;
-		if (!voxelformat::loadFormat(desc, archive, scene, ctx)) {
-			return {};
-		}
-		// The CPU renderer can run on a worker without touching the editor's graphics context.
-		voxelutil::IsoRenderConfig config;
-		const voxel::Region &region = scene.sceneRegion();
-		if (!region.isValid()) {
-			return {};
-		}
-		if (region.getWidthInVoxels() + region.getDepthInVoxels() >= 2 * region.getHeightInVoxels()) {
-			config.imgW = 128;
-		} else {
-			config.imgH = 128;
-		}
-		image = scenegraph::renderIsometricImage(scene, config);
+	if (io::isImage(path)) {
+		image = readThumbnail(archive, path);
+	} else {
+		voxelformat::LoadContext ctx;
+		image = voxelformat::loadScreenshot(path, archive, ctx);
 		if (!image || !image->isLoaded()) {
-			return {};
+			io::FileDescription desc;
+			desc.set(path);
+			scenegraph::SceneGraph scene;
+			if (!voxelformat::loadFormat(desc, archive, scene, ctx)) {
+				return {};
+			}
+			// The CPU renderer can run on a worker without touching the editor's graphics context.
+			voxelutil::IsoRenderConfig config;
+			const voxel::Region &region = scene.sceneRegion();
+			if (!region.isValid()) {
+				return {};
+			}
+			if (region.getWidthInVoxels() + region.getDepthInVoxels() >= 2 * region.getHeightInVoxels()) {
+				config.imgW = 128;
+			} else {
+				config.imgH = 128;
+			}
+			image = scenegraph::renderIsometricImage(scene, config);
 		}
+	}
+	if (!image || !image->isLoaded()) {
+		return {};
 	}
 	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(cache));
 	if (!stream || !image::writePNG(image, *stream)) {
