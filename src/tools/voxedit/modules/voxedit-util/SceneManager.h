@@ -21,6 +21,7 @@
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeValueCache.h"
 #include "scenegraph/SceneGraph.h"
+#include "sceneruntime/AmbientSounds.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "voxedit-util/network/Client.h"
 #include "voxedit-util/network/Server.h"
@@ -184,6 +185,7 @@ protected:
 	sound::SoundHandle _audioPreview = nullptr;
 	core::UUID _audioPreviewNode;
 	core::DynamicArray<sound::SoundHandle> _sceneScriptSounds;
+	scenegraph::AmbientSounds _ambientSounds;
 
 	/**
 	 * The @c video::Camera instance of the currently active @c Viewport

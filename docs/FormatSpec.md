@@ -214,3 +214,10 @@ Particle emitters store the UUID of an image Data node in the
 
 Scene scripts use a Data node directly under the root with the `scene-script`
 role and the `application/x-lua` MIME type.
+
+An audio Data node with the `ambient` role plays when the Game View camera
+enters its `audio_range`. A range of zero gives constant volume. Set
+`audio_source` to a scene node UUID to follow its world position, or omit it
+to use the audio node's position. `audio_falloff` accepts `linear` (default)
+or `quadratic`. A clip plays once per visit unless `audio_loop` is true.
+Changes to `audio_volume` and `audio_pitch` apply during playback.

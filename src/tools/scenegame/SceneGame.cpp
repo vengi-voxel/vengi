@@ -13,6 +13,7 @@
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeData.h"
+#include "sceneruntime/AmbientSounds.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
 #include "sceneui/SceneNetworkMenu.h"
@@ -48,6 +49,7 @@ private:
 	voxelrender::RenderContext _target;
 	video::Camera _camera;
 	sound::SoundManager _sound;
+	scenegraph::AmbientSounds _ambientSounds;
 	core::DynamicArray<sound::SoundHandle> _voices;
 	particle::ParticleSystem _particles;
 	particle::ParticleRenderer _particleRenderer;
@@ -138,6 +140,7 @@ private:
 
 	void updateEffects() {
 		_sound.update(nowSeconds());
+		_ambientSounds.update(_sound, _scene, 0, _camera.eye());
 		for (size_t i = _voices.size(); i > 0; --i) {
 			const sound::SoundHandle voice = _voices[i - 1];
 			if (!_sound.isSoundPlaying(voice)) {
@@ -377,6 +380,7 @@ public:
 		_runtime.reset();
 		_particles.stop();
 		_particleRenderer.shutdown();
+		_ambientSounds.stop(_sound);
 		_sound.shutdown();
 		if (_rendererReady) {
 			_renderer.clear(_mesh);

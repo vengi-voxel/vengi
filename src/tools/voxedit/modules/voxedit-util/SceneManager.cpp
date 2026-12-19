@@ -6888,6 +6888,7 @@ void SceneManager::updatePlay(double nowSeconds) {
 }
 
 void SceneManager::renderPlay(voxelrender::RenderContext &context, const video::Camera &camera) {
+	_ambientSounds.update(*_soundManager, *_playScene, _playFrame, camera.eye());
 	context.sceneGraph = _playScene;
 	context.frame = _playFrame;
 	context.gameView = true;
@@ -9711,6 +9712,7 @@ void SceneManager::updateSceneScriptSounds() {
 }
 
 void SceneManager::stopSceneScriptSounds() {
+	_ambientSounds.stop(*_soundManager);
 	for (sound::SoundHandle handle : _sceneScriptSounds) {
 		_soundManager->freeSound(handle);
 	}

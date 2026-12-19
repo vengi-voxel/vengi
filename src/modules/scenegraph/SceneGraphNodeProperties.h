@@ -59,6 +59,7 @@ static constexpr const char *PropFroxelScript = "froxel_script";
 static constexpr const char *PropFroxelScriptAuto = "froxel_script_auto";
 static constexpr const char *PropFroxelScriptLocalMin = "froxel_script_local_min";
 
+static constexpr const char *PropAudioSource = "audio_source";
 static constexpr const char *PropAudioRange = "audio_range";
 static constexpr const char *PropAudioVolume = "audio_volume";
 static constexpr const char *PropAudioPitch = "audio_pitch";

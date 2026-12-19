@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "sceneruntime/AmbientSounds.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "app/App.h"
 #include "app/tests/AbstractTest.h"
@@ -83,6 +84,30 @@ TEST_F(SceneGraphScriptTest, testSceneStateSurvivesSceneRestart) {
 		ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 		EXPECT_EQ(expected, graph.root().property("test_state"));
 	}
+}
+
+TEST_F(SceneGraphScriptTest, testAmbientSoundFollowsSourceAndListener) {
+	SceneGraph graph;
+	const int source = addModelNode(graph);
+	const int id = addData(graph, "clip", "audio/wav", "sound", "ambient");
+	ASSERT_NE(InvalidNodeId, id);
+	SceneGraphNodeData &audio = toDataNode(graph.node(id));
+	audio.setProperty(PropAudioRange, "20");
+	audio.setProperty(PropAudioVolume, "0.8");
+	audio.setProperty(PropAudioSource, graph.node(source).uuid().str());
+	graph.node(source).setTranslation(math::Vec3f(10, 0, 0));
+	graph.updateTransforms();
+	EXPECT_FLOAT_EQ(0.8f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(10, 0, 0)));
+	EXPECT_FLOAT_EQ(0.4f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
+	audio.setProperty(PropAudioFalloff, "quadratic");
+	EXPECT_FLOAT_EQ(0.2f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
+	graph.node(source).setTranslation(math::Vec3f(35, 0, 0));
+	graph.updateTransforms();
+	EXPECT_FLOAT_EQ(0.0f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
+	audio.setProperty(PropAudioRange, "0");
+	EXPECT_FLOAT_EQ(0.8f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
+	audio.setProperty(PropAudioSource, core::UUID::generate().str());
+	EXPECT_FLOAT_EQ(0.0f, AmbientSounds::volumeAt(graph, audio, 0, math::Vec3f(0)));
 }
 
 TEST_F(SceneGraphScriptTest, testAnimationEvents) {
