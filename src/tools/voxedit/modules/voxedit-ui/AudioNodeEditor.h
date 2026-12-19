@@ -27,6 +27,7 @@ private:
 public:
 	void open(SceneManager &sceneMgr, const core::UUID &uuid);
 	void close(SceneManager &sceneMgr);
+	void draw(SceneManager &sceneMgr, const scenegraph::SceneGraphNodeData &node);
 	void update(SceneManager &sceneMgr);
 };
 

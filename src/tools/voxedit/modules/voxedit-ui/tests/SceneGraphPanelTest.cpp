@@ -107,6 +107,9 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(focusWindow(ctx, "###dataAudioEditor"));
 		ctx->ItemClick("Loop");
 		IM_CHECK(scenegraph::toDataNode(_sceneMgr->sceneGraph().node(uuid)).audioLoop());
+		ctx->ItemClick("Ambient");
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropRole), "ambient");
+		ctx->Yield();
 		ctx->ComboClick("Falloff/Quadratic");
 		IM_CHECK_EQ(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioFalloff), "quadratic");
 		IM_CHECK(_sceneMgr->undo());
@@ -115,6 +118,10 @@ void SceneGraphPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK(stored);
 		IM_CHECK_EQ(stored->size(), blob->size());
 		IM_CHECK_EQ(core_memcmp(stored->data(), blob->data(), blob->size()), 0);
+		ctx->ItemInputValue("Channel", "engine");
+		IM_CHECK_EQ(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioChannel), "engine");
+		IM_CHECK(_sceneMgr->undo());
+		IM_CHECK(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioChannel).empty());
 		ctx->ItemClick("Play sound");
 		ctx->ItemClick("Stop sound");
 		ctx->WindowClose("");

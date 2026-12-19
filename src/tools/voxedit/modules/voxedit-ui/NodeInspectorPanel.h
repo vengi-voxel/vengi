@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "AudioNodeEditor.h"
 #include "command/CommandHandler.h"
 #include "core/Var.h"
 #include "core/collection/Buffer.h"
@@ -34,6 +35,7 @@ private:
 	math::Vec3i _newRegionSize{32, 32, 32};
 	SceneManagerPtr _sceneMgr;
 	int _bakeRange[2] = {0, 0};
+	AudioNodeEditor _audioEditor;
 	core::String _propertyKey;
 	core::String _propertyValue;
 

@@ -19,6 +19,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "ui/IMGUIEx.h"
@@ -440,7 +441,11 @@ void NodeInspectorPanel::sceneView(command::CommandExecutionListener &listener, 
 
 	sceneViewMenuBar(node);
 
-	if (node.isAnyModelNode()) {
+	if (const scenegraph::SceneGraphNodeData *clip = scenegraph::toDataNode(&node); clip && clip->audioDataFormat()) {
+		if (ImGui::IconCollapsingHeader(ICON_LC_FILE_AUDIO, _("Sound"), ImGuiTreeNodeFlags_DefaultOpen)) {
+			_audioEditor.draw(*_sceneMgr.get(), *clip);
+		}
+	} else if (node.isAnyModelNode()) {
 		float opacityPct = node.opacity() * 100.0f;
 		if (ImGui::SliderFloat(_("Opacity"), &opacityPct, 0.0f, 100.0f, "%.0f %%")) {
 			_sceneMgr->nodeSetOpacity(node.uuid(), opacityPct / 100.0f);

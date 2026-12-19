@@ -3,7 +3,10 @@
  */
 
 #include "../NodeInspectorPanel.h"
+#include "io/Filesystem.h"
+#include "io/FormatDescription.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "util/VarUtil.h"
 #include "voxedit-ui/Viewport.h"
 #include "voxedit-util/Config.h"
@@ -13,6 +16,37 @@
 namespace voxedit {
 
 void NodeInspectorPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
+	IM_REGISTER_TEST(engine, testCategory(), "inspect embedded audio data")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(activateViewportSceneMode(ctx, _app));
+		const io::FilePtr wav = _app->filesystem()->open("chat-ping.wav");
+		const long length = wav->length();
+		IM_CHECK_GT(length, 0);
+		const core::SharedPtr<scenegraph::BlobData> blob = core::make_shared<scenegraph::BlobData>((size_t)length);
+		IM_CHECK_EQ(wav->read(blob->data(), (int)length), length);
+		scenegraph::SceneGraphNodeData clip;
+		clip.setName("audio inspector");
+		clip.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
+		clip.setProperty(scenegraph::PropAudioSource, _sceneMgr->activeNodeUUID().str());
+		clip.setBlobData(blob);
+		const core::UUID uuid = clip.uuid();
+		IM_CHECK_NE(_sceneMgr->moveNodeToSceneGraph(clip, 0), InvalidNodeId);
+		_sceneMgr->nodeActivate(uuid);
+		IM_CHECK(focusWindow(ctx, id));
+		ctx->Yield();
+		IM_CHECK(ctx->ItemExists("**/##waveform"));
+		ctx->ItemClick("**/Ambient");
+		ctx->Yield();
+		ctx->ComboClick("Source/This node");
+		IM_CHECK(_sceneMgr->sceneGraph().node(uuid).property(scenegraph::PropAudioSource).empty());
+		ctx->ItemInputValue("**/Range", 120.0f);
+		IM_CHECK_EQ(scenegraph::toDataNode(_sceneMgr->sceneGraph().node(uuid)).audioRange(), 120.0f);
+		ctx->ItemClick("**/Loop");
+		ctx->ItemClick("**/##waveform");
+		IM_CHECK_GE(_sceneMgr->audioPreviewPosition(uuid), 0.0f);
+		ctx->ItemClick("**/Stop sound");
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "transform")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(activateViewportSceneMode(ctx, _app));

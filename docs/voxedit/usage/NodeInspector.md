@@ -25,12 +25,26 @@ Use **Import Data from file** in the Scene panel to embed a WAV or Ogg Vorbis
 clip up to 1 MiB in a VENGI scene. In Scene Mode, click its speaker marker to
 select it or use the Scene panel. Move it with the Scene View gizmo.
 
-Double-click the clip in the Scene panel to open the Audio Data editor. It shows
-the clip's waveform, duration and sample rate. Stereo clips have one waveform per
-channel. **Play sound** and **Stop sound** audition the clip.
+Select the clip to see the **Sound** section of the Node Inspector, or
+double-click it in the Scene panel to open the Audio Data editor. Both views
+show the waveform, playback position, duration and sample rate. Stereo clips
+have one waveform per channel. Click or drag in the waveform to audition
+a section. **Play sound** starts at the beginning and **Stop sound** ends the preview.
 
-**Volume** sets the level, **Pitch** sets the playback rate (1 is the original
-pitch), and **Loop** repeats the clip. **Range** and **Falloff** store the
-distance and attenuation curve for spatial playback. Zero range is
-non-positional. The audition plays at the set volume regardless of camera position.
-The same settings are available in **Node Properties**.
+Adjust **Volume** and **Pitch** while listening. A pitch of 1 plays at the
+original rate. **Loop** repeats the clip. Preview uses the clip's volume
+independently of camera distance.
+
+Enable **Ambient** to play the sound automatically in Game View. Under
+**Source**, choose **This node** to use the speaker's own position, or
+search for a moving node to follow. **Range** sets the audible distance
+in scene units. Zero disables distance attenuation. **Falloff** selects
+linear or quadratic attenuation. The camera meter shows the resulting
+level before channel selection and master volume.
+
+Give several clips the same **Channel** name and press Enter to play at most
+one at a time. For example, assign `boat-engine` to several ambient motors.
+The loudest motor at the camera plays. Triggered sounds skip a busy channel.
+Leave **Channel** empty to allow simultaneous playback.
+
+The playback settings are also available in **Node Properties**.
