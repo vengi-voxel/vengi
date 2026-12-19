@@ -444,6 +444,25 @@ bool SoundManager::isChannelPlaying(const core::String &channel) const {
 	return false;
 }
 
+static bool queueFrom(SoundData *data, float position) {
+	if (!(position >= 0.0f && position < 1.0f)) {
+		return false;
+	}
+	const uint32_t frameSize = SDL_AUDIO_FRAMESIZE(data->spec);
+	if (frameSize == 0 || data->length < frameSize) {
+		return false;
+	}
+	const uint32_t offset = (uint32_t)((double)position * (data->length / frameSize)) * frameSize;
+	SDL_AudioStream *stream = data->stream;
+	SDL_LockAudioStream(stream);
+	SDL_SetAudioStreamGetCallback(stream, nullptr, nullptr);
+	SDL_ClearAudioStream(stream);
+	const bool queued = SDL_PutAudioStreamData(stream, data->buffer + offset, (int)(data->length - offset)) &&
+						(data->looping ? SDL_SetAudioStreamGetCallback(stream, queueLoop, data) : SDL_FlushAudioStream(stream));
+	SDL_UnlockAudioStream(stream);
+	return queued;
+}
+
 bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool loop, const core::String &channel) {
 	if (!handle || !_initialized || !_enabled->boolVal() || isChannelPlaying(channel)) {
 		return false;
@@ -453,20 +472,33 @@ bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool
 	if (!stream || data->length == 0) {
 		return false;
 	}
-	SDL_LockAudioStream(stream);
-	SDL_SetAudioStreamGetCallback(stream, nullptr, nullptr);
-	SDL_ClearAudioStream(stream);
-	const bool queued = setSoundParameters(handle, volume, pitch) &&
-						SDL_PutAudioStreamData(stream, data->buffer, (int)data->length) &&
-						(loop ? SDL_SetAudioStreamGetCallback(stream, queueLoop, data) : SDL_FlushAudioStream(stream));
-	SDL_UnlockAudioStream(stream);
-	if (!queued || !SDL_ResumeAudioStreamDevice(stream)) {
+	data->looping = loop;
+	if (!setSoundParameters(handle, volume, pitch) || !queueFrom(data, 0.0f) || !SDL_ResumeAudioStreamDevice(stream)) {
 		stopSound(handle);
 		return false;
 	}
 	data->channel = channel;
-	data->looping = loop;
 	return true;
+}
+
+float SoundManager::playbackPosition(SoundHandle handle) const {
+	const SoundData *data = (const SoundData *)handle;
+	if (!data || !data->stream || data->length == 0) {
+		return -1.0f;
+	}
+	const int queued = SDL_GetAudioStreamQueued(data->stream);
+	if (queued < 0) {
+		return -1.0f;
+	}
+	if (queued == 0 && !data->looping) {
+		return 1.0f;
+	}
+	const uint32_t remaining = (uint32_t)queued % data->length;
+	return remaining == 0 ? 0.0f : 1.0f - (float)remaining / (float)data->length;
+}
+
+bool SoundManager::seekSound(SoundHandle handle, float position) {
+	return isSoundPlaying(handle) && queueFrom((SoundData *)handle, position);
 }
 
 bool SoundManager::isSoundPlaying(SoundHandle handle) const {

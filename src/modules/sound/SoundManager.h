@@ -109,6 +109,10 @@ public:
 				   const core::String &channel = {});
 	/** A non-empty channel admits only one playing sound at a time. */
 	bool isChannelPlaying(const core::String &channel) const;
+	/** Fraction of the decoded clip consumed by the mixer, or -1 if unavailable. */
+	float playbackPosition(SoundHandle handle) const;
+	/** Seek within a decoded clip using a normalized position in [0, 1). */
+	bool seekSound(SoundHandle handle, float position);
 	/** Change a playing sound without restarting its stream. */
 	bool setSoundParameters(SoundHandle handle, float volume, float pitch);
 	/** Check whether a loop is active or samples are queued for playback. */
