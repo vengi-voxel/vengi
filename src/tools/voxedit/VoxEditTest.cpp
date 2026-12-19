@@ -3,6 +3,7 @@
 #include "core/StringUtil.h"
 #include "voxedit-util/SceneRenderer.h"
 #include "voxedit-util/modifier/ModifierRenderer.h"
+#include <SDL3/SDL_hints.h>
 
 class VoxEditTest : public VoxEdit, private Log::ILogListener {
 private:
@@ -41,6 +42,7 @@ public:
 };
 
 int main(int argc, char *argv[]) {
+	SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr &timeProvider = core::make_shared<core::TimeProvider>();
 	const voxedit::SceneRendererPtr &sceneRenderer = core::make_shared<voxedit::SceneRenderer>(timeProvider);
