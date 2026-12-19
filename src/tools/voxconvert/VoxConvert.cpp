@@ -236,17 +236,19 @@ void VoxConvert::usage() const {
 	usageFooter();
 }
 
-app::AppState VoxConvert::onInit() {
-	const app::AppState state = Super::onInit();
-	if (state != app::AppState::Running) {
-		return state;
+app::AppState VoxConvert::onRunning() {
+	if (!convert() && _exitCode == 0) {
+		_exitCode = 1;
 	}
+	return Super::onRunning();
+}
 
+bool VoxConvert::convert() {
 	if (_argc < 2) {
 		_logLevelVar->setVal((int)Log::Level::Info);
 		Log::init();
 		usage();
-		return app::AppState::InitFailure;
+		return false;
 	}
 
 	if (hasArg("--print-formats")) {
@@ -261,7 +263,7 @@ app::AppState VoxConvert::onInit() {
 		Log::printf("],\"palettes\":[");
 		io::format::printJson(palette::palettes(), {{"save", FORMAT_FLAG_SAVE}});
 		Log::printf("]}\n");
-		return state;
+		return true;
 	}
 
 	if (hasArg("--print-scripts")) {
@@ -270,7 +272,7 @@ app::AppState VoxConvert::onInit() {
 		io::StdoutWriteStream stream;
 		scriptApi.scriptsJsonToStream(stream);
 		scriptApi.shutdown();
-		return state;
+		return true;
 	}
 
 	if (hasArg("--print-lua-api")) {
@@ -279,14 +281,14 @@ app::AppState VoxConvert::onInit() {
 		io::StdoutWriteStream stream;
 		scriptApi.apiJsonToStream(stream);
 		scriptApi.shutdown();
-		return state;
+		return true;
 	}
 
 	const bool hasScript = hasArg("--script");
 	const bool hasOsmInput = hasArg("--osm-lat");
 	if (hasOsmInput != hasArg("--osm-lon")) {
 		Log::error("Specify both --osm-lat and --osm-lon");
-		return app::AppState::InitFailure;
+		return false;
 	}
 
 	if (hasArg("--progress")) {
@@ -315,7 +317,7 @@ app::AppState VoxConvert::onInit() {
 		}
 	} else if (!hasScript && !hasOsmInput) {
 		Log::error("No input file was specified");
-		return app::AppState::InitFailure;
+		return false;
 	}
 
 	core::String outfilesstr;
@@ -420,13 +422,13 @@ app::AppState VoxConvert::onInit() {
 				const bool outfileExists = filesystem()->open(outfile)->exists();
 				if (outfileExists) {
 					Log::error("Given output file '%s' already exists", outfile.c_str());
-					return app::AppState::InitFailure;
+					return false;
 				}
 			}
 		}
 	} else if (!_exportModels && !_outputJson && !_outputImage) {
 		Log::error("No output specified");
-		return app::AppState::InitFailure;
+		return false;
 	}
 
 	static image::ImagePtr thumbnail;
@@ -446,7 +448,7 @@ app::AppState VoxConvert::onInit() {
 		osmOptions.radiusKm = core::string::toDouble(getArgVal("--osm-radius"));
 		if (!osmOptions.valid()) {
 			Log::error("OSM: Invalid coordinates or radius");
-			return app::AppState::InitFailure;
+			return false;
 		}
 		bool hasOsmFile = false;
 		for (const core::String &file : infiles) {
@@ -463,7 +465,7 @@ app::AppState VoxConvert::onInit() {
 			osmOptions.includeLanduse = getArgVal("--osm-landuse") == "true";
 			core::String cacheFilename;
 			if (gis::OSMDataLoader::download(fsArchive, osmOptions, core::getVar(cfg::VoxformatOSMURL)->strVal(), &cacheFilename).empty()) {
-				return app::AppState::InitFailure;
+				return false;
 			}
 			infiles.push_back(cacheFilename);
 		}
@@ -496,14 +498,14 @@ app::AppState VoxConvert::onInit() {
 			}
 			if (success == 0) {
 				Log::error("Could not find a valid input file in directory %s", infile.c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 		} else if (!io::isA(infile, voxelformat::voxelLoad()) && io::isZipArchive(infile)) {
 			io::FileStream archiveStream(filesystem()->open(infile, io::FileMode::SysRead));
 			io::ArchivePtr archive = io::openZipArchive(&archiveStream);
 			if (!archive) {
 				Log::error("Failed to open archive %s", infile.c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 
 			const core::String filter = getArgVal("--wildcard", "");
@@ -532,7 +534,7 @@ app::AppState VoxConvert::onInit() {
 			}
 		} else {
 			if (!handleInputFile(infile, fsArchive, sceneGraph, infiles.size() > 1, osmSelection)) {
-				return app::AppState::InitFailure;
+				return false;
 			}
 		}
 	}
@@ -549,10 +551,10 @@ app::AppState VoxConvert::onInit() {
 
 	if (sceneGraph.empty()) {
 		if (_exportPalette) {
-			return state;
+			return true;
 		}
 		Log::error("No valid input found in the scenegraph to operate on.");
-		return app::AppState::InitFailure;
+		return false;
 	}
 
 	// STEP 1: apply the filter
@@ -566,11 +568,11 @@ app::AppState VoxConvert::onInit() {
 			io::FilePtr outputFile = filesystem()->open(outfile, io::FileMode::SysWrite);
 			if (!outputFile->validHandle()) {
 				Log::error("Could not open target file: %s", outfile.c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 			exportModelsIntoSingleObjects(sceneGraph, infiles[0], outputFile ? outputFile->extension() : "");
 		}
-		return state;
+		return true;
 	}
 
 	// STEP 2: merge all models
@@ -579,7 +581,7 @@ app::AppState VoxConvert::onInit() {
 		const scenegraph::SceneGraph::MergeResult &merged = sceneGraph.merge();
 		if (!merged.hasVolume()) {
 			Log::error("Failed to merge models");
-			return app::AppState::InitFailure;
+			return false;
 		}
 		sceneGraph.clear();
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
@@ -616,7 +618,9 @@ app::AppState VoxConvert::onInit() {
 	}
 
 	// STEP 8: apply scripts
-	applyScripts(sceneGraph);
+	if (!applyScripts(sceneGraph)) {
+		return false;
+	}
 
 	// STEP 9: crop the models
 	if (_cropModels) {
@@ -719,21 +723,21 @@ app::AppState VoxConvert::onInit() {
 		}
 		if (!image || !image->isLoaded()) {
 			Log::error("No valid volume in the scenegraph to print");
-			return app::AppState::InitFailure;
+			return false;
 		}
 		if (saveToPng) {
 			io::FilePtr outputFile = filesystem()->open(outfiles[0], io::FileMode::SysWrite);
 			if (!outputFile->validHandle()) {
 				Log::error("Could not open target file: %s", outfiles[0].c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 			io::FileStream outStream(outputFile);
 			if (!image::writePNG(image, outStream)) {
 				Log::error("Failed to write image to %s", outfiles[0].c_str());
-				return app::AppState::InitFailure;
+				return false;
 			} else {
 				Log::info("Wrote image to %s", outfiles[0].c_str());
-				return state;
+				return true;
 			}
 		} else {
 			const core::String prt(image::print(image, false, useSixel ? image::PrintMode::Sixel : image::PrintMode::Ansi));
@@ -757,7 +761,7 @@ app::AppState VoxConvert::onInit() {
 			}
 			if (!palette.save(outfile.c_str())) {
 				Log::error("Failed to save palette to %s", outfile.c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 			Log::info("Saved palette with %i colors to %s", palette.colorCount(), outfile.c_str());
 		} else {
@@ -782,7 +786,7 @@ app::AppState VoxConvert::onInit() {
 					Log::error("Unknown or unsupported save format '%s' for extension '%s'", formatName.c_str(),
 							   ext.c_str());
 					Log::error("Use --print-formats for the list of names, or try a substring like 'magica' / 'ace'");
-					return app::AppState::InitFailure;
+					return false;
 				}
 				Log::info("Using output format '%s'", outDesc->name.c_str());
 			} else {
@@ -790,12 +794,12 @@ app::AppState VoxConvert::onInit() {
 			}
 			if (!voxelformat::saveFormat(sceneGraph, outfile, outDesc, fsArchive, saveCtx)) {
 				Log::error("Failed to write to output file '%s'", outfile.c_str());
-				return app::AppState::InitFailure;
+				return false;
 			}
 			Log::info("Wrote output file %s", outfile.c_str());
 		}
 	}
-	return state;
+	return true;
 }
 
 void VoxConvert::applyFilters(scenegraph::SceneGraph &sceneGraph, const core::DynamicArray<core::String> &infiles,
@@ -827,16 +831,16 @@ void VoxConvert::applyFilters(scenegraph::SceneGraph &sceneGraph, const core::Dy
 	}
 }
 
-void VoxConvert::applyScripts(scenegraph::SceneGraph &sceneGraph) {
+bool VoxConvert::applyScripts(scenegraph::SceneGraph &sceneGraph) {
 	int argn = 0;
 	for (;;) {
 		core::String val = getArgVal("--script", "", &argn);
 		if (val.empty()) {
-			break;
+			return true;
 		}
-		if (!val.empty()) {
-			const core::String &color = getArgVal("--scriptcolor");
-			script(val, sceneGraph, color.toInt());
+		const core::String &color = getArgVal("--scriptcolor");
+		if (!script(val, sceneGraph, color.toInt())) {
+			return false;
 		}
 	}
 }
@@ -988,8 +992,9 @@ void VoxConvert::removeNonSurfaceVoxels(scenegraph::SceneGraph &sceneGraph) {
 	}
 }
 
-void VoxConvert::script(const core::String &scriptParameters, scenegraph::SceneGraph &sceneGraph, uint8_t color) {
+bool VoxConvert::script(const core::String &scriptParameters, scenegraph::SceneGraph &sceneGraph, uint8_t color) {
 	voxelgenerator::LUAApi script(_filesystem);
+	bool success = false;
 	if (!script.init()) {
 		Log::warn("Failed to initialize the script bindings");
 	} else {
@@ -999,9 +1004,9 @@ void VoxConvert::script(const core::String &scriptParameters, scenegraph::SceneG
 		for (const core::String &token : tokens) {
 			Log::debug("Script token: %s", token.c_str());
 		}
-		const core::String &luaScript = script.load(tokens[0]);
+		const core::String luaScript = tokens.empty() ? "" : script.load(tokens[0]);
 		if (luaScript.empty()) {
-			Log::error("Failed to load %s", tokens[0].c_str());
+			Log::error("Failed to load %s", scriptParameters.c_str());
 		} else {
 			const voxel::Voxel voxel = voxel::createVoxel(voxel::VoxelType::Generic, color);
 			core::DynamicArray<core::String> args(tokens.size() - 1);
@@ -1013,20 +1018,27 @@ void VoxConvert::script(const core::String &scriptParameters, scenegraph::SceneG
 			for (auto iter = sceneGraph.beginModel(); iter != sceneGraph.end(); ++iter) {
 				nodes.push_back((*iter).id());
 			}
+			success = true;
 			for (int nodeId : nodes) {
 				const scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
 				Log::debug("execute for node: %i", nodeId);
 				if (!script.exec(luaScript, sceneGraph, node.id(), node.region(), voxel, args)) {
+					Log::error("Failed to execute %s: %s", tokens[0].c_str(), script.error().c_str());
+					success = false;
 					break;
 				}
-				while (script.scriptStillRunning()) {
-					script.update(0.0);
+				while (success && script.scriptStillRunning()) {
+					success = script.update(0.0) != voxelgenerator::ScriptState::Error;
+				}
+				if (!success) {
+					break;
 				}
 			}
 		}
 	}
 
 	script.shutdown();
+	return success;
 }
 
 void VoxConvert::scale(scenegraph::SceneGraph &sceneGraph) {

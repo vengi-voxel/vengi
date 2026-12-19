@@ -49,6 +49,8 @@ private:
 	bool _resizeModels = false;
 	core::ProgressBar _progressBar;
 
+	bool convert();
+
 	core::IProgress *progressSink() {
 		if (core::ProgressBar::mode() == core::ProgressBar::Mode::Never) {
 			return nullptr;
@@ -65,14 +67,14 @@ protected:
 
 	void applyFilters(scenegraph::SceneGraph &sceneGraph, const core::DynamicArray<core::String> &infiles,
 					  const core::DynamicArray<core::String> &outfiles);
-	void applyScripts(scenegraph::SceneGraph &sceneGraph);
+	bool applyScripts(scenegraph::SceneGraph &sceneGraph);
 	void usage() const override;
 	void printUsageHeader() const override;
 	void mirror(const core::String &axisStr, scenegraph::SceneGraph &sceneGraph);
 	void rotate(const core::String &axisStr, scenegraph::SceneGraph &sceneGraph);
 	void scale(scenegraph::SceneGraph &sceneGraph);
 	void resize(const math::Vec3i &size, scenegraph::SceneGraph &sceneGraph);
-	void script(const core::String &scriptParameters, scenegraph::SceneGraph &sceneGraph, uint8_t color);
+	bool script(const core::String &scriptParameters, scenegraph::SceneGraph &sceneGraph, uint8_t color);
 	void translate(const math::Vec3i &pos, scenegraph::SceneGraph &sceneGraph);
 	void crop(scenegraph::SceneGraph &sceneGraph);
 	void removeNonSurfaceVoxels(scenegraph::SceneGraph &sceneGraph);
@@ -87,7 +89,7 @@ public:
 	VoxConvert(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider);
 
 	app::AppState onConstruct() override;
-	app::AppState onInit() override;
+	app::AppState onRunning() override;
 
 	void writeConfigJsonExtra(io::WriteStream &stream, const core::VarPtr &var) const override;
 };
