@@ -364,6 +364,7 @@ jobs:
             cmake --build build/emscripten --target voxconvert
             cmake --build build/emscripten --target palconvert
             cmake --build build/emscripten --target voxedit
+            cmake --build build/emscripten --target scenegame
 
         - name: Package
           run: |
@@ -371,6 +372,7 @@ jobs:
             zip -r emscripten-voxedit.zip voxedit
             zip -r emscripten-voxconvert.zip voxconvert
             zip -r emscripten-palconvert.zip palconvert
+            zip -r emscripten-scenegame.zip scenegame
 
         - name: Upload the build artifacts voxedit
           uses: actions/upload-artifact@v7
@@ -390,6 +392,12 @@ jobs:
             name: emscripten-palconvert
             path: build/emscripten/palconvert
 
+        - name: Upload the build artifacts scenegame
+          uses: actions/upload-artifact@v7
+          with:
+            name: emscripten-scenegame
+            path: build/emscripten/scenegame
+
         - name: Upload the release artifacts
           if: startsWith(github.ref, 'refs/tags/')
           uses: softprops/action-gh-release@v3
@@ -398,6 +406,7 @@ jobs:
               build/emscripten/emscripten-voxedit.zip
               build/emscripten/emscripten-voxconvert.zip
               build/emscripten/emscripten-palconvert.zip
+              build/emscripten/emscripten-scenegame.zip
             fail_on_unmatched_files: true
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -679,7 +688,7 @@ jobs:
           run: |
             pip install mkdocs-material
             mkdocs build
-            for app in voxedit voxconvert palconvert; do
+            for app in voxedit voxconvert palconvert scenegame; do
               src="emscripten-artifacts/emscripten-${app}"
               if [ -d "$src/$app" ]; then
                 src="$src/$app"

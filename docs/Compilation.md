@@ -94,6 +94,19 @@ For a touch smoke test, tap or drag with the mouse in the emulator window. Hold 
 
 `make android-tests` builds the gtest suites for the host CPU (`x86_64` or `arm64-v8a`), pushes each binary and its data files to `/data/local/tmp/vengi-tests` on the emulator, and runs them there. `GTEST_FILTER` is passed through to gtest. `ANDROID_TEST_TIMEOUT` is the per-suite limit in seconds (default 900). Results are written to `build/android-tests/android-test-results.txt`.
 
+## Browser Scene Player
+
+Build the Emscripten Scene Player and serve it locally with the required cross-origin isolation headers.
+
+```sh
+make emscripten-scenegame BUILDTYPE=Release
+python3 contrib/installer/emscripten/server.py -d build/emscripten/scenegame --scene /absolute/path/to/scene.vengi
+```
+
+Open `http://localhost:8000/vengi-scenegame.html?scene=http://localhost:8000/scene.vengi` in your browser. The server makes the specified file available to the player. Alternatively, select a `.vengi` file in the browser or provide a relative or HTTP(S) scene URL with `?scene=...`. Cross-origin scene servers must permit CORS. A scene hosted remotely for an HTTPS player should also use HTTPS.
+
+The local server also accepts `?scene=file:///absolute/path/to/scene.vengi` for the file specified via `--scene`.
+
 ## Test coverage
 
 On Linux, use GCC with its matching `gcov` and install `gcovr`.

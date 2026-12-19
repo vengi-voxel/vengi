@@ -7,42 +7,78 @@
 	<style>
 		html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10191c; color: #dcebe1; font: 16px sans-serif; }
 		canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
-		#status { position: fixed; left: 20px; top: 12px; }
+		#loader { position: fixed; left: 20px; top: 12px; }
 	</style>
+	<script src="./coi-serviceworker.js"></script>
 </head>
 <body>
-	<div id="status" role="status">Loading scene...</div>
+	<div id="loader">
+		<div id="status" role="status">Loading scene...</div>
+		<input id="scene-file" type="file" accept=".vengi" aria-label="Open VENGI scene" hidden>
+	</div>
 	<canvas id="canvas" tabindex="0"></canvas>
 	<script>
 		const params = new URLSearchParams(location.search);
 		const scenePath = params.get("scene") || "scene.vengi";
 		const statusLine = document.getElementById("status");
+		const fileInput = document.getElementById("scene-file");
+		function sceneURL() {
+			const url = new URL(scenePath, location.href);
+			if (url.protocol === "file:") {
+				if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+					throw new Error("Choose the local VENGI scene below.");
+				}
+				const local = new URL("local-scene", location.href);
+				local.searchParams.set("file", url.href);
+				return local;
+			}
+			return url;
+		}
 		var Module = {
 			canvas: document.getElementById("canvas"),
 			arguments: ["--scene", "/scene.vengi"],
 			preRun: [function () {
 				addRunDependency("scene-file");
-				fetch(scenePath).then(response => {
+				function loadScene(bytes) {
+					FS.writeFile("/scene.vengi", new Uint8Array(bytes));
+					fileInput.hidden = true;
+					document.getElementById("loader").hidden = true;
+					removeRunDependency("scene-file");
+				}
+				function chooseFile(error) {
+					statusLine.textContent = params.has("scene") ? error.message : "Open a VENGI scene";
+					fileInput.hidden = false;
+				}
+				fileInput.addEventListener("change", async () => {
+					if (!fileInput.files.length) return;
+					try {
+						loadScene(await fileInput.files[0].arrayBuffer());
+					} catch (error) {
+						chooseFile(error);
+					}
+				});
+				Promise.resolve().then(() => fetch(sceneURL())).then(response => {
 					if (!response.ok) throw new Error("Scene HTTP " + response.status);
 					return response.arrayBuffer();
-				}).then(bytes => {
-					FS.writeFile("/scene.vengi", new Uint8Array(bytes));
-					statusLine.hidden = true;
-					removeRunDependency("scene-file");
-				}).catch(error => {
-					statusLine.textContent = error.message;
-				});
+				}).then(loadScene).catch(chooseFile);
 			}],
 			onRuntimeInitialized: function () {
 				Module.canvas.focus();
 			},
 			onAbort: function (message) {
-				statusLine.hidden = false;
+				document.getElementById("loader").hidden = false;
 				statusLine.textContent = "Game failed to start: " + message;
 			}
 		};
 		Module.canvas.addEventListener("contextmenu", event => event.preventDefault());
 	</script>
-	{{{ SCRIPT }}}
+	<template id="player-script">{{{ SCRIPT }}}</template>
+	<script>
+		if (window.crossOriginIsolated) {
+			document.body.append(document.getElementById("player-script").content.cloneNode(true));
+		} else {
+			statusLine.textContent = "Preparing browser for WebAssembly...";
+		}
+	</script>
 </body>
 </html>

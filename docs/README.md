@@ -33,3 +33,4 @@ Builds from the latest master push:
 - [voxedit](https://vengi-voxel.github.io/vengi/html5/voxedit/)
 - [voxconvert](https://vengi-voxel.github.io/vengi/html5/voxconvert/)
 - [palconvert](https://vengi-voxel.github.io/vengi/html5/palconvert/)
+- [Scene Player](https://vengi-voxel.github.io/vengi/html5/scenegame/) (open a local `.vengi` scene or pass a scene URL with `?scene=...`)
