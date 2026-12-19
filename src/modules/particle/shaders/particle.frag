@@ -6,6 +6,7 @@ layout(std140, binding = 3) uniform u_frag {
 };
 
 in vec2 v_uv;
+in vec3 v_world;
 in vec4 v_color;
 in vec4 v_style;
 in vec4 v_effect;
@@ -50,8 +51,11 @@ void main() {
 	} else if (v_style.z < 3.5) {
 		float width = max(fwidth(r), 0.025);
 		alpha = 1.0 - smoothstep(0.035, 0.035 + width, abs(r - 0.76));
-	}
-	else {
+	} else if (v_style.z > 4.5) {
+		vec3 normal = normalize(cross(dFdx(v_world), dFdy(v_world)));
+		color *= dot(abs(normal), vec3(0.68, 1.0, 0.84));
+		alpha = 1.0;
+	} else {
 		vec4 sprite = texture(u_sprite, v_uv * 0.5 + 0.5);
 		alpha = sprite.a;
 		color *= sprite.rgb;

@@ -162,6 +162,37 @@ protected:
 	}
 };
 
+TEST_F(ParticleRendererTest, VoxelShowsThreeShadedFacesFromAnObliqueCamera) {
+	ASSERT_TRUE(initRenderer());
+	_camera.setWorldPosition(math::Vec3f(6, 6, 6));
+	_camera.lookAt(math::Vec3f(0));
+	_camera.update(0);
+	Particle cube;
+	cube.shape = Shape::Voxel;
+	cube.blend = Blend::Opaque;
+	cube.size = 2;
+	core::DynamicArray<Particle> input;
+	input.push_back(cube);
+	video::clearColor(math::Vec4f(0));
+	_target.bind(true);
+	_target.unbind();
+	ASSERT_TRUE(_renderer.render(input, _camera, _target, false, false));
+	const image::ImagePtr image = _target.image("voxel faces");
+	ASSERT_TRUE(image);
+	int top = 0, front = 0, side = 0;
+	for (int y = 0; y < 64; ++y) {
+		for (int x = 0; x < 64; ++x) {
+			const int brightness = image->colorAt(x, y).r;
+			top += brightness > 235;
+			front += brightness > 195 && brightness <= 235;
+			side += brightness > 150 && brightness <= 195;
+		}
+	}
+	EXPECT_GT(top, 20);
+	EXPECT_GT(front, 20);
+	EXPECT_GT(side, 20);
+}
+
 TEST_F(ParticleRendererTest, CustomSpritesPreserveCornersTransparencyAndSeparateTextures) {
 	ASSERT_TRUE(initRenderer());
 	uint8_t pixels[8 * 8 * 4];

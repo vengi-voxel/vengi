@@ -17,7 +17,7 @@ namespace particle {
 
 // Effect compositing modes; the renderer maps these to video blend factors and equations.
 enum class Blend : uint8_t { Alpha, Additive, Opaque, Multiply, Subtract, Max };
-enum class Shape : uint8_t { Fire, Smoke, Spark, Ring, Sprite, Max };
+enum class Shape : uint8_t { Fire, Smoke, Spark, Ring, Sprite, Voxel, Max };
 
 constexpr size_t MaxSpriteBytes = 1024 * 1024;
 constexpr size_t MaxSprites = 32;

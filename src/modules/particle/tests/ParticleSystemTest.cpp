@@ -16,6 +16,31 @@ namespace particle {
 
 class ParticleSystemTest : public app::AbstractTest {};
 
+TEST_F(ParticleSystemTest, testVoxelFallsAndExpires) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	using Param = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+	emitter.setShape((int)Shape::Voxel);
+	emitter.setCount(1);
+	emitter.setLife(0.1f);
+	emitter.setParameter(Param::Speed, 0.0f);
+	emitter.setParameter(Param::Gravity, 10.0f);
+	emitter.setParameter(Param::Spin, 0.0f);
+	const int id = scene.emplace(core::move(emitter));
+	scene.updateTransforms();
+	ParticleSystem particles;
+	ASSERT_TRUE(particles.start(scene));
+	ASSERT_TRUE(particles.emit(id));
+	ASSERT_TRUE(particles.update(ParticleSystem::FixedTimeStep, false));
+	ASSERT_EQ(1u, particles.particles().size());
+	const Particle &cube = particles.particles().front();
+	EXPECT_EQ(Shape::Voxel, cube.shape);
+	EXPECT_FLOAT_EQ(0.0f, cube.rotation);
+	EXPECT_LT(cube.velocity.y, 0.0f);
+	ASSERT_TRUE(particles.update(0.15, false));
+	EXPECT_TRUE(particles.particles().empty());
+}
+
 TEST_F(ParticleSystemTest, testRejectsOversizedSpriteResources) {
 	const scenegraph::BlobData bytes(MaxSpriteBytes + 1);
 	EXPECT_FALSE(ParticleSystem::loadSprite("oversized.png", bytes));

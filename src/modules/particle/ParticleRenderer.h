@@ -26,7 +26,7 @@ struct RendererStats {
 };
 
 /**
- * Depth-tested billboards, sorted alpha/additive batches, soft intersections and bloom
+ * Depth-tested billboards and voxels, sorted alpha/additive batches, soft intersections and bloom
  */
 class ParticleRenderer {
 private:
@@ -40,7 +40,7 @@ private:
 		math::Vec4f effect;
 	};
 	struct Vertex {
-		math::Vec2f corner;
+		math::Vec3f corner;
 		Instance instance;
 	};
 	shader::ParticleShader &_shader;

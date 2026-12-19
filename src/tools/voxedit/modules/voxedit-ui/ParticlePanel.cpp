@@ -458,7 +458,7 @@ void ParticlePanel::spriteFiles() {
 
 void ParticlePanel::appearance() {
 	const char *shapes[] = {C_("Shape", "Flame"), C_("Shape", "Smoke"), C_("Shape", "Spark"),
-							C_("Shape", "Shockwave"), C_("Shape", "Custom sprite")};
+							C_("Shape", "Shockwave"), C_("Shape", "Custom sprite"), C_("Shape", "Voxel")};
 	combo(Parameter::Shape, _("Shape"), shapes, lengthof(shapes),
 		  _("Choose the shape or custom sprite drawn for each particle."));
 	if ((particle::Shape)(int)_settings.value(Parameter::Shape) == particle::Shape::Sprite) {

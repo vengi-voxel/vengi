@@ -3,6 +3,7 @@
  */
 
 #include "ParticleRenderer.h"
+#include "core/ArrayLength.h"
 #include "core/Log.h"
 #include "video/Camera.h"
 #include "video/Renderer.h"
@@ -15,6 +16,17 @@
 #include "math/Vec2i.h"
 
 namespace particle {
+
+// The first face also supplies the XY corners for billboards.
+static const math::Vec3f Corners[] = {
+	{-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1},
+	{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1}
+};
+static const uint16_t Indices[] = {
+	0, 1, 2, 2, 3, 0, 5, 4, 7, 7, 6, 5,
+	1, 5, 6, 6, 2, 1, 4, 0, 3, 3, 7, 4,
+	3, 2, 6, 6, 7, 3, 4, 5, 1, 1, 0, 4
+};
 
 ParticleRenderer::ParticleRenderer() : _shader(shader::ParticleShader::getInstance()) {
 }
@@ -44,10 +56,8 @@ bool ParticleRenderer::init() {
 	int corners;
 	_instanced = video::hasFeature(video::Feature::InstancedArrays);
 	if (_instanced) {
-		alignas(16) const math::Vec2f quad[] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-		alignas(16) const uint16_t indices[] = {0, 1, 2, 2, 3, 0};
-		corners = _buffer.create(quad, sizeof(quad));
-		_buffer.create(indices, sizeof(indices), video::BufferType::IndexBuffer);
+		corners = _buffer.create(Corners, sizeof(Corners));
+		_buffer.create(Indices, sizeof(Indices), video::BufferType::IndexBuffer);
 		_instances = _buffer.create();
 	} else {
 		_instances = corners = _buffer.create();
@@ -59,7 +69,7 @@ bool ParticleRenderer::init() {
 	}
 	_buffer.setMode(_instances, video::BufferMode::Stream);
 	video::Attribute corner = _shader.getCornerAttribute(corners, &Vertex::corner);
-	corner.stride = _instanced ? sizeof(math::Vec2f) : sizeof(Vertex);
+	corner.stride = _instanced ? sizeof(math::Vec3f) : sizeof(Vertex);
 	corner.offset = 0;
 	if (!_buffer.addAttribute(corner)) {
 		shutdown();
@@ -173,18 +183,21 @@ bool ParticleRenderer::draw(size_t first, size_t count, Blend blend) {
 	case Blend::Max:
 		return false;
 	}
+	const bool voxel = _batch[first].shape == Shape::Voxel;
+	const int indexCount = voxel ? lengthof(Indices) : 6;
+	video::ScopedState cull(video::State::CullFace, voxel);
+	video::ScopedState depthWrite(video::State::DepthMask, voxel && blend == Blend::Opaque);
 	video::ScopedBlendMode blendMode(source, dest, equation);
 	video::bindVertexArray(video::InvalidId);
 	if (_instanced) {
 		_buffer.update(_instances, _upload.data(), _upload.size() * sizeof(Instance), true);
 		_buffer.bind();
-		video::drawElementsInstanced(video::Primitive::Triangles, 6, video::DataType::UnsignedShort, count);
+		video::drawElementsInstanced(video::Primitive::Triangles, indexCount, video::DataType::UnsignedShort, count);
 	} else {
 		_fallback.clear();
-		const math::Vec2f corners[] = {{-1, -1}, {1, -1}, {1, 1}, {1, 1}, {-1, 1}, {-1, -1}};
 		for (const Instance &instance : _upload) {
-			for (const math::Vec2f &corner : corners) {
-				_fallback.push_back(Vertex{corner, instance});
+			for (int i = 0; i < indexCount; ++i) {
+				_fallback.push_back(Vertex{Corners[Indices[i]], instance});
 			}
 		}
 		_buffer.update(_instances, _fallback.data(), _fallback.size() * sizeof(Vertex), true);
@@ -231,8 +244,6 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 	video::ScopedFrameBuffer framebuffer(target);
 	video::ScopedViewPort viewport(0, 0, dimensions.x, dimensions.y);
 	video::ScopedState depthTest(video::State::DepthTest, true);
-	video::ScopedState depthWrite(video::State::DepthMask, false);
-	video::ScopedState cull(video::State::CullFace, false);
 	const video::FrameBufferAttachment attachments[] = {video::FrameBufferAttachment::Color0,
 														video::FrameBufferAttachment::Color1};
 	video::drawBuffers(glowAttachment ? 2 : 1, attachments);
@@ -266,7 +277,9 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 		size_t end = first + 1;
 		const Blend blend = _batch[first].blend;
 		const image::Image *sprite = spriteImage(_batch[first]);
-		while (end < _batch.size() && _batch[end].blend == blend && spriteImage(_batch[end]) == sprite) {
+		const bool voxel = _batch[first].shape == Shape::Voxel;
+		while (end < _batch.size() && _batch[end].blend == blend && spriteImage(_batch[end]) == sprite &&
+			   (_batch[end].shape == Shape::Voxel) == voxel) {
 			++end;
 		}
 		rendered &= draw(first, end - first, blend);

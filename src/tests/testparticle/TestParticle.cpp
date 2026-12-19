@@ -116,6 +116,13 @@ public:
 				sample.color = math::Vec4f(.4f, .75f, .8f, .8f);
 				particles.push_back(sample);
 			}
+			particle::Particle cube;
+			cube.shape = particle::Shape::Voxel;
+			cube.position = math::Vec3f(-18, 23, 8);
+			cube.size = 3;
+			cube.color = math::Vec4f(.5f, .9f, 1, 1);
+			cube.blend = particle::Blend::Opaque;
+			particles.push_back(cube);
 			particle::Particle sprite;
 			sprite.position = math::Vec3f(0, 23, 8);
 			sprite.size = 5;

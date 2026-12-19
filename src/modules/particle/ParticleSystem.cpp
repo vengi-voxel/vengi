@@ -18,6 +18,11 @@ namespace {
 constexpr size_t MaxParticles = 8192;
 constexpr size_t MaxLiveParticles = 4096;
 
+Shape particleShape(const SceneGraphNodeParticleEmitter::Settings &settings) {
+	const float value = settings.value(Param::Shape);
+	return math::isfinite(value) ? (Shape)(int)math::clamp(value, 0.0f, (float)Shape::Voxel) : Shape::Max;
+}
+
 float evaluateCurve(float a, float b, float c, float t, float mid) {
 	if (t <= mid) {
 		return a + (b - a) * t / mid;
@@ -83,9 +88,9 @@ image::ImagePtr ParticleSystem::sprite(const core::UUID &dataUUID) {
 
 bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settings, const math::Vec3f &position,
 						   const math::Vec3f &direction, bool allowLayers, const image::ImagePtr &sprite) {
-	const int shapeInt = (int)math::floor(math::clamp(settings.value(Param::Shape), 0.0f, 4.0f));
+	const Shape shape = particleShape(settings);
 	const int blendInt = (int)math::floor(math::clamp(settings.value(Param::Blend), 0.0f, 4.0f));
-	if (shapeInt < 0 || shapeInt >= (int)Shape::Max || blendInt < 0 || blendInt >= (int)Blend::Max) {
+	if (shape >= Shape::Max || blendInt < 0 || blendInt >= (int)Blend::Max) {
 		_error = _("Invalid particle geometry or blend mode");
 		return false;
 	}
@@ -149,7 +154,7 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 		p.age = 0.0f;
 		p.life = baseLife * (1.0f - lifeVar * lifeRand);
 		p.size = baseSize * (0.65f + sizeRand * 0.35f);
-		p.rotation = rotRand * 2.0f * math::pi;
+		p.rotation = shape == Shape::Voxel ? 0.0f : rotRand * 2.0f * math::pi;
 		p.spin = baseSpin * (spinRand * 2.0f - 1.0f);
 		p.seed = seedRand;
 		p.spec = spec;
@@ -189,7 +194,7 @@ bool ParticleSystem::emitNode(int nodeId) {
 		return false;
 	}
 	image::ImagePtr image;
-	if (settings.value(Param::Shape) >= (float)Shape::Sprite) {
+	if (particleShape(settings) == Shape::Sprite) {
 		image = sprite(settings.spriteUUID);
 		if (!image) {
 			_error = _("Particle sprite image is missing or could not be decoded");
@@ -247,7 +252,7 @@ void ParticleSystem::simulate(float dt) {
 														   s.value(Param::SizeEnd), t, mid));
 		out.rotation = p.rotation;
 		out.aspect = math::clamp(s.value(Param::Aspect), 0.05f, 20.0f);
-		out.shape = (Shape)(int)math::floor(math::clamp(s.value(Param::Shape), 0.0f, 4.0f));
+		out.shape = particleShape(s);
 		out.blend = (Blend)(int)math::floor(math::clamp(s.value(Param::Blend), 0.0f, 4.0f));
 		out.emission = math::clamp(s.value(Param::Emission), 0.0f, 8.0f);
 		out.age = t;

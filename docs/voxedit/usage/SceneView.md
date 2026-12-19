@@ -28,6 +28,8 @@ Use **File -> Load preset** to copy a built-in preset's values into the selected
 
 With an emitter selected, the Palette panel shows swatches from its closest model ancestor, or the scene's first model when there is no model ancestor. In a scene without models it shows the default palette.
 
+Choose **Voxel** under **Shape** to emit temporary 3D blocks. Size controls the half-height and aspect scales both horizontal axes. With zero spin the blocks stay aligned to the world axes. Gravity, lifetime and color curves work as for other particles. The blocks leave the scene's editable volumes intact.
+
 To layer an effect, add a particle emitter under another emitter in the Scene Graph. When the parent fires, its child emitters fire with it.
 
 For a custom sprite, choose an embedded Data node from **Sprite image** under
