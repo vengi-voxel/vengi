@@ -6911,6 +6911,13 @@ bool SceneManager::update(double nowSeconds) {
 	_server.update(nowSeconds);
 	_client.update(nowSeconds);
 	_soundManager->update(nowSeconds);
+	if (_audioPreview) {
+		const scenegraph::SceneGraphNodeData *clip = scenegraph::toDataNode(sceneGraphNodeByUUID(_audioPreviewNode));
+		if (!clip || !_soundManager->isSoundPlaying(_audioPreview) ||
+			!_soundManager->setSoundParameters(_audioPreview, clip->audioVolume(), clip->audioPitch())) {
+			stopAudioPreview();
+		}
+	}
 	_player.update(deltaSeconds());
 	bool loadedNewScene = false;
 	if (_loadingFuture.ready()) {
@@ -9674,13 +9681,26 @@ voxelrender::CameraMovement &SceneManager::cameraMovement() {
 	return *_camMovement;
 }
 
-bool SceneManager::playAudioPreview(const core::UUID &nodeUUID) {
+float SceneManager::audioPreviewPosition(const core::UUID &nodeUUID) const {
+	if (_audioPreviewNode != nodeUUID || !_soundManager->isSoundPlaying(_audioPreview)) {
+		return -1.0f;
+	}
+	return _soundManager->playbackPosition(_audioPreview);
+}
+
+bool SceneManager::playAudioPreview(const core::UUID &nodeUUID, float position) {
 	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(sceneGraphNodeByUUID(nodeUUID));
 	if (!node || !node->audioDataFormat() || !node->hasBlobData()) {
 		return false;
 	}
+	if (position > 0.0f && _audioPreviewNode == nodeUUID && _soundManager->isSoundPlaying(_audioPreview)) {
+		return _soundManager->seekSound(_audioPreview, position);
+	}
 	stopAudioPreview();
 	_audioPreview = playNodeSound(*node, node->audioLoop());
+	if (_audioPreview && position != 0.0f && !_soundManager->seekSound(_audioPreview, position)) {
+		stopAudioPreview();
+	}
 	if (_audioPreview) {
 		_audioPreviewNode = nodeUUID;
 		return true;

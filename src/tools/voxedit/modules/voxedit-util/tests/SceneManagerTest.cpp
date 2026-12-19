@@ -4217,15 +4217,22 @@ TEST_F(SceneManagerTest, testPlayAudioPreview) {
 	scenegraph::SceneGraphNodeData node;
 	node.setProperty(scenegraph::PropMimetype, io::format::audio()[0].mimeType());
 	node.setBlobData(blob);
+	node.setProperty(scenegraph::PropAudioLoop, true);
 	const core::UUID uuid = node.uuid();
 	ASSERT_NE(InvalidNodeId, _sceneMgr->moveNodeToSceneGraph(node, 0));
 	auto &sound = _sceneMgr->soundManager();
 	ASSERT_TRUE(sound.startSceneCapture());
 	ASSERT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_EQ(model, _sceneMgr->activeNodeUUID());
+	EXPECT_GE(_sceneMgr->audioPreviewPosition(uuid), 0.0f);
+	EXPECT_LT(_sceneMgr->audioPreviewPosition(model), 0.0f);
+	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid, 0.5f));
+	EXPECT_TRUE(_sceneMgr->nodeSetProperty(uuid, scenegraph::PropAudioVolume, "0.5"));
+	_sceneMgr->update(0.016);
 	EXPECT_TRUE(hasSceneAudio(*_testApp, sound));
 	sound.stopSceneCapture();
 	_sceneMgr->stopAudioPreview(uuid);
+	EXPECT_LT(_sceneMgr->audioPreviewPosition(uuid), 0.0f);
 	EXPECT_TRUE(_sceneMgr->playAudioPreview(uuid));
 	EXPECT_TRUE(_sceneMgr->nodeRemove(uuid, false));
 }

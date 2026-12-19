@@ -928,7 +928,8 @@ public:
 	SessionPlayer &player();
 	sound::SoundManager &soundManager();
 	sound::SoundHandle chatSound() const;
-	bool playAudioPreview(const core::UUID &nodeUUID);
+	bool playAudioPreview(const core::UUID &nodeUUID, float position = 0.0f);
+	float audioPreviewPosition(const core::UUID &nodeUUID) const;
 	void stopAudioPreview();
 	void stopAudioPreview(const core::UUID &nodeUUID);
 	const voxelrender::CameraMovement &cameraMovement() const;
