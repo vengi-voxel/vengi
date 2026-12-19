@@ -125,6 +125,17 @@ private:
 		}
 	}
 
+	void updateAmbientLight() {
+		const scenegraph::SceneGraphNode &root = _scene.root();
+		const core::String ambient = root.property(scenegraph::PropAmbientColor);
+		const math::Vec3f rgb(
+			color::fromRGBA(color::fromHex(ambient.empty() ? scenegraph::DefaultAmbientColor : ambient.c_str())));
+		const core::String intensity = root.property(scenegraph::PropAmbientIntensity);
+		const float strength = intensity.empty() ? 1.0f : intensity.toFloat();
+		_renderer.setAmbientColor(color::linearToSrgb(
+			color::srgbToLinear(rgb) * (math::isfinite(strength) ? math::clamp(strength, 0.0f, 1.0f) : 1.0f)));
+	}
+
 	void updateEffects() {
 		_sound.update(nowSeconds());
 		for (size_t i = _voices.size(); i > 0; --i) {
@@ -198,6 +209,9 @@ private:
 			return false;
 		}
 		for (const auto *change : _runtime.changes()) {
+			if (change->key == _scene.root().id() && change->value.properties) {
+				updateAmbientLight();
+			}
 			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
 				_renderer.scheduleRegionExtraction(_mesh, _scene.node(change->key).uuid(), change->value.volume);
 			}
@@ -298,14 +312,7 @@ public:
 		_target.gameView = true;
 		_target.markLocked = false;
 		_target.shadowSceneLight = true;
-		const scenegraph::SceneGraphNode &root = _scene.root();
-		const core::String ambient = root.property(scenegraph::PropAmbientColor);
-		const math::Vec3f rgb(
-			color::fromRGBA(color::fromHex(ambient.empty() ? scenegraph::DefaultAmbientColor : ambient.c_str())));
-		const core::String intensity = root.property(scenegraph::PropAmbientIntensity);
-		const float strength = intensity.empty() ? 1.0f : intensity.toFloat();
-		_renderer.setAmbientColor(color::linearToSrgb(
-			color::srgbToLinear(rgb) * (math::isfinite(strength) ? math::clamp(strength, 0.0f, 1.0f) : 1.0f)));
+		updateAmbientLight();
 		_scene.physics().setEnabled(true);
 		_runtime.setScriptEnabled(_scene, true);
 		setRelativeMouseMode(false);
