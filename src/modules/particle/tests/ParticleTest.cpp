@@ -193,6 +193,49 @@ TEST_F(ParticleRendererTest, VoxelShowsThreeShadedFacesFromAnObliqueCamera) {
 	EXPECT_GT(side, 20);
 }
 
+TEST_F(ParticleRendererTest, SceneLightsAffectVoxelsAndPreserveGlowingParticles) {
+	ASSERT_TRUE(initRenderer());
+	Particle cube;
+	cube.shape = Shape::Voxel;
+	cube.blend = Blend::Opaque;
+	core::DynamicArray<Particle> input;
+	input.push_back(cube);
+	shader::ParticleData uniforms;
+	alignas(16) shader::ParticleData::FragData light{};
+	light.gamma = 1.0f;
+	light.camerapos = math::Vec4f(_camera.eye(), 1.0f);
+	light.lightdir = math::Vec3f(0, 0, 1);
+	light.ambientcolor = math::Vec3f(0.1f, 0.2f, 0.3f);
+	ASSERT_TRUE(uniforms.create(light));
+	const voxelrender::SceneLighting lighting{&uniforms.getFragUniformBuffer(), nullptr};
+	const auto sample = [&]() {
+		video::clearColor(math::Vec4f(0));
+		_target.bind(true);
+		_target.unbind();
+		EXPECT_TRUE(uniforms.update(light));
+		EXPECT_TRUE(_renderer.render(input, _camera, _target, false, false, lighting));
+		return _target.image("lit particle")->colorAt(32, 32);
+	};
+	const color::RGBA dark = sample();
+	EXPECT_NEAR(26, dark.r, 2);
+	EXPECT_NEAR(51, dark.g, 2);
+	EXPECT_NEAR(77, dark.b, 2);
+	light.sceneLightCount = 1;
+	light.sceneLightData[0] = math::Vec4f(0, 0, 3, 10);
+	light.sceneLightData[1] = math::Vec4f(0, 0, -1, 0.7f);
+	light.sceneLightData[2] = math::Vec4f(12, 0, 0, 0.9f);
+	const color::RGBA spot = sample();
+	EXPECT_GT(spot.r, 200);
+	EXPECT_EQ(spot.b, dark.b);
+	light.sceneLightData[1].z = 1.0f;
+	EXPECT_EQ(sample().r, dark.r);
+	input[0].emission = 1.0f;
+	EXPECT_GT(sample().r, 200);
+	input[0].emission = 0.0f;
+	input[0].blend = Blend::Additive;
+	EXPECT_GT(sample().r, 200);
+}
+
 TEST_F(ParticleRendererTest, CustomSpritesPreserveCornersTransparencyAndSeparateTextures) {
 	ASSERT_TRUE(initRenderer());
 	uint8_t pixels[8 * 8 * 4];

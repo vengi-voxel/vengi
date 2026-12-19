@@ -238,7 +238,7 @@ private:
 		_renderer.render(_mesh, _target, _camera);
 		_target.resolveMultisampling();
 		if (!_particles.particles().empty() && _particleRenderer.init() &&
-			_particleRenderer.render(_particles.particles(), _camera, _target.displayFrameBuffer())) {
+			_particleRenderer.render(_particles.particles(), _camera, _target.displayFrameBuffer(), true, true, _target.lighting)) {
 			_target.sceneHasGlow |= _particleRenderer.stats().visible > 0;
 		}
 		_target.applyBloom();

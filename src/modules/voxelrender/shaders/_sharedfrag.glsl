@@ -29,14 +29,15 @@ layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_glow;
 
 in vec3 v_lightspacepos;
+#ifdef CUBICSHADOWRECEIVER
 flat in vec3 v_nm0;
 flat in vec3 v_nm1;
 flat in vec3 v_nm2;
+vec3 cubicWorldNormal(vec3 pos);
+#endif
 #pragma constant MaxDepthBuffers 4
 
 layout(binding = 2) uniform sampler2DArrayShadow u_shadowmaptex;
-
-vec3 cubicWorldNormal(vec3 pos);
 
 // Compare at each texel's receiver-plane depth, rather than at the fragment's depth.
 float sampleShadow(in int cascade, in vec3 uv, in vec2 sampleUV, in vec2 depthGradient) {
@@ -162,6 +163,7 @@ vec3 shadow(vec3 color, in vec3 diffuse, in vec3 ambient) {
 	return shadow(vec4(v_lightspacepos, 1.0), color, diffuse, ambient);
 }
 
+#ifdef CUBICSHADOWRECEIVER
 /**
  * Greedy cube faces are axis-aligned in model space. Screen-space dFdx mixes
  * two faces at voxel edges, which skewed lighting. Snap to the dominant cube
@@ -195,6 +197,7 @@ vec3 cubicWorldNormal(vec3 pos) {
 	vec3 toCamera = u_cameradir.w != 0.0 ? -u_cameradir.xyz : u_camerapos.xyz - v_lightspacepos;
 	return dot(normal, toCamera) < 0.0 ? -normal : normal;
 }
+#endif
 
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
 vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {

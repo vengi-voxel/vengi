@@ -23,6 +23,7 @@ class TestParticle : public TestApp {
 	particle::ParticleSystem _runtime;
 	render::CanvasRenderer _canvas;
 	particle::ParticleRenderer _particles;
+	shader::ParticleData _lights;
 	render::ShapeRenderer _shapes;
 	voxelrender::RenderContext _context;
 	video::Camera _camera;
@@ -48,6 +49,20 @@ public:
 			return state;
 		}
 		if (!_particles.init() || !_shapes.init() || !_canvas.init() || !_context.init(math::Vec2i(1200, 700))) {
+			return app::AppState::InitFailure;
+		}
+		alignas(16) shader::ParticleData::FragData light{};
+		light.gamma = 1.0f;
+		light.camerapos = math::Vec4f(55, 40, 78, 1);
+		light.lightdir = math::Vec3f(0, 1, 0);
+		light.ambientcolor = math::Vec3f(0.28f);
+		light.sceneLightCount = 2;
+		for (int i = 0; i < 2; ++i) {
+			light.sceneLightData[i * 3] = math::Vec4f(i == 0 ? -13 : 13, 30, 14, 22);
+			light.sceneLightData[i * 3 + 1] = math::Vec4f(0, 0, 0, -1);
+			light.sceneLightData[i * 3 + 2] = i == 0 ? math::Vec4f(450, 180, 40, 0) : math::Vec4f(40, 220, 450, 0);
+		}
+		if (!_lights.create(light)) {
 			return app::AppState::InitFailure;
 		}
 		video::ShapeBuilder builder;
@@ -120,8 +135,10 @@ public:
 			cube.shape = particle::Shape::Voxel;
 			cube.position = math::Vec3f(-18, 23, 8);
 			cube.size = 3;
-			cube.color = math::Vec4f(.5f, .9f, 1, 1);
+			cube.color = math::Vec4f(1);
 			cube.blend = particle::Blend::Opaque;
+			particles.push_back(cube);
+			cube.position.x = 18;
 			particles.push_back(cube);
 			particle::Particle sprite;
 			sprite.position = math::Vec3f(0, 23, 8);
@@ -129,7 +146,7 @@ public:
 			sprite.shape = particle::Shape::Sprite;
 			sprite.sprite = _sprite;
 			particles.push_back(sprite);
-			_particles.render(particles, _camera, target);
+			_particles.render(particles, _camera, target, true, true, {&_lights.getFragUniformBuffer(), nullptr});
 			_context.sceneHasGlow = true;
 			_context.applyBloom();
 			_context.beginOverlays();
@@ -147,6 +164,7 @@ public:
 	app::AppState onCleanup() override {
 		_runtime.stop();
 		_particles.shutdown();
+		_lights.shutdown();
 		_shapes.shutdown();
 		_context.shutdown();
 		_canvas.shutdown();

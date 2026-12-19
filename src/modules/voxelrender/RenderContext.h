@@ -12,6 +12,10 @@
 #include "video/FrameBuffer.h"
 #include "math/Vec2i.h"
 
+namespace video {
+class UniformBuffer;
+}
+
 namespace scenegraph {
 class SceneGraph;
 }
@@ -20,6 +24,12 @@ namespace voxelrender {
 
 enum class RenderMode : uint8_t {
 	Edit, Scene, Max
+};
+
+// Borrowed from the voxel renderer for subsequent passes in the same frame.
+struct SceneLighting {
+	const video::UniformBuffer *uniforms = nullptr;
+	const video::FrameBuffer *shadowMap = nullptr;
 };
 
 struct RenderContext : public core::NonCopyable {
@@ -38,6 +48,7 @@ struct RenderContext : public core::NonCopyable {
 	// Per-target bloom switch (FBOs stay allocated). Callers combine this with cl_bloom.
 	bool enableBloom = true;
 	bool enableSceneLights = true;
+	SceneLighting lighting;
 	bool shadowSceneLight = false;
 	bool sceneHasGlow = false;
 	// render the built-in normals

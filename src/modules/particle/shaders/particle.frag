@@ -1,17 +1,16 @@
 layout(binding = 0) uniform sampler2D u_depth;
-layout(binding = 1) uniform sampler2D u_sprite;
-layout(std140, binding = 3) uniform u_frag {
+layout(binding = 5) uniform sampler2D u_sprite;
+layout(std140, binding = 3) uniform u_params {
 	mat4 u_inverseprojection;
+	int u_lit;
 	vec4 u_viewport; // xy = inverse dimensions, z = soft depth enabled
 };
 
 in vec2 v_uv;
-in vec3 v_world;
 in vec4 v_color;
 in vec4 v_style;
 in vec4 v_effect;
-layout(location = 0) out vec4 o_color;
-layout(location = 1) out vec4 o_glow;
+#include "_sharedfrag.glsl"
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -39,6 +38,8 @@ void main() {
 	n = n * 0.65 + noise(v_uv * 9.0 - v_effect.z * 11.0 - v_effect.y) * 0.35;
 	float alpha;
 	vec3 color = v_color.rgb;
+	bool lit = u_lit != 0 && v_effect.x <= 0.0 && int(v_effect.w + 0.5) != 1;
+	vec3 normal = vec3(0.0, 1.0, 0.0);
 	if (v_style.z < 0.5) {
 		float flame = max(0.0, 1.0 - r * r);
 		alpha = smoothstep(0.05, 0.65, flame * (0.45 + n));
@@ -52,13 +53,23 @@ void main() {
 		float width = max(fwidth(r), 0.025);
 		alpha = 1.0 - smoothstep(0.035, 0.035 + width, abs(r - 0.76));
 	} else if (v_style.z > 4.5) {
-		vec3 normal = normalize(cross(dFdx(v_world), dFdy(v_world)));
-		color *= dot(abs(normal), vec3(0.68, 1.0, 0.84));
+		normal = normalize(cross(dFdx(v_lightspacepos), dFdy(v_lightspacepos)));
+		if (lit) {
+			vec3 toCamera = u_cameradir.w != 0.0 ? -u_cameradir.xyz : u_camerapos.xyz - v_lightspacepos;
+			if (dot(normal, toCamera) < 0.0) {
+				normal = -normal;
+			}
+		} else {
+			color *= dot(abs(normal), vec3(0.68, 1.0, 0.84));
+		}
 		alpha = 1.0;
 	} else {
 		vec4 sprite = texture(u_sprite, v_uv * 0.5 + 0.5);
 		alpha = sprite.a;
 		color *= sprite.rgb;
+	}
+	if (lit) {
+		color = pow(shadeLit(normal, color, 1.0), vec3(1.0 / u_gamma));
 	}
 	alpha *= clamp(v_color.a, 0.0, 1.0);
 	if (u_viewport.z > 0.5 && v_style.w > 0.0) {

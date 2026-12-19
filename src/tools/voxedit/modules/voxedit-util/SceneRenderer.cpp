@@ -680,7 +680,7 @@ void SceneRenderer::renderParticles(voxelrender::RenderContext &renderContext, c
 	if (!_particleRenderer.init()) {
 		return;
 	}
-	if (_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer())) {
+	if (_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer(), true, true, renderContext.lighting)) {
 		renderContext.sceneHasGlow |= _particleRenderer.stats().visible > 0;
 	}
 }

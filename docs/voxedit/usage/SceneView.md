@@ -30,6 +30,8 @@ With an emitter selected, the Palette panel shows swatches from its closest mode
 
 Choose **Voxel** under **Shape** to emit temporary 3D blocks. Size controls the half-height and aspect scales both horizontal axes. With zero spin the blocks stay aligned to the world axes. Gravity, lifetime and color curves work as for other particles. The blocks leave the scene's editable volumes intact.
 
+In lit scene views and the scene player, particles receive scene lighting and shadows. Voxel particles use the normal of each face. Additive effects and particles with positive emission keep their own brightness. The standalone Particle Editor preview uses fixed lighting.
+
 To layer an effect, add a particle emitter under another emitter in the Scene Graph. When the parent fires, its child emitters fire with it.
 
 For a custom sprite, choose an embedded Data node from **Sprite image** under

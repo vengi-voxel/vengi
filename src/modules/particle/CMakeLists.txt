@@ -2,7 +2,7 @@ set(LIB particle)
 
 engine_add_module(TARGET ${LIB} SRCS ParticleData.cpp Particle.h ParticleSystem.h ParticleSystem.cpp DEPENDENCIES image scenegraph)
 
-engine_add_module(TARGET particle-render SRCS Particle.cpp ParticleRenderer.h ParticleRenderer.cpp shaders/particle.vert shaders/particle.frag DEPENDENCIES particle render)
+engine_add_module(TARGET particle-render SRCS Particle.cpp ParticleRenderer.h ParticleRenderer.cpp shaders/particle.vert shaders/particle.frag DEPENDENCIES particle voxelrender)
 
 engine_generate_shaders(particle-render particle)
 

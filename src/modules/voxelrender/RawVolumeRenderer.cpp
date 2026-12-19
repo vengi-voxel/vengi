@@ -1631,7 +1631,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	_shadowCasterScratch.clear();
 	_offscreenLightBounds.clear();
-	const bool renderShadows = _shadowMap->boolVal() && shadow;
+	const bool renderShadows = _shadowMap->boolVal() && shadow && _renderFrames[_submitFrameIdx].anyVisible;
 	if (renderShadows) {
 		const bool cullNodes = _cullNodes->boolVal();
 		math::Vec3f receiverMins(1.0e8f);
@@ -1668,9 +1668,6 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	RenderFrame &frame = _renderFrames[_submitFrameIdx];
 	renderContext.sceneHasGlow = frame.sceneHasGlow;
-	if (!frame.anyVisible) {
-		return;
-	}
 
 	{
 		core_trace_scoped(SubmitRenderFrame);
@@ -1738,6 +1735,10 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderFragData.renderoutline = _renderOutline->intVal();
 			_voxelShaderFragData.shadowmap = renderShadows ? 1 : 0;
 			core_assert_always(_voxelData.update(_voxelShaderFragData));
+			renderContext.lighting = {&_voxelData.getFragUniformBuffer(), &_shadow.depthBuffer()};
+		}
+		if (!frame.anyVisible) {
+			return;
 		}
 
 		const bool normals = meshState->hasNormals();

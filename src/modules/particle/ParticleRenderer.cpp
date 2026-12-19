@@ -40,8 +40,10 @@ bool ParticleRenderer::init() {
 		return false;
 	}
 	alignas(16) shader::ParticleData::VertData vert{};
-	alignas(16) shader::ParticleData::FragData frag{};
-	if (!_uniforms.create(vert) || !_uniforms.create(frag)) {
+	alignas(16) shader::ParticleData::ParamsData frag{};
+	alignas(16) shader::ParticleData::FragData unlit{};
+	if (!_uniforms.create(vert) || !_uniforms.create(frag) || !_uniforms.create(unlit) ||
+		!_emptyShadowMap.init(video::defaultDepthBufferConfig(math::Vec2i(1), 1))) {
 		Log::error("Failed to create particle uniforms");
 		shutdown();
 		_shader.shutdown();
@@ -101,6 +103,7 @@ void ParticleRenderer::shutdown() {
 	_activeSprites.clear();
 	_whiteTexture = nullptr;
 	_buffer.shutdown();
+	_emptyShadowMap.shutdown();
 	_depth.shutdown();
 	_uniforms.shutdown();
 	if (_initialized) {
@@ -210,7 +213,8 @@ bool ParticleRenderer::draw(size_t first, size_t count, Blend blend) {
 }
 
 bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
-							  const video::FrameBuffer &target, bool glowAttachment, bool softIntersections) {
+							  const video::FrameBuffer &target, bool glowAttachment, bool softIntersections,
+							  const voxelrender::SceneLighting &lighting) {
 	_stats = {};
 	_stats.submitted = particles.size();
 	_stats.instanced = _instanced;
@@ -253,7 +257,8 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 	vert.up = math::Vec4f(camera.up(), 0);
 	_right = camera.right();
 	_up = camera.up();
-	alignas(16) shader::ParticleData::FragData frag{};
+	alignas(16) shader::ParticleData::ParamsData frag{};
+	frag.lit = lighting.uniforms != nullptr;
 	frag.inverseprojection = camera.inverseProjectionMatrix();
 	frag.viewport = math::Vec4f(1.0f / dimensions.x, 1.0f / dimensions.y, softIntersections ? 1 : 0,
 							  video::clipDepthZeroToOne() ? 1 : 0);
@@ -261,7 +266,10 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 	_uniforms.update(frag);
 	_shader.activate();
 	_shader.setVert(_uniforms.getVertUniformBuffer());
-	_shader.setFrag(_uniforms.getFragUniformBuffer());
+	_shader.setParams(_uniforms.getParamsUniformBuffer());
+	_shader.setFrag(lighting.uniforms ? *lighting.uniforms : _uniforms.getFragUniformBuffer());
+	video::bindTexture(_shader.getBoundShadowmaptexTexUnit(), lighting.shadowMap ? *lighting.shadowMap : _emptyShadowMap,
+					   video::FrameBufferAttachment::Depth);
 	video::bindTexture(_shader.getBoundSpriteTexUnit(), _whiteTexture);
 	if (softIntersections) {
 		video::bindTexture(_shader.getBoundDepthTexUnit(), _depth, video::FrameBufferAttachment::Depth);

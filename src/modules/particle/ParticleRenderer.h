@@ -12,6 +12,7 @@
 #include "video/Buffer.h"
 #include "video/FrameBuffer.h"
 #include "video/Texture.h"
+#include "voxelrender/RenderContext.h"
 #include "math/Vec2f.h"
 #include "math/Vec3f.h"
 #include "math/Vec4f.h"
@@ -47,6 +48,7 @@ private:
 	shader::ParticleData _uniforms;
 	video::Buffer _buffer;
 	video::FrameBuffer _depth;
+	video::FrameBuffer _emptyShadowMap;
 	video::TexturePtr _whiteTexture;
 	int _instances = -1;
 	bool _initialized = false;
@@ -64,7 +66,8 @@ public:
 	bool init();
 	void shutdown();
 	bool render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
-				const video::FrameBuffer &target, bool glowAttachment = true, bool softIntersections = true);
+				const video::FrameBuffer &target, bool glowAttachment = true, bool softIntersections = true,
+				const voxelrender::SceneLighting &lighting = {});
 	const RendererStats &stats() const {
 		return _stats;
 	}
