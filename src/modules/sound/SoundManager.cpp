@@ -31,6 +31,8 @@ struct SoundData {
 	uint32_t length = 0;
 	SDL_AudioStream *stream = nullptr;
 	bool sceneAudio = false;
+	bool looping = false;
+	core::String channel;
 };
 
 SoundManager::~SoundManager() {
@@ -79,6 +81,7 @@ void SoundManager::closeDevice() {
 		if (data->stream != nullptr) {
 			SDL_DestroyAudioStream(data->stream);
 			data->stream = nullptr;
+			data->looping = false;
 		}
 	}
 	if (_sceneDevice != 0) {
@@ -430,8 +433,19 @@ bool SoundManager::setSoundParameters(SoundHandle handle, float volume, float pi
 		   SDL_SetAudioStreamFrequencyRatio(data->stream, pitch);
 }
 
-bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool loop) {
-	if (!handle || !_initialized || !_enabled->boolVal()) {
+bool SoundManager::isChannelPlaying(const core::String &channel) const {
+	if (!channel.empty()) {
+		for (SoundData *data : _sounds) {
+			if (data->channel == channel && isSoundPlaying(data)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool loop, const core::String &channel) {
+	if (!handle || !_initialized || !_enabled->boolVal() || isChannelPlaying(channel)) {
 		return false;
 	}
 	SoundData *data = (SoundData *)handle;
@@ -446,17 +460,24 @@ bool SoundManager::playSound(SoundHandle handle, float volume, float pitch, bool
 						SDL_PutAudioStreamData(stream, data->buffer, (int)data->length) &&
 						(loop ? SDL_SetAudioStreamGetCallback(stream, queueLoop, data) : SDL_FlushAudioStream(stream));
 	SDL_UnlockAudioStream(stream);
-	return queued && SDL_ResumeAudioStreamDevice(stream);
+	if (!queued || !SDL_ResumeAudioStreamDevice(stream)) {
+		stopSound(handle);
+		return false;
+	}
+	data->channel = channel;
+	data->looping = loop;
+	return true;
 }
 
 bool SoundManager::isSoundPlaying(SoundHandle handle) const {
 	const SoundData *data = (const SoundData *)handle;
-	return data && data->stream && SDL_GetAudioStreamQueued(data->stream) > 0;
+	return data && data->stream && (data->looping || SDL_GetAudioStreamQueued(data->stream) > 0);
 }
 
 void SoundManager::stopSound(SoundHandle handle) {
 	SoundData *data = (SoundData *)handle;
 	if (data && data->stream) {
+		data->looping = false;
 		SDL_LockAudioStream(data->stream);
 		SDL_SetAudioStreamGetCallback(data->stream, nullptr, nullptr);
 		SDL_ClearAudioStream(data->stream);

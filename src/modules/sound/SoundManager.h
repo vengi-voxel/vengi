@@ -105,10 +105,13 @@ public:
 	 * @brief Play a previously loaded sound
 	 * @param handle The sound handle obtained from @c loadSound
 	 */
-	bool playSound(SoundHandle handle, float volume = 1.0f, float pitch = 1.0f, bool loop = false);
+	bool playSound(SoundHandle handle, float volume = 1.0f, float pitch = 1.0f, bool loop = false,
+				   const core::String &channel = {});
+	/** A non-empty channel admits only one playing sound at a time. */
+	bool isChannelPlaying(const core::String &channel) const;
 	/** Change a playing sound without restarting its stream. */
 	bool setSoundParameters(SoundHandle handle, float volume, float pitch);
-	/** Check whether a one-shot sound still has samples waiting for playback. */
+	/** Check whether a loop is active or samples are queued for playback. */
 	bool isSoundPlaying(SoundHandle handle) const;
 	void stopSound(SoundHandle handle);
 };

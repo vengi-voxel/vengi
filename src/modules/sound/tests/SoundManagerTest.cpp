@@ -71,6 +71,30 @@ TEST_F(SoundManagerTest, testEmbeddedPlayback) {
 	EXPECT_EQ(nullptr, manager.loadSound("OggS", 4));
 }
 
+TEST_F(SoundManagerTest, testExclusiveChannels) {
+	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+	SoundManager manager;
+	manager.construct();
+	ASSERT_TRUE(manager.init());
+	SoundHandle first = manager.loadSound("chat-ping.wav");
+	SoundHandle second = manager.loadSound("chat-ping.wav");
+	ASSERT_NE(nullptr, first);
+	ASSERT_NE(nullptr, second);
+	ASSERT_TRUE(manager.playSound(first, 1.0f, 1.0f, true, "engine"));
+	EXPECT_TRUE(manager.isChannelPlaying("engine"));
+	EXPECT_FALSE(manager.playSound(second, 1.0f, 1.0f, false, "engine"));
+	EXPECT_FALSE(manager.isSoundPlaying(second));
+	EXPECT_TRUE(manager.playSound(second, 1.0f, 1.0f, true, "birds"));
+	manager.stopSound(first);
+	EXPECT_FALSE(manager.isChannelPlaying("engine"));
+	EXPECT_TRUE(manager.playSound(second, 1.0f, 1.0f, true, "engine"));
+	EXPECT_FALSE(manager.isChannelPlaying("birds"));
+	manager.freeSound(second);
+	EXPECT_FALSE(manager.isChannelPlaying("engine"));
+	EXPECT_TRUE(manager.playSound(first, 1.0f, 1.0f, true));
+	EXPECT_FALSE(manager.isChannelPlaying(""));
+}
+
 TEST_F(SoundManagerTest, testCaptureSceneAudio) {
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 	SoundManager manager;
