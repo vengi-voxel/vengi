@@ -6209,6 +6209,24 @@ int nodeSetLocalPosition(lua_State *s) {
 								 &SceneGraphTransform::setLocalTranslation);
 }
 
+int nodeLocalScale(lua_State *s) {
+	const SceneGraphKeyFrames *keys = getNode(s).keyFrames();
+	const math::Vec3f scale =
+		!keys || keys->empty() ? math::Vec3f(1.0f) : sampleLocalTransform(*keys, bindingFrame(s)).localScale();
+	return clua_push(s, scale);
+}
+
+int nodeSetLocalScale(lua_State *s) {
+	SceneGraphNode &node = getNode(s);
+	luaL_argcheck(s, !node.isRootNode() && !node.isDataNode() && !node.locked(), 1, "expected an unlocked scene node");
+	luaL_argcheck(s, !bindingGraph(s).physics().body(node.id()), 1, "cannot scale an active physics body");
+	const math::Vec3f scale = checkedPoint(s, 2, "scale is out of range");
+	for (int axis = 0; axis < 3; ++axis) {
+		luaL_argcheck(s, scale[axis] > 0.0f, axis + 2, "expected a positive scale");
+	}
+	return setNodeLocalTransform(s, node, scale, &SceneGraphTransform::localScale, &SceneGraphTransform::setLocalScale);
+}
+
 int nodeLocalOrientation(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
 	const SceneGraphKeyFrames &keys = node.keyFrames();
@@ -6995,6 +7013,28 @@ int nodeSetLocalPosition_jsonhelp(lua_State *s) {
 			{"name": "x", "type": "number", "description": "Local X coordinate, bounded to +/- 1048576."},
 			{"name": "y", "type": "number", "description": "Local Y coordinate, bounded to +/- 1048576."},
 			{"name": "z", "type": "number", "description": "Local Z coordinate, bounded to +/- 1048576."}
+		],
+		"returns": []})");
+	return 1;
+}
+
+int nodeLocalScale_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "localScale",
+		"summary": "Get the sampled scale relative to the parent in the current animation frame.",
+		"parameters": [],
+		"returns": [{"type": "g_vec3", "description": "Local scale factors."}]})");
+	return 1;
+}
+
+int nodeSetLocalScale_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setLocalScale",
+		"summary": "Set the local scale of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies cannot be scaled.",
+		"parameters": [
+			{"name": "x", "type": "number", "description": "Positive X scale up to 1048576."},
+			{"name": "y", "type": "number", "description": "Positive Y scale up to 1048576."},
+			{"name": "z", "type": "number", "description": "Positive Z scale up to 1048576."}
 		],
 		"returns": []})");
 	return 1;
@@ -8209,6 +8249,8 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"localPosition", nodeLocalPosition, nodeLocalPosition_jsonhelp},
 		{"worldPosition", nodeWorldPosition, nodeWorldPosition_jsonhelp},
 		{"setLocalPosition", nodeSetLocalPosition, nodeSetLocalPosition_jsonhelp},
+		{"localScale", nodeLocalScale, nodeLocalScale_jsonhelp},
+		{"setLocalScale", nodeSetLocalScale, nodeSetLocalScale_jsonhelp},
 		{"localOrientation", nodeLocalOrientation, nodeLocalOrientation_jsonhelp},
 		{"worldOrientation", nodeWorldOrientation, nodeWorldOrientation_jsonhelp},
 		{"setLocalOrientation", nodeSetLocalOrientation, nodeSetLocalOrientation_jsonhelp},

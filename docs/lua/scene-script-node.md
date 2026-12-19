@@ -18,6 +18,7 @@
 | `isVisible()` | Read the node visibility flag. Animation keyframes can override it. |
 | `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
+| `localScale()` | Get the sampled scale relative to the parent in the current animation frame. |
 | `name()` | Get the node name. |
 | `palette()` | Get the editable palette of a model. |
 | `parentId()` | Get the numeric ID of the parent node. |
@@ -42,6 +43,7 @@
 | `resetPhysicsBody(position, orientation, velocity, angularVelocity)` | Move an active body to a free world-space position and clear its contacts. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
+| `setLocalScale(x, y, z)` | Set the local scale of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies cannot be scaled. |
 | `setProperty(key, value)` | Set a custom property on any node type. |
 | `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
@@ -194,6 +196,16 @@ Get the sampled position relative to the parent for the current animation frame.
 | Type | Description |
 | ---- | ----------- |
 | [`g_vec3`](vector.md) | Local position. |
+
+### localScale
+
+Get the sampled scale relative to the parent in the current animation frame.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec3`](vector.md) | Local scale factors. |
 
 ### name
 
@@ -540,6 +552,18 @@ Set the translation of an unlocked scene node in the current animation frame. If
 | `x` | `number` | Local X coordinate, bounded to +/- 1048576. |
 | `y` | `number` | Local Y coordinate, bounded to +/- 1048576. |
 | `z` | `number` | Local Z coordinate, bounded to +/- 1048576. |
+
+### setLocalScale
+
+Set the local scale of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies cannot be scaled.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Positive X scale up to 1048576. |
+| `y` | `number` | Positive Y scale up to 1048576. |
+| `z` | `number` | Positive Z scale up to 1048576. |
 
 ### setProperty
 

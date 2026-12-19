@@ -190,6 +190,42 @@ TEST_F(SceneGraphScriptTest, testSceneScriptApiDocumentation) {
 	EXPECT_FALSE(api.get("g_scenegraph").isValid());
 }
 
+TEST_F(SceneGraphScriptTest, testScriptLocalScale) {
+	SceneGraph graph;
+	const int id = addModelNode(graph);
+	SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local node = g_scenegraph.get(g_scenegraph.modelIds()[1])
+			node:setLocalScale(0.125, 3, 0.125)
+			local scale = node:localScale()
+			assert(scale.x == 0.125 and scale.y == 3 and scale.z == 0.125)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016, 0.016, 4)) << runtime.error().c_str();
+	EXPECT_EQ(math::Vec3f(1.0f), graph.transformForFrame(graph.node(id), 0).worldScale());
+	EXPECT_EQ(math::Vec3f(0.125f, 3.0f, 0.125f), graph.transformForFrame(graph.node(id), 4).worldScale());
+	SceneScriptNodeChanges changes;
+	ASSERT_TRUE(runtime.changes().get(id, changes));
+	EXPECT_TRUE(changes.transform);
+	ASSERT_TRUE(runtime.tick(graph, 0.016, 0.032, 4));
+	EXPECT_TRUE(runtime.changes().empty());
+}
+
+TEST_F(SceneGraphScriptTest, testScriptRejectsInvalidScale) {
+	for (const char *scale : {"0", "-1", "1/0", "0/0"}) {
+		SceneGraph graph;
+		const int id = addModelNode(graph);
+		SceneRuntime runtime;
+		ASSERT_TRUE(graph.setScript(core::String::format(
+			"function tick() g_scenegraph.get(%d):setLocalScale(1, %s, 1) end", id, scale)));
+		runtime.setScriptEnabled(graph, true);
+		EXPECT_FALSE(runtime.tick(graph, 0.016)) << scale;
+		EXPECT_TRUE(runtime.changes().empty());
+	}
+}
+
 TEST_F(SceneGraphScriptTest, testPlaySessionRejectsInvalidArguments) {
 	for (const char *arguments : {"'0', 'text'", "0, 123", "-2, 'text'", "1.5, 'text'"}) {
 		SceneGraph graph;
