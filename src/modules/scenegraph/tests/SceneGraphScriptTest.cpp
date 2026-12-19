@@ -1052,7 +1052,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				g_ui.useGameMenu()
 				g_ui.setViewport(280, 50, 520, 550)
 				local preview = g_scenegraph.getByName("Preview")
-				g_ui.frameCamera(step == 1 and preview or nil, preview)
+				g_ui.frameCamera(step == 1 and preview or nil, preview, 0.3, -0.25)
 			end
 			g_ui.pushStyleVar("WindowPadding", 8, 6)
 			g_ui.beginWindow("Audio", 10, 20, 200, 150, 21)
@@ -1117,6 +1117,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	EXPECT_EQ(math::Vec4f(280.0f, 50.0f, 520.0f, 550.0f), runtime.hud().viewport);
 	EXPECT_EQ(model, runtime.hud().cameraTarget);
 	EXPECT_EQ(model, runtime.hud().cameraFollow);
+	EXPECT_FLOAT_EQ(0.3f, runtime.hud().cameraYaw);
+	EXPECT_FLOAT_EQ(-0.25f, runtime.hud().cameraPitch);
 	EXPECT_TRUE(runtime.hud().customGameMenu);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
@@ -1134,6 +1136,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	EXPECT_EQ(math::Vec4f(0.0f), runtime.hud().viewport);
 	EXPECT_EQ(InvalidNodeId, runtime.hud().cameraTarget);
 	EXPECT_EQ(InvalidNodeId, runtime.hud().cameraFollow);
+	EXPECT_FLOAT_EQ(0.65f, runtime.hud().cameraYaw);
+	EXPECT_FLOAT_EQ(0.87f, runtime.hud().cameraPitch);
 	EXPECT_FALSE(runtime.hud().customGameMenu);
 	EXPECT_FALSE(runtime.hud().closeNetwork);
 	EXPECT_FALSE(runtime.hud().leaveGame);
@@ -1189,6 +1193,7 @@ TEST_F(SceneGraphScriptTest, testAllSceneUIStyles) {
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
 		 {"g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
+		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",
 		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
 		  "g_ui.pushStyleColor('Text',1,0,math.huge)", "g_ui.pushStyleColor('Missing',1,0,0)",
 		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {

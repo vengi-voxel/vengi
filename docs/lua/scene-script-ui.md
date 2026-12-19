@@ -11,7 +11,7 @@ Global: `g_ui`
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
-| `frameCamera(node, follow)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `frameCamera(node, follow, yaw, pitch)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
@@ -100,6 +100,8 @@ Frame a model or group with the default Game View camera when the target or view
 | ---- | ---- | ----------- |
 | `node` | [`scene-script-node`](scene-script-node.md) | Model or group to frame. Omit to frame the visible scene. |
 | `follow` | [`scene-script-node`](scene-script-node.md) | Translate the camera with this node after framing. |
+| `yaw` | `number` | Initial orbit angle in radians from +Z towards +X. Defaults to 0.65. |
+| `pitch` | `number` | Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87. |
 
 ### leaveGame
 

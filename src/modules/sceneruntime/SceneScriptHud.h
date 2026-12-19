@@ -39,6 +39,10 @@ struct SceneScriptHud {
 
 	core::DynamicArray<SceneUICommand> ui;
 	math::Vec4f viewport{0.0f};
+	static constexpr float DefaultYaw = 0.65f;
+	static constexpr float DefaultPitch = 0.87f;
+	float cameraYaw = DefaultYaw;
+	float cameraPitch = DefaultPitch;
 	int cameraTarget = InvalidNodeId;
 	int cameraFollow = InvalidNodeId;
 	bool customGameMenu = false;
@@ -48,6 +52,8 @@ struct SceneScriptHud {
 
 	void clear() {
 		viewport = math::Vec4f(0.0f);
+		cameraYaw = DefaultYaw;
+		cameraPitch = DefaultPitch;
 		cameraTarget = cameraFollow = InvalidNodeId;
 		customGameMenu = leaveGame = closeNetwork = pauseSimulation = false;
 		ui.clear();

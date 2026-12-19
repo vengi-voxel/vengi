@@ -7662,6 +7662,10 @@ int uiFrameCamera(lua_State *s) {
 		luaL_argcheck(s, bindingGraph(s).hasNode(id), 2, "scene node no longer exists");
 		ctx.hud.cameraFollow = id;
 	}
+	ctx.hud.cameraYaw = (float)luaL_optnumber(s, 3, SceneScriptHud::DefaultYaw);
+	ctx.hud.cameraPitch = (float)luaL_optnumber(s, 4, SceneScriptHud::DefaultPitch);
+	luaL_argcheck(s, math::isfinite(ctx.hud.cameraYaw), 3, "expected a finite yaw");
+	luaL_argcheck(s, math::abs(ctx.hud.cameraPitch) < math::pi * 0.5f, 4, "expected pitch between -pi/2 and pi/2");
 	return 0;
 }
 
@@ -8002,7 +8006,9 @@ int uiFrameCamera_jsonhelp(lua_State *s) {
 		"summary": "Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick.",
 		"parameters": [
 			{"name": "node", "type": "scene-script-node", "description": "Model or group to frame. Omit to frame the visible scene.", "optional": true},
-			{"name": "follow", "type": "scene-script-node", "description": "Translate the camera with this node after framing.", "optional": true}
+			{"name": "follow", "type": "scene-script-node", "description": "Translate the camera with this node after framing.", "optional": true},
+			{"name": "yaw", "type": "number", "description": "Initial orbit angle in radians from +Z towards +X. Defaults to 0.65.", "optional": true},
+			{"name": "pitch", "type": "number", "description": "Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87.", "optional": true}
 		]})");
 	return 1;
 }

@@ -133,7 +133,7 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 			camera.setFarPlane(math::max(camera.farPlane(), distance + radius));
 		}
 		camera.setTargetDistance(distance);
-		orbitGameCamera(camera, 0.65f, 0.87f);
+		orbitGameCamera(camera, hud.cameraYaw, hud.cameraPitch);
 		state.initialized = true;
 		state.target = target;
 	}
