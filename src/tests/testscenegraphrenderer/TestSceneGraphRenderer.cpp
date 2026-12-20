@@ -9,6 +9,7 @@
 #include "scenegraph/SceneGraphUtil.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "testcore/TestAppMain.h"
 #include "video/ScopedState.h"
 #include "voxel/RawVolume.h"
@@ -29,6 +30,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setCameraMotion(true);
 	setRenderPlane(true);
 	setRenderAxis(true);
+	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-grid").setDescription("Render a grid of shadow casters (side length, up to 32)");
 	registerArg("--shadow-outlier").setDescription("Add a voxel far below the shadow receivers").addFlag(ARGUMENT_FLAG_BOOL);
@@ -155,6 +157,18 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		_renderer.setSunAngle({35.0f, 90.3f, 0.0f});
 	}
 	camera().update(0.0);
+	if (hasArg("--game-lights")) {
+		_renderContext.gameView = true;
+		for (int i = 0; i < 4; ++i) {
+			scenegraph::SceneGraphNodeLight light;
+			light.setLightType(scenegraph::LightType::Point);
+			light.setRange(90.0f);
+			light.setIntensity(1500.0f);
+			light.transform().setLocalTranslation({(i & 1) ? 45.0f : -10.0f, 35.0f, (i & 2) ? 45.0f : -10.0f});
+			_sceneGraph.emplace(core::move(light));
+		}
+		_sceneGraph.updateTransforms();
+	}
 	if (hasArg("--shadow-outlier")) {
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 		node.createVolume(voxel::Region(0, 0));

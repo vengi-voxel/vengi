@@ -1070,7 +1070,7 @@ void RawVolumeRenderer::submitMultiDraw(int bufferIndex, voxel::MeshType meshTyp
 }
 
 void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
-									 const core::Buffer<int> &sorted) {
+									 const core::Buffer<int> &sorted, bool depthPrepass) {
 	core_trace_scoped(RenderOpaque);
 	if (sorted.empty()) {
 		return;
@@ -1150,6 +1150,18 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 		}
 	}
 
+	// Reuse exactly the same geometry, LODs and vertex shader in both passes.
+	if (depthPrepass) {
+		core_trace_scoped(OpaqueDepthPrepass);
+		video::colorMask(false, false, false, false);
+		drawOpaque(meshState);
+		video::colorMask(true, true, true, true);
+	}
+	drawOpaque(meshState);
+	video::cullFace(oldCullFace);
+}
+
+void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState) {
 	uint64_t lastPaletteHash = _paletteHash;
 	uint32_t lastNormalsHash = _normalsPaletteHash;
 
@@ -1178,7 +1190,6 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 			video::drawElements<voxel::IndexType>(video::Primitive::Triangles, indices);
 		}
 		video::bindVertexArray(video::InvalidId);
-		video::cullFace(oldCullFace);
 		return;
 	}
 
@@ -1247,7 +1258,6 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 	}
 
 	video::bindVertexArray(video::InvalidId);
-	video::cullFace(oldCullFace);
 }
 
 void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
@@ -1763,7 +1773,10 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			video::enable(video::State::PolygonOffsetFill);
 		}
 
-		renderOpaque(meshState, camera, frame.opaque);
+		// In light-heavy game views, test depth before shading overlapping opaque surfaces.
+		const bool depthPrepass = renderContext.gameView && mode == video::PolygonMode::Solid &&
+								  _voxelShaderFragData.sceneLightCount >= 4 && frame.opaque.size() > 1;
+		renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 
 		if (useOit) {
 			if (!frame.transparent.empty()) {

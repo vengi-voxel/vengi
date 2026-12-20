@@ -167,7 +167,8 @@ protected:
 	 */
 	void submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount, int batchCount, int lod = 0);
 	void renderOpaque(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
-					  const core::Buffer<int> &sorted);
+					  const core::Buffer<int> &sorted, bool depthPrepass);
+	void drawOpaque(const voxel::MeshStatePtr &meshState);
 	void renderShadowVolumes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
 							 const math::Mat4f &lightViewProjection);
 	void renderTransparency(const voxel::MeshStatePtr &meshState, RenderContext &renderContext, const video::Camera &camera,

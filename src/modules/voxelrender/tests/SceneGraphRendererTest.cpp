@@ -14,6 +14,7 @@
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "util/VarUtil.h"
 #include "video/Camera.h"
@@ -73,6 +74,58 @@ protected:
 private:
 	using Super = video::AbstractGLTest;
 };
+
+TEST_F(SceneGraphRendererTest, testGameDepthPrepassMatchesSinglePass) {
+	scenegraph::SceneGraph scene;
+	palette::Palette palette;
+	palette.setColor(1, color::RGBA(220, 40, 40));
+	palette.setColor(2, color::RGBA(40, 220, 40));
+	for (int i = 0; i < 2; ++i) {
+		scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+		model.createVolume(voxel::Region(-4 + i * 3, -3, i * 2, 1 + i * 3, 3, i * 2));
+		model.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, i + 1));
+		model.setPalette(palette);
+		scene.emplace(core::move(model));
+	}
+	for (int i = 0; i < 4; ++i) {
+		scenegraph::SceneGraphNodeLight light;
+		light.setLightType(scenegraph::LightType::Point);
+		light.transform().setLocalTranslation({(float)i, 5, 8});
+		scene.emplace(core::move(light));
+	}
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	context.onlyModels = true;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setWorldPosition({0, 0, 14});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	image::ImagePtr images[2];
+	uint64_t calls[2];
+	for (int i = 0; i < 2; ++i) {
+		context.gameView = i == 1;
+		context.beginFrame();
+		const uint64_t before = video::renderStats().drawCalls;
+		_renderer.render(_meshState, context, camera, false, true);
+		calls[i] = video::renderStats().drawCalls - before;
+		context.endFrame();
+		images[i] = context.frameBuffer.image("overlapping models");
+	}
+	_renderer.clear(_meshState);
+	context.shutdown();
+	ASSERT_TRUE(images[0] && images[1]);
+	EXPECT_GT(calls[1], calls[0]);
+	EXPECT_GT(images[1]->colorAt(32, 32).g, images[1]->colorAt(32, 32).r);
+	for (int y = 0; y < 64; ++y) {
+		for (int x = 0; x < 64; ++x) {
+			ASSERT_EQ(images[0]->colorAt(x, y), images[1]->colorAt(x, y));
+		}
+	}
+}
 
 TEST_F(SceneGraphRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesIncludingMirrors) {
 	core::getVar(cfg::ClientShadowMap)->setVal(true);
