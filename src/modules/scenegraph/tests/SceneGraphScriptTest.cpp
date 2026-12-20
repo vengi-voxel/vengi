@@ -870,6 +870,25 @@ TEST_F(SceneGraphScriptTest, testInputWithoutPhysics) {
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testTouchMode) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local step = 0
+		function tick()
+			step = step + 1
+			assert(g_input.touchMode() == (step == 2 or step == 3))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	runtime.input().touchMode = true;
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	runtime.input().clear();
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testFixedStepKeyboardInput) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;

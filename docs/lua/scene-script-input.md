@@ -12,6 +12,7 @@ Global: `g_input`
 | `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
 | `mousePressed(button)` | Check for a mouse press in the scene viewport since the last call to this callback. |
 | `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
+| `touchMode()` | Check whether the player is using touch controls. |
 | `viewportRay()` | Read the world-space ray through the mouse position in the focused scene viewport. |
 
 ## Detailed Documentation
@@ -99,6 +100,16 @@ Check for the release of a mouse button that was pressed in the scene viewport.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True once each for tick and fixedTick after a release, even if the pointer left the viewport. |
+
+### touchMode
+
+Check whether the player is using touch controls.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True after a touch in the viewport until a mouse button or key is pressed. |
 
 ### viewportRay
 

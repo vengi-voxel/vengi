@@ -6716,6 +6716,12 @@ int inputModifiers(lua_State *s) {
 	return 1;
 }
 
+int inputTouchMode(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushboolean(s, input && input->touchMode);
+	return 1;
+}
+
 int inputMousePosition(lua_State *s) {
 	const SceneScriptInput *input = context(s).input;
 	if (!input || !input->mouseInViewport) {
@@ -6770,6 +6776,17 @@ int inputMousePressed(lua_State *s) {
 int inputMouseReleased(lua_State *s) {
 	return inputMouseButton(s, context(s).fixed ? &SceneScriptInput::fixedMouseReleased
 												: &SceneScriptInput::mouseReleased);
+}
+
+int inputTouchMode_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "touchMode",
+		"summary": "Check whether the player is using touch controls.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "True after a touch in the viewport until a mouse button or key is pressed."}
+		]})");
+	return 1;
 }
 
 int inputMousePosition_jsonhelp(lua_State *s) {
@@ -7452,6 +7469,7 @@ void registerInput(lua_State *s) {
 		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
 		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
 		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},
+		{"touchMode", inputTouchMode, inputTouchMode_jsonhelp},
 		{"viewportRay", inputViewportRay, inputViewportRay_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};

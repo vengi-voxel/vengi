@@ -109,6 +109,11 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 
 bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camera &camera,
 						 const math::Vec4f &canvas) {
+	if (!input.keys.empty() || (ImGui::GetIO().MouseSource == ImGuiMouseSource_Mouse && ImGui::IsAnyMouseDown())) {
+		input.touchMode = false;
+	} else if (_pressed || _count) {
+		input.touchMode = true;
+	}
 	if (!_count && !_pressed && !_released && !_canceled) {
 		return false;
 	}

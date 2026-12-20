@@ -20,6 +20,7 @@ struct SceneScriptInput {
 	uint16_t modifiers = 0;
 	math::Vec2f mousePosition{0.0f};
 	math::Vec2f uiSize{0.0f};
+	bool touchMode = false;
 	bool mouseInViewport = false;
 	math::Ray viewportRay{math::Vec3f(0.0f), math::Vec3f(0.0f)};
 	bool hasViewportRay = false;
@@ -62,6 +63,7 @@ struct SceneScriptInput {
 	}
 
 	void clear() {
+		touchMode = false;
 		uiValues.clear();
 		uiSize = math::Vec2f(0.0f);
 		clearControls();
