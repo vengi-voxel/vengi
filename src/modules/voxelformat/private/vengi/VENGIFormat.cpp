@@ -26,6 +26,7 @@
 #include "math/Mat4f.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
+#include <string.h>
 
 
 #define wrapBool(action)                                                                                               \
@@ -485,6 +486,9 @@ bool VENGIFormat::loadNodeBlob(scenegraph::SceneGraphNode &node, uint32_t versio
 
 struct StreamVoxelReader {
 	io::ReadStream &stream;
+	int32_t skipAir(int32_t) const {
+		return 0;
+	}
 	bool u8(uint8_t &out) {
 		return stream.read(&out, 1) == 1;
 	}
@@ -493,6 +497,14 @@ struct StreamVoxelReader {
 struct PointerVoxelReader {
 	const uint8_t *p;
 	const uint8_t *end;
+	int32_t skipAir(int32_t remaining) {
+		// Each air voxel is one nonzero byte. Stop at the next solid marker or row boundary.
+		const size_t n = core_min((size_t)remaining, (size_t)(end - p));
+		const uint8_t *solid = (const uint8_t *)memchr(p, 0, n);
+		const int32_t skipped = solid ? (int32_t)(solid - p) : (int32_t)n;
+		p += skipped;
+		return skipped;
+	}
 	bool u8(uint8_t &out) {
 		if (p >= end) {
 			return false;
@@ -520,6 +532,7 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 					return false;
 				}
 				if (air != 0) {
+					z += reader.skipAir(d - z - 1);
 					continue;
 				}
 				uint8_t color = 0;

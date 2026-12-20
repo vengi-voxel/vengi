@@ -404,6 +404,32 @@ TEST_F(VENGIFormatTest, testSaveLoadIKConstraint) {
 	EXPECT_FLOAT_EQ(0.75f, loadedIK->swingLimits[0].radius);
 }
 
+TEST_F(VENGIFormatTest, testSparseAirRuns) {
+	VENGIFormat format;
+	palette::Palette pal;
+	pal.magicaVoxel();
+	voxel::RawVolume original(voxel::Region(-1, 0, -128, 1, 2, 127));
+	ASSERT_TRUE(original.isSparse());
+	original.setVoxel(-1, 0, 127, voxel::createVoxel(pal, 1));
+	original.setVoxel(-1, 1, -128, voxel::createVoxel(pal, 2));
+	original.setVoxel(1, 2, 100, voxel::createVoxel(pal, 3, 5, 0u, 42u));
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.setUnownedVolume(&original);
+	node.setPalette(pal);
+	ASSERT_NE(InvalidNodeId, graph.emplace(core::move(node)));
+
+	const io::ArchivePtr &archive = helper_archive();
+	ASSERT_TRUE(format.saveGroups(graph, "air.vengi", archive, testSaveCtx));
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(format.loadGroups("air.vengi", archive, loaded, testLoadCtx));
+	ASSERT_NE(nullptr, loaded.firstModelNode());
+	const voxel::RawVolume *volume = loaded.firstModelNode()->volume();
+	ASSERT_NE(nullptr, volume);
+	EXPECT_TRUE(volume->isSparse());
+	EXPECT_TRUE(original.equals(*volume));
+}
+
 TEST_F(VENGIFormatTest, testSaveLoadBoneIndices) {
 	VENGIFormat f;
 	palette::Palette pal;
