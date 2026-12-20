@@ -1,30 +1,28 @@
-# prepare
+# Vengi API
 
-Install dependencies
+## Local development
 
-`sudo apt-get install python3-flask python3-influxdb gunicorn nginx`
+Install Python 3, Flask and the InfluxDB Python client. On Debian, install
+`python3-flask` and `python3-influxdb`. Use a local test database and keep
+credentials out of version control.
 
-# run
+Run `python3 vengi.py` from this directory. The development server enables
+debugging and should only be used locally.
 
-`./vengi.py`
+## Production
 
-# systemd
+- Run the Flask application with a production WSGI server such as Gunicorn.
+  Use a dedicated, unprivileged account and disable debug logging and automatic
+  code reloading.
+- Put a reverse proxy in front of the application. Restrict direct access to
+  the application server and terminate HTTPS at the proxy.
+- Keep code and configuration read-only for the service. Store crash reports
+  outside the public web root, restrict access and define a retention policy.
+  Treat uploaded logs as bytes. They may contain private data or invalid UTF-8.
+- Monitor failed requests, dropped metrics, database availability and disk
+  usage. A successful upload confirms storage of the report independently of
+  the associated metric.
 
-copy `vengi-api.service` to `/etc/systemd/system`
+## Tests
 
-```sh
-sudo systemctl daemon-reload
-sudo systemctl start vengi-api.service
-```
-
-# test
-
-```sh
-for i in $(seq 1 100); do
-	curl \
-		-H "User-Agent: fake/1.0" \
-		-H "Content-Type: application/json" \
-		-d "{\"name\": \"start\", \"value\": \"1\", \"tags\": {\"uuid\": \"$(uuidgen)\", \"tagname\": \"tagvalue\"}}' \
-		http://127.0.0.1:5000/metric &
-done
-```
+Run `python3 -m pytest tests/test_scripts_api.py` for the Flask tests.

@@ -1,15 +1,25 @@
 [Unit]
 Description=Vengi API
-After=network.target
+After=network.target influxdb.service
 
 [Service]
 Type=notify
+User=vengi-api
+Group=vengi-api
 WorkingDirectory=/var/www/api
-RuntimeDirectory=gunicorn
-ExecStart=/usr/bin/gunicorn --reload vengi:app
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 vengi:app
 ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5
 KillMode=mixed
-TimeoutStopSec=5
+TimeoutStopSec=35
+UMask=0027
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/www/api/crashlogs
+ProtectHome=true
+PrivateDevices=true
 PrivateTmp=true
 
 [Install]
