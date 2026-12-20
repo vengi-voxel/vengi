@@ -7,6 +7,7 @@
 #include "core/Log.h"
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
+#include "core/concurrent/Concurrency.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "network/Network.h"
@@ -257,7 +258,7 @@ private:
 
 public:
 	SceneGame(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
-		: Super(filesystem, timeProvider), _renderer(timeProvider) {
+		: Super(filesystem, timeProvider, core::mostcpus()), _renderer(timeProvider) {
 		init(ORGANISATION, "scenegame");
 		_showConsole = false;
 		_showTestEngine = false;
