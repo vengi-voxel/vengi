@@ -125,17 +125,16 @@ if (typeof window === 'undefined') {
             (registration) => {
                 !coi.quiet && console.log("COOP/COEP Service Worker registered", registration.scope);
 
-                registration.addEventListener("updatefound", () => {
-                    !coi.quiet && console.log("Reloading page to make use of updated COOP/COEP Service Worker.");
-                    window.sessionStorage.setItem("coiReloadedBySelf", "updatefound");
-                    coi.doReload();
-                });
-
-                // If the registration is active, but it's not controlling the page
-                if (registration.active && !n.serviceWorker.controller) {
+                const reload = () => {
                     !coi.quiet && console.log("Reloading page to make use of COOP/COEP Service Worker.");
-                    window.sessionStorage.setItem("coiReloadedBySelf", "notcontrolling");
+                    window.sessionStorage.setItem("coiReloadedBySelf", "ready");
                     coi.doReload();
+                };
+                // A worker still installing cannot add isolation headers to the reload.
+                if (!controlling) {
+                    n.serviceWorker.ready.then(reload);
+                } else {
+                    n.serviceWorker.addEventListener("controllerchange", reload, { once: true });
                 }
             },
             (err) => {

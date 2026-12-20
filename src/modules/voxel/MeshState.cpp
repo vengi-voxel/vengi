@@ -8,6 +8,7 @@
 #include "app/ForParallel.h"
 #include "app/I18NMarkers.h"
 #include "core/Log.h"
+#include "core/Platform.h"
 #include "core/concurrent/Concurrency.h"
 #include "palette/NormalPalette.h"
 #include "voxel/MaterialColor.h"
@@ -59,7 +60,9 @@ void MeshState::construct() {
 								  N_("0 = cubes, 1 = marching cubes, 2 = binary mesher, 4 = dual contouring"));
 	voxRenderMeshMode.validValues = {"0", "1", "2", "4"};
 	core::Var::registerVar(voxRenderMeshMode);
-	const core::VarDef voxMeshAlloc(cfg::VoxelMeshAlloc, 0, 0, 1,
+	// Full preallocation per chunk can exhaust the WebAssembly heap even for small models.
+	const MeshAllocStrategy strategy = core::isWebPlatform() ? MeshAllocStrategy::SmallGrow : MeshAllocStrategy::FullPrealloc;
+	const core::VarDef voxMeshAlloc(cfg::VoxelMeshAlloc, (int)strategy, 0, 1,
 									N_("Mesh allocation strategy"),
 									N_("0 = full pre-alloc (best for small models), 1 = small alloc (best for large models)"));
 	_meshAlloc = core::Var::registerVar(voxMeshAlloc);

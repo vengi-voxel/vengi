@@ -76,7 +76,8 @@ bool FrameBuffer::prepareAttachments(const FrameBufferConfig& cfg) {
 					&& hasColorAttachment(FrameBufferAttachment::DepthStencil)
 					&& hasBufferAttachment(FrameBufferAttachment::DepthStencil);
 	if (cfg.useDepthTexture() && !depthStencil) {
-		textureCfg.format(cfg.depthTextureFormat());
+		// WebGL requires nearest filtering for depth textures sampled without comparison.
+		textureCfg.format(cfg.depthTextureFormat()).filter(TextureFilter::Nearest);
 		addColorAttachment(FrameBufferAttachment::Depth, video::createTexture(textureCfg, dim.x, dim.y));
 		_clearFlag |= ClearFlag::Depth;
 	} else if (cfg.useDepthBuffer() && !depthStencil) {
