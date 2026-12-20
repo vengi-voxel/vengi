@@ -185,27 +185,6 @@ void createEllipseOutline(Volume& volume, const math::Vec3i& center, math::Axis 
 }
 
 /**
- * @brief Creates a cube with the given position being the center of the cube
- * @param[in,out] volume The volume (RawVolume) to place the voxels into
- * @param[in] center The position to place the object at
- * @param[in] width The width (x-axis) of the object
- * @param[in] height The height (y-axis) of the object
- * @param[in] depth The height (z-axis) of the object
- * @param[in] voxel The Voxel to build the object with
- * @sa createCubeNoCenter()
- */
-template<class Volume, class VoxelType>
-void createCube(Volume& volume, const math::Vec3i& center, int width, int height, int depth, const VoxelType& voxel) {
-	const int heightLow = height / 2;
-	const int widthLow = width / 2;
-	const int depthLow = depth / 2;
-	core::Vector<voxel::Voxel, MAX_HEIGHT> voxels;
-	voxels.assign(voxel, height);
-	voxel::setVoxels(volume, center.x - widthLow, center.y - heightLow, center.z - depthLow,
-			width, depth, &voxels.front(), height);
-}
-
-/**
  * @brief Creates a cube with the ground surface starting exactly on the given y coordinate, x and z are the lower left
  * corner here.
  * @param[in,out] volume The volume (RawVolume) to place the voxels into
@@ -218,9 +197,32 @@ void createCube(Volume& volume, const math::Vec3i& center, int width, int height
  */
 template<class Volume, class VoxelType>
 void createCubeNoCenter(Volume& volume, const math::Vec3i& pos, int width, int height, int depth, const VoxelType& voxel) {
+	if (height <= 0) {
+		return;
+	}
 	core::Vector<voxel::Voxel, MAX_HEIGHT> voxels;
-	voxels.assign(voxel, height);
-	voxel::setVoxels(volume, pos.x, pos.y, pos.z, width, depth, &voxels.front(), height);
+	voxels.assign(voxel, core_min(height, MAX_HEIGHT));
+	for (int y = 0; y < height;) {
+		const int rows = core_min(height - y, MAX_HEIGHT);
+		voxel::setVoxels(volume, pos.x, pos.y + y, pos.z, width, depth, &voxels.front(), rows);
+		y += rows;
+	}
+}
+
+/**
+ * @brief Creates a cube with the given position being the center of the cube
+ * @param[in,out] volume The volume (RawVolume) to place the voxels into
+ * @param[in] center The position to place the object at
+ * @param[in] width The width (x-axis) of the object
+ * @param[in] height The height (y-axis) of the object
+ * @param[in] depth The height (z-axis) of the object
+ * @param[in] voxel The Voxel to build the object with
+ * @sa createCubeNoCenter()
+ */
+template<class Volume, class VoxelType>
+void createCube(Volume& volume, const math::Vec3i& center, int width, int height, int depth, const VoxelType& voxel) {
+	const math::Vec3i size(width, height, depth);
+	createCubeNoCenter(volume, center - size / 2, width, height, depth, voxel);
 }
 
 template<class Volume, class VoxelType>

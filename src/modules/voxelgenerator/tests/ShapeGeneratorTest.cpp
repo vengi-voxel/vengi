@@ -154,6 +154,14 @@ TEST_F(ShapeGeneratorTest, testCreateCubeNoCenter) {
 	verify("cube.qb");
 }
 
+TEST_F(ShapeGeneratorTest, testTallCube) {
+	voxel::RawVolume volume(voxel::Region(0, 0, 0, 1, 287, 0));
+	voxel::RawVolumeWrapper wrapper(&volume);
+	shape::createCubeNoCenter(wrapper, math::Vec3i(0), 1, 288, 1, _voxel);
+	shape::createCube(wrapper, math::Vec3i(1, 144, 0), 1, 288, 1, _voxel);
+	EXPECT_EQ(576, voxelutil::countVoxels(volume));
+}
+
 TEST_F(ShapeGeneratorTest, testCreateCube) {
 	voxel::RawVolumeWrapper wrapper(_volume);
 	shape::createCube(wrapper, _center, _width, _height, _depth, _voxel);
