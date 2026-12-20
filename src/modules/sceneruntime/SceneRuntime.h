@@ -9,6 +9,10 @@
 #include "core/SharedPtr.h"
 #include "network/MessageChannel.h"
 
+namespace cfg {
+constexpr const char *SceneScriptMaxChangedNodes = "g_scriptmaxchangednodes";
+}
+
 namespace scenegraph {
 
 struct SceneScriptHud;

@@ -4,11 +4,15 @@
 #include "SceneRuntime.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "SceneGraphLUA.h"
+#include "app/I18N.h"
 #include "core/Log.h"
+#include "core/Var.h"
 
 namespace scenegraph {
 
 SceneRuntime::SceneRuntime(const core::SharedPtr<network::MessageChannel> &channel) : _channel(channel) {
+	core::registerVar(core::VarDef(cfg::SceneScriptMaxChangedNodes, 32, 1, 65536, N_("Scene script node limit"),
+								   N_("Maximum number of distinct nodes a scene script can change per update")));
 }
 
 SceneRuntime::~SceneRuntime() = default;

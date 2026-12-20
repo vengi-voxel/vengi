@@ -22,6 +22,7 @@
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "sceneruntime/SceneScriptInput.h"
+#include "util/VarUtil.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include <SDL3/SDL_keycode.h>
@@ -1367,6 +1368,40 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 	)"));
 	runtime.setScriptEnabled(sceneGraph, true);
 	EXPECT_TRUE(runtime.tick(sceneGraph, 0.016, 0.048, 10)) << runtime.error().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testChangedNodeLimit) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	for (int i = 0; i < 33; ++i) {
+		ASSERT_NE(InvalidNodeId, addModelNode(graph));
+	}
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick(_, now)
+			for i = 1, 33 do
+				g_scenegraph.get(i):setLocalPosition(i, now, 0)
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	util::ScopedVarChange limit(cfg::SceneScriptMaxChangedNodes, 33);
+	ASSERT_TRUE(runtime.tick(graph, 0.016, 1.0)) << runtime.error().c_str();
+	EXPECT_EQ(33u, runtime.changes().size());
+	core::getVar(cfg::SceneScriptMaxChangedNodes)->setVal(32);
+	EXPECT_FALSE(runtime.tick(graph, 0.016, 2.0));
+	EXPECT_TRUE(runtime.error().contains("g_scriptmaxchangednodes=32"));
+
+	core::getVar(cfg::SceneScriptMaxChangedNodes)->setVal(1);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			g_scenegraph.get(1):setLocalPosition(0, 0, 0)
+			g_scenegraph.new("extra", "Point", true, 0)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016, 3.0));
+	EXPECT_TRUE(runtime.error().contains("beyond the update limit"));
+	EXPECT_EQ(nullptr, graph.findNodeByName("extra"));
 }
 
 TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {

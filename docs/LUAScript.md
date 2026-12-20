@@ -394,6 +394,14 @@ Move logic that depends on a fixed timestep, such as a recurring impulse,
 from `tick()` to `fixedTick()`. Use `g_scenegraph.simulationEnabled()` to
 check whether physics is active. Only one callback needs to be defined.
 
+The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
+script can change or create per update. It defaults to 32 and accepts values
+from 1 to 65536. For example, start the native player with
+`vengi-scenegame -set g_scriptmaxchangednodes 64 --scene christmas.vengi`.
+Repeated edits to the same node count once across all callbacks in an update.
+Visibility changes do not count. The separate query and voxel edit budgets
+still apply.
+
 While a scene viewport has focus, held keys and buttons are available to
 both callbacks. Mouse presses and releases are reported once to each callback.
 A press between physics steps remains pending for the next `fixedTick()`.

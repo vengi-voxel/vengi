@@ -11,6 +11,7 @@
 #include "core/MD5.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "core/Var.h"
 #include "image/Image.h"
 #include "io/Stream.h"
 #include "math/Axis.h"
@@ -5566,7 +5567,6 @@ namespace {
 constexpr int MaxInstructions = 1000000;
 constexpr size_t MaxMemoryBytes = 16u * 1024u * 1024u;
 constexpr int64_t MaxEditVoxels = 1024 * 1024;
-constexpr size_t MaxChangedNodes = 32;
 constexpr size_t MaxEvents = 32;
 constexpr size_t MaxHudTexts = 32;
 constexpr size_t MaxHudTextBytes = 256;
@@ -5605,6 +5605,8 @@ struct ScriptContext {
 	const SceneScriptInput *input;
 	const FrameIndex frame;
 	int64_t editVoxels;
+	const size_t maxChangedNodes =
+		(size_t)math::clamp(core::getVar(cfg::SceneScriptMaxChangedNodes)->intVal(), 1, 65536);
 	size_t remainingWork = MaxQueryWork;
 	bool fixed = false;
 	bool inWindow = false;
@@ -5682,11 +5684,13 @@ int checkedInt(lua_State *s, int arg, lua_Integer min, lua_Integer max) {
 }
 
 SceneScriptNodeChanges &changesFor(lua_State *s, int id) {
-	auto &changes = context(s).changes;
+	ScriptContext &ctx = context(s);
+	SceneScriptChanges &changes = ctx.changes;
 	auto entry = changes.find(id);
 	if (entry == changes.end()) {
-		if (changes.size() >= MaxChangedNodes) {
-			luaL_error(s, "Scene script changed too many nodes in one update");
+		if (changes.size() >= ctx.maxChangedNodes) {
+			luaL_error(s, "Scene script changed too many nodes in one update (%s=%d)", cfg::SceneScriptMaxChangedNodes,
+					   (int)ctx.maxChangedNodes);
 		}
 		changes.emplace(id, {});
 		entry = changes.find(id);
@@ -5700,7 +5704,7 @@ void prepareSceneScriptNodeCreation(lua_State *s, int parentId, const voxel::Reg
 		return;
 	}
 	spendSceneScriptWork(s, ctx->graph.nodeSize());
-	if (ctx->graph.node(parentId).locked() || ctx->changes.size() >= MaxChangedNodes) {
+	if (ctx->graph.node(parentId).locked() || ctx->changes.size() >= ctx->maxChangedNodes) {
 		luaL_error(s, "Cannot add a scene node to a locked parent or beyond the update limit");
 	}
 	if (!region) {
