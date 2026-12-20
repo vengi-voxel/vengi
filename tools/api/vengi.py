@@ -109,13 +109,18 @@ def worker(db, q):
                 }
             }
         ]
-        db.write_points(metric_json)
-        q.task_done()
+        try:
+            db.write_points(metric_json)
+        except Exception as error:
+            # A bad point or a failed request must not stop the only consumer.
+            logging.error("InfluxDB write failed (%s), dropping one metric", type(error).__name__)
+        finally:
+            q.task_done()
 
 
 def create_app(config=None):
     app = Flask(__name__)
-    q = queue.Queue()
+    q = queue.Queue(maxsize=1024)
 
     @app.after_request
     def public_read_cors(response):
@@ -136,7 +141,7 @@ def create_app(config=None):
         database = config.get('influx', 'database')
         username = config.get('influx', 'username')
         password = config.get('influx', 'password')
-        db = InfluxDBClient(host, port, username, password, database)
+        db = InfluxDBClient(host, port, username, password, database, timeout=5, retries=3)
         def shutdown():
             db.close()
         atexit.register(shutdown)
@@ -163,7 +168,12 @@ def create_app(config=None):
         logging.info("Script reload scheduled every %d seconds", reload_interval)
 
     def insertMetric(metric_name, value, uuid, tags):
-        q.put((metric_name, value, uuid, tags))
+        try:
+            q.put_nowait((metric_name, value, uuid, tags))
+        except queue.Full:
+            logging.warning("InfluxDB queue full, dropping one metric")
+            return False
+        return True
 
     @app.route('/')
     def home():
@@ -175,29 +185,26 @@ def create_app(config=None):
 
     @app.route('/crashlog', methods = ['POST'])
     def crashlog():
-        if request.data is None:
-            return Response("Missing crashlog data", status_code = 400)
+        body = request.get_data()
+        if not body:
+            return Response("Missing crashlog data", status=400)
         fileuuid = uuid.uuid4()
         fileuuidstr = str(fileuuid)
 
-        userAgent = request.headers['User-Agent']
-        operatingSystem = request.headers['X-OperatingSystem']
-        operatingSystemVersion = request.headers['X-OperatingSystemVersion']
-        if operatingSystem is None:
-            operatingSystem = "Unknown"
-        if operatingSystemVersion is None:
-            operatingSystemVersion = "0.0"
+        userAgent = request.headers.get('User-Agent', 'Unknown')
+        operatingSystem = request.headers.get('X-OperatingSystem', 'Unknown')
+        operatingSystemVersion = request.headers.get('X-OperatingSystemVersion', '0.0')
 
-        # this directory must exists in the current working dir and must be writable
-        with open(f"crashlogs/{fileuuidstr}.txt", "w") as fo:
-            fo.write("----------------------------\n")
-            fo.write(f"Application: {userAgent}\n")
-            fo.write(f"OS: {operatingSystem}/{operatingSystemVersion}\n")
-            fo.write(request.data.decode("utf-8"))
+        # Preserve the original bytes, including incomplete or non-UTF-8 log lines.
+        with open(f"crashlogs/{fileuuidstr}.txt", "wb") as fo:
+            fo.write(b"----------------------------\n")
+            fo.write(f"Application: {userAgent}\n".encode("utf-8"))
+            fo.write(f"OS: {operatingSystem}/{operatingSystemVersion}\n".encode("utf-8"))
+            fo.write(body)
 
         tags = {}
         if '/' in userAgent:
-            application, version = userAgent.split('/', 2)
+            application, version = userAgent.split('/', 1)
         else:
             application = userAgent
             version = '0.0.0'
@@ -211,42 +218,30 @@ def create_app(config=None):
 
     @app.route('/metric', methods = ['POST'])
     def metric():
-        data = request.json
-        if data is None:
-            return Response("Missing data", status_code = 400)
-
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get('tags'), dict):
+            return Response("Invalid metric or tags", status=400)
+        for field in ('name', 'value', 'uuid'):
+            if data.get(field) is None:
+                return Response(f"Missing {field}", status=400)
         tags = data['tags']
-        if tags is None:
-            return Response("Missing tags", status_code = 400)
-
-        name = data['name']
-        if name is None:
-            return Response("Missing name", status_code = 400)
-
-        value = data['value']
-        if value is None:
-            return Response("Missing value", status_code = 400)
-
-        uuid = data['uuid']
-        if uuid is None:
-            return Response("Missing uuid", status_code = 400)
-
-        userAgent = request.headers['User-Agent']
-        if userAgent is None:
-            return Response("Missing User-Agent", status_code = 400)
+        userAgent = request.headers.get('User-Agent')
+        if not userAgent:
+            return Response("Missing User-Agent", status=400)
 
         if ' ' in userAgent:
             userAgent = userAgent[0 : userAgent.index(' ')]
 
         if '/' in userAgent:
-            application, version = userAgent.split('/', 2)
+            application, version = userAgent.split('/', 1)
         else:
             application = userAgent
             version = '0.0.0'
         tags['application'] = application
         tags['version'] = version
 
-        insertMetric(name, value, uuid, tags)
+        if not insertMetric(data['name'], data['value'], data['uuid'], tags):
+            return Response("Metric queue full", status=503)
 
         app.logger.debug('Got a metric - with {} in queue'.format(q.qsize()))
         return Response(status = 204)

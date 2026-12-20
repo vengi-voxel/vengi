@@ -3,13 +3,15 @@
 import configparser
 import json
 import os
+import queue
 import sys
 import tempfile
+from unittest.mock import Mock
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from vengi import create_app, scan_scripts
+from vengi import create_app, scan_scripts, worker
 
 
 def _make_config(scripts_dir):
@@ -65,6 +67,54 @@ def client(script_dirs):
     app.config['TESTING'] = True
     with app.test_client() as client:
         yield client
+
+
+@pytest.mark.parametrize("body", [
+    b"valid \xc3\x96\r\n",
+    b"\xa1\xbf\xd6broken\x00\n",
+    b"cut off \xe2\x82",
+])
+def test_crashlog_preserves_bytes(client, tmp_path, monkeypatch, body):
+    monkeypatch.chdir(tmp_path)
+    logs = tmp_path / "crashlogs"
+    logs.mkdir()
+    resp = client.post('/crashlog', data=body, content_type='text/plain',
+                       headers={'User-Agent': 'voxconvert/0.7.1.0/extra'})
+    assert resp.status_code == 204
+    log, = logs.glob('*.txt')
+    assert log.read_bytes().split(b'\n', 3)[3] == body
+
+
+def test_empty_crashlog(client):
+    assert client.post('/crashlog', data=b'').status_code == 400
+
+
+def test_worker_continues_after_write_failure(caplog):
+    db = Mock()
+    db.write_points.side_effect = [TimeoutError("private data"), True]
+    q = Mock()
+    q.get.side_effect = [('first', 1, 'a', {}), ('second', 0, 'b', {}), StopIteration]
+    with pytest.raises(StopIteration):
+        worker(db, q)
+    assert q.task_done.call_count == 2
+    assert db.write_points.call_args.args[0][0]['measurement'] == 'second'
+    assert 'TimeoutError' in caplog.text
+    assert 'private data' not in caplog.text
+
+
+def test_metric_backpressure(script_dirs, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'crashlogs').mkdir()
+    pending = queue.Queue(maxsize=1)
+    monkeypatch.setattr(queue, 'Queue', lambda maxsize: pending)
+    app = create_app(_make_config(script_dirs))
+    with app.test_client() as client:
+        metric = {'name': 'start', 'value': 0, 'uuid': 'a', 'tags': {}}
+        assert client.post('/metric', json={}).status_code == 400
+        assert client.post('/metric', json=metric).status_code == 204
+        assert client.post('/metric', json=metric).status_code == 503
+        assert client.post('/crashlog', data=b'\xff').status_code == 204
+        assert client.get('/scripts/download/noise.lua').status_code == 200
 
 
 class TestScriptsEndpoint:
