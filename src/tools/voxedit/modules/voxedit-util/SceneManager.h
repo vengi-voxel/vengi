@@ -33,6 +33,7 @@
 #include "image/ImageFwd.h"
 #include "memento/MementoHandler.h"
 #include "math/Quatf.h"
+#include "math/Ray.h"
 #include "math/Mat4f.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
@@ -80,6 +81,11 @@ class IModifierRenderer;
 class Modifier;
 struct LSystemRuntime;
 struct AddNodePreview;
+
+struct ModelPlacement {
+	int parent;
+	math::Vec3f translation;
+};
 using ModifierRendererPtr = core::SharedPtr<IModifierRenderer>;
 
 /**
@@ -359,7 +365,7 @@ protected:
 	void updateDirtyRendererStates();
 	bool mouseRayTrace(bool force, const math::Mat4f &invModel);
 	void updateCursor();
-	int traceScene(bool skipActiveNode = true);
+	int traceScene(const math::Ray &ray, float maxDistance, bool skipActiveNode, bool modelsOnly) const;
 	void stepLSystem();
 	int toNodeId(const command::CommandArgs& args, int defaultVal, const core::String &name = "nodeid") const;
 	core::UUID toNodeUUID(const command::CommandArgs &args, const core::UUID &defaultVal,
@@ -755,6 +761,8 @@ public:
 	 * @param[in] file The file to load. The volume format is determined by the file extension.
 	 */
 	bool load(const io::FileDescription &file);
+	bool loadModel(const io::FileDescription &file, scenegraph::SceneGraph &graph, const uint8_t *data = nullptr,
+				   size_t size = 0) const;
 	bool loadTemplate(const io::FileDescription &file, const uint8_t *data = nullptr, size_t size = 0,
 					  bool addToScene = false);
 	bool isLoading() const;
@@ -810,6 +818,9 @@ public:
 	 */
 	bool import(const core::String &file);
 	bool importSceneGraph(scenegraph::SceneGraph &graph, const core::String &name);
+	bool importSceneGraph(scenegraph::SceneGraph &graph, const core::String &name, const ModelPlacement &placement);
+	ModelPlacement modelPlacement(const math::Ray &ray, float maxDistance, bool sceneMode, bool applyTransforms,
+								  const voxel::Region &bounds) const;
 	bool startOSMImport(const core::String &json, const gis::OSMSelection &selection);
 	bool importDirectory(const core::String &directory, const io::FormatDescription *format = nullptr, int depth = 3);
 

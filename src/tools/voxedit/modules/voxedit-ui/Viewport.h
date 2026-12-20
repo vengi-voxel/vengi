@@ -176,6 +176,7 @@ private:
 	void renderViewportImage(const math::Vec2i &contentSize);
 	void renderSceneScriptHud() const;
 	void dragAndDrop();
+	void dragModel();
 	void renderCursor();
 	void renderCursorDetails() const;
 	bool renderSlicer(const math::Vec2i &contentSize);

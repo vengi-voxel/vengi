@@ -95,7 +95,8 @@ static const struct TemplateModel {
 ModelAssetPanel::ModelAssetPanel(ui::IMGUIApp *app, const SceneManagerPtr &sceneMgr,
 								 const voxelcollection::CollectionManagerPtr &collectionMgr,
 								 const video::TexturePoolPtr &texturePool, const io::FilesystemPtr &filesystem)
-	: Super(app, "modelasset"), _sceneMgr(sceneMgr), _collectionMgr(collectionMgr), _texturePool(texturePool) {
+	: Super(app, "modelasset"), _sceneMgr(sceneMgr), _collectionMgr(collectionMgr), _texturePool(texturePool),
+	  _dragModel(app->timeProvider()) {
 	_imageDir = filesystem->sysSpecialDir(io::FilesystemDirectories::FS_Dir_Pictures);
 	if (_imageDir.empty()) {
 		_imageDir = _collectionMgr->localDir();
@@ -124,6 +125,18 @@ void ModelAssetPanel::shutdown() {
 	_formats.clear();
 	_templates.clear();
 	_dragImage = {};
+	_dragModel.shutdown();
+}
+
+static const TemplateModel *findTemplate(const voxelcollection::VoxelFile &file) {
+	if (file.source.empty()) {
+		for (const TemplateModel &model : TEMPLATEMODELS) {
+			if (file.name == model.name) {
+				return &model;
+			}
+		}
+	}
+	return nullptr;
 }
 
 bool ModelAssetPanel::activate(const File &file, bool dock) {
@@ -148,14 +161,9 @@ bool ModelAssetPanel::activate(const File &file, bool dock) {
 		return dock ? _sceneMgr->importSceneGraph(graph, file.name) : _sceneMgr->loadSceneGraph(core::move(graph));
 	}
 	io::FileDescription desc;
-	if (file.source.empty()) {
-		for (const TemplateModel &model : TEMPLATEMODELS) {
-			if (file.name == model.name) {
-				desc.set(file.fullPath);
-				return _sceneMgr->loadTemplate(desc, model.data, model.size, dock);
-			}
-		}
-		return false;
+	if (const TemplateModel *model = findTemplate(file)) {
+		desc.set(file.fullPath);
+		return _sceneMgr->loadTemplate(desc, model->data, model->size, dock);
 	}
 	if (dock) {
 		return _sceneMgr->import(file.targetFile());
@@ -212,8 +220,16 @@ void ModelAssetPanel::dragAndDrop(const File &file) {
 			}
 			voxelui::dragdrop::setImagePayload(_dragImage);
 		} else {
-			_dragAndDropModel = file.targetFile();
-			ImGui::SetDragDropPayload(voxelui::dragdrop::ModelPayload, &_dragAndDropModel, sizeof(_dragAndDropModel));
+			if (!ImGui::GetDragDropPayload()) {
+				const TemplateModel *model = findTemplate(file);
+				io::FileDescription desc;
+				desc.set(model ? file.fullPath : file.targetFile());
+				scenegraph::SceneGraph graph;
+				if (_sceneMgr->loadModel(desc, graph, model ? model->data : nullptr, model ? model->size : 0)) {
+					_dragModel.setSceneGraph(core::move(graph), desc.name);
+				}
+			}
+			voxelui::dragdrop::setModelPayload(_dragModel);
 		}
 		ImGui::EndDragDropSource();
 	}
@@ -433,9 +449,7 @@ void ModelAssetPanel::card(ModelBrowserState &state, const File &file, float wid
 		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
 			activate(file, true);
 		}
-		if (!file.source.empty()) {
-			dragAndDrop(file);
-		}
+		dragAndDrop(file);
 		contextMenu(file);
 	}
 }
@@ -756,6 +770,9 @@ bool ModelAssetPanel::action(ModelBrowserState &state, bool dock) {
 
 void ModelAssetPanel::update(const char *id, command::CommandExecutionListener &listener) {
 	core_trace_scoped(ModelAssetPanel);
+	if (!ImGui::GetDragDropPayload() && !_dragModel.empty()) {
+		_dragModel.clear();
+	}
 	(void)listener;
 	static ui::ScopedPanel panel(cfg::VoxEditShowAssets);
 	if (!panel.isOpen()) {

@@ -948,16 +948,9 @@ bool SceneManager::import(const core::String& file) {
 		Log::error("Can't import model: No file given");
 		return false;
 	}
-	const io::ArchivePtr &archive = io::openFilesystemArchive(_filesystem);
-	scenegraph::SceneGraph newSceneGraph;
-	voxelformat::LoadContext loadCtx;
-	io::FileDescription fileDesc;
-	fileDesc.set(file);
-	if (!voxelformat::loadFormat(fileDesc, archive, newSceneGraph, loadCtx)) {
-		Log::error("Failed to load %s", file.c_str());
-		return false;
-	}
-	return importSceneGraph(newSceneGraph, core::string::extractFilename(file));
+	io::FileDescription desc;
+	desc.set(file);
+	return loadTemplate(desc, nullptr, 0, true);
 }
 
 bool SceneManager::startOSMImport(const core::String &json, const gis::OSMSelection &selection) {
@@ -996,6 +989,13 @@ bool SceneManager::startOSMImport(const core::String &json, const gis::OSMSelect
 }
 
 bool SceneManager::importSceneGraph(scenegraph::SceneGraph &newSceneGraph, const core::String &name) {
+	const voxel::Region &region = newSceneGraph.sceneRegion();
+	const math::Vec3i centerOffset = region.isValid() ? region.getDimensionsInVoxels() / 2 : math::Vec3i(0);
+	return importSceneGraph(newSceneGraph, name, {activeNode(), referencePosition() - centerOffset});
+}
+
+bool SceneManager::importSceneGraph(scenegraph::SceneGraph &newSceneGraph, const core::String &name,
+									const ModelPlacement &placement) {
 	if (isLocked() || newSceneGraph.root().children().empty()) {
 		return false;
 	}
@@ -1003,16 +1003,16 @@ bool SceneManager::importSceneGraph(scenegraph::SceneGraph &newSceneGraph, const
 	memento::ScopedMementoGroup mementoGroup(*_mementoHandler, "import");
 	scenegraph::SceneGraphNode groupNode(scenegraph::SceneGraphNodeType::Group);
 	groupNode.setName(name);
-	const voxel::Region &region = newSceneGraph.sceneRegion();
-	const math::Vec3i centerOffset = region.isValid() ? region.getDimensionsInVoxels() / 2 : math::Vec3i(0);
-	groupNode.transform(0).setLocalTranslation(referencePosition() - centerOffset);
-	int importGroupNodeId = _sceneGraph.emplace(core::move(groupNode), activeNode());
+	groupNode.transform(0).setLocalTranslation(placement.translation);
+	int importGroupNodeId = _sceneGraph.emplace(core::move(groupNode), placement.parent);
 	if (importGroupNodeId == InvalidNodeId) {
 		return false;
 	}
 	onNewNodeAdded(importGroupNodeId, false);
 	const size_t previousSize = _sceneGraph.nodes().size();
-	scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this] (int nodeId) {
+	scenegraph::addSceneGraphNodes(_sceneGraph, newSceneGraph, importGroupNodeId, [this](int nodeId) {
+		// Recompute cached world transforms under the import group, including on a quick drop.
+		_sceneGraph.node(nodeId).transform().markDirtyParent();
 		onNewNodeAdded(nodeId, false);
 	});
 	return _sceneGraph.nodes().size() > previousSize;
@@ -1082,11 +1082,8 @@ bool SceneManager::load(const io::FileDescription& file) {
 	return true;
 }
 
-bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size, bool addToScene) {
-	if (isLocked() || isLoading()) {
-		return false;
-	}
-	scenegraph::SceneGraph newSceneGraph;
+bool SceneManager::loadModel(const io::FileDescription &file, scenegraph::SceneGraph &graph, const uint8_t *data,
+							 size_t size) const {
 	io::ArchivePtr archive;
 	if (data) {
 		io::MemoryArchivePtr memory = io::openMemoryArchive();
@@ -1098,7 +1095,12 @@ bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *
 		archive = io::openFilesystemArchive(_filesystem);
 	}
 	voxelformat::LoadContext loadCtx;
-	if (!voxelformat::loadFormat(file, archive, newSceneGraph, loadCtx)) {
+	return voxelformat::loadFormat(file, archive, graph, loadCtx);
+}
+
+bool SceneManager::loadTemplate(const io::FileDescription &file, const uint8_t *data, size_t size, bool addToScene) {
+	scenegraph::SceneGraph newSceneGraph;
+	if (isLocked() || isLoading() || !loadModel(file, newSceneGraph, data, size)) {
 		return false;
 	}
 	if (addToScene) {
@@ -4686,7 +4688,11 @@ void SceneManager::construct() {
 				addModelAdjacent(_addNodePreview->sourceNodeId, _addNodePreview->hoverFace);
 				return;
 			}
-			const int nodeId = traceScene(!isAddNodeModeActive());
+			if (_camera == nullptr) {
+				return;
+			}
+			const bool addNode = isAddNodeModeActive();
+			const int nodeId = traceScene(_camera->mouseRay(_mouseCursor), _camera->farPlane(), !addNode, addNode);
 			if (nodeId != InvalidNodeId) {
 				Log::debug("switch active node to hovered from scene graph mode: %i", nodeId);
 				nodeActivate(nodeId);
@@ -7263,17 +7269,12 @@ bool SceneManager::trace(bool sceneMode, bool force, const math::Mat4f &invModel
 	return mouseRayTrace(force, invModel);
 }
 
-int SceneManager::traceScene(bool skipActiveNode) {
-	if (_camera == nullptr) {
-		return InvalidNodeId;
-	}
+int SceneManager::traceScene(const math::Ray &ray, float maxDistance, bool skipActiveNode, bool modelsOnly) const {
 	const int previousNodeId = activeNode();
-	const bool addNodeMode = isAddNodeModeActive();
 	const bool hideInactive = core::getVar(cfg::VoxEditHideInactive)->boolVal();
 	int nodeId = InvalidNodeId;
 	core_trace_scoped(EditorSceneOnProcessUpdateRay);
-	float intersectDist = _camera->farPlane();
-	const math::Ray &ray = _camera->mouseRay(_mouseCursor);
+	float intersectDist = maxDistance;
 	for (auto entry : _sceneGraph.nodes()) {
 		const scenegraph::SceneGraphNode &node = entry->second;
 		if (skipActiveNode && previousNodeId == node.id()) {
@@ -7285,11 +7286,8 @@ int SceneManager::traceScene(bool skipActiveNode) {
 			if (!node.visible() || !_sceneRenderer->isVisible(node.uuid(), false)) {
 				continue;
 			}
-			const voxel::Region &region = _sceneGraph.resolveRegion(node);
-			const scenegraph::FrameTransform &transform = _sceneGraph.transformForFrame(node, _currentFrameIdx);
-			const math::OBBF obb = scenegraph::toOBB(true, region, node.pivot(), transform);
-			hit = obb.intersect(ray.origin, ray.direction, distance);
-		} else if (!addNodeMode && (node.isLightNode() || node.isDataNode() || node.isCameraNode())) {
+			hit = _sceneGraph.sceneOBB(node, _currentFrameIdx).intersect(ray.origin, ray.direction, distance);
+		} else if (!modelsOnly && (node.isLightNode() || node.isDataNode() || node.isCameraNode())) {
 			if ((hideInactive && !node.isCameraNode() && node.id() != previousNodeId) ||
 				!_sceneGraph.visibleForFrame(node, _currentFrameIdx)) {
 				continue;
@@ -7308,6 +7306,48 @@ int SceneManager::traceScene(bool skipActiveNode) {
 	}
 	Log::debug("Hovered node: %i", nodeId);
 	return nodeId;
+}
+
+ModelPlacement SceneManager::modelPlacement(const math::Ray &ray, float maxDistance, bool sceneMode,
+											bool applyTransforms, const voxel::Region &bounds) const {
+	const math::Vec3f half = math::Vec3f(bounds.getDimensionsInVoxels()) * 0.5f;
+	const ModelPlacement fallback{activeNode(), math::Vec3f(referencePosition()) - math::floor(half)};
+	const int parent = sceneMode ? traceScene(ray, maxDistance, false, true) : activeNode();
+	const scenegraph::SceneGraphNode *node = sceneGraphNode(parent);
+	if (!node || !node->isAnyModelNode()) {
+		return fallback;
+	}
+	math::Mat4f inv;
+	if (!scenegraph::inverseCollisionTransform(_sceneGraph.worldMatrix(*node, _currentFrameIdx, applyTransforms), inv)) {
+		return fallback;
+	}
+	// Child transforms are relative to the parent pivot. The ray hits voxel coordinates.
+	const math::Vec3f pivot = node->pivot() * math::Vec3f(_sceneGraph.resolveRegion(*node).getDimensionsInVoxels());
+	math::Vec3f point;
+	math::Vec3f normal;
+	if (sceneMode) {
+		const scenegraph::ObbFaceHit hit = scenegraph::traceObbFace(_sceneGraph.sceneOBB(*node, _currentFrameIdx), ray);
+		if (hit.face == voxel::FaceNames::Max) {
+			return fallback;
+		}
+		point = math::Vec3f(inv * math::Vec4f(hit.hitPoint, 1.0f));
+		normal = voxel::faceNormal(hit.face);
+	} else {
+		const voxel::RawVolume *volume = _sceneRenderer->volumeForNode(*node);
+		if (!volume || !node->visible()) {
+			return fallback;
+		}
+		const math::Vec3f origin(inv * math::Vec4f(ray.origin, 1.0f));
+		const math::Vec3f delta(inv * math::Vec4f(ray.direction * maxDistance, 0.0f));
+		const voxelutil::RaycastResult hit = voxelutil::raycastWithDirection(volume, origin, delta,
+			[](voxel::RawVolume::Sampler &s) { return voxel::isAir(s.voxel().getMaterial()); });
+		if (!hit.isInterrupted() || hit.isSolidStart()) {
+			return fallback;
+		}
+		point = origin + delta * hit.fract;
+		normal = math::Vec3f(hit.normal);
+	}
+	return {parent, math::round(point + normal * half - bounds.calcCenterf()) - pivot};
 }
 
 void SceneManager::updateCursor() {

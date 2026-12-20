@@ -17,7 +17,7 @@
 #include "voxedit-util/modifier/Modifier.h"
 #include "voxedit-util/modifier/brush/StampBrush.h"
 #include "voxel/Region.h"
-#include "voxelui/DragAndDropPayload.h"
+#include "voxelui/ScenePreview.h"
 #include "math/Vec3i.h"
 
 namespace voxedit {
@@ -39,10 +39,12 @@ void BrushPanelStamp::stampBrushOptions(BrushPanelContext &ctx, scenegraph::Scen
 	ImGui::InputTextWithHint(_("Model"), _("Select a model from the asset panel or scene graph panel"), &_stamp,
 							 ImGuiInputTextFlags_ReadOnly);
 	if (ImGui::BeginDragDropTarget()) {
-		if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(voxelui::dragdrop::ModelPayload)) {
-			const core::String &filename = *(core::String *)payload->Data;
-			if (brush.load(filename)) {
-				_stamp = filename;
+		if (voxelui::ScenePreview *preview = voxelui::dragdrop::acceptModelPayload()) {
+			if (!preview->empty()) {
+				_stamp = preview->loadedPath();
+				const scenegraph::SceneGraph graph = preview->takeSceneGraph();
+				const scenegraph::SceneGraphNode *model = graph.firstModelNode();
+				brush.setVolume(*model->volume(), model->palette());
 			}
 		}
 		if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(dragdrop::SceneNodePayload)) {

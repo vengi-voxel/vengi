@@ -11,7 +11,9 @@ Visible models get previews automatically. Companion files such as `robot.vxr.pn
 Search by name, choose a source or use the filter button to narrow results by license and [format](../../Formats.md). Switch between thumbnails and a compact list with the view button.
 
 - **New Scene** opens with **Templates** selected. Select a model and choose **Create from model** to start with a copy. Choose **Empty scene** to return to the name and size fields. Expand **Position** to change the origin.
-- In **Asset browser**, select a model and choose **Import model**, or double-click it. You can also drag a local file into a viewport or right-click it to use it as a [stamp](Brushes.md).
+- In **Asset browser**, select a model and choose **Import model**, or double-click it. Right-click a local model to use it as a [stamp](Brushes.md).
+
+Drag a model or template into a viewport to preview its placement. In **Scene view**, it snaps to the face of the nearest model's bounding box. In **Edit view**, it snaps to the first solid voxel in the active model. Release to import the model as a group under the target node. If the cursor misses, VoxEdit uses the reference point. Release outside the viewport to cancel.
 
 ## Online collections
 

@@ -4,6 +4,10 @@
 
 #include "../ModelAssetPanel.h"
 #include "TestUtil.h"
+#include "../Viewport.h"
+#include "core/ScopedValue.h"
+#include "util/VarUtil.h"
+#include "voxedit-util/Config.h"
 #include "image/Image.h"
 #include "io/FileStream.h"
 #include "io/ScopedTempFile.h"
@@ -13,10 +17,18 @@ namespace voxedit {
 
 void ModelAssetPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 	registerImageUITests(engine, id);
+	// Leave room for the results below the browser controls on small displays.
+	const auto openBrowser = [id](ImGuiTestContext *ctx) {
+		ctx->SetRef("");
+		ctx->DockClear(id, nullptr);
+		ctx->WindowResize(id, ImVec2(480, 440));
+		ctx->WindowMove(id, ImVec2(20, 40));
+		return focusWindow(ctx, id);
+	};
 	IM_REGISTER_TEST(engine, testCategory(), "local browser and explicit online access")->TestFunc =
 		[=](ImGuiTestContext *ctx) {
 			IM_CHECK(prepareUITest(ctx));
-			IM_CHECK(focusWindow(ctx, id));
+			IM_CHECK(openBrowser(ctx));
 			IM_CHECK(!_state.online());
 			IM_CHECK(!_collectionMgr->loadingCatalog());
 			IM_CHECK_EQ(_collectionMgr->sources().size(), 1u);
@@ -150,6 +162,47 @@ void ModelAssetPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 			IM_CHECK(_sceneMgr->filename().empty());
 			IM_CHECK_EQ(_sceneMgr->sceneGraph().size(), expected);
 		};
+	IM_REGISTER_TEST(engine, testCategory(), "drag model preview")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		util::ScopedVarChange showAssets(cfg::VoxEditShowAssets, "true");
+		core::ScopedValue<ModelBrowserState> state(_state, ModelBrowserState{});
+		IM_CHECK(newFilledScene(ctx, _sceneMgr, "drop"));
+		const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		const size_t before = graph.nodes().size();
+		const int parent = graph.activeNode();
+		IM_CHECK(openBrowser(ctx));
+		_state.localSource = ModelBrowserState::Templates;
+		_state.query = "hawk";
+		_state.list = true;
+		ctx->Yield(3);
+		IM_CHECK_EQ(_state.matches, 1);
+		for (int i = 0; i < 3; ++i) {
+			const int viewport = i == 2 ? viewportEditMode(ctx, _app) : viewportSceneMode(ctx, _app);
+			const ImVec2 pos = ctx->ItemInfo("**/##Hawk").RectClipped.GetCenter();
+			ctx->MouseMoveToPos(pos);
+			ctx->MouseDown(0);
+			ctx->Yield();
+			ctx->MouseLiftDragThreshold();
+			IM_CHECK(centerOnViewport(ctx, _sceneMgr, viewport));
+			ctx->Yield(3);
+			IM_CHECK(!_dragModel.empty());
+			IM_CHECK_EQ(graph.nodes().size(), before);
+			if (i == 0) {
+				ctx->MouseMoveToPos(pos);
+			}
+			ctx->MouseUp(0);
+			ctx->Yield(3);
+			IM_CHECK(_dragModel.empty());
+			if (i != 0) {
+				IM_CHECK_EQ(graph.node(parent).children().size(), 1u);
+				const scenegraph::SceneGraphNode &group = graph.node(graph.node(parent).children().front());
+				IM_CHECK(group.isGroupNode());
+				IM_CHECK(!group.children().empty());
+				IM_CHECK(_sceneMgr->undo());
+			}
+			IM_CHECK_EQ(graph.nodes().size(), before);
+		}
+	};
 }
 
 } // namespace voxedit

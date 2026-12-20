@@ -2909,6 +2909,40 @@ TEST_F(SceneManagerTest, testSaveModels) {
 	EXPECT_TRUE(sceneMgr()->testSaveModels("."));
 }
 
+TEST_F(SceneManagerTest, testModelPlacement) {
+	ASSERT_TRUE(_sceneMgr->newScene(true, "target", voxel::Region(0, 7)));
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const int id = graph.activeNode();
+	scenegraph::SceneGraphNode &target = graph.node(id);
+	target.setPivot(math::Vec3f(0.5f));
+	target.transform().setLocalTranslation({14, 4, 4});
+	graph.updateTransforms();
+	target.volume()->setVoxel(2, 3, 4, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	const voxel::Region asset(-2, 0, 1, 0, 2, 3);
+	const math::Ray ray({12.5f, 3.5f, 20.0f}, {0, 0, -1});
+	const ModelPlacement scene = _sceneMgr->modelPlacement(ray, 40, true, true, asset);
+	EXPECT_EQ(id, scene.parent);
+	EXPECT_EQ(math::Vec3f(-1, -2, 3), scene.translation);
+	const ModelPlacement edit = _sceneMgr->modelPlacement(ray, 40, false, true, asset);
+	EXPECT_EQ(id, edit.parent);
+	EXPECT_EQ(math::Vec3f(-1, -2, 0), edit.translation);
+	const math::Ray back({2.5f, 3.5f, -10.0f}, {0, 0, 1});
+	const ModelPlacement reverse = _sceneMgr->modelPlacement(back, 40, false, false, asset);
+	EXPECT_EQ(math::Vec3f(-1, -2, -4), reverse.translation);
+	const ModelPlacement miss = _sceneMgr->modelPlacement(ray, 1, true, true, asset);
+	EXPECT_EQ(math::Vec3f(_sceneMgr->referencePosition() - 1), miss.translation);
+
+	scenegraph::SceneGraph source;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(asset);
+	const core::UUID uuid = model.uuid();
+	ASSERT_GT(source.emplace(core::move(model)), 0);
+	ASSERT_TRUE(_sceneMgr->importSceneGraph(source, "asset", edit));
+	graph.buildFrameTransforms(0);
+	const voxel::Region placed = graph.sceneRegion(graph.node(uuid), 0);
+	EXPECT_EQ(math::Vec3i(11, 2, 5), placed.getLowerCorner());
+}
+
 TEST_F(SceneManagerTest, testImport) {
 	const size_t nodesBefore = _sceneMgr->sceneGraph().size();
 	EXPECT_TRUE(_sceneMgr->import("rgb_small.vox"));

@@ -10,6 +10,7 @@
 #include "video/TexturePool.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxelcollection/CollectionManager.h"
+#include "voxelui/ScenePreview.h"
 
 namespace voxedit {
 
@@ -58,7 +59,7 @@ private:
 	video::TexturePoolPtr _texturePool;
 	voxelcollection::VoxelFiles _templates;
 	core::DynamicArray<io::FormatDescription> _formats;
-	core::String _dragAndDropModel;
+	voxelui::ScenePreview _dragModel;
 	core::String _imageDir;
 	image::ImagePtr _dragImage;
 	ModelBrowserState _state;

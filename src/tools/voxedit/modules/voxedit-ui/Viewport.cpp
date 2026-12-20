@@ -19,6 +19,7 @@
 #include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/String.h"
+#include "core/StringUtil.h"
 #include "core/Var.h"
 #include "image/Image.h"
 #include "io/FileStream.h"
@@ -52,7 +53,7 @@
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxel/Voxel.h"
-#include "voxelui/DragAndDropPayload.h"
+#include "voxelui/ScenePreview.h"
 #include "math/Quatf.h"
 #include "math/Mat4f.h"
 #include "math/Mat3f.h"
@@ -290,6 +291,37 @@ void Viewport::updateCanvasInput(const math::Vec2f &position) {
 	}
 }
 
+void Viewport::dragModel() {
+	const ImGuiDragDropFlags flags = ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoPreviewTooltip;
+	voxelui::ScenePreview *preview = voxelui::dragdrop::acceptModelPayload(flags);
+	if (!preview || preview->empty() || _sceneMgr->isLocked() || _sceneMgr->isLoading()) {
+		return;
+	}
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	math::Ray ray({}, {});
+	if (!canvasRay({mouse.x, mouse.y}, ray)) {
+		return;
+	}
+	const bool transforms = _renderContext.applyTransforms();
+	const ModelPlacement placement = _sceneMgr->modelPlacement(ray, _camera.farPlane(), isSceneMode(), transforms,
+															 preview->bounds());
+	if (ImGui::GetDragDropPayload()->IsDelivery()) {
+		const core::String name = core::string::extractFilename(preview->loadedPath());
+		scenegraph::SceneGraph graph = preview->takeSceneGraph();
+		_sceneMgr->importSceneGraph(graph, name, placement);
+		return;
+	}
+	const scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	const scenegraph::SceneGraphNode &parent = graph.node(placement.parent);
+	math::Mat4f matrix(1.0f);
+	if (transforms) {
+		matrix = graph.transformForFrame(parent, _renderContext.frame).worldMatrix();
+	} else if (parent.isAnyModelNode()) {
+		matrix = math::translate(parent.pivot() * math::Vec3f(graph.resolveRegion(parent).getDimensionsInVoxels()));
+	}
+	preview->renderOverlay(_renderContext, _camera, math::translate(matrix, placement.translation));
+}
+
 void Viewport::dragAndDrop() {
 	if (ImGui::BeginDragDropTarget()) {
 		if (!isSceneMode()) {
@@ -319,10 +351,7 @@ void Viewport::dragAndDrop() {
 				}
 			}
 		}
-		if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(voxelui::dragdrop::ModelPayload)) {
-			const core::String &filename = *(core::String *)payload->Data;
-			_sceneMgr->import(filename);
-		}
+		dragModel();
 
 		ImGui::EndDragDropTarget();
 	}

@@ -8,6 +8,8 @@
 #include "ui/dearimgui/imgui.h"
 
 namespace voxelui {
+class ScenePreview;
+
 namespace dragdrop {
 
 constexpr const char *PaletteIndexPayload = "palindex";
@@ -15,6 +17,20 @@ constexpr const char *RGBAPayload = IMGUI_PAYLOAD_TYPE_COLOR_4F;
 constexpr const char *RGBPayload = IMGUI_PAYLOAD_TYPE_COLOR_3F;
 constexpr const char *ImagePayload = "image";
 constexpr const char *ModelPayload = "model";
+
+// The asset panel owns the preview for the entire drag, including across viewports.
+inline void setModelPayload(ScenePreview &preview) {
+	ScenePreview *ptr = &preview;
+	ImGui::SetDragDropPayload(ModelPayload, &ptr, sizeof(ptr), ImGuiCond_Once);
+}
+
+inline ScenePreview *acceptModelPayload(ImGuiDragDropFlags flags = 0) {
+	const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(ModelPayload, flags);
+	if (!payload || payload->DataSize != (int)sizeof(ScenePreview *)) {
+		return nullptr;
+	}
+	return *(ScenePreview *const *)payload->Data;
+}
 
 /**
  * Publish a pointer to a long-lived ImagePtr (e.g. panel member). Do not pass temporaries.

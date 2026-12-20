@@ -39,6 +39,7 @@ private:
 	voxelrender::RenderContext _renderContext;
 	video::Camera _camera;
 	core::String _loadedPath;
+	voxel::Region _bounds;
 	math::Vec2i _fbSize{0};
 	bool _initialized = false;
 	bool _cameraDirty = true;
@@ -71,7 +72,13 @@ public:
 	/**
 	 * @brief Replace the preview scene (takes ownership of @p sceneGraph)
 	 */
-	bool setSceneGraph(scenegraph::SceneGraph &&sceneGraph);
+	bool setSceneGraph(scenegraph::SceneGraph &&sceneGraph, const core::String &path = "");
+	scenegraph::SceneGraph takeSceneGraph();
+	const voxel::Region &bounds() const {
+		return _bounds;
+	}
+	/** Draw the preview at the given transform over an already resolved viewport. */
+	void renderOverlay(voxelrender::RenderContext &target, const video::Camera &camera, const math::Mat4f &transform);
 
 	/**
 	 * @brief Render the current scene into the preview framebuffer (no ImGui).

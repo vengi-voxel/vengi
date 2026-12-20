@@ -13,6 +13,7 @@
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxel/Voxel.h"
+#include "voxelrender/RenderUtil.h"
 #include "math/Vec2i.h"
 
 namespace voxelui {
@@ -92,6 +93,43 @@ TEST_F(ScenePreviewTest, testSetSceneGraph) {
 	preview.clear();
 	EXPECT_TRUE(preview.empty());
 	preview.shutdown();
+}
+
+TEST_F(ScenePreviewTest, testViewportOverlay) {
+	if (IsSkipped()) {
+		return;
+	}
+	const voxel::Region bounds(0, 7);
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.createVolume(bounds);
+	node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	palette::Palette pal;
+	pal.nippon();
+	node.setPalette(pal);
+	ASSERT_GT(graph.emplace(core::move(node)), 0);
+	ScenePreview preview(_testApp->timeProvider());
+	ASSERT_TRUE(preview.setSceneGraph(core::move(graph)));
+	video::Camera camera;
+	camera.setSize({128, 128});
+	voxelrender::configureCamera(camera, bounds, voxelrender::SceneCameraMode::Front, 500.0f);
+	camera.update(0.0);
+	voxelrender::RenderContext target;
+	ASSERT_TRUE(target.init(camera.size()));
+	video::clearColor(math::Vec4f(0.0f));
+	target.beginFrame();
+	target.resolveMultisampling();
+	target.beginOverlays();
+	target.endFrame();
+	const image::ImagePtr before = target.displayFrameBuffer().image("before");
+	preview.renderOverlay(target, camera, math::Mat4f(1.0f));
+	const image::ImagePtr after = target.displayFrameBuffer().image("after");
+	ASSERT_TRUE(before && after);
+	EXPECT_NE(before->colorAt(64, 64), after->colorAt(64, 64));
+	scenegraph::SceneGraph dropped = preview.takeSceneGraph();
+	EXPECT_TRUE(preview.empty());
+	EXPECT_EQ(1u, dropped.size());
+	target.shutdown();
 }
 
 TEST_F(ScenePreviewTest, testMultisampleResolve) {

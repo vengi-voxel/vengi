@@ -19,6 +19,7 @@
 #include "ui/IMGUIApp.h"
 #include "ui/IMGUIEx.h"
 #include "video/Renderer.h"
+#include "video/ScopedState.h"
 #include "voxelformat/Preview.h"
 #include "voxelrender/RenderUtil.h"
 
@@ -134,34 +135,56 @@ bool ScenePreview::load(const core::String &path) {
 		_loadedPath = path; // avoid reload spam on persistent failure
 		return false;
 	}
-	if (!ensureInit()) {
-		return false;
-	}
-	_renderer.clear(_meshState);
-	_sceneGraph = core::move(loaded);
-	_renderContext.sceneGraph = &_sceneGraph;
-	_loadedPath = path;
-	_cameraDirty = true;
-	return true;
+	return setSceneGraph(core::move(loaded), path);
 }
 
-bool ScenePreview::setSceneGraph(scenegraph::SceneGraph &&sceneGraph) {
+bool ScenePreview::setSceneGraph(scenegraph::SceneGraph &&sceneGraph, const core::String &path) {
 	if (!ensureInit()) {
 		return false;
 	}
 	_renderer.clear(_meshState);
 	_sceneGraph = core::move(sceneGraph);
 	_renderContext.sceneGraph = &_sceneGraph;
-	_loadedPath.clear();
+	_loadedPath = path;
+	_bounds = _sceneGraph.sceneRegion();
 	_cameraDirty = true;
 	return !empty();
+}
+
+scenegraph::SceneGraph ScenePreview::takeSceneGraph() {
+	_renderer.clear(_meshState);
+	_loadedPath.clear();
+	return core::move(_sceneGraph);
+}
+
+void ScenePreview::renderOverlay(voxelrender::RenderContext &target, const video::Camera &camera,
+								 const math::Mat4f &transform) {
+	if (empty()) {
+		return;
+	}
+	scenegraph::SceneGraphTransform &root = _sceneGraph.node(0).transform();
+	if (root.localMatrix() != transform) {
+		root.setLocalMatrix(transform);
+		_sceneGraph.updateTransforms();
+	}
+	video::FrameBuffer &buffer = target.displayFrameBuffer();
+	resize(buffer.dimension());
+	buffer.bind(false);
+	if (target.surfaceOverlay.begin(buffer.dimension())) {
+		const video::ScopedState depth(video::State::DepthTest, true);
+		const video::ScopedState writeDepth(video::State::DepthMask, true);
+		const video::ScopedState blend(video::State::Blend, false);
+		_renderer.render(_meshState, _renderContext, camera, false, true);
+		target.surfaceOverlay.end(math::Vec4f(0.0f));
+	}
+	target.endFrame();
 }
 
 void ScenePreview::resetCamera() {
 	if (empty()) {
 		return;
 	}
-	const voxel::Region &region = _sceneGraph.sceneRegion();
+	const voxel::Region &region = _bounds;
 	if (!region.isValid()) {
 		return;
 	}
