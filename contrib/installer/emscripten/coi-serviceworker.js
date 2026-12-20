@@ -68,7 +68,8 @@ if (typeof window === 'undefined') {
         const coi = {
             shouldRegister: () => !reloadedBySelf,
             shouldDeregister: () => false,
-            coepCredentialless: () => true,
+            // Firefox can reject WebAssembly workers if their COEP differs from the page's require-corp.
+            coepCredentialless: () => false,
             coepDegrade: () => true,
             doReload: () => window.location.reload(),
             quiet: false,
