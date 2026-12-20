@@ -11,6 +11,10 @@
 #include "core/Trace.h"
 #include "core/concurrent/Lock.h"
 #include "math/Scalar.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#include <stdlib.h>
+#endif
 
 namespace core {
 
@@ -222,6 +226,34 @@ VarPtr Var::findVar(const core::String& name) {
 	return i->second;
 }
 
+#ifdef __EMSCRIPTEN__
+// clang-format off
+EM_JS_DEPS(cvar_deps, "$stringToNewUTF8");
+EM_JS(char *, cvarQueryValue, (const char *name), {
+	if (!globalThis.location || !globalThis.location.search) return 0;
+	const params = new URLSearchParams(globalThis.location.search);
+	const key = UTF8ToString(name);
+	const value = params.get(key) || params.get(key.toUpperCase());
+	return value && !value.includes(String.fromCharCode(0)) ? stringToNewUTF8(value) : 0;
+});
+// clang-format on
+#endif
+
+static core::String environmentValue(const core::String &name) {
+#ifdef __EMSCRIPTEN__
+	if (char *query = cvarQueryValue(name.c_str())) {
+		const core::String value(query);
+		free(query);
+		return value;
+	}
+#endif
+	const char *value = SDL_getenv(name.c_str());
+	if (value == nullptr || value[0] == '\0') {
+		value = SDL_getenv(name.toUpper().c_str());
+	}
+	return value ? value : "";
+}
+
 VarPtr Var::createVar(const VarDef &def) {
 	VarMap::iterator i;
 	bool missing;
@@ -231,29 +263,18 @@ VarPtr Var::createVar(const VarDef &def) {
 		missing = i == _vars.end();
 	}
 
-	const char *value = def.value.c_str();
 	uint32_t flagsMask = def.flags < 0 ? 0u : static_cast<uint32_t>(def.flags);
 	if (missing) {
-		// environment variables have higher priority than config file values - but command line
-		// arguments have the highest priority
+		VarPtr p;
 		if ((flagsMask & CV_FROMCOMMANDLINE) == 0) {
-			const char *envValue = SDL_getenv(def.name.c_str());
-			if (envValue == nullptr || envValue[0] == '\0') {
-				const core::String &upper = def.name.toUpper();
-				envValue = SDL_getenv(upper.c_str());
-			}
-			if (envValue != nullptr && envValue[0] != '\0') {
-				value = envValue;
-				flagsMask |= CV_FROMENV;
-				flagsMask &= ~CV_FROMFILE;
+			const core::String envValue = environmentValue(def.name);
+			if (!envValue.empty()) {
+				p = core::make_shared<Var>(def, envValue, (flagsMask | CV_FROMENV) & ~CV_FROMFILE);
 			}
 		}
-
-		if (value == nullptr) {
-			return VarPtr();
+		if (!p || !p->validate(p->strVal())) {
+			p = core::make_shared<Var>(def, def.value, flagsMask);
 		}
-
-		const VarPtr &p = core::make_shared<Var>(def, value, flagsMask);
 		ScopedLock lock(_lock);
 		_vars.put(def.name, p);
 		return p;
@@ -261,28 +282,23 @@ VarPtr Var::createVar(const VarDef &def) {
 	const VarPtr &v = i->second;
 	if (def.flags >= 0) {
 		if ((flagsMask & CV_FROMFILE) == CV_FROMFILE && (v->_flags & (CV_FROMCOMMANDLINE | CV_FROMENV)) == 0u) {
-			Log::debug("Look for env var to resolve value of %s", def.name.c_str());
-			// environment variables have higher priority than config file values
-			const char *envValue = SDL_getenv(def.name.c_str());
-			if (envValue == nullptr || envValue[0] == '\0') {
-				const core::String &upper = def.name.toUpper();
-				envValue = SDL_getenv(upper.c_str());
+			const core::String envValue = environmentValue(def.name);
+			if (!envValue.empty() && v->setVal(envValue)) {
+				flagsMask = (flagsMask | CV_FROMENV) & ~CV_FROMFILE;
+			} else {
+				v->setVal(def.value);
 			}
-			if (envValue != nullptr && envValue[0] != '\0') {
-				value = envValue;
-			}
-			v->setVal(value);
 		} else if ((flagsMask & CV_FROMCOMMANDLINE) == CV_FROMCOMMANDLINE) {
 			// in case it was already created, make sure that the command line value is set again
 			// this might happen in cases, where multiple -set parameters were specified
-			v->setVal(value);
+			v->setVal(def.value);
 		}
 
 		// ensure that the commandline and env options are kept
-		if ((v->_flags & CV_FROMCOMMANDLINE) == CV_FROMCOMMANDLINE) {
-			flagsMask |= CV_FROMCOMMANDLINE;
+		if (((v->_flags | flagsMask) & CV_FROMCOMMANDLINE) != 0u) {
+			flagsMask = (flagsMask | CV_FROMCOMMANDLINE) & ~(CV_FROMENV | CV_FROMFILE);
 		} else if ((v->_flags & CV_FROMENV) == CV_FROMENV) {
-			flagsMask |= CV_FROMENV;
+			flagsMask = (flagsMask | CV_FROMENV) & ~CV_FROMFILE;
 		}
 
 		// some flags should not get removed

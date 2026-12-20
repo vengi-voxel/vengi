@@ -118,7 +118,28 @@ TEST_F(VarTest, testPriorityEnvOverrideFromCmd) {
 	// onConstruct argument parsing
 	Var::registerVar(VarDef("test", "commandline", nullptr, nullptr, CV_FROMCOMMANDLINE));
 	EXPECT_EQ(Var::findVar("test")->strVal(), "commandline") << "Commandline should have the highest priority";
+	EXPECT_EQ(CV_FROMCOMMANDLINE, Var::findVar("test")->getFlags());
 	SDL_setenv("test", "", 1);
+}
+
+TEST_F(VarTest, testEnvironmentFlagsWhenLoadingConfig) {
+	const VarPtr &early = Var::registerVar(VarDef("vengi_envtest", "default", nullptr, nullptr));
+	SDL_setenv("VENGI_ENVTEST", "override", 1);
+	Var::registerVar(VarDef("vengi_envtest", "file", CV_FROMFILE));
+	SDL_setenv("VENGI_ENVTEST", "", 1);
+	EXPECT_EQ("override", early->strVal());
+	EXPECT_EQ(CV_FROMENV, early->getFlags());
+	Var::registerVar(VarDef("vengi_envtest", "file", CV_FROMFILE));
+	EXPECT_EQ("override", early->strVal());
+	EXPECT_EQ(CV_FROMENV, early->getFlags());
+}
+
+TEST_F(VarTest, testEnvironmentRange) {
+	SDL_setenv("vengi_limit", "-1", 1);
+	const VarPtr &limit = Var::registerVar(VarDef("vengi_limit", 32, 1, 100, nullptr, nullptr));
+	SDL_setenv("vengi_limit", "", 1);
+	EXPECT_EQ(32, limit->intVal());
+	EXPECT_EQ(0u, limit->getFlags() & CV_FROMENV);
 }
 
 TEST_F(VarTest, testHistory) {

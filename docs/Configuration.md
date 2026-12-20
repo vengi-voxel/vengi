@@ -16,6 +16,19 @@ take precedence over the default settings that are specified in the code.
 The environment variable can be either lower case or upper case. For example it will work if you have `CL_GAMMA` or `cl_gamma`
 exported. The lower case variant has the higher priority.
 
+### Browser URLs
+
+Emscripten builds also accept CVar names as query parameters. For example,
+`vengi-scenegame.html?scene=christmas.vengi&g_scriptmaxchangednodes=64`
+loads the Christmas scene with a limit of 64 changed nodes per update.
+The browser decodes the values. Use `%2B` for a literal plus sign and `%26`
+for an ampersand. Empty values are ignored.
+
+The engine looks up each CVar by its registered name first, then in uppercase.
+URL values use the environment flag (`CV_FROMENV`) and take precedence over
+environment variables and configuration files. An explicit `-set` wins.
+Avoid putting secrets in shared URLs or browser history.
+
 ### Commandline
 
 ```bash
