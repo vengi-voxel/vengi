@@ -4,6 +4,8 @@
 
 #include "voxelrender/RenderUtil.h"
 #include "app/tests/AbstractTest.h"
+#include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphNodeLight.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
@@ -12,6 +14,35 @@
 namespace voxelrender {
 
 class RenderUtilTest : public app::AbstractTest {};
+
+TEST_F(RenderUtilTest, testCullFiniteSceneLights) {
+	video::Camera camera;
+	camera.setSize({640, 480});
+	camera.setRotationType(video::CameraRotationType::Eye);
+	camera.setWorldPosition({0, 0, 10});
+	camera.lookAt({0, 0, 0});
+	camera.update(0.0);
+	scenegraph::SceneGraph graph;
+	const auto addLight = [&](scenegraph::LightType type, float range) {
+		scenegraph::SceneGraphNodeLight light;
+		light.setLightType(type);
+		light.setRange(range);
+		light.transform().setLocalTranslation({0, 0, 15});
+		EXPECT_NE(InvalidNodeId, graph.emplace(core::move(light)));
+	};
+	addLight(scenegraph::LightType::Point, 1.0f);
+	addLight(scenegraph::LightType::Spot, 2.0f);
+	addLight(scenegraph::LightType::Point, 20.0f);
+	addLight(scenegraph::LightType::Point, 0.0f);
+	addLight(scenegraph::LightType::Directional, 1.0f);
+	graph.updateTransforms();
+	math::Vec4f data[15];
+	EXPECT_EQ(5, packSceneLights(graph, 0, data, lengthof(data)));
+	ASSERT_EQ(3, packSceneLights(graph, 0, data, lengthof(data), &camera.frustum()));
+	EXPECT_FLOAT_EQ(20.0f, data[0].w);
+	EXPECT_FLOAT_EQ(0.0f, data[3].w);
+	EXPECT_FLOAT_EQ(-1.0f, data[6].w);
+}
 
 TEST_F(RenderUtilTest, testConfigureCameraFarPlane) {
 	video::Camera camera;

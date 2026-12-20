@@ -18,7 +18,8 @@
 namespace voxelrender {
 
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
-					size_t capacity) {
+					size_t capacity, const math::Frustum *frustum) {
+	size_t considered = 0;
 	int count = 0;
 	for (auto iter = graph.begin(scenegraph::SceneGraphNodeType::Light); iter != graph.end(); ++iter) {
 		const auto &light = scenegraph::toLightNode(*iter);
@@ -37,14 +38,20 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 			(type != scenegraph::LightType::Point && (!math::isfinite(lengthSquared) || lengthSquared <= 0.0f))) {
 			continue;
 		}
-		if ((size_t)count == capacity / 3) {
+		if (considered == capacity / 3) {
 			break;
+		}
+		// Apply the shader capacity before culling so camera motion cannot change light priority.
+		++considered;
+		const bool directional = type == scenegraph::LightType::Directional;
+		const float range = directional ? -1.0f : light.range();
+		if (frustum && range > 0.0f && !frustum->isVisible(position, range)) {
+			continue;
 		}
 		const math::Vec3f direction = type == scenegraph::LightType::Point ? math::Vec3f(0.0f) : math::normalize(forward);
 		const float angle = math::radians(light.coneAngle() * 0.5f);
 		const math::Vec3f radiance = color::srgbToLinear(math::Vec3f(color::fromRGBA(lightColor))) * intensity;
-		const bool directional = type == scenegraph::LightType::Directional;
-		data[count * 3] = math::Vec4f(position, directional ? -1.0f : light.range());
+		data[count * 3] = math::Vec4f(position, range);
 		data[count * 3 + 1] = math::Vec4f(direction, type == scenegraph::LightType::Spot ? math::max(0.0f, math::cos(angle)) : -1.0f);
 		const float innerCos = directional ? math::cos(math::radians(light.angularRadius())) : math::cos(math::radians(light.innerConeAngle() * 0.5f));
 		data[count * 3 + 2] = math::Vec4f(radiance, innerCos);

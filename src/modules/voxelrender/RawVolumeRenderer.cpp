@@ -1613,7 +1613,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	auto &lightData = _voxelShaderFragData.sceneLightData;
 	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights && renderContext.sceneGraph != nullptr
-		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData))
+		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData), &camera.frustum())
 		: 0;
 	_voxelShaderFragData.sceneShadowLight = -1;
 	if (shadow && renderContext.shadowSceneLight) {

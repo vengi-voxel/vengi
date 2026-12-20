@@ -20,7 +20,7 @@ namespace voxelrender {
 
 /** Pack visible analytic lights for the shared voxel and path tracing shaders. */
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
-					size_t capacity);
+					size_t capacity, const math::Frustum *frustum = nullptr);
 
 /**
  * @see voxelformat::toCameraNode()
