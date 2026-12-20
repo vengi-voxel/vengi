@@ -14,9 +14,11 @@
 #include "core/Log.h"
 #include "core/StandardLib.h"
 #include "core/NonCopyable.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
 #include "voxel/Region.h"
 #include "voxel/Face.h"
+#include <limits.h>
 #include <list>
 #include <vector>
 #include "math/Vec3i.h"
@@ -419,13 +421,20 @@ static IndexType addVertex(bool reuseVertices, bool computeAmbientOcclusion, uin
 }
 
 CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, const Region &region, ChunkMesh *result,
-												const math::Vec3i &translate, bool ambientOcclusion, bool mergeQuads,
+												const math::Vec3i &translation, bool ambientOcclusion, bool mergeQuads,
 												bool reuseVertices, bool preserveVoxelNormals) {
 	core_trace_scoped(ExtractCubicMesh);
 
-	const math::Vec3i& offset = region.getLowerCorner();
-	const math::Vec3i& upper = region.getUpperCorner();
-	result->setOffset(offset);
+	// A face belongs to the greater of its two cell coordinates. Keep the original
+	// chunk offset for mesh replacement even when we can skip most of the chunk.
+	result->setOffset(region.getLowerCorner());
+	const Region &bounds = volData->region();
+	const math::Vec3i offset = math::max(region.getLowerCorner(), bounds.getLowerCorner());
+	const math::Vec3i upper = math::min(region.getUpperCorner(), math::min(bounds.getUpperCorner(), INT_MAX - 1) + 1);
+	if (math::any(math::greaterThan(offset, upper))) {
+		return;
+	}
+	const math::Vec3i translate = translation + (offset - region.getLowerCorner());
 
 	// Used to avoid creating duplicate vertices.
 	const int widthInCells = upper.x - offset.x;
@@ -459,27 +468,63 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 	vecQuadsT[core::enumVal(FaceNames::NegativeZ)].resize(zSize);
 	vecQuadsT[core::enumVal(FaceNames::PositiveZ)].resize(zSize);
 
-	voxel::RawVolume::Sampler volumeSampler(volData);
-
 	{
 	core_trace_scoped(QuadGeneration);
-	volumeSampler.setPosition(offset);
-
-	// +1 because the loop uses <=, so we iterate from 0 to w inclusive.
-	// The cubic extractor generates positive-direction faces (PositiveX,
-	// PositiveY, PositiveZ) by checking the neighbor at the previous
-	// position. The caller is expected to pass a region that is already
-	// expanded by 1 in each positive direction so that boundary faces
-	// are included.
 	const uint32_t w = upper.x - offset.x;
 	const uint32_t h = upper.y - offset.y;
 	const uint32_t d = upper.z - offset.z;
 
+	// Keep three XY planes with a one-voxel border for the face and AO samples.
+	// Reading the overlap in bulk also avoids a sparse lookup per neighbor.
+	const int stride = w + 3;
+	const size_t planeSize = (size_t)stride * (h + 3);
+	core::DynamicArray<Voxel> planes(3 * planeSize);
+	const int x0 = offset.x > bounds.getLowerX() ? offset.x - 1 : offset.x;
+	const int y0 = offset.y > bounds.getLowerY() ? offset.y - 1 : offset.y;
+	const int x1 = upper.x < bounds.getUpperX() ? upper.x + 1 : bounds.getUpperX();
+	const int y1 = upper.y < bounds.getUpperY() ? upper.y + 1 : bounds.getUpperY();
+	const int width = x1 - x0 + 1;
+	const int height = y1 - y0 + 1;
+	const bool padded = width != stride || height != (int)h + 3;
+	core::DynamicArray<Voxel> scratch(padded ? (size_t)width * height : 0);
+	uint32_t border;
+	core_memcpy(&border, &volData->borderValue(), sizeof(border));
+	const auto readPlane = [&](int64_t z, Voxel *plane) {
+		if (z < bounds.getLowerZ() || z > bounds.getUpperZ()) {
+			core_memset4(plane, border, planeSize);
+			return;
+		}
+		const Region slice(x0, y0, (int)z, x1, y1, (int)z);
+		if (!padded) {
+			volData->readRegion(slice, plane);
+			return;
+		}
+		core_memset4(plane, border, planeSize);
+		volData->readRegion(slice, scratch.data());
+		Voxel *dst = plane + (y0 - offset.y + 1) * stride + (x0 - offset.x + 1);
+		for (int y = 0; y < height; ++y) {
+			core_memcpy((void *)(dst + (size_t)y * stride), scratch.data() + (size_t)y * width, width * sizeof(Voxel));
+		}
+	};
+	Voxel *before = planes.data();
+	Voxel *current = before + planeSize;
+	Voxel *behind = current + planeSize;
+	readPlane((int64_t)offset.z - 1, before);
+	readPlane(offset.z, current);
 	for (uint32_t regZ = 0; regZ <= d; ++regZ) {
-		voxel::RawVolume::Sampler volumeSampler2 = volumeSampler;
+		readPlane((int64_t)offset.z + regZ + 1, behind);
 		for (uint32_t regY = 0; regY <= h; ++regY) {
-			voxel::RawVolume::Sampler volumeSampler3 = volumeSampler2;
+			const size_t row = (size_t)(regY + 1) * stride + 1;
 			for (uint32_t regX = 0; regX <= w; ++regX) {
+				const size_t i = row + regX;
+				const VoxelType voxelCurrentMaterial = current[i].getMaterial();
+				const VoxelType voxelLeftMaterial = current[i - 1].getMaterial();
+				const VoxelType voxelBelowMaterial = current[i - stride].getMaterial();
+				const VoxelType voxelBeforeMaterial = before[i].getMaterial();
+				if (voxelCurrentMaterial == voxelLeftMaterial && voxelCurrentMaterial == voxelBelowMaterial &&
+					voxelCurrentMaterial == voxelBeforeMaterial) {
+					continue;
+				}
 
 				/**
 				 *
@@ -499,25 +544,25 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 				 *               [C]
 				 */
 
-				Voxel voxelCurrent                 = volumeSampler3.voxel();
-				Voxel voxelLeft                    = volumeSampler3.peekVoxel1nx0py0pz();
-				Voxel voxelBefore                  = volumeSampler3.peekVoxel0px0py1nz();
-				const Voxel& voxelLeftBefore       = volumeSampler3.peekVoxel1nx0py1nz();
-				const Voxel& voxelRightBefore      = volumeSampler3.peekVoxel1px0py1nz();
-				const Voxel& voxelLeftBehind       = volumeSampler3.peekVoxel1nx0py1pz();
+				Voxel voxelCurrent                 = current[i];
+				Voxel voxelLeft                    = current[i - 1];
+				Voxel voxelBefore                  = before[i];
+				const Voxel& voxelLeftBefore       = before[i - 1];
+				const Voxel& voxelRightBefore      = before[i + 1];
+				const Voxel& voxelLeftBehind       = behind[i - 1];
 
-				const Voxel& voxelAboveLeft        = volumeSampler3.peekVoxel1nx1py0pz();
-				const Voxel& voxelAboveBefore      = volumeSampler3.peekVoxel0px1py1nz();
-				const Voxel& voxelAboveLeftBefore  = volumeSampler3.peekVoxel1nx1py1nz();
-				const Voxel& voxelAboveRightBefore = volumeSampler3.peekVoxel1px1py1nz();
-				const Voxel& voxelAboveLeftBehind  = volumeSampler3.peekVoxel1nx1py1pz();
+				const Voxel& voxelAboveLeft        = current[i + stride - 1];
+				const Voxel& voxelAboveBefore      = before[i + stride];
+				const Voxel& voxelAboveLeftBefore  = before[i + stride - 1];
+				const Voxel& voxelAboveRightBefore = before[i + stride + 1];
+				const Voxel& voxelAboveLeftBehind  = behind[i + stride - 1];
 
-				Voxel voxelBelow                   = volumeSampler3.peekVoxel0px1ny0pz();
-				const Voxel& voxelBelowLeft        = volumeSampler3.peekVoxel1nx1ny0pz();
-				const Voxel& voxelBelowBefore      = volumeSampler3.peekVoxel0px1ny1nz();
-				const Voxel& voxelBelowLeftBefore  = volumeSampler3.peekVoxel1nx1ny1nz();
-				const Voxel& voxelBelowRightBefore = volumeSampler3.peekVoxel1px1ny1nz();
-				const Voxel& voxelBelowLeftBehind  = volumeSampler3.peekVoxel1nx1ny1pz();
+				Voxel voxelBelow                   = current[i - stride];
+				const Voxel& voxelBelowLeft        = current[i - stride - 1];
+				const Voxel& voxelBelowBefore      = before[i - stride];
+				const Voxel& voxelBelowLeftBefore  = before[i - stride - 1];
+				const Voxel& voxelBelowRightBefore = before[i - stride + 1];
+				const Voxel& voxelBelowLeftBehind  = behind[i - stride - 1];
 
 				if (!preserveVoxelNormals) {
 					voxelCurrent.setNormal(NO_NORMAL);
@@ -526,10 +571,6 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 					voxelBelow.setNormal(NO_NORMAL);
 				}
 
-				const VoxelType voxelCurrentMaterial          = voxelCurrent.getMaterial();
-				const VoxelType voxelLeftMaterial             = voxelLeft.getMaterial();
-				const VoxelType voxelBelowMaterial            = voxelBelow.getMaterial();
-				const VoxelType voxelBeforeMaterial           = voxelBefore.getMaterial();
 				const VoxelType voxelLeftBeforeMaterial       = voxelLeftBefore.getMaterial();
 				const VoxelType voxelBelowLeftMaterial        = voxelBelowLeft.getMaterial();
 				const VoxelType voxelBelowLeftBeforeMaterial  = voxelBelowLeftBefore.getMaterial();
@@ -564,10 +605,10 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 
 				// X [B] RIGHT
 				if (isQuadNeeded(voxelLeftMaterial, voxelCurrentMaterial, FaceNames::PositiveX)) {
-					const VoxelType _voxelRightBehind      = volumeSampler3.peekVoxel0px0py1pz().getMaterial();
-					const VoxelType _voxelAboveRight       = volumeSampler3.peekVoxel0px1py0pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel0px1py1pz().getMaterial();
-					const VoxelType _voxelBelowRightBehind = volumeSampler3.peekVoxel0px1ny1pz().getMaterial();
+					const VoxelType _voxelRightBehind      = behind[i].getMaterial();
+					const VoxelType _voxelAboveRight       = current[i + stride].getMaterial();
+					const VoxelType _voxelAboveRightBehind = behind[i + stride].getMaterial();
+					const VoxelType _voxelBelowRightBehind = behind[i - stride].getMaterial();
 
 					const VoxelType _voxelAboveRightBefore = voxelAboveBefore.getMaterial();
 					const VoxelType _voxelBelowRightBefore = voxelBelowBefore.getMaterial();
@@ -582,10 +623,10 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 							_voxelAboveRight, voxelBeforeMaterial, _voxelAboveRightBefore, translate);
 					vecQuads[core::enumVal(FaceNames::PositiveX)][regX].emplace_back(v_0_2, v_3_6, v_2_7, v_1_3);
 				} else if (isTransparentQuadNeeded(voxelLeftMaterial, voxelCurrentMaterial, FaceNames::PositiveX)) {
-					const VoxelType _voxelRightBehind      = volumeSampler3.peekVoxel0px0py1pz().getMaterial();
-					const VoxelType _voxelAboveRight       = volumeSampler3.peekVoxel0px1py0pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel0px1py1pz().getMaterial();
-					const VoxelType _voxelBelowRightBehind = volumeSampler3.peekVoxel0px1ny1pz().getMaterial();
+					const VoxelType _voxelRightBehind      = behind[i].getMaterial();
+					const VoxelType _voxelAboveRight       = current[i + stride].getMaterial();
+					const VoxelType _voxelAboveRightBehind = behind[i + stride].getMaterial();
+					const VoxelType _voxelBelowRightBehind = behind[i - stride].getMaterial();
 
 					const VoxelType _voxelAboveRightBefore = voxelAboveBefore.getMaterial();
 					const VoxelType _voxelBelowRightBefore = voxelBelowBefore.getMaterial();
@@ -603,9 +644,9 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 
 				// Y [C] BELOW
 				if (isQuadNeeded(voxelCurrentMaterial, voxelBelowMaterial, FaceNames::NegativeY)) {
-					const Voxel& voxelBelowRightBehind = volumeSampler3.peekVoxel1px1ny1pz();
-					const Voxel& voxelBelowRight       = volumeSampler3.peekVoxel1px1ny0pz();
-					const Voxel& voxelBelowBehind      = volumeSampler3.peekVoxel0px1ny1pz();
+					const Voxel& voxelBelowRightBehind = behind[i - stride + 1];
+					const Voxel& voxelBelowRight       = current[i - stride + 1];
+					const Voxel& voxelBelowBehind      = behind[i - stride];
 
 					const VoxelType voxelBelowRightMaterial       = voxelBelowRight.getMaterial();
 					const VoxelType voxelBelowBeforeMaterial      = voxelBelowBefore.getMaterial();
@@ -623,9 +664,9 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 							voxelBelowLeftMaterial, voxelBelowBehindMaterial, voxelBelowLeftBehindMaterial, translate);
 					vecQuads[core::enumVal(FaceNames::NegativeY)][regY].emplace_back(v_0_1, v_1_2, v_2_3, v_3_4);
 				} else if (isTransparentQuadNeeded(voxelCurrentMaterial, voxelBelowMaterial, FaceNames::NegativeY)) {
-					const Voxel& voxelBelowRightBehind = volumeSampler3.peekVoxel1px1ny1pz();
-					const Voxel& voxelBelowRight       = volumeSampler3.peekVoxel1px1ny0pz();
-					const Voxel& voxelBelowBehind      = volumeSampler3.peekVoxel0px1ny1pz();
+					const Voxel& voxelBelowRightBehind = behind[i - stride + 1];
+					const Voxel& voxelBelowRight       = current[i - stride + 1];
+					const Voxel& voxelBelowBehind      = behind[i - stride];
 
 					const VoxelType voxelBelowRightMaterial       = voxelBelowRight.getMaterial();
 					const VoxelType voxelBelowBeforeMaterial      = voxelBelowBefore.getMaterial();
@@ -647,9 +688,9 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 
 				// Y [D] ABOVE
 				if (isQuadNeeded(voxelBelowMaterial, voxelCurrentMaterial, FaceNames::PositiveY)) {
-					const VoxelType _voxelAboveRight       = volumeSampler3.peekVoxel1px0py0pz().getMaterial();
-					const VoxelType _voxelAboveBehind      = volumeSampler3.peekVoxel0px0py1pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel1px0py1pz().getMaterial();
+					const VoxelType _voxelAboveRight       = current[i + 1].getMaterial();
+					const VoxelType _voxelAboveBehind      = behind[i].getMaterial();
+					const VoxelType _voxelAboveRightBehind = behind[i + 1].getMaterial();
 
 					const VoxelType _voxelAboveRightBefore = voxelRightBefore.getMaterial();
 					const VoxelType _voxelAboveLeftBehind  = voxelLeftBehind.getMaterial();
@@ -664,9 +705,9 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 							voxelLeftMaterial, _voxelAboveBehind, _voxelAboveLeftBehind, translate);
 					vecQuads[core::enumVal(FaceNames::PositiveY)][regY].emplace_back(v_0_5, v_3_8, v_2_7, v_1_6);
 				} else if (isTransparentQuadNeeded(voxelBelowMaterial, voxelCurrentMaterial, FaceNames::PositiveY)) {
-					const VoxelType _voxelAboveRight       = volumeSampler3.peekVoxel1px0py0pz().getMaterial();
-					const VoxelType _voxelAboveBehind      = volumeSampler3.peekVoxel0px0py1pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel1px0py1pz().getMaterial();
+					const VoxelType _voxelAboveRight       = current[i + 1].getMaterial();
+					const VoxelType _voxelAboveBehind      = behind[i].getMaterial();
+					const VoxelType _voxelAboveRightBehind = behind[i + 1].getMaterial();
 
 					const VoxelType _voxelAboveRightBefore = voxelRightBefore.getMaterial();
 					const VoxelType _voxelAboveLeftBehind  = voxelLeftBehind.getMaterial();
@@ -719,10 +760,10 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 
 				// Z [F] BEHIND
 				if (isQuadNeeded(voxelBeforeMaterial, voxelCurrentMaterial, FaceNames::PositiveZ)) {
-					const VoxelType _voxelRightBehind      = volumeSampler3.peekVoxel1px0py1pz().getMaterial();
-					const VoxelType _voxelAboveBehind      = volumeSampler3.peekVoxel0px1py0pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel1px1py0pz().getMaterial();
-					const VoxelType _voxelBelowRightBehind = volumeSampler3.peekVoxel1px1ny0pz().getMaterial();
+					const VoxelType _voxelRightBehind      = behind[i + 1].getMaterial();
+					const VoxelType _voxelAboveBehind      = current[i + stride].getMaterial();
+					const VoxelType _voxelAboveRightBehind = current[i + stride + 1].getMaterial();
+					const VoxelType _voxelBelowRightBehind = current[i - stride + 1].getMaterial();
 
 					const IndexType v_0_4 = addVertex(reuseVertices, ambientOcclusion, regX,     regY,     regZ, voxelBefore, previousSliceVertices, &result->mesh[0],
 							voxelBelowMaterial, voxelLeftMaterial, voxelBelowLeftMaterial, translate); //4
@@ -734,10 +775,10 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 							voxelBelowMaterial, _voxelRightBehind, _voxelBelowRightBehind, translate); //3
 					vecQuads[core::enumVal(FaceNames::PositiveZ)][regZ].emplace_back(v_0_4, v_3_3, v_2_7, v_1_8);
 				} else if (isTransparentQuadNeeded(voxelBeforeMaterial, voxelCurrentMaterial, FaceNames::PositiveZ)) {
-					const VoxelType _voxelRightBehind      = volumeSampler3.peekVoxel1px0py1pz().getMaterial();
-					const VoxelType _voxelAboveBehind      = volumeSampler3.peekVoxel0px1py0pz().getMaterial();
-					const VoxelType _voxelAboveRightBehind = volumeSampler3.peekVoxel1px1py0pz().getMaterial();
-					const VoxelType _voxelBelowRightBehind = volumeSampler3.peekVoxel1px1ny0pz().getMaterial();
+					const VoxelType _voxelRightBehind      = behind[i + 1].getMaterial();
+					const VoxelType _voxelAboveBehind      = current[i + stride].getMaterial();
+					const VoxelType _voxelAboveRightBehind = current[i + stride + 1].getMaterial();
+					const VoxelType _voxelBelowRightBehind = current[i - stride + 1].getMaterial();
 
 					const IndexType v_0_4 = addVertex(reuseVertices, ambientOcclusion, regX,     regY,     regZ, voxelBefore, previousSliceVerticesT, &result->mesh[1],
 							voxelBelowMaterial, voxelLeftMaterial, voxelBelowLeftMaterial, translate); //4
@@ -749,11 +790,12 @@ CORE_NO_SANITIZE_ADDRESS void extractCubicMesh(const voxel::RawVolume *volData, 
 							voxelBelowMaterial, _voxelRightBehind, _voxelBelowRightBehind, translate); //3
 					vecQuadsT[core::enumVal(FaceNames::PositiveZ)][regZ].emplace_back(v_0_4, v_3_3, v_2_7, v_1_8);
 				}
-				volumeSampler3.movePositiveX();
 			}
-			volumeSampler2.movePositiveY();
 		}
-		volumeSampler.movePositiveZ();
+		Voxel *recycled = before;
+		before = current;
+		current = behind;
+		behind = recycled;
 
 		previousSliceVertices.swap(currentSliceVertices);
 		previousSliceVerticesT.swap(currentSliceVerticesT);

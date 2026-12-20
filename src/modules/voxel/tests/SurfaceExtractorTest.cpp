@@ -54,6 +54,49 @@ protected:
 	}
 };
 
+TEST_F(SurfaceExtractorTest, testCubicClippedChunkMatchesPaddedVolume) {
+	const Region chunk(-10, -8, -6, 9, 8, 7);
+	const math::Vec3i translation(40, 20, -10);
+	RawVolume sparse(Region(-3, -2, -1, 252, 3, 5));
+	ASSERT_TRUE(sparse.isSparse());
+	RawVolume padded(Region(-11, -9, -7, 10, 9, 8));
+	for (int z = -1; z <= 5; ++z) {
+		for (int y = -2; y <= 3; ++y) {
+			for (int x = -3; x <= 10; ++x) {
+				if ((x + y + z) % 3 == 0) {
+					continue;
+				}
+				const Voxel v = createVoxel(y == 0 ? VoxelType::Transparent : VoxelType::Generic, x + 5, z + 2);
+				sparse.setVoxel(x, y, z, v);
+				padded.setVoxel(x, y, z, v);
+			}
+		}
+	}
+	ChunkMesh expected, actual;
+	SurfaceExtractionContext reference = buildCubicContext(&padded, chunk, expected, translation);
+	SurfaceExtractionContext clipped = buildCubicContext(&sparse, chunk, actual, translation);
+	extractSurface(reference);
+	extractSurface(clipped);
+	for (int m = 0; m < ChunkMesh::Meshes; ++m) {
+		const Mesh &a = expected.mesh[m];
+		const Mesh &b = actual.mesh[m];
+		EXPECT_EQ(chunk.getLowerCorner(), b.getOffset());
+		ASSERT_GT(a.getNoOfVertices(), 0u);
+		ASSERT_EQ(a.getNoOfVertices(), b.getNoOfVertices());
+		ASSERT_EQ(a.getNoOfIndices(), b.getNoOfIndices());
+		for (size_t i = 0; i < a.getNoOfVertices(); ++i) {
+			EXPECT_EQ(a.getVertex(i).position, b.getVertex(i).position);
+			EXPECT_EQ(a.getVertex(i).colorIndex, b.getVertex(i).colorIndex);
+			EXPECT_EQ(a.getVertex(i).normalIndex, b.getVertex(i).normalIndex);
+			EXPECT_EQ(a.getVertex(i).info, b.getVertex(i).info);
+		}
+		for (size_t i = 0; i < a.getNoOfIndices(); ++i) {
+			EXPECT_EQ(a.getIndex(i), b.getIndex(i));
+		}
+	}
+	EXPECT_TRUE(sparse.isSparse());
+}
+
 TEST_F(SurfaceExtractorTest, testVoxelNormalPreservation) {
 	palette::Palette pal;
 	pal.nippon();
