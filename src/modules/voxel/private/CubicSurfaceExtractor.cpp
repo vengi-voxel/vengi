@@ -135,7 +135,6 @@ static CORE_FORCE_INLINE bool isSameColor(const VoxelVertex& v1, const VoxelVert
 }
 
 static bool mergeQuads(Quad& q1, Quad& q2, Mesh* meshCurrent) {
-	core_trace_scoped(MergeQuads);
 	const VertexArray& vv = meshCurrent->getVertexVector();
 	const VoxelVertex& v11 = vv[q1.vertices[0]];
 	const VoxelVertex& v21 = vv[q2.vertices[0]];
@@ -186,7 +185,6 @@ static bool mergeQuads(Quad& q1, Quad& q2, Mesh* meshCurrent) {
 }
 
 static bool mergeQuadsAO(Quad& q1, Quad& q2, Mesh* meshCurrent) {
-	core_trace_scoped(MergeQuads);
 	const VertexArray& vv = meshCurrent->getVertexVector();
 	const VoxelVertex& v11 = vv[q1.vertices[0]];
 	const VoxelVertex& v21 = vv[q2.vertices[0]];
@@ -343,7 +341,7 @@ CORE_FORCE_INLINE bool isQuadFlipped(const VoxelVertex& v00, const VoxelVertex& 
 static void meshify(Mesh* result, bool mergeQuads, bool ambientOcclusion, QuadListVector& vecListQuads) {
 	core_trace_scoped(GenerateMeshify);
 	for (QuadList& listQuads : vecListQuads) {
-		if (mergeQuads) {
+		if (mergeQuads && listQuads.size() > 1) {
 			core_trace_scoped(MergeQuads);
 			// Repeatedly call this function until it returns
 			// false to indicate nothing more can be done.
@@ -379,7 +377,6 @@ static void meshify(Mesh* result, bool mergeQuads, bool ambientOcclusion, QuadLi
 
 static IndexType addVertex(bool reuseVertices, bool computeAmbientOcclusion, uint32_t x, uint32_t y, uint32_t z, const Voxel& materialIn, Array& existingVertices,
 		Mesh* meshCurrent, const VoxelType face1, const VoxelType face2, const VoxelType corner, const math::Vec3i& offset) {
-	core_trace_scoped(AddVertex);
 	// When AO is disabled, use a constant so adjacent same-material faces share indices
 	// and mergeQuads can collapse long coplanar runs (see issue #72).
 	const uint8_t ambientOcclusion = computeAmbientOcclusion ? vertexAmbientOcclusion(
