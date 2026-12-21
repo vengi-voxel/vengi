@@ -38,7 +38,7 @@ set(SRCS
 
 	external/strnatcmp.c external/strnatcmp.h
 
-	sdl/SDLSystem.h
+	sdl/SDLConsoleMain.h sdl/SDLSystem.h
 
 	Algorithm.cpp Algorithm.h
 	Alphanumeric.cpp Alphanumeric.h

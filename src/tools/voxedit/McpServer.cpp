@@ -633,4 +633,6 @@ void McpServer::sendError(const json::Json &id, int code, const core::String &me
 	sendResponse(response);
 }
 
+#include "core/sdl/SDLConsoleMain.h"
+
 CONSOLE_APP(McpServer)

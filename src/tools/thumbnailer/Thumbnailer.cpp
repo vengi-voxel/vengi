@@ -289,6 +289,8 @@ app::AppState Thumbnailer::onCleanup() {
 }
 
 #ifndef WINDOWS_THUMBNAILER_DLL
+#include "core/sdl/SDLConsoleMain.h"
+
 int main(int argc, char *argv[]) {
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr &timeProvider = core::make_shared<core::TimeProvider>();

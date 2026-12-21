@@ -41,6 +41,8 @@ public:
 	}
 };
 
+#include "core/sdl/SDLConsoleMain.h"
+
 int main(int argc, char *argv[]) {
 	SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();

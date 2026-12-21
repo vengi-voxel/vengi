@@ -513,4 +513,6 @@ app::AppState ShaderTool::onRunning() {
 	return app::AppState::Cleanup;
 }
 
+#include "core/sdl/SDLConsoleMain.h"
+
 CONSOLE_APP(ShaderTool)
