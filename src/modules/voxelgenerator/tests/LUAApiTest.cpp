@@ -274,6 +274,8 @@ TEST_F(LUAApiTest, testMinigolfCourseFootprints) {
 			end
 			local fort = names["ARCHWAY RUN"]
 			assert(not courses.contains(fort, 22, 27) and courses.contains(fort, 51, 36))
+			local shield = names["SPLIT SHIELD"]
+			assert(#shield.islands == 1 and #shield.walls == 0, "Split Shield pond needs only its perimeter rail")
 			local collar = assert(names["TIDE COLLAR"])
 			assert(not courses.contains(collar, collar.gaps[1].x, collar.gaps[1].z) and not courses.contains(collar, 5, 5))
 			assert(courses.contains(collar, 39, 12))

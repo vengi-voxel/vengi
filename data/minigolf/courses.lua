@@ -185,7 +185,7 @@ local M = {
         par = 3,
         tee = { x = 12, z = 38 },
         cup = { x = 92, z = 38 },
-        walls = { { x = 32, z = 21, w = 3, d = 33 }, { x = 72, z = 23, w = 3, d = 32 } },
+        walls = {},
         sand = { {x=36,z=59,w=29,d=7} },
         speeders = { { x = 41, z = 12, w = 5, d = 8, angle = math.pi / 2, speed = 19 } },
     },
