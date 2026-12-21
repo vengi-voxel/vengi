@@ -1,5 +1,24 @@
 # Clover Green
 
+[Play Clover Green in the browser](https://vengi-voxel.de/scenes/vengi-scenegame.html?scene=clover-green.vengi).
+Use **Quick round** for local play or **Multiplayer** to join a browser room.
+Choose a hole by clicking its picture or its name. A gold border marks each
+selected hole. In the 3D course overview, only the current hole stays in color.
+The 17 holes have par 2 or 3 and each has at least one power-up. On Sluice Hop, time the jump through the
+wheel or take the pier. On Split Shield, choose between the rotating gate and
+the narrow strip beside the sand. Watch for reversing karts on Pit Lane Panic.
+
+Red bumpers and angled spring rails kick the ball back on contact. The **Place Bumper**
+power-up adds a blue bumper. Use the wedge to jump over these obstacles.
+
+On Clover Green, putt between the tunnel lamps. Big Top Loop rewards a fast,
+straight shot through the loop and offers a slower route through the sand.
+On Prism Pinball, the gold kickout launches the ball towards the moving paddles.
+In Pocket Funnel, the ball rolls towards the centre once it drops below the rim.
+
+When loading a round from the previous course layouts, completed holes keep
+their scores. An unfinished hole starts again at its new tee.
+
 Launch Clover Green in the standalone scene player from the repository root.
 
 ```sh

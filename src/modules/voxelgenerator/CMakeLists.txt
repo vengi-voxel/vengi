@@ -107,6 +107,8 @@ set(TEST_SRCS
 set(TEST_FILES
 	minigolf/checkpoints.lua
 	minigolf/courses.lua
+	minigolf/hazards.lua
+	minigolf/scenery.lua
 	minigolf/powerups.lua
 	minigolf/windmill.lua
 	shared/font.ttf

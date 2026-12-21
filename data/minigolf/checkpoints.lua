@@ -1,5 +1,6 @@
 local M = {}
-local version = "clover-5"
+local version = "clover-7"
+local oldPickupCounts = {5,2,3,3,3,0,0,0,0,1,0,1,0,1,0,1}
 
 function M.encode(state)
 	local parts = { version }
@@ -41,7 +42,8 @@ end
 
 function M.decode(payload, holes, clubCount, strokeLimit, powers)
 	local nextToken = payload:gmatch("%S+")
-	if nextToken() ~= version then
+	local savedVersion = nextToken()
+	if savedVersion ~= version and savedVersion ~= "clover-5" and savedVersion ~= "clover-6" then
 		return nil
 	end
 	local valid = true
@@ -114,13 +116,20 @@ function M.decode(payload, holes, clubCount, strokeLimit, powers)
 	end
 	local field = { iceUntil = time(), windUntil = time(), windX = number(-128, 128),
 		windZ = number(-128, 128), pickups = {}, bumpers = {} }
-	for i in ipairs(holes[state.round[state.hole]].powers.pickups) do
+	local index = state.round[state.hole]
+	local pickupCount = #holes[index].powers.pickups
+	if savedVersion ~= version then
+		pickupCount = oldPickupCounts[index]
+		if not pickupCount then return nil end
+	end
+	for i = 1, pickupCount do
 		field.pickups[i] = time()
 	end
 	for i = 1, number(0, powers.maxBumpers, true) do
 		field.bumpers[i] = vec(1048575)
 	end
 	state.field = field
+	state.restartHole = savedVersion ~= version and not state.scorecard
 	if valid and nextToken() == nil then
 		return state
 	end

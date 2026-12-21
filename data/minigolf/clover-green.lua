@@ -2,9 +2,12 @@ local ballRadius = 0.51
 local ballDiameterVoxels = 21
 
 local themes = {
-	desert = { { 183, 151, 102 }, { 201, 170, 119 }, { 119, 92, 66 } },
-	jungle = { { 42, 124, 111 }, { 51, 145, 124 }, { 93, 110, 72 } },
-	arcade = { { 36, 187, 198 }, { 42, 196, 205 }, { 132, 47, 166 } },
+	circuit = { { 100, 112, 132 }, { 109, 124, 144 }, { 65, 81, 103 } },
+	felt = { { 60, 148, 129 }, { 71, 163, 138 }, { 116, 72, 61 } },
+	ice = { { 155, 204, 220 }, { 170, 214, 230 }, { 106, 126, 158 } },
+	desert = { { 216, 159, 115 }, { 228, 172, 129 }, { 176, 105, 78 } },
+	jungle = { { 91, 178, 147 }, { 108, 192, 154 }, { 64, 125, 117 } },
+	arcade = { { 127, 185, 198 }, { 143, 196, 206 }, { 124, 95, 155 } },
 }
 
 function description()
@@ -21,24 +24,31 @@ function arguments()
 		{ name = "windmill", desc = "Path to the voxel windmill generator", type = "string", default = "data/minigolf/windmill.lua" },
 		{ name = "checkpoints", desc = "Path to the round checkpoint module", type = "string", default = "data/minigolf/checkpoints.lua" },
 		{ name = "powerups", desc = "Path to the power-up rules", type = "string", default = "data/minigolf/powerups.lua" },
+		{ name = "scenery", desc = "Course scenery generator", type = "string", default = "data/minigolf/scenery.lua" },
 	}
 end
 
 local function coursePalette(theme)
 	local palette = g_palette.new()
-	palette:setSize(12)
-	palette:setColor(0, 69, 150, 88)
-	palette:setColor(1, 53, 121, 71)
-	palette:setColor(2, 102, 71, 48)
-	palette:setColor(3, 228, 198, 129)
+	palette:setSize(18)
+	palette:setColor(0, 135, 184, 108)
+	palette:setColor(1, 149, 196, 116)
+	palette:setColor(2, 153, 99, 78)
+	palette:setColor(3, 244, 208, 146)
 	palette:setColor(4, 33, 48, 47)
 	palette:setColor(5, 245, 245, 230)
 	palette:setColor(6, 235, 119, 62)
 	palette:setColor(7, 86, 175, 255)
 	palette:setColor(8, 252, 130, 170)
 	palette:setColor(9, 255, 223, 91)
-	palette:setColor(10, 38, 110, 195)
+	palette:setColor(10, 92, 194, 198)
 	palette:setColor(11, 210, 77, 117)
+	palette:setColor(12, 246, 232, 198)
+	palette:setColor(13, 207, 123, 86)
+	palette:setColor(14, 244, 165, 112)
+	palette:setColor(15, 73, 123, 104)
+	palette:setColor(16, 105, 70, 71)
+	palette:setColor(17, 253, 199, 101)
 	if themes[theme] then
 		for i, rgb in ipairs(themes[theme]) do
 			palette:setColor(i - 1, table.unpack(rgb))
@@ -58,15 +68,15 @@ local function makeFlag(index, course, x, y, z)
 	flag:setPivot(g_vec3.new(0), false)
 	flag:setProperty("collision", "false")
 	local frame = flag:keyFrame(0)
-	frame:setLocalScale(g_vec3.new(0.125))
+	frame:setLocalScale(g_vec3.new(0.21))
 	frame:setLocalTranslation(g_vec3.new(x, y + 0.6, z))
 	local volume = flag:volume()
 	for height = 0, 23 do
-		volume:setVoxel(0, height, 0, 5)
+		volume:setVoxel(0, height, 0, height % 6 < 3 and 5 or 4)
 	end
 	for u = 1, 11 do
 		for height = 14 + math.floor(u / 4), 22 do
-			volume:setVoxel(u, height, 0, height == 22 and 9 or 6)
+			volume:setVoxel(u, height, 0, height == 22 and 9 or 11)
 		end
 	end
 end
@@ -126,9 +136,21 @@ local function inside(x, z, rect)
 end
 
 local function obstacleTile(hole, x, z, tile)
+	if hole.karts then
+		if x == hole.tee.x + 4 or x == hole.cup.x - 4 then return z % 2 == 0 and 4 or 5 end
+		for _, kart in ipairs(hole.karts) do
+			if math.abs(x - kart.x) == 3 and math.abs(z - kart.z) <= kart.travel and z % 4 < 2 then return 9 end
+		end
+	end
+	local runway = hole.runway
+	if runway and x >= runway.x and x < runway.x + runway.length then
+		local offset = math.abs(z - runway.z)
+		if offset == 5 or (offset == 0 and x % 6 < 3) then return 12 end
+		if offset < 5 and (x == runway.x or x == runway.x + runway.length - 1) and z % 2 == 0 then return 17 end
+	end
 	for _, bumper in ipairs(hole.bumpers or {}) do
-		if (x - bumper.x) ^ 2 + (z - bumper.z) ^ 2 < bumper.radius ^ 2 then
-			return 11
+		if (x + 0.5 - bumper.x) ^ 2 + (z + 0.5 - bumper.z) ^ 2 < (bumper.radius + 0.5) ^ 2 then
+			return 17
 		end
 	end
 	return tile
@@ -168,7 +190,9 @@ end
 
 local function makeRotors(index, hole, course, surfaceOffset)
 	local palette = g_palette.new()
-	palette:setSize(2)
+	palette:setSize(4)
+	palette:setColor(2, 255, 246, 209)
+	palette:setColor(3, 43, 62, 82)
 	palette:setColor(0, 220, 92, 134)
 	palette:setColor(1, 255, 209, 137)
 	for i, rotor in ipairs(hole.rotors or {}) do
@@ -187,16 +211,20 @@ local function makeRotors(index, hole, course, surfaceOffset)
 		for x = -extent, extent do
 			local cap = x - math.max(-length, math.min(length, x))
 			for z = -thickness, thickness do
-				local inside = cap * cap + z * z <= radius * radius
+				local solid = cap * cap + z * z <= radius * radius
 				if rotor.shape == "cross" then
 					local crossCap = z - math.max(-length, math.min(length, z))
-					inside = inside or crossCap * crossCap + x * x <= radius * radius
+					solid = solid or crossCap * crossCap + x * x <= radius * radius
 				elseif rotor.shape == "triangle" then
-					inside = x >= -length / 2 and math.abs(z) <= (length - x) / math.sqrt(3)
+					solid = x >= -length / 2 and math.abs(z) <= (length - x) / math.sqrt(3)
 				end
-				if inside then
+				if solid then
 					for y = 0, 4 do
-						volume:setVoxel(x, y, z, math.abs(x) % 12 < 4 and 1 or 0)
+						local color = math.abs(x) % 12 < 4 and 1 or 0
+						if rotor.swing then
+							color = y == 4 and (x*x+z*z <= 5 and 3 or 2) or (y < 2 and 3 or 0)
+						end
+						volume:setVoxel(x, y, z, color)
 					end
 				end
 			end
@@ -262,24 +290,90 @@ local function makePickups(powers, index, hole, offset, surfaceOffset)
 	end
 end
 
-local function makeBumperPool(powers, palette)
-	for i = 1, powers.maxBumpers do
-		local node = g_scenegraph.new("Golf Placed Bumper " .. i, g_region.new(-1, 0, -1, 1, 1, 1), false, 0)
-		node:setPalette(palette)
-		node:setProperty("collision", "false")
-		local volume = node:volume()
-		for z = -1, 1 do
-			for x = -1, 1 do
-				volume:setVoxel(x, 0, z, 11)
-				if x == 0 or z == 0 then
-					volume:setVoxel(x, 1, z, 6)
+local function makeTerrain(index, hole, course, courses, floorY)
+	local wheel = hole.wheel
+	if wheel then
+		local r = wheel.radius * 2
+		local n = g_scenegraph.new("Golf Wheel " .. index, g_region.new(-1,-r,-r,0,r-1,r-1), index==1, course:id())
+		n:setPalette(coursePalette(hole.theme))
+		n:setProperty("golf_decoration_hole", tostring(index))
+		n:setProperty("collision","false")
+		n:setPivot(g_vec3.new(0),false)
+		local frame, v = n:keyFrame(0), n:volume()
+		frame:setLocalScale(g_vec3.new(0.5))
+		frame:setLocalTranslation(wheel.x,wheel.y,wheel.z)
+		for y = -r,r-1 do
+			for z = -r,r-1 do
+				local dist = math.sqrt((y+0.5)^2 + (z+0.5)^2)
+				if dist <= r and y+0.5 <= math.abs(z+0.5) then
+					local stripe = math.floor(math.atan(z+0.5,y+0.5)*12/math.pi)%2
+					local color = dist < 4 and 4 or dist > r-2 and (stripe==0 and 5 or 11) or stripe==0 and 6 or 9
+					if math.abs(z+0.5)-y-0.5 < 2 then color = 12 end
+					for x = -1,0 do v:setVoxel(x,y,z,color) end
 				end
+			end
+		end
+	end
+	local serial = 0
+	local function solid(region)
+		serial = serial + 1
+		local n = g_scenegraph.new("Rail " .. index .. "." .. serial, region, index == 1, course:id())
+		n:setPalette(coursePalette(hole.theme))
+		n:setPivot(g_vec3.new(0), false)
+		-- Hidden static bodies are excluded by ScenePhysics. Each rail stays in its own cell.
+		n:setProperty("golf_decoration_hole", tostring(index))
+		n:physicsBodyType("static")
+		return n:keyFrame(0), n:volume()
+	end
+	local function rail(x, z, x2, z2)
+		local dx, dz = x2-x, z2-z
+		local rise = hole.ramp and courses.rampRise(hole.ramp, x) or 0
+		local dy = hole.ramp and courses.rampRise(hole.ramp, x2) - rise or 0
+		local run = math.sqrt(dx*dx + dz*dz)
+		local length = math.sqrt(run*run + dy*dy)
+		local count = math.ceil(length)
+		local frame, v = solid(g_region.new(0,-2,-1,count-1,2,0))
+		frame:setLocalScale(g_vec3.new(length/count,1,0.7))
+		frame:setLocalTranslation(x,floorY+rise,z)
+		frame:setLocalOrientation(g_quat.rotateY(-math.atan(dz,dx)) * g_quat.rotateZ(math.atan(dy,run)))
+		for u = 0, count-1 do
+			local stripe = u % 6 < 3
+			for side = -1, 0 do
+				v:setVoxel(u,-2,side,2)
+				v:setVoxel(u,-1,side,13)
+				v:setVoxel(u,0,side,16)
+				v:setVoxel(u,1,side,hole.karts and 4 or 13)
+				v:setVoxel(u,2,side,hole.karts and (stripe and 11 or 5) or (u%6==0 and 17 or 14))
+			end
+		end
+	end
+	local function perimeter(ring)
+		local a = ring[#ring]
+		for _, b in ipairs(ring) do
+			rail(a[1],a[2],b[1],b[2])
+			a = b
+		end
+	end
+	if hole.outline then perimeter(hole.outline) end
+	for _, island in ipairs(hole.islands or {}) do perimeter(island) end
+	for _, bank in ipairs(hole.banks or {}) do rail(table.unpack(bank)) end
+	local r = hole.ramp
+	if r then
+		local length = math.sqrt(r.run^2 + r.drop^2)
+		local count = math.ceil(length)
+		local frame, v = solid(g_region.new(0,-1,0,count-1,-1,r.depth-1))
+		frame:setLocalScale(g_vec3.new(length/count,1,1))
+		frame:setLocalTranslation(r.x,floorY+r.drop,r.z)
+		frame:setLocalOrientation(g_quat.rotateZ(-math.atan(r.drop,r.run)))
+		for x = 0, count-1 do
+			for z = 0, r.depth-1 do
+				v:setVoxel(x,-1,z,math.floor((x+z)/5)%2)
 			end
 		end
 	end
 end
 
-local function makeHole(index, hole, courses, windmill, powers, cellWidth, cellDepth)
+local function makeHole(index, hole, courses, windmill, powers, scenery, cellWidth, cellDepth)
 	local width, depth = courses.dimensions(hole)
 	local turfOffset = courses.surfaceOffset
 	local active = index == 1
@@ -292,12 +386,13 @@ local function makeHole(index, hole, courses, windmill, powers, cellWidth, cellD
 		return first .. rest:lower()
 	end))
 	course:setProperty("par", tostring(hole.par))
+	course:setProperty("render_gray", index == 1 and "false" or "true")
 	local row = math.floor((index - 1) / 4)
 	local column = (index - 1) % 4
 	if row % 2 == 1 then
 		column = 3 - column
 	end
-	local offset = g_vec3.new(column * cellWidth + (64 - width) / 2, 0, row * cellDepth + (48 - depth) / 2)
+	local offset = g_vec3.new(column * cellWidth + (96 - width) / 2, 0, row * cellDepth + (72 - depth) / 2)
 	course:keyFrame(0):setLocalTranslation(offset)
 	local green = g_scenegraph.new("Green" .. suffix,
 		g_region.new(0, -2, 0, width - 1, 13, depth - 1), active, course:id())
@@ -314,29 +409,35 @@ local function makeHole(index, hole, courses, windmill, powers, cellWidth, cellD
 			elseif cup then
 				volume:setVoxel(x, math.floor(cupY - 5), z, 4)
 			elseif height then
-				local surface = height + turfOffset - 1
+				local surface = math.floor(height + turfOffset - 1)
+				local r = hole.ramp
+				local slope = r and x >= r.x and x < r.x+r.run and z >= r.z and z < r.z+r.depth
 				for y = 2, surface - 1 do
 					volume:setVoxel(x, y, z, 2)
 				end
-				local tile = (math.floor(x / 4) + math.floor(z / 4)) % 2
+				local tile = math.floor((x + z * (index % 2 == 0 and 1 or -1)) / 5) % 2
+				local r2 = (x - cupX + 0.5)^2 + (z - cupZ + 0.5)^2
+				if hole.cup.funnel and r2 <= (hole.cup.funnel + 1)^2 then
+					tile = height == 3 and 12 or height == 2 and 17 or 11
+				elseif r2 <= 9 then
+					tile = 12
+				end
 				if math.abs(x - teeX) <= 1 and math.abs(z - teeZ) <= 1 then
 					tile = 6
 				end
 				if courses.resistance(hole, x, z) > 1 then
-					tile = 3
+					tile = (x * 7 + z * 13 + x * z) % 17 == 0 and 12 or 3
 				end
-				volume:setVoxel(x, surface, z, obstacleTile(hole, x, z, tile))
-				local edge = not hole.open_edges and (not courses.contains(hole, x - 1, z)
-					or not courses.contains(hole, x + 1, z) or not courses.contains(hole, x, z - 1)
-					or not courses.contains(hole, x, z + 1))
+				if not slope then volume:setVoxel(x, surface, z, obstacleTile(hole, x, z, tile)) end
 				local wall = false
 				for _, rect in ipairs(hole.walls) do
 					wall = wall or inside(x, z, rect)
 				end
-				if wall or edge then
-					for y = surface + 1, surface + 3 do
-						volume:setVoxel(x, y, z, 3)
-					end
+				if wall then
+					local post = (x + z) % 6 == 0
+					volume:setVoxel(x, surface + 1, z, 16)
+					volume:setVoxel(x, surface + 2, z, post and 12 or 15)
+					volume:setVoxel(x, surface + 3, z, post and 17 or 12)
 				end
 			end
 		end
@@ -352,11 +453,13 @@ local function makeHole(index, hole, courses, windmill, powers, cellWidth, cellD
 		tee = tee or position
 	end
 	marker("Cup" .. suffix, g_vec3.new(cupX, cupY, cupZ), course)
-	makeFlag(index, course, cupX, cupY, cupZ)
+	makeFlag(index, course, cupX, cupY + (hole.cup.tunnel and 5 or 0), cupZ)
+	makeTerrain(index, hole, course, courses, 3 + turfOffset)
 	makeRotors(index, hole, course, turfOffset)
 	makeSpeeders(index, hole, course, turfOffset)
 	makeWindmills(windmill, course, index, hole.windmills, turfOffset)
 	makePickups(powers, index, hole, offset, turfOffset)
+	scenery.build(course, index, hole, courses)
 	return offset + tee
 end
 
@@ -368,7 +471,7 @@ local function readAsset(path)
 	return source
 end
 
-function main(_, _, _, rules, players, audio, catalog, hazards, windmillPath, checkpoints, powerups)
+function main(_, _, _, rules, players, audio, catalog, hazards, windmillPath, checkpoints, powerups, sceneryPath)
 	assert(not g_scenegraph.getByName("Hole"), "Clover Green already exists")
 	assert(not g_scenegraph.getByName("Scene Script"), "This scene already has a script")
 	local source = readAsset(rules)
@@ -377,12 +480,15 @@ function main(_, _, _, rules, players, audio, catalog, hazards, windmillPath, ch
 	local powerSource = readAsset(powerups)
 	local powers = assert(load(powerSource, "@" .. powerups))()
 	local windmill = assert(load(readAsset(windmillPath), "@" .. windmillPath))("module")
+	local scenery = assert(load(readAsset(sceneryPath), "@" .. sceneryPath))()
 	local root = g_scenegraph.get(0)
 	root:setProperty("golf_course_count", tostring(#courses))
-	root:setProperty("ambient_color", "#858D99")
+	root:setProperty("ambient_color", "#becaca")
+	root:setProperty("ambient_intensity", "0.85")
 	local sun = g_scenegraph.new("Course Sun", "Light", true, 0)
 	sun:setProperty("light_type", "directional")
-	sun:setProperty("light_intensity", "1.1")
+	sun:setProperty("light_intensity", "1.32")
+	sun:setProperty("light_color", tostring(0xffc6e6ff))
 	sun:keyFrame(0):setLocalOrientation(g_quat.rotateXY(-math.rad(55), math.rad(25)))
 
 	local palette = coursePalette()
@@ -393,10 +499,10 @@ function main(_, _, _, rules, players, audio, catalog, hazards, windmillPath, ch
 	end
 	local tee
 	for index, course in ipairs(courses) do
-		local position = makeHole(index, course, courses, windmill, powers, maxWidth + 12, maxDepth + 12)
+		local position = makeHole(index, course, courses, windmill, powers, scenery, maxWidth + 20, maxDepth + 20)
 		tee = tee or position
 	end
-	makeBumperPool(powers, palette)
+	scenery.buildShared(powers.maxBumpers)
 	makeSparkles("Golf Cup Sparkles", 24, 8, 0.7, 1, 0.8, 0.28)
 	makeSparkles("Golf Ace Sparkles", 80, 14, 1.15, 1, 0.65, 0.20)
 

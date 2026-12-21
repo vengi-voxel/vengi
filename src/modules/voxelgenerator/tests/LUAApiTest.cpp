@@ -114,6 +114,107 @@ TEST_F(LUAApiTest, testMinigolfWindmillGenerator) {
 	)");
 }
 
+TEST_F(LUAApiTest, testMinigolfScenery) {
+	scenegraph::SceneGraph graph;
+	run(graph, "local courses = (function()\n" + fileToString("courses.lua") + "\nend)()\n"
+			   "local scenery = (function()\n" + fileToString("scenery.lua") + R"(
+		end)()
+		function main()
+			scenery.buildShared(1)
+			local placed = assert(g_scenegraph.getByName("Golf Placed Bumper 1"))
+			assert(placed:property("collision") == "false")
+			assert(placed:volume():voxel(0, 0, 0) >= 0)
+			for index, course in ipairs(courses) do
+				local group = g_scenegraph.new(course.name, "Group", true, 0)
+				scenery.build(group, index, course, courses)
+				local island = assert(g_scenegraph.getByName("Miniature " .. index .. ".1"))
+				assert(island:property("golf_decoration_hole") == tostring(index))
+				assert(island:property("collision") == "false")
+			end
+		end
+	)");
+}
+
+TEST_F(LUAApiTest, testMinigolfBumpers) {
+	scenegraph::SceneGraph graph;
+	run(graph, "local courses = (function()\n" + fileToString("courses.lua") + "\nend)()\n"
+			   "local hazards = (function()\n" + fileToString("hazards.lua") + R"(
+		end)()
+		function main()
+			local dx, dz
+			local player = {contacts = {}, node = {
+				physicsMass = function() return 2 end,
+				applyImpulse = function(_, x, y, z) dx, dz = x/2, z/2 end,
+			}}
+			local origin = {x = 90, y = 0, z = 76}
+			local course = {cushions = {}}
+			local field = {course = course, origin = origin, catalog = courses}
+			local function step(x, y, z, vx, vz, powers)
+				return hazards.step(field, player, 1/120, 0, x+90, y+courses.surfaceOffset, z+76,
+					vx, vz, true, false, powers)
+			end
+			local rail = {x=10, y=3, z=10, radius=0.56, impulse=13, angle=math.pi/4, length=8}
+			course.cushions[1] = rail
+			local hit, index = step(11, 3.51, 12, 6, -2)
+			assert(hit and index == 1 and dx < -6 and math.abs(dx+dz) < 0.001)
+			assert(not step(11, 3.51, 12, 6, -2))
+			assert(not step(11, 5, 12, 6, -2))
+			assert(not step(11, 3.51, 12, -6, 2))
+			assert(not step(16, 3.51, 17, 6, -2))
+			local powers = {bumpers = {{x=112, y=5, z=96, radius=1.5, impulse=18}}}
+			hit, index = step(20.1, 3.51, 20, 10, 4, powers)
+			assert(hit and index == 2 and dx < -28 and dz == 0)
+			local velocity
+			player.node.resetPhysicsBody = function(_, pos, rotation, v)
+				velocity = v
+				return true
+			end
+			local tested = {}
+			for _, c in ipairs(courses) do
+				field.course = c
+				if c.wheel then
+					local w = c.wheel
+					assert(not step(w.x, 8, w.z, 15, 0))
+					assert(step(w.x, 8, w.z + 7, 15, 0) and dx < -15)
+					assert(not step(w.x, 8, w.z + 7, 15, 0))
+					tested.wheel = true
+				elseif c.karts then
+					local k = c.karts[1]
+					local z, speed = hazards.kartPose(k, 0)
+					local _, reverse = hazards.kartPose(k, math.pi/k.rate)
+					assert(speed > 0 and reverse < 0)
+					assert(not step(k.x, 7, z, 0, 0))
+					assert(step(k.x, 3.51, z+2.5, 0, 0) and dz > speed)
+					tested.karts = true
+				elseif c.loop or c.scoop then
+					local gate = c.loop or c.scoop
+					local function launch(speed)
+						local pos, released
+						for i = 1, 1200 do
+							pos, released = hazards.guide(field, player, 1/120, gate.x + 90, 5.52, gate.z + 76, speed, 0)
+							if released then return pos.x - 90 end
+						end
+						error("Ball stuck in " .. c.name)
+					end
+					if c.loop then
+						assert(launch(24) == gate.x + gate.span and velocity.x > 0)
+						assert(launch(6) == gate.x and velocity.x < 0)
+						tested.loop = true
+					else
+						assert(launch(4) == gate.x and velocity.x > 0 and velocity.y > 0)
+						tested.scoop = true
+					end
+				elseif c.cup.funnel then
+					local hit, _, rolling = step(c.cup.x - 5, 2.51, c.cup.z, 0, 0)
+					assert(rolling and not hit and dx > 0)
+					tested.funnel = true
+				end
+			end
+			assert(tested.loop and tested.scoop and tested.funnel and tested.wheel and tested.karts)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testMinigolfCourseFootprints) {
 	const core::String source = fileToString("courses.lua");
 	ASSERT_FALSE(source.empty());
@@ -121,8 +222,32 @@ TEST_F(LUAApiTest, testMinigolfCourseFootprints) {
 	run(graph, "local courses = (function()\n" + source + R"(
 		end)()
 		function main()
-			local names = {}
+			local names, settings = {}, {}
 			for _, hole in ipairs(courses) do
+				assert(not settings[hole.setting], hole.setting)
+				assert(hole.open_edges or hole.outline, hole.name)
+				if hole.outline then
+					local previous, diagonal = hole.outline[#hole.outline], false
+					for _, point in ipairs(hole.outline) do
+						local dx, dz = point[1] - previous[1], point[2] - previous[2]
+						assert(dx ~= 0 or dz ~= 0, hole.name)
+						diagonal = diagonal or (dx ~= 0 and dz ~= 0)
+						previous = point
+					end
+					assert(diagonal, hole.name)
+				end
+				assert(hole.par >= 2 and hole.par <= 3 and #hole.pickups > 0, hole.name)
+				if hole.ramp then
+					local r = hole.ramp
+					assert(courses.height(hole,r.x,r.z) == 3+r.drop)
+					assert(courses.height(hole,r.x+r.run,r.z) == 3)
+				end
+				settings[hole.setting] = true
+				for _, list in ipairs({hole.cushions, hole.rotors or {}, hole.pickups or {}, hole.speeders or {}}) do
+					for _, object in ipairs(list) do
+						assert(courses.contains(hole, object.x, object.z), hole.name)
+					end
+				end
 				assert(not names[hole.name], hole.name)
 				names[hole.name] = hole
 				for _, dx in ipairs({0, 1.2}) do
@@ -137,10 +262,21 @@ TEST_F(LUAApiTest, testMinigolfCourseFootprints) {
 				end
 			end
 			local sluice = assert(names["SLUICE HOP"])
-			assert(not courses.contains(sluice, 31, 23) and courses.contains(sluice, 31, 38))
+			assert(not courses.contains(sluice, sluice.wheel.x, sluice.wheel.z))
+			assert(courses.contains(sluice, sluice.wheel.x, sluice.routes[1][3][2]))
+			local copper = names["COPPER BILLIARDS"]
+			assert(courses.contains(copper, 9, 9) and not courses.contains(copper, 7, 9))
+			assert(courses.contains(copper, 68, 9) and not courses.contains(copper, 71, 9))
+			local clock = names["CLOCKWORK GATE"]
+			assert(clock.outline and not clock.routes)
+			for _, z in ipairs({8, 44}) do
+				assert(courses.contains(clock, 64, z) and not courses.contains(clock, 68, z))
+			end
+			local fort = names["ARCHWAY RUN"]
+			assert(not courses.contains(fort, 22, 27) and courses.contains(fort, 51, 36))
 			local collar = assert(names["TIDE COLLAR"])
-			assert(not courses.contains(collar, 26, 26) and not courses.contains(collar, 5, 5))
-			assert(courses.contains(collar, 26, 8))
+			assert(not courses.contains(collar, collar.gaps[1].x, collar.gaps[1].z) and not courses.contains(collar, 5, 5))
+			assert(courses.contains(collar, 39, 12))
 		end
 	)");
 }
@@ -168,7 +304,13 @@ TEST_F(LUAApiTest, testMinigolfCheckpoint) {
 			assert(loaded.playTime == 27.5 and loaded.players[1].velocity.z == 4 and loaded.field.pickups[1] == 34)
 			assert(loaded.players[1].orientation.z == 1 and loaded.players[1].angularVelocity.y == 3)
 			assert(loaded.players[1].aimEffect == 2 and loaded.players[1].wildAim)
-			assert(checkpoints.encode(loaded) == data)
+			assert(checkpoints.encode(loaded) == data and not loaded.restartHole)
+			state.field.pickups = {34, 0, 0, 0, 0}
+			for _, version in ipairs({"clover-5", "clover-6"}) do
+				local old = checkpoints.decode(checkpoints.encode(state):gsub("^clover%-7", version), holes, 3, 12, powers)
+				assert(old and old.restartHole)
+			end
+			state.field.pickups = {34}
 			assert(checkpoints.decode(data:sub(1, -3), holes, 3, 12, powers) == nil)
 			assert(checkpoints.decode(data .. " invalid", holes, 3, 12, powers) == nil)
 			state.players[1].angularVelocity = {x = 20, y = 20, z = 20}

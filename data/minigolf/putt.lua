@@ -1,13 +1,13 @@
 local pullDeadZone, maxPull = 6, 120
 local aimCycle = 2 * math.pi
 local restSpeed = 0.25
-local cupRadius, maxCupSpeed = 1.5, 8
+local maxCupSpeed = 8
 local fallHeight, strokeLimit = 0, 12
 local terrainLayer, ballLayer = 1, 2
 local clubs = {
-	{ name = "Putter", speed = 32, loft = 0 },
-	{ name = "Driver", speed = 48, loft = 1.3 },
-	{ name = "Wedge", speed = 28, loft = 8 },
+	{ name = "Putter", speed = 17, loft = 0 },
+	{ name = "Driver", speed = 29, loft = 1.3 },
+	{ name = "Wedge", speed = 13, loft = 6.5 },
 }
 
 local playerColors = { "White", "Blue", "Pink", "Gold" }
@@ -15,7 +15,7 @@ local players, playerCount
 local holes, round, holeIndex, activeHole
 local selected, turnTaken, simultaneous, collideBalls
 local phase, drag, held, playTime
-local courseDisplay, transferTime, courseOverview
+local courseDisplay, transferTime, courseOverview, ocean
 local showTrajectory = false
 local sounds
 local hazards
@@ -29,7 +29,7 @@ local holeSerial, snapshotTime = 0, 0
 local snapshotInterval = 1 / 20
 local nextBallSound = 0
 local networkPhases = { "lobby", "playing", "scorecard", "transfer" }
-local protocol = "G8"
+local protocol = "G10"
 local coursePage = 1
 local roundLength = 3
 local recentEvents = {}
@@ -37,10 +37,108 @@ local eventLabels = { penalty = "Out of bounds", cup = "Holed", ace = "Hole in o
 local cupSparkles
 local playerEffects
 
+local tide, impacts = 0, {}
+
+local function bindScenery(hole, model)
+	local cushion = tonumber(model:property("golf_cushion"))
+	if cushion then hole.cushions[cushion] = model end
+	local motion = model:property("golf_motion")
+	if not motion or motion == "" then return end
+	local actor = {node=model, kind=motion, base=model:localPosition()}
+	if motion == "kart" then
+		actor.kart = hole.hazards.course.karts[tonumber(model:property("golf_kart"))]
+	elseif motion == "duck" then
+		local x,z,i = model:property("golf_swim"):match("(%S+) (%S+) (%d+)")
+		actor.rx, actor.rz, actor.order = tonumber(x), tonumber(z), tonumber(i)
+	elseif motion == "steam" then
+		actor.delay = tonumber(model:property("golf_delay"))
+	end
+	hole.actors[#hole.actors+1] = actor
+end
+
+local function animateScenery(hole, dt)
+	tide = tide + dt
+	local w,d = hole.hazards.catalog.dimensions(hole.hazards.course)
+	for _,actor in ipairs(hole.actors) do
+		local n,kind,p = actor.node,actor.kind,actor.base
+		local t = tide
+		if kind == "kart" then
+			local z = hazards.kartPose(actor.kart, phase == "lobby" and tide or playTime)
+			n:setLocalPosition(p.x,p.y,z)
+		elseif kind == "duck" then
+			-- Follow the tangent of the same ellipse at staggered intervals.
+			local a = t*0.46 - actor.order*0.61
+			local x,z = actor.rx*math.cos(a),actor.rz*math.sin(a)
+			local yaw = math.atan(-actor.rz*math.cos(a),-actor.rx*math.sin(a))
+			n:setLocalPosition(p.x+x,p.y+0.07*math.sin(5*t+a),p.z+z)
+			n:setLocalOrientation(g_quat.rotateY(yaw)*g_quat.rotateZ(0.09*math.sin(t*4+a)))
+		elseif kind == "koi" then
+			local f = math.min(1, (t % 5.2) / 1.15)
+			n:setLocalPosition(p.x,p.y-2.1+22*f*(1-f),p.z+4-8*f)
+			n:setLocalOrientation(g_quat.rotateY(math.pi/2)*g_quat.rotateZ(math.atan(2.75*(1-2*f))))
+		elseif kind == "peek" then
+			local lift = math.max(0, math.min(1, 2*math.sin(1.35*t)))
+			n:setVisible(lift > 0)
+			n:setLocalPosition(p.x,p.y-2.8+2.55*lift,p.z)
+			n:setLocalOrientation(g_quat.rotateY(0.5*math.sin(4*t)))
+		elseif kind == "boat" then
+			local a = t*0.32
+			local reach = p.x>0 and 6 or d/2-11
+			n:setLocalPosition(p.x+1.6*math.cos(a),p.y+0.1*math.sin(3*t),p.z+reach*math.sin(a))
+			n:setLocalOrientation(g_quat.rotateY(math.atan(-reach*math.cos(a),-1.6*math.sin(a)))*
+				g_quat.rotateX(0.07*math.sin(t*2)))
+		elseif kind == "eight" then
+			n:setLocalOrientation(g_quat.rotateY(0.85*math.sin(1.7*t)))
+		elseif kind == "crane" then
+			n:setLocalOrientation(g_quat.rotateY(-1.5+1.25*math.sin(t*0.52)))
+		elseif kind == "digger" then
+			n:setLocalOrientation(g_quat.rotateY(0.35*math.cos(1.7*t)))
+		elseif kind == "lava" then
+			local f=t%3.2/3.2
+			n:setLocalPosition(p.x+5*f,p.y+4+40*f*(1-f),p.z)
+		elseif kind == "train" then
+			n:setLocalPosition(p.x+2+(w/2-13)*math.sin(t*0.39),p.y,p.z)
+		elseif kind == "steam" then
+			local a = (t*0.8+actor.delay)%1
+			n:setLocalPosition(p.x-6*a*math.cos(t*0.39),p.y+13*a,p.z+1.5*math.sin(4*a))
+			local scale = 0.08+1.35*math.sin(a*math.pi)
+			n:setLocalScale(scale,scale,scale)
+		elseif kind == "plane" then
+			local a = t*0.44
+			n:setLocalPosition(p.x+0.48*w*math.sin(a),p.y+1.25*math.sin(2*a),p.z-0.49*d*math.cos(a))
+			n:setLocalOrientation(g_quat.rotateY(math.atan(-0.49*d*math.sin(a),0.48*w*math.cos(a)))*
+				g_quat.rotateX(0.31+0.13*math.cos(2*a)))
+		elseif kind == "prop" then
+			n:setLocalOrientation(g_quat.rotateX(23*t))
+		elseif kind == "buoy" then
+			n:setLocalPosition(p.x,p.y+0.16*math.cos(t*2.7),p.z)
+			n:setLocalOrientation(g_quat.rotateZ(0.19*math.sin(t*2.7)))
+		elseif kind == "crab" then
+			local step = math.sin(1.2*t)
+			n:setLocalPosition(p.x+7*step,p.y+0.18*math.abs(math.sin(12*t)),p.z)
+			n:setLocalOrientation(g_quat.rotateZ(0.12*math.sin(12*t)))
+		end
+	end
+	for node, impact in pairs(impacts) do
+		local f = math.min(1, (tide - impact.start) * 3)
+		local scale = impact.scale
+		local spring = 1 - 0.62 * math.sin(2 * math.pi * f) * (1 - f)
+		node:setLocalScale(scale.x, scale.y * spring, scale.z)
+		if f == 1 then impacts[node] = nil end
+	end
+end
+
 local function reportEvent(slot, cue, item, position)
 	local name = playerColors[slot]
 	if not name then
 		return
+	end
+	if cue == "bumper" and item and item > 0 then
+		local node = activeHole.cushions[item] or bumperModels[item - #activeHole.cushions]
+		if node then
+			impacts[node] = impacts[node] or {scale = node:localScale()}
+			impacts[node].start = tide
+		end
 	end
 	local label = eventLabels[cue]
 	local power = powers and powers.items[item]
@@ -125,21 +223,35 @@ local function showTerrain(hole, visible, active)
 end
 
 local function showCourse(hole, display)
+	if display == "playing" and courseOverview then display = "overview" end
 	if activeHole == hole and courseDisplay == display then
 		return
 	end
 	if activeHole and powers then
 		powers.show(activeHole.powers, bumperModels, false, 0)
 	end
+	if activeHole ~= hole then
+		if activeHole then activeHole.group:setProperty("render_gray", "true") end
+		hole.group:setProperty("render_gray", "false")
+	end
 	activeHole, courseDisplay = hole, display
+	if ocean then
+		local field = hole.hazards
+		local w,d = field.catalog.dimensions(field.course)
+		local scale = display and 4 or 5
+		ocean:setLocalScale(scale, 1, scale)
+		ocean:setLocalPosition(field.origin.x + w/2, -4, field.origin.z + d/2)
+		ocean:setVisible(display ~= "overview")
+	end
 	local visible = { [hole] = true }
-	if display then
+	if display == "round" or display == "overview" then
 		for _, index in ipairs(round) do
 			visible[holes[index]] = true
 		end
 	end
 	for _, entry in ipairs(holes) do
-		showTerrain(entry, visible[entry] == true, display == "playing" and entry == hole)
+		showTerrain(entry, visible[entry] == true, entry == hole and networkMode ~= "client"
+			and (display == "playing" or display == "overview"))
 	end
 end
 
@@ -147,8 +259,8 @@ local function startHole(index)
 	holeSerial = holeSerial + 1
 	holeIndex, selected, turnTaken, drag = index, 1, false, nil
 	phase = "playing"
-	showCourse(holes[round[index]], "playing")
 	courseOverview = false
+	showCourse(holes[round[index]], "playing")
 	armedPower = nil
 	if powers then
 		powers.reset(activeHole.powers)
@@ -163,7 +275,7 @@ local function startHole(index)
 		player.position, player.ready = nil, false
 		player.teeProtected = true
 		updateBallCollisionMask(player)
-		player.shot, player.restore = nil, nil
+		player.shot, player.restore, player.guide = nil, nil, nil
 		player.contacts = {}
 		player.speedSquared, player.verticalSpeed = 0, 0
 		player.nextWallSound, player.nextLandingSound = 0, 0
@@ -186,7 +298,7 @@ end
 local function returnToLobby()
 	recentEvents = {}
 	paused = false
-	phase, drag = "lobby", nil
+	phase, drag, courseOverview = "lobby", nil, false
 	showCourse(activeHole)
 	selected, turnTaken = 1, false
 	armedPower = nil
@@ -252,6 +364,7 @@ function init()
 			playerEffects[i][cue] = nodes["Golf " .. cue .. " FX " .. i]
 		end
 	end
+	ocean = nodes["Open sea"]
 	local count = tonumber(g_scenegraph.get(0):property("golf_course_count")) or 3
 	local catalog
 	if g_scenegraph.getByName("Golf Hazards") then
@@ -281,14 +394,18 @@ function init()
 		holes[index] = {
 			name = group:property("name"),
 			par = assert(tonumber(group:property("par"))),
-			theme = catalog and catalog[index].theme or "classic",
+			theme = catalog and catalog[index].setting or "classic",
+			hint = catalog and catalog[index].hint,
 			group = group,
 			green = assert(nodes["Green" .. suffix]),
 			tees = tees,
 			cup = assert(nodes["Cup" .. suffix]):worldPosition(),
 			flag = nodes["Golf Flag " .. index],
+			flagBase = nodes["Golf Flag " .. index] and nodes["Golf Flag " .. index]:localPosition(),
 			terrain = {},
 			decorations = {},
+			actors = {},
+			cushions = {},
 		}
 		if hazards then
 			holes[index].hazards = hazards.bind(catalog, index, group, nodes)
@@ -308,6 +425,7 @@ function init()
 		end
 		local decorationHole = holes[tonumber(model:property("golf_decoration_hole"))]
 		if decorationHole then
+			bindScenery(decorationHole, model)
 			decorationHole.decorations[#decorationHole.decorations + 1] = model
 		end
 	end
@@ -370,18 +488,18 @@ local function shotVelocity(player, club, direction, power)
 	return (direction * club.speed + g_vec3.new(0, club.loft, 0)) * (power * multiplier)
 end
 
-local function aimDirections(player, direction, phase)
-	return powers and powers.aimDirections(player, direction, phase) or { direction }
+local function aimDirections(player, direction, aimPhase)
+	return powers and powers.aimDirections(player, direction, aimPhase) or { direction }
 end
 
-local function prepareShot(player, club, direction, power, phase)
-	local choices = aimDirections(player, direction, phase)
+local function prepareShot(player, club, direction, power, aimPhase)
+	local choices = aimDirections(player, direction, aimPhase)
 	local heading = #choices > 1 and choices[math.random(#choices)] or choices[1]
 	player.shot = shotVelocity(player, club, heading, power)
 end
 
-local function requestShot(player, direction, power, phase)
-	phase = phase or 0
+local function requestShot(player, direction, power, aimPhase)
+	aimPhase = aimPhase or 0
 	if networkMode == "client" then
 		local club
 		for i, entry in ipairs(clubs) do
@@ -390,9 +508,9 @@ local function requestShot(player, direction, power, phase)
 			end
 		end
 		g_net.send(g_net.HOST, string.format("%s shot %d %d %.6f %.6f %.4f %.6f",
-			protocol, holeSerial, club, direction.x, direction.z, power, phase))
+			protocol, holeSerial, club, direction.x, direction.z, power, aimPhase))
 	else
-		prepareShot(player, player.club, direction, power, phase)
+		prepareShot(player, player.club, direction, power, aimPhase)
 	end
 end
 
@@ -555,14 +673,12 @@ local function setRoundLength(length)
 	end
 end
 
-local function courseButton(index, label, order, width, height)
-	if selectionButton("golf-course-" .. index, label, order ~= nil, width, height) then
-		showCourse(holes[index])
-		if order then
-			table.remove(round, order)
-		elseif #round < roundLength then
-			round[#round + 1] = index
-		end
+local function toggleCourse(index, order)
+	showCourse(holes[index])
+	if order then
+		table.remove(round, order)
+	else
+		round[math.min(#round + 1, roundLength)] = index
 	end
 end
 
@@ -575,6 +691,22 @@ local function courseOrder(index, courses)
 	return nil
 end
 
+local function courseButton(index, label, order, width, height)
+	if selectionButton("golf-course-" .. index, label, order ~= nil, width, height) then
+		toggleCourse(index, order)
+	end
+end
+
+local function coursePreview(index, order, width, height)
+	local editable = networkMode ~= "client" and not pendingSave
+	local id = editable and ("golf-preview-" .. index) or nil
+	if g_ui.thumbnail(holes[index].group, width, height, id, order ~= nil) then
+		toggleCourse(index, order)
+		return courseOrder(index, round)
+	end
+	return order
+end
+
 local function drawCourseGrid(first, last, width, height)
 	for row = first, last, 4 do
 		local rowEnd = math.min(row + 3, last)
@@ -582,7 +714,7 @@ local function drawCourseGrid(first, last, width, height)
 			if i > row then
 				g_ui.sameLine()
 			end
-			g_ui.thumbnail(holes[i].group, width, height)
+			coursePreview(i, courseOrder(i, round), width, height)
 		end
 		for i = row, rowEnd do
 			if i > row then
@@ -705,7 +837,7 @@ local function drawLobby(start, width, height, sidebar)
 	end
 	local thumbnailSize = listWidth >= 172 and math.min(sideBySide and 92 or 64, math.floor(listWidth * 0.28)) or 0
 	local rowHeight = math.max(29, thumbnailSize)
-	local coursesPerPage = grid and 16 or math.max(1, math.min(6, math.floor((listHeight - 125) / (rowHeight + 5))))
+	local coursesPerPage = grid and 12 or math.max(1, math.min(6, math.floor((listHeight - 125) / (rowHeight + 5))))
 	local pages = math.ceil(#holes / coursesPerPage)
 	coursePage = math.min(coursePage, pages)
 	if pages > 1 then
@@ -719,6 +851,7 @@ local function drawLobby(start, width, height, sidebar)
 		g_ui.sameLine()
 		g_ui.text(string.format("Page %d / %d", coursePage, pages))
 	end
+	g_ui.pushStyleColor("CheckMark", 1, 0.81, 0.33)
 	local first = (coursePage - 1) * coursesPerPage + 1
 	local last = math.min(coursePage * coursesPerPage, #holes)
 	if grid then
@@ -729,11 +862,11 @@ local function drawLobby(start, width, height, sidebar)
 		for i = first, last do
 			local hole = holes[i]
 			local order = courseOrder(i, shownRound)
-			local label = string.format("%s%s\nPar %d | %s", order and order .. ". " or "", hole.name, hole.par, hole.theme)
 			if thumbnailSize > 0 then
-				g_ui.thumbnail(hole.group, thumbnailSize, thumbnailSize)
+				order = coursePreview(i, order, thumbnailSize, thumbnailSize)
 				g_ui.sameLine()
 			end
+			local label = string.format("%s%s\nPar %d | %s", order and order .. ". " or "", hole.name, hole.par, hole.theme)
 			if networkMode == "client" or pendingSave then
 				g_ui.text(label, 15)
 			else
@@ -741,6 +874,7 @@ local function drawLobby(start, width, height, sidebar)
 			end
 		end
 	end
+	g_ui.popStyleColor()
 	if #round == 0 then
 		g_ui.text("Select at least one hole.")
 	end
@@ -779,8 +913,9 @@ local function drawHud(status, player, direction, power, sidebar, height, canAct
 	g_ui.pushStyleColor("Text", 1, 0.78, 0.45)
 	g_ui.text("PAR " .. activeHole.par, 16)
 	g_ui.popStyleColor()
-	local mode = simultaneous and "Simultaneous" or "Hot seat"
+	local mode = simultaneous and "Simultaneous" or networkMode == "offline" and "Hot seat" or "Online turns"
 	g_ui.text(mode)
+	if activeHole.hint and sidebar >= 240 then g_ui.text(activeHole.hint) end
 	if hazards and player.position then
 		local field = activeHole.hazards
 		local x, z = hazards.wind(field.course, player.position.x - field.origin.x,
@@ -920,14 +1055,27 @@ local function updateBall(player, slot, now, dt)
 		assert(player.node:resetPhysicsBody(player.tee))
 		return
 	end
+	if hazards then
+		local guided, released = hazards.guide(activeHole.hazards, player, dt, x, y, z, vx, vz)
+		if guided then
+			if released then
+				playSound("bumper")
+				reportEvent(slot, "bumper", nil, guided)
+			end
+			return guided, false
+		end
+	end
 	local speedSquared = vx * vx + vz * vz
 	local hitX, hitY, hitZ, exchanged = player.node:physicsContacts()
 	playContactSound(player, now, hitX, hitY, hitZ, exchanged)
 	player.speedSquared, player.verticalSpeed = speedSquared, vy
 	local cup = activeHole.cup
 	local dx, dz = x - cup.x, z - cup.z
-	player.holed = y > fallHeight and y < cup.y - 0.1 and dx * dx + dz * dz < cupRadius * cupRadius
-		and speedSquared < maxCupSpeed * maxCupSpeed
+	local goal = hazards and activeHole.hazards.course.cup
+	local inCup = y < cup.y - 0.1 and math.abs(dx) < 2 and math.abs(dz) < 2
+	local inTunnel = goal and goal.tunnel and math.abs(dx) < 2 and math.abs(dz) < 2.5 and y < cup.y + 1.2
+	player.holed = y > fallHeight and (inTunnel or (inCup and (speedSquared < maxCupSpeed * maxCupSpeed
+		or y < cup.y - 1)))
 	local ready = grounded and speedSquared + vy * vy < restSpeed * restSpeed
 	if player.sticky and not exchanged and (hitX or hitZ) and not player.holed and y >= fallHeight then
 		player.node:resetPhysicsBody(g_vec3.new(x, y, z))
@@ -943,12 +1091,14 @@ local function updateBall(player, slot, now, dt)
 		ready = true
 		player.contacts = {}
 		reportEvent(slot, "penalty")
-	elseif not player.holed and hazards
-		and hazards.step(activeHole.hazards, player, dt, now, x, y, z, vx, vz,
-			grounded, speedSquared >= restSpeed * restSpeed, activeHole.powers) then
-		ready = false
-		playSound("bumper")
-		reportEvent(slot, "bumper", nil, g_vec3.new(x, y, z))
+	elseif not player.holed and hazards then
+		local hit, cushion, rolling = hazards.step(activeHole.hazards, player, dt, now, x, y, z, vx, vz,
+			grounded, speedSquared >= restSpeed * restSpeed, activeHole.powers)
+		if rolling or hit then ready = false end
+		if hit then
+			playSound("bumper")
+			reportEvent(slot, "bumper", cushion, g_vec3.new(x, y, z))
+		end
 	end
 	player.finished = player.holed or (ready and player.strokes >= strokeLimit)
 	if player.finished then
@@ -1075,6 +1225,12 @@ function fixedTick(dt)
 end
 
 saveRound = function()
+	for i = 1, playerCount do
+		if players[i].guide then
+			saveNotice = "Wait for the ball to leave the track."
+			return
+		end
+	end
 	local state = {
 		networked = networkMode == "host", scorecard = phase == "scorecard", hole = holeIndex,
 		selected = selected, turnTaken = turnTaken, simultaneous = simultaneous, collideBalls = collideBalls,
@@ -1120,6 +1276,7 @@ loadRound = function()
 	pendingSave = checkpoints.decode(data, holes, #clubs, strokeLimit, powers)
 	saveNotice = not pendingSave and "Invalid or unsupported save." or nil
 	if pendingSave then
+		if pendingSave.restartHole then saveNotice = "Layout changed. Restart current hole." end
 		showCourse(holes[pendingSave.round[pendingSave.hole]])
 	end
 end
@@ -1132,6 +1289,10 @@ resumeRound = function()
 	simultaneous = state.simultaneous
 	setBallCollisions(state.collideBalls)
 	startHole(state.hole)
+	if state.restartHole then
+		for i, saved in ipairs(state.players) do players[i].scores = saved.scores end
+		return
+	end
 	selected, turnTaken = state.selected, state.turnTaken
 	phase = state.scorecard and "scorecard" or "playing"
 	for i, saved in ipairs(state.players) do
@@ -1163,7 +1324,7 @@ resumeRound = function()
 	field.iceUntil, field.windUntil = savedField.iceUntil, savedField.windUntil
 	field.windX, field.windZ, field.bumpers = savedField.windX, savedField.windZ, savedField.bumpers
 	for i, pickup in ipairs(field.pickups) do
-		pickup.availableAt = savedField.pickups[i]
+		pickup.availableAt = savedField.pickups[i] or 0
 	end
 	for _, bumper in ipairs(field.bumpers) do
 		bumper.radius, bumper.impulse = 1.5, 18
@@ -1437,10 +1598,10 @@ local function updateNetwork(dt)
 							sessionNotice = "A guest left the game."
 							returnToLobby()
 							snapshotTime = 0
-						elseif event == "message" and #message <= 128 and message:sub(1, 8) == protocol .. " shot " then
-							readShot(i + 1, message:sub(9))
-						elseif event == "message" and #message <= 128 and message:sub(1, 9) == protocol .. " power " then
-							readPower(i + 1, message:sub(10))
+						elseif event == "message" and #message <= 128 and message:sub(1, #protocol + 6) == protocol .. " shot " then
+							readShot(i + 1, message:sub(#protocol + 7))
+						elseif event == "message" and #message <= 128 and message:sub(1, #protocol + 7) == protocol .. " power " then
+							readPower(i + 1, message:sub(#protocol + 8))
 						end
 						break
 					end
@@ -1452,10 +1613,10 @@ local function updateNetwork(dt)
 		elseif event == "message" and peer == g_net.HOST then
 			if message == protocol .. " unavailable" then
 				sessionNotice = "Round in progress or lobby full."
-			elseif #message <= 32 and message:sub(1, 9) == protocol .. " sound " then
-				playSound(message:sub(10))
-			elseif #message <= 96 and message:sub(1, 9) == protocol .. " event " and phase ~= "lobby" then
-				local slot, cue, item, rest = message:sub(10):match("^(%d) (%l+) (%d+)(.*)$")
+			elseif #message <= 32 and message:sub(1, #protocol + 7) == protocol .. " sound " then
+				playSound(message:sub(#protocol + 8))
+			elseif #message <= 96 and message:sub(1, #protocol + 7) == protocol .. " event " and phase ~= "lobby" then
+				local slot, cue, item, rest = message:sub(#protocol + 8):match("^(%d) (%l+) (%d+)(.*)$")
 				if slot then
 					local x, y, z = rest:match("^ ([%d%.%-]+) ([%d%.%-]+) ([%d%.%-]+)$")
 					x, y, z = tonumber(x), tonumber(y), tonumber(z)
@@ -1463,9 +1624,9 @@ local function updateNetwork(dt)
 						reportEvent(tonumber(slot), cue, tonumber(item), x and g_vec3.new(x, y, z))
 					end
 				end
-			elseif #message <= 4096 and message:sub(1, 9) == protocol .. " state " then
-				readSnapshot(message:sub(10))
-			elseif phase == "lobby" and message:match("^G%d state ") then
+			elseif #message <= 4096 and message:sub(1, #protocol + 7) == protocol .. " state " then
+				readSnapshot(message:sub(#protocol + 8))
+			elseif phase == "lobby" and message:match("^G%d+ state ") then
 				sessionNotice = "Different course catalog. Open the same scene as the host."
 			end
 		end
@@ -1501,7 +1662,12 @@ local function drawMainMenu(width, height)
 	local panelWidth = math.min(320, width)
 	local panelHeight = math.min(230, height)
 	local buttonWidth = math.max(1, panelWidth - 38)
-	beginPanel("CLOVER / MINIGOLF", (width - panelWidth) / 2, (height - panelHeight) / 2,
+	local left = (width - panelWidth) / 2
+	if width >= 820 then
+		left = 18
+		g_ui.setViewport(panelWidth + 32, 0, width - panelWidth - 32, height)
+	end
+	beginPanel("CLOVER / MINIGOLF", left, (height - panelHeight) / 2,
 		panelWidth, panelHeight, 22)
 	if g_ui.button("golf-quick-round", "Quick round", buttonWidth, 38) then
 		menu = "quick"
@@ -1535,6 +1701,8 @@ end
 function tick(dt)
 	g_ui.useGameMenu()
 	updateNetwork(dt)
+	local animate = not paused and (phase == "playing" or phase == "lobby")
+	if animate and #activeHole.actors > 0 then animateScenery(activeHole, dt) end
 	if networkMode == "client" then
 		interpolatePlayers(dt)
 	end
@@ -1547,10 +1715,9 @@ function tick(dt)
 			hazards.rotateSweepers(activeHole.hazards, playTime)
 		end
 	end
-	if activeHole.flag then
-		local offset = activeHole.hazards.origin
-		local cup = activeHole.cup - offset
-		activeHole.flag:setLocalPosition(cup.x, cup.y + 0.6 + 0.22 * math.sin((playTime or 0) * 3), cup.z)
+	if animate and activeHole.flag then
+		local base = activeHole.flagBase
+		activeHole.flag:setLocalPosition(base.x, base.y + 0.22 * math.sin((playTime or 0) * 3), base.z)
 	end
 	local advance = pressed(g_input.KEY.RETURN)
 	local restart = pressed(g_input.KEY.R)
@@ -1568,10 +1735,11 @@ function tick(dt)
 		else
 			drawLobby(advance, width, height, sidebar)
 		end
-		g_ui.frameCamera(activeHole.group)
+		g_ui.frameCamera(activeHole.green, nil, 0.42, 0.81)
 		return
 	end
 	local overview = courseOverview and phase == "playing"
+	if phase == "playing" then showCourse(activeHole, "playing") end
 	local x, y = overview and 12 or sidebar + 12, 120
 	local viewWidth, viewHeight = math.max(1, width - x - 18), math.max(1, height - y - 22)
 	g_ui.setViewport(x, y, viewWidth, viewHeight)
@@ -1579,7 +1747,11 @@ function tick(dt)
 		g_ui.frameCamera()
 	else
 		local follow = phase == "transfer" and players[localPlayer or 1].node or nil
-		g_ui.frameCamera(activeHole.group, follow)
+		if follow and ocean then
+			local p = follow:worldPosition()
+			ocean:setLocalPosition(p.x, -4, p.z)
+		end
+		g_ui.frameCamera(follow and activeHole.group or activeHole.green, follow, 0.41, 0.94)
 	end
 	if escape then
 		paused, drag, armedPower = not paused, nil, nil
