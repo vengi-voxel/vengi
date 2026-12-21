@@ -5,6 +5,7 @@
 #include "Metric.h"
 #include "app/I18N.h"
 #include "core/Hash.h"
+#include "core/StringUtil.h"
 #include "core/UUID.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
@@ -120,14 +121,15 @@ bool Metric::assemble(const char *key, int value, const char *type, const TagMap
 		json.append("\"name\": \"").append(key).append("\",");
 		json.append("\"value\": ").append(value).append(",");
 		json.append("\"type\": \"").append(type).append("\",");
-		json.append("\"uuid\": \"").append(_uuid).append("\",");
+		json.append("\"uuid\": \"").append(core::string::escape(_uuid)).append("\",");
 		json.append("\"tags\": {");
 		bool firstTag = true;
 		for (const auto &e : tags) {
 			if (!firstTag) {
 				json.append(",");
 			}
-			json.append("\"").append(e->first).append("\": \"").append(e->second).append("\"");
+			json.append("\"").append(core::string::escape(e->first)).append("\": \"");
+			json.append(core::string::escape(e->second)).append("\"");
 			firstTag = false;
 		}
 		json.append("}");

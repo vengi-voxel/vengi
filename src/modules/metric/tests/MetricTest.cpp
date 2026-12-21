@@ -101,6 +101,11 @@ TEST_F(MetricTest, testCounterTagsJSON) {
 			  R"({"name": "test1","value": 1,"type": "c","uuid": "fake","tags": {"foo": "bar"}})");
 }
 
+TEST_F(MetricTest, testSceneMetricJSON) {
+	EXPECT_EQ(gauge("scene_metric", 42, Flavor::JSON, {{"node", "The \"Game\"\n"}}),
+			  R"({"name": "scene_metric","value": 42,"type": "g","uuid": "fake","tags": {"node": "The \"Game\"\n"}})");
+}
+
 TEST_F(MetricTest, testGaugeValueOne) {
 	EXPECT_EQ(gauge("test1", 1, Flavor::Etsy), PREFIX ".test1:1|g");
 }
