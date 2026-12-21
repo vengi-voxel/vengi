@@ -90,6 +90,7 @@ constexpr const char *MetricHost = "metric_host";
 constexpr const char *MetricJsonUrl = "metric_json_url";
 constexpr const char *MetricFlavor = "metric_flavor";
 constexpr const char *MetricUUID = "metric_uuid";
+constexpr const char *HighscoreUrl = "highscore_url";
 
 constexpr const char *VoxelPalette = "palette";
 constexpr const char *NormalPalette = "normalpalette";

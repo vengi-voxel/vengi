@@ -1811,7 +1811,8 @@ bool App::saveConfiguration() {
 			const uint32_t flags = var->getFlags();
 #ifdef __EMSCRIPTEN__
 			// A link must not enable telemetry or redirect it on later visits.
-			if ((flags & core::CV_FROMENV) != 0u && core::string::startsWith(var->name(), "metric_")) {
+			if ((flags & core::CV_FROMENV) != 0u &&
+				(core::string::startsWith(var->name(), "metric_") || var->name() == cfg::HighscoreUrl)) {
 				return;
 			}
 #endif

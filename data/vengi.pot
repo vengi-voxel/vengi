@@ -312,6 +312,12 @@ msgctxt "SceneGraphNodeType"
 msgid "AllModels"
 msgstr ""
 
+msgid "Highscore URL"
+msgstr ""
+
+msgid "The URL to load and publish high scores"
+msgstr ""
+
 msgid "Enable or disable sound playback"
 msgstr ""
 

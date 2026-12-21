@@ -13,6 +13,7 @@ private:
 	http::Client _client;
 	json::Json _rows;
 	core::String _key;
+	core::String _endpoint;
 	core::String _profile;
 	core::String _uuid;
 	char _name[17] = {};

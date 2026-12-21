@@ -47,6 +47,17 @@ include the scene filename with its extension, without directories or URL
 parameters, and the standard metric UUID. Opting out does not delete
 previously reported data.
 
+### Scene Player leaderboards
+
+Set `highscore_url` to the endpoint that serves the top ten via GET and
+accepts personal bests via POST. The default is
+`https://vengi-voxel.de/api/highscore`. For example, use
+`-set highscore_url http://127.0.0.1:5000/highscore` with a local API.
+
+The web player accepts `highscore_url` as a URL parameter for the current
+visit. Each endpoint has its own public name and player UUID per scene.
+Changing endpoints keeps local scores intact.
+
 ### Commandline
 
 ```bash

@@ -3,19 +3,27 @@
  */
 
 #include "Leaderboard.h"
+#include "app/I18N.h"
+#include "core/ConfigVar.h"
 #include "core/MD5.h"
 #include "core/StringUtil.h"
 #include "core/UUID.h"
+#include "core/Var.h"
 #include "io/Filesystem.h"
 #include "math/Scalar.h"
 #include "ui/IMGUIEx.h"
 
 namespace sceneui {
 
-static const char *Endpoint = "https://vengi-voxel.de/api/highscore";
-
 void Leaderboard::init(const core::String &source) {
+	const core::VarDef highscoreUrl(cfg::HighscoreUrl, "https://vengi-voxel.de/api/highscore", N_("Highscore URL"),
+									N_("The URL to load and publish high scores"));
+	_endpoint = core::Var::registerVar(highscoreUrl)->strVal();
 	_profile = "leaderboard-player-" + core::md5sum((const uint8_t *)source.c_str(), (uint32_t)source.size());
+	// A URL override must not send a saved player identity to a different server.
+	if (_endpoint != highscoreUrl.value) {
+		_profile += "-" + core::md5sum((const uint8_t *)_endpoint.c_str(), (uint32_t)_endpoint.size());
+	}
 	const core::String saved = io::filesystem()->load(_profile);
 	if (!saved.empty()) {
 		const json::Json profile = json::Json::parseStrict(saved);
@@ -44,7 +52,7 @@ void Leaderboard::publish(const core::String &key, int score) {
 
 void Leaderboard::request(int score) {
 	const bool publish = score > 0;
-	http::Request req(publish ? core::String(Endpoint) : core::String(Endpoint) + "?key=" + _key,
+	http::Request req(publish ? _endpoint : _endpoint + (_endpoint.contains("?") ? "&key=" : "?key=") + _key,
 					  publish ? http::RequestType::POST : http::RequestType::GET);
 	if (publish) {
 		json::Json data = json::Json::object();
