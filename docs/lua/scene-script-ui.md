@@ -13,7 +13,7 @@ Global: `g_ui`
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
-| `metricsSettings()` | Show the player's statistics checkbox in a UI window. Only the player can change the setting. Show it in the opening menu to defer reporting until the menu closes. |
+| `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
 | `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `popStyleColor()` | Restore the previous style color. |
@@ -110,7 +110,7 @@ Ask the standalone player to quit or VoxEdit to leave Game View.
 
 ### metricsSettings
 
-Show the player's statistics checkbox in a UI window. Only the player can change the setting. Show it in the opening menu to defer reporting until the menu closes.
+Add a checkbox to the current window so users can choose whether to share the scene filename and metrics.
 
 ### networkSetup
 

@@ -19,7 +19,8 @@
 | `localOrientation()` | Get the sampled orientation relative to the parent for the current animation frame. |
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `localScale()` | Get the sampled scale relative to the parent in the current animation frame. |
-| `metric(key, value)` | Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery. |
+| `metricCount(key, delta)` | Queue a change to a counter for this node and scene. |
+| `metricGauge(key, value)` | Queue the current value of a measurement for this node and scene. |
 | `name()` | Get the node name. |
 | `palette()` | Get the editable palette of a model. |
 | `parentId()` | Get the numeric ID of the parent node. |
@@ -208,9 +209,26 @@ Get the sampled scale relative to the parent in the current animation frame.
 | ---- | ----------- |
 | [`g_vec3`](vector.md) | Local scale factors. |
 
-### metric
+### metricCount
 
-Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery.
+Queue a change to a counter for this node and scene.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | 1 to 32 ASCII letters, digits or underscores. |
+| `delta` | `integer` | Signed 32-bit change. Defaults to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the event was queued. |
+
+### metricGauge
+
+Queue the current value of a measurement for this node and scene.
 
 **Parameters:**
 

@@ -184,12 +184,17 @@ private:
 			if (!_scene.hasNode(event.nodeId)) {
 				continue;
 			}
-			if (event.type == scenegraph::SceneScriptEvent::Type::Metric) {
+			if (event.type == scenegraph::SceneScriptEvent::Type::MetricGauge ||
+				event.type == scenegraph::SceneScriptEvent::Type::MetricCount) {
 				const core::String &nodeName = _scene.node(event.nodeId).name();
 				if (_metricsRunning && nowSeconds() >= _nextMetric && !nodeName.empty() && nodeName.size() <= 64) {
 					_nextMetric = nowSeconds() + 5.0;
-					metric::gauge("scene_metric", event.value,
-								  {{"scene", _sceneName}, {"node", nodeName}, {"key", event.key}});
+					const metric::TagMap tags = {{"scene", _sceneName}, {"node", nodeName}, {"key", event.key}};
+					if (event.type == scenegraph::SceneScriptEvent::Type::MetricCount) {
+						metric::count("scene_count", event.value, tags);
+					} else {
+						metric::gauge("scene_metric", event.value, tags);
+					}
 				}
 			} else if (event.type == scenegraph::SceneScriptEvent::Type::EmitParticles) {
 				if (!_particles.running()) {

@@ -6152,10 +6152,10 @@ int nodeEmitParticles(lua_State *s) {
 	return 1;
 }
 
-static int nodeMetric_jsonhelp(lua_State *s) {
+static int nodeMetricGauge_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
-		"name": "metric",
-		"summary": "Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery.",
+		"name": "metricGauge",
+		"summary": "Queue the current value of a measurement for this node and scene.",
 		"parameters": [
 			{"name": "key", "type": "string", "description": "1 to 32 ASCII letters, digits or underscores."},
 			{"name": "value", "type": "integer", "description": "Value from 0 to 2147483647."}
@@ -6164,7 +6164,19 @@ static int nodeMetric_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-int nodeMetric(lua_State *s) {
+static int nodeMetricCount_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "metricCount",
+		"summary": "Queue a change to a counter for this node and scene.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "1 to 32 ASCII letters, digits or underscores."},
+			{"name": "delta", "type": "integer", "description": "Signed 32-bit change. Defaults to 1.", "optional": true}
+		],
+		"returns": [{"type": "boolean", "description": "Whether the event was queued."}]})");
+	return 1;
+}
+
+static int nodeMetric(lua_State *s, SceneScriptEvent::Type type, int value) {
 	const SceneGraphNode &node = getNode(s);
 	size_t len;
 	const char *key = luaL_checklstring(s, 2, &len);
@@ -6172,15 +6184,23 @@ int nodeMetric(lua_State *s) {
 	for (size_t i = 0; i < len; ++i) {
 		luaL_argcheck(s, core::string::isAlphaNum(key[i]) || key[i] == '_', 2, "invalid metric key");
 	}
-	const int value = checkedInt(s, 3, 0, INT32_MAX);
 	ScriptContext *ctx = activeSceneScript(s);
-	const bool queued = ctx && !ctx->fixed && queueSceneScriptEvent(s, SceneScriptEvent::Type::Metric, node.id());
+	const bool queued = ctx && !ctx->fixed && queueSceneScriptEvent(s, type, node.id());
 	if (queued) {
 		ctx->events.back().key = key;
 		ctx->events.back().value = value;
 	}
 	lua_pushboolean(s, queued);
 	return 1;
+}
+
+static int nodeMetricGauge(lua_State *s) {
+	return nodeMetric(s, SceneScriptEvent::Type::MetricGauge, checkedInt(s, 3, 0, INT32_MAX));
+}
+
+static int nodeMetricCount(lua_State *s) {
+	const int delta = lua_isnoneornil(s, 3) ? 1 : checkedInt(s, 3, INT32_MIN, INT32_MAX);
+	return nodeMetric(s, SceneScriptEvent::Type::MetricCount, delta);
 }
 
 int nodeLocalPosition(lua_State *s) {
@@ -8116,7 +8136,7 @@ int uiUseGameMenu_jsonhelp(lua_State *s) {
 int uiMetricsSettings_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "metricsSettings",
-		"summary": "Show the player's statistics checkbox in a UI window. Only the player can change the setting. Show it in the opening menu to defer reporting until the menu closes."
+		"summary": "Add a checkbox to the current window so users can choose whether to share the scene filename and metrics."
 	})");
 	return 1;
 }
@@ -8433,7 +8453,8 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"show", nodeShow, luaVoxel_scenegraphnode_show_jsonhelp},
 		{"isVisible", nodeIsVisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"setVisible", nodeSetVisible, luaVoxel_scenegraphnode_setvisible_jsonhelp},
-		{"metric", nodeMetric, nodeMetric_jsonhelp},
+		{"metricGauge", nodeMetricGauge, nodeMetricGauge_jsonhelp},
+		{"metricCount", nodeMetricCount, nodeMetricCount_jsonhelp},
 		{"playSound", nodePlaySound, luaVoxel_scenegraphnode_playsound_jsonhelp},
 		{"emitParticles", nodeEmitParticles, luaVoxel_scenegraphnode_emitparticles_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},

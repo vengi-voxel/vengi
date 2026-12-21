@@ -405,12 +405,20 @@ Web saves belong to the browser profile and player origin. Files opened with
 the browser file picker use their file name. Hosts without a scene location
 use a slot derived from the script and its embedded modules.
 
-Call `g_ui.metricsSettings()` inside a window in the opening menu to let
-the player opt out of statistics before entering the scene. The script cannot
-change this preference. To queue a numeric measurement from `tick()`, call
-`node:metric("distance", meters)`. Scene Player sends at most one such
-measurement every five seconds when enabled. The editor ignores it.
-Keep local saves independent of the return value.
+Call `g_ui.metricsSettings()` inside an opening menu window to let users
+choose whether to share the scene filename and metrics before reporting
+starts. The Scene Player remembers their choice across scenes. Scripts
+cannot change it.
+
+From `tick()`, use `node:metricGauge("distance", meters)` to report a current
+value or `node:metricCount("visits")` to count one event. Pass a signed
+delta to count several events or subtract from a counter, for example
+`node:metricCount("items", -2)`.
+
+Both methods return whether the script queued the event. When sharing is
+enabled, the Scene Player sends at most one script metric every five seconds
+across both methods and drops additional events. The editor ignores these
+events. Keep local saves independent of the return value.
 
 The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
 script can change or create per update. It defaults to 32 and accepts values

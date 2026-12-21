@@ -169,18 +169,35 @@ TEST_F(SceneGraphScriptTest, testAmbientChannelSelectsLoudestSource) {
 TEST_F(SceneGraphScriptTest, testNodeMetric) {
 	SceneGraph graph;
 	SceneRuntime runtime;
-	ASSERT_TRUE(graph.setScript("function tick() assert(g_scenegraph.get(0):metric('distance', 42)) end"));
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local node = g_scenegraph.get(0)
+			assert(node:metricGauge("distance", 42))
+			assert(node:metricCount("visits"))
+			assert(node:metricCount("items", -2))
+		end
+	)"));
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
-	ASSERT_EQ(1u, runtime.events().size());
-	EXPECT_EQ(SceneScriptEvent::Type::Metric, runtime.events()[0].type);
+	ASSERT_EQ(3u, runtime.events().size());
+	EXPECT_EQ(SceneScriptEvent::Type::MetricGauge, runtime.events()[0].type);
 	EXPECT_EQ(0, runtime.events()[0].nodeId);
 	EXPECT_EQ(42, runtime.events()[0].value);
 	EXPECT_EQ("distance", runtime.events()[0].key);
-	ASSERT_TRUE(graph.setScript("function tick() g_scenegraph.get(0):metric('distance', -1) end"));
-	runtime.setScriptEnabled(graph, true);
-	EXPECT_FALSE(runtime.tick(graph, 0.016));
-	EXPECT_TRUE(runtime.events().empty());
+	EXPECT_EQ(SceneScriptEvent::Type::MetricCount, runtime.events()[1].type);
+	EXPECT_EQ("visits", runtime.events()[1].key);
+	EXPECT_EQ(1, runtime.events()[1].value);
+	EXPECT_EQ(SceneScriptEvent::Type::MetricCount, runtime.events()[2].type);
+	EXPECT_EQ("items", runtime.events()[2].key);
+	EXPECT_EQ(-2, runtime.events()[2].value);
+	for (const char *script : {"function tick() g_scenegraph.get(0):metricGauge('distance', -1) end",
+							   "function tick() g_scenegraph.get(0):metricCount('visits', 2147483648) end",
+							   "function tick() g_scenegraph.get(0):metricCount('invalid key') end"}) {
+		ASSERT_TRUE(graph.setScript(script));
+		runtime.setScriptEnabled(graph, true);
+		EXPECT_FALSE(runtime.tick(graph, 0.016)) << script;
+		EXPECT_TRUE(runtime.events().empty());
+	}
 }
 
 TEST_F(SceneGraphScriptTest, testAnimationEvents) {

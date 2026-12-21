@@ -29,7 +29,7 @@ struct SceneScriptNodeChanges {
 using SceneScriptChanges = core::DynamicMap<int, SceneScriptNodeChanges>;
 
 struct SceneScriptEvent {
-	enum class Type : uint8_t { PlaySound, EmitParticles, Metric };
+	enum class Type : uint8_t { PlaySound, EmitParticles, MetricGauge, MetricCount };
 	Type type;
 	int nodeId;
 	FrameIndex frame = InvalidFrame;

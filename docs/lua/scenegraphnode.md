@@ -31,7 +31,8 @@
 | `localPosition()` | Get the sampled position relative to the parent for the current animation frame. |
 | `localScale()` | Get the sampled scale relative to the parent in the current animation frame. |
 | `lock()` | Lock the node. |
-| `metric(key, value)` | Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery. |
+| `metricCount(key, delta)` | Queue a change to a counter for this node and scene. |
+| `metricGauge(key, value)` | Queue the current value of a measurement for this node and scene. |
 | `name()` | Get the node name. |
 | `normalPalette()` | Get the normal palette of the node. |
 | `numKeyFrames()` | Get the number of keyframes for the current animation. |
@@ -381,9 +382,26 @@ Get the sampled scale relative to the parent in the current animation frame.
 
 Lock the node.
 
-### metric
+### metricCount
 
-Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery.
+Queue a change to a counter for this node and scene.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | 1 to 32 ASCII letters, digits or underscores. |
+| `delta` | `integer` | Signed 32-bit change. Defaults to 1. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | Whether the event was queued. |
+
+### metricGauge
+
+Queue the current value of a measurement for this node and scene.
 
 **Parameters:**
 

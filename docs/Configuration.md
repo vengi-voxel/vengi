@@ -40,10 +40,12 @@ defaults to JSON. Scenes without this control use the configured
 `metric_flavor`, which is empty by default. The web player does not save
 `metric_*` URL overrides.
 
-The player reports a successful load as `scene_load`. Optional `scene_metric`
-events include the node name, key and numeric value. Both include the scene
-filename with its extension, without directories or URL parameters, and the
-standard metric UUID. Opting out does not delete previously reported data.
+The player reports a successful load as `scene_load`. Scripts can report
+current values (`scene_metric`) and counter changes (`scene_count`). Each
+script metric includes the node name, key and numeric value. All three
+include the scene filename with its extension, without directories or URL
+parameters, and the standard metric UUID. Opting out does not delete
+previously reported data.
 
 ### Commandline
 
