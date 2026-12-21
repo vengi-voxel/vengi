@@ -421,6 +421,104 @@
       ],
       "title": "formats",
       "type": "timeseries"
+    },
+    {
+      "id": 6,
+      "title": "Scene loads",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "f693da12-3471-4856-acfe-70fd7ac26db1"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "f693da12-3471-4856-acfe-70fd7ac26db1"
+          },
+          "measurement": "scene_load",
+          "refId": "A",
+          "resultFormat": "time_series",
+          "rawQuery": true,
+          "query": "SELECT count(\"value\") FROM \"scene_load\" WHERE $timeFilter GROUP BY time($__interval), \"scene\" fill(0)",
+          "alias": "$tag_scene"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "sum"
+          ]
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "High scores by cabinet",
+      "type": "bargauge",
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "f693da12-3471-4856-acfe-70fd7ac26db1"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "f693da12-3471-4856-acfe-70fd7ac26db1"
+          },
+          "measurement": "scene_metric",
+          "refId": "A",
+          "resultFormat": "time_series",
+          "rawQuery": true,
+          "query": "SELECT max(\"value\") FROM \"scene_metric\" WHERE $timeFilter AND \"key\" = 'highscore' GROUP BY \"scene\", \"node\"",
+          "alias": "$tag_scene / $tag_node"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "continuous-GrYlRd"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "max"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": false,
+        "valueMode": "text"
+      }
     }
   ],
   "refresh": "5s",
