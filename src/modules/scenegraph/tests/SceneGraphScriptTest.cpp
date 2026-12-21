@@ -166,6 +166,23 @@ TEST_F(SceneGraphScriptTest, testAmbientChannelSelectsLoudestSource) {
 	EXPECT_TRUE(AmbientSounds::selectSources(graph, 0, math::Vec3f(100)).empty());
 }
 
+TEST_F(SceneGraphScriptTest, testNodeMetric) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript("function tick() assert(g_scenegraph.get(0):metric('distance', 42)) end"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	ASSERT_EQ(1u, runtime.events().size());
+	EXPECT_EQ(SceneScriptEvent::Type::Metric, runtime.events()[0].type);
+	EXPECT_EQ(0, runtime.events()[0].nodeId);
+	EXPECT_EQ(42, runtime.events()[0].value);
+	EXPECT_EQ("distance", runtime.events()[0].key);
+	ASSERT_TRUE(graph.setScript("function tick() g_scenegraph.get(0):metric('distance', -1) end"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.016));
+	EXPECT_TRUE(runtime.events().empty());
+}
+
 TEST_F(SceneGraphScriptTest, testAnimationEvents) {
 	SceneGraph graph;
 	SceneGraphNode emitter(SceneGraphNodeType::ParticleEmitter);
@@ -1123,6 +1140,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			g_ui.separator()
 			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
 			g_ui.networkSetup()
+			g_ui.metricsSettings()
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
@@ -1145,6 +1163,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		bool text = false;
 		bool thumbnail = false;
 		bool network = false;
+		bool metrics = false;
 		for (const SceneUICommand &cmd : commands) {
 			if (cmd.type == SceneUICommand::Type::BeginWindow) {
 				EXPECT_EQ(21, cmd.style);
@@ -1157,6 +1176,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				thumbnail = true;
 			} else if (cmd.type == SceneUICommand::Type::NetworkSetup) {
 				network = true;
+			} else if (cmd.type == SceneUICommand::Type::MetricsSettings) {
+				metrics = true;
 			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
 				color = true;
@@ -1170,6 +1191,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		EXPECT_TRUE(text);
 		EXPECT_TRUE(thumbnail);
 		EXPECT_TRUE(network);
+		EXPECT_TRUE(metrics);
 	};
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	checkUI("1");

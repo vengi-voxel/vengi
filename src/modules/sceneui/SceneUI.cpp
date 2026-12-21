@@ -203,7 +203,10 @@ static void renderText(const char *text, int size) {
 }
 
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
-			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu) {
+			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu, MetricsSettings *metrics) {
+	if (metrics) {
+		metrics->visible = false;
+	}
 	if (networkMenu && runtime.hud().closeNetwork) {
 		networkMenu->reset(runtime);
 	}
@@ -241,6 +244,12 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			break;
 		case Type::Text:
 			renderText(cmd.label.c_str(), cmd.style);
+			break;
+		case Type::MetricsSettings:
+			if (metrics) {
+				ImGui::Checkbox("Share scene name & metrics", &metrics->enabled);
+				metrics->visible = true;
+			}
 			break;
 		case Type::NetworkSetup:
 			if (networkMenu) {

@@ -978,8 +978,9 @@ AppState App::onInit() {
 
 	_pipe.init();
 
-	metric::init(fullAppname());
-	metric::count("start", 1, {{"os", _osName}, {"os_version", _osVersion}});
+	if (!_deferMetrics && metric::init(fullAppname())) {
+		metric::count("start", 1, {{"os", _osName}, {"os_version", _osVersion}});
+	}
 
 	core_trace_init();
 	core_trace_app_info(core::String::format("%s " PROJECT_VERSION, _appname.c_str()).c_str());
@@ -1808,6 +1809,12 @@ bool App::saveConfiguration() {
 				return;
 			}
 			const uint32_t flags = var->getFlags();
+#ifdef __EMSCRIPTEN__
+			// A link must not enable telemetry or redirect it on later visits.
+			if ((flags & core::CV_FROMENV) != 0u && core::string::startsWith(var->name(), "metric_")) {
+				return;
+			}
+#endif
 			core::String flagsStr;
 			const char *value = var->strVal().c_str();
 			if ((flags & core::CV_READONLY) == core::CV_READONLY) {

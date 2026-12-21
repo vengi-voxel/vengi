@@ -140,6 +140,7 @@ struct SceneUICommand {
 		Checkbox,
 		Slider,
 		NetworkSetup,
+		MetricsSettings,
 		SameLine,
 		Separator,
 		PushStyleVar,

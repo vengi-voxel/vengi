@@ -80,6 +80,7 @@ protected:
 	bool _blockers[(int)AppState::Max] { false, false, false, false, false, false, false, false, false };
 	bool _suspendRequested = false;
 	bool _saveConfiguration = true;
+	bool _deferMetrics = false;
 	bool _failedToSaveConfiguration = false;
 	bool _skipCrashDialog = false;
 	bool _initFailed = false;

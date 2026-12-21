@@ -24,6 +24,11 @@ namespace sceneui {
 class SceneThumbnails;
 class SceneNetworkMenu;
 
+struct MetricsSettings {
+	bool enabled = true;
+	bool visible = false;
+};
+
 struct GameCameraState {
 	bool initialized = false;
 	int target = InvalidNodeId;
@@ -39,6 +44,7 @@ void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas);
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
-			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu = nullptr);
+			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu = nullptr,
+			MetricsSettings *metrics = nullptr);
 
 } // namespace sceneui

@@ -29,6 +29,22 @@ URL values use the environment flag (`CV_FROMENV`) and take precedence over
 environment variables and configuration files. An explicit `-set` wins.
 Avoid putting secrets in shared URLs or browser history.
 
+### Scene Player metrics
+
+If a scene shows **Share scene name & metrics** in its opening menu, clear
+the checkbox to opt out. The player remembers this preference across scenes
+and respects it even when a URL sets `metric_flavor=json`.
+
+With sharing enabled, reporting starts when the opening menu closes and
+defaults to JSON. Scenes without this control use the configured
+`metric_flavor`, which is empty by default. The web player does not save
+`metric_*` URL overrides.
+
+The player reports a successful load as `scene_load`. Optional `scene_metric`
+events include the node name, key and numeric value. Both include the scene
+filename with its extension, without directories or URL parameters, and the
+standard metric UUID. Opting out does not delete previously reported data.
+
 ### Commandline
 
 ```bash

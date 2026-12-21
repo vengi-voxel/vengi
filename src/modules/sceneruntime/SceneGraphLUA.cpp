@@ -6152,6 +6152,37 @@ int nodeEmitParticles(lua_State *s) {
 	return 1;
 }
 
+static int nodeMetric_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "metric",
+		"summary": "Queue a numeric gauge tagged with this node and scene. The player can disable or rate limit delivery.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "1 to 32 ASCII letters, digits or underscores."},
+			{"name": "value", "type": "integer", "description": "Value from 0 to 2147483647."}
+		],
+		"returns": [{"type": "boolean", "description": "Whether the event was queued."}]})");
+	return 1;
+}
+
+int nodeMetric(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	size_t len;
+	const char *key = luaL_checklstring(s, 2, &len);
+	luaL_argcheck(s, len > 0 && len <= 32, 2, "invalid metric key length");
+	for (size_t i = 0; i < len; ++i) {
+		luaL_argcheck(s, core::string::isAlphaNum(key[i]) || key[i] == '_', 2, "invalid metric key");
+	}
+	const int value = checkedInt(s, 3, 0, INT32_MAX);
+	ScriptContext *ctx = activeSceneScript(s);
+	const bool queued = ctx && !ctx->fixed && queueSceneScriptEvent(s, SceneScriptEvent::Type::Metric, node.id());
+	if (queued) {
+		ctx->events.back().key = key;
+		ctx->events.back().value = value;
+	}
+	lua_pushboolean(s, queued);
+	return 1;
+}
+
 int nodeLocalPosition(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
 	const SceneGraphKeyFrames &keys = node.keyFrames();
@@ -7742,6 +7773,11 @@ int uiUseGameMenu(lua_State *s) {
 	return 0;
 }
 
+int uiMetricsSettings(lua_State *s) {
+	uiCommand(s, UIType::MetricsSettings);
+	return 0;
+}
+
 int uiNetworkSetup(lua_State *s) {
 	uiCommand(s, UIType::NetworkSetup);
 	return 0;
@@ -8077,6 +8113,14 @@ int uiUseGameMenu_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiMetricsSettings_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "metricsSettings",
+		"summary": "Show the player's statistics checkbox in a UI window. Only the player can change the setting. Show it in the opening menu to defer reporting until the menu closes."
+	})");
+	return 1;
+}
+
 int uiNetworkSetup_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "networkSetup",
@@ -8114,6 +8158,7 @@ void registerUI(lua_State *s) {
 	static const clua_Reg funcs[] = {
 		{"size", uiSize, uiSize_jsonhelp},
 		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
+		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
 		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
 		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},
@@ -8388,6 +8433,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{"show", nodeShow, luaVoxel_scenegraphnode_show_jsonhelp},
 		{"isVisible", nodeIsVisible, luaVoxel_scenegraphnode_isvisible_jsonhelp},
 		{"setVisible", nodeSetVisible, luaVoxel_scenegraphnode_setvisible_jsonhelp},
+		{"metric", nodeMetric, nodeMetric_jsonhelp},
 		{"playSound", nodePlaySound, luaVoxel_scenegraphnode_playsound_jsonhelp},
 		{"emitParticles", nodeEmitParticles, luaVoxel_scenegraphnode_emitparticles_jsonhelp},
 		{"uuid", nodeUUID, nodeUUID_jsonhelp},

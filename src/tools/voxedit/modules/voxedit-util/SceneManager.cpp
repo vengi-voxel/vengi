@@ -9800,6 +9800,8 @@ void SceneManager::handleSceneScriptEvents(const scenegraph::SceneGraph &graph,
 			}
 			break;
 		}
+		case scenegraph::SceneScriptEvent::Type::Metric:
+			break;
 		case scenegraph::SceneScriptEvent::Type::EmitParticles:
 			if (!_sceneScriptParticles.running()) {
 				_sceneScriptParticles.start(graph);

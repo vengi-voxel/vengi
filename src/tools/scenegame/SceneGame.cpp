@@ -5,11 +5,13 @@
 #include "color/ColorUtil.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
+#include "core/Path.h"
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
 #include "core/concurrent/Concurrency.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
+#include "metric/MetricFacade.h"
 #include "network/Network.h"
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
@@ -58,6 +60,35 @@ private:
 	sceneui::SceneTouch _touch;
 	math::Vec4f _gameCanvas{0.0f};
 	bool _rendererReady = false;
+	core::String _sceneName;
+	double _nextMetric = 0.0;
+	sceneui::MetricsSettings _metrics;
+	bool _metricsRunning = false;
+	bool _loadReported = false;
+
+	void updateMetrics(bool wasVisible, bool wasEnabled) {
+		if (_metrics.enabled != wasEnabled) {
+			if (!filesystem()->homeWrite("scene-metrics", _metrics.enabled ? "on" : "off")) {
+				Log::warn("Could not save metrics preference");
+			}
+			if (!_metrics.enabled && _metricsRunning) {
+				metric::shutdown();
+				_metricsRunning = false;
+			}
+		}
+		if (_metrics.visible || !_metrics.enabled || _metricsRunning) {
+			return;
+		}
+		if (!wasVisible && core::getVar(cfg::MetricFlavor)->strVal().empty()) {
+			return;
+		}
+		_metricsRunning = metric::init(fullAppname(), wasVisible);
+		if (_metricsRunning && !_loadReported) {
+			metric::count("start", 1, {{"os", _osName}, {"os_version", _osVersion}});
+			metric::count("scene_load", 1, {{"scene", _sceneName}});
+			_loadReported = true;
+		}
+	}
 
 	bool configureNetwork() {
 		const bool host = hasArg("--host");
@@ -153,7 +184,14 @@ private:
 			if (!_scene.hasNode(event.nodeId)) {
 				continue;
 			}
-			if (event.type == scenegraph::SceneScriptEvent::Type::EmitParticles) {
+			if (event.type == scenegraph::SceneScriptEvent::Type::Metric) {
+				const core::String &nodeName = _scene.node(event.nodeId).name();
+				if (_metricsRunning && nowSeconds() >= _nextMetric && !nodeName.empty() && nodeName.size() <= 64) {
+					_nextMetric = nowSeconds() + 5.0;
+					metric::gauge("scene_metric", event.value,
+								  {{"scene", _sceneName}, {"node", nodeName}, {"key", event.key}});
+				}
+			} else if (event.type == scenegraph::SceneScriptEvent::Type::EmitParticles) {
 				if (!_particles.running()) {
 					_particles.start(_scene);
 				}
@@ -252,7 +290,9 @@ private:
 		ImGui::SetCursorScreenPos({view.x, view.y});
 		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
 		sceneui::renderHud(_runtime.hud(), _camera, view);
-		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu);
+		const sceneui::MetricsSettings previousMetrics = _metrics;
+		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu, &_metrics);
+		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
 		return true;
 	}
 
@@ -263,6 +303,7 @@ public:
 		_showConsole = false;
 		_showTestEngine = false;
 		_persistUISettings = false;
+		_deferMetrics = true;
 	}
 
 	app::AppState onConstruct() override {
@@ -328,6 +369,8 @@ public:
 		const core::String source = filesystem()->sysAbsolutePath(path);
 #endif
 		_runtime.setScriptEnabled(_scene, true, source);
+		_sceneName = core::Path(path).basename().str();
+		_metrics.enabled = filesystem()->load("scene-metrics") != "off";
 		setRelativeMouseMode(false);
 		return state;
 	}
