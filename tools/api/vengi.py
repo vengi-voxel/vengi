@@ -284,7 +284,7 @@ def create_app(config=None):
                 db.execute('''INSERT INTO highscores (key, uuid, name, value) VALUES (?, ?, ?, ?)
                     ON CONFLICT (key, uuid) DO UPDATE SET name = excluded.name, value = excluded.value
                     WHERE excluded.value >= highscores.value''', (key, player.lower(), name.strip(), value))
-            rows = db.execute('''SELECT name, value FROM highscores WHERE key = ?
+            rows = db.execute('''SELECT DISTINCT name, value FROM highscores WHERE key = ?
                 ORDER BY value DESC, name LIMIT 10''', (key,)).fetchall()
         return jsonify([{'name': name, 'value': value} for name, value in rows])
 

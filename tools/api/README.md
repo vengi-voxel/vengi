@@ -27,6 +27,7 @@ debugging and should only be used locally.
 
 `GET /highscore?key=example` returns the ten highest scores for a key,
 ordered by score descending and then by name. Only names and values are public.
+Identical name and score pairs share one place, even across different devices.
 `POST /highscore` accepts JSON and returns the updated list.
 
 ```json

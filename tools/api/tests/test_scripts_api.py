@@ -82,7 +82,9 @@ def test_highscore(client):
     assert submit(1, 'Other', 12) == [{'name': 'Sam', 'value': 42}]
     assert submit(1, 'Alex', 42) == [{'name': 'Alex', 'value': 42}]
     assert submit(1, 'Alex', 90) == [{'name': 'Alex', 'value': 90}]
+    assert submit(14, 'Alex', 90) == [{'name': 'Alex', 'value': 90}]
     assert submit(1, 'Alex', 10, 'another') == [{'name': 'Alex', 'value': 10}]
+    assert submit(2, 'Sam', 10, 'another') == [{'name': 'Alex', 'value': 10}, {'name': 'Sam', 'value': 10}]
     for i in range(2, 14):
         submit(i, 'Guest', i)
     response = client.get('/highscore?key=example')
