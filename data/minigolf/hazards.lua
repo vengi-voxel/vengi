@@ -194,7 +194,8 @@ function M.step(hazards, player, dt, time, x, y, z, vx, vz, grounded, moving, po
 		local onPad = grounded and y >= pad.y and y < pad.y + 1 and across * across + along * along < 0.51 ^ 2
 		if entered(player, pad, onPad) then
 			local boost = pad.speed - vx * sx - vz * sz
-			if not pad.jump then boost = math.max(0, boost) end
+			-- Jump pads need a fixed launch speed to reach the landing area.
+			if not pad.jump then boost = math.max(pad.speed * 0.3, boost) end
 			local lateral = (vx * sz - vz * sx) * (pad.jump and 0.9 or 0.75)
 			dx, dy, dz = dx + boost * sx - lateral * sz, dy + (pad.jump or 0), dz + boost * sz + lateral * sx
 			hit = hit or boost > 0 or lateral ~= 0 or dy > 0

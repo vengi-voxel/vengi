@@ -150,10 +150,10 @@ TEST_F(LUAApiTest, testMinigolfBumpers) {
 			   "local hazards = (function()\n" + fileToString("hazards.lua") + R"(
 		end)()
 		function main()
-			local dx, dz
+			local dx, dy, dz
 			local player = {contacts = {}, node = {
 				physicsMass = function() return 2 end,
-				applyImpulse = function(_, x, y, z) dx, dz = x/2, z/2 end,
+				applyImpulse = function(_, x, y, z) dx, dy, dz = x/2, y/2, z/2 end,
 			}}
 			local origin = {x = 90, y = 0, z = 76}
 			local course = {cushions = {}}
@@ -180,6 +180,23 @@ TEST_F(LUAApiTest, testMinigolfBumpers) {
 			end
 			local tested = {}
 			for _, c in ipairs(courses) do
+				for _, pad in ipairs(c.speeders or {}) do
+					field.course = {cushions = {}, speeders = {pad}}
+					local sx, sz = math.sin(pad.angle), math.cos(pad.angle)
+					for _, speed in ipairs({5, 45}) do
+						local function crossPad(x)
+							return step(x, pad.y + 0.51, pad.z, speed * sx, speed * sz)
+						end
+						assert(crossPad(pad.x), c.name)
+						local exit = speed + dx * sx + dz * sz
+						if pad.jump then
+							assert(math.abs(exit - pad.speed) < 0.001 and dy == pad.jump, c.name)
+						else
+							assert(exit >= pad.speed - 0.001 and exit > speed and dy == 0, c.name)
+						end
+						assert(not crossPad(pad.x) and not crossPad(pad.x + 20), c.name)
+					end
+				end
 				field.course = c
 				if c.wheel then
 					local w = c.wheel

@@ -10,6 +10,8 @@ the narrow strip beside the sand. Watch for reversing karts on Pit Lane Panic.
 
 Red bumpers and angled spring rails kick the ball back on contact. The **Place Bumper**
 power-up adds a blue bumper. Use the wedge to jump over these obstacles.
+Arrow pads accelerate the ball even on a fast approach. Jump pads set the
+launch speed, so aim for the center of the arrows to line up the landing.
 
 On Clover Green, putt between the tunnel lamps. Big Top Loop rewards a fast,
 straight shot through the loop and offers a slower route through the sand.
