@@ -127,8 +127,9 @@ local function makeBall(name, palette, normals, tee, color, active)
 	ball:physicsBodyType(active and "kinematic" or "none")
 	ball:physicsColliderShape("sphere")
 	ball:physicsStepUp(false)
-	ball:physicsFriction(0.63)
-	ball:physicsBounciness(0.55)
+	ball:physicsMass(1.2)
+	ball:physicsFriction(0.65)
+	ball:physicsBounciness(0.38)
 end
 
 local function inside(x, z, rect)
