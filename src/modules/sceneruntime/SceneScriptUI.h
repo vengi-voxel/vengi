@@ -144,6 +144,7 @@ struct SceneUICommand {
 		Leaderboard,
 		SameLine,
 		Separator,
+		PublishScore,
 		PushStyleVar,
 		PopStyleVar,
 		PushStyleColor,

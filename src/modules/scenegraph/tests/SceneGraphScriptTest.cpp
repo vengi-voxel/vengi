@@ -1296,6 +1296,22 @@ TEST_F(SceneGraphScriptTest, testAllSceneUIStyles) {
 	EXPECT_GT(runtime.hud().ui.size(), 0u);
 }
 
+TEST_F(SceneGraphScriptTest, testPublishScoreWithoutWindow) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript("local first=true function tick() if first then "
+								"g_ui.publishScore('test_1', 42) first=false end end"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	ASSERT_EQ(1u, runtime.hud().ui.size());
+	const SceneUICommand &cmd = runtime.hud().ui.front();
+	EXPECT_EQ(SceneUICommand::Type::PublishScore, cmd.type);
+	EXPECT_EQ("test_1", cmd.id);
+	EXPECT_EQ(42, cmd.value);
+	ASSERT_TRUE(runtime.tick(graph, 0.016));
+	EXPECT_TRUE(runtime.hud().ui.empty());
+}
+
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
 		 {"g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
@@ -1303,6 +1319,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
 		  "g_ui.pushStyleColor('Text',1,0,math.huge)", "g_ui.pushStyleColor('Missing',1,0,0)",
 		  "g_ui.leaderboard('a',1)", "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a&b',1) g_ui.endWindow()",
+		  "g_ui.publishScore('a',0)", "g_ui.publishScore('a&b',1)", "g_ui.publishScore('a',2147483648)",
+		  "g_ui.publishScore('a',1) g_ui.publishScore('b',2)",
 		  "g_ui.beginWindow('test',0,0,1,1,16,65) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',-1) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',1) g_ui.leaderboard('b',1) g_ui.endWindow()",

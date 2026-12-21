@@ -7796,7 +7796,7 @@ int uiUseGameMenu(lua_State *s) {
 	return 0;
 }
 
-int uiLeaderboard(lua_State *s) {
+static int leaderboardCommand(lua_State *s, UIType type) {
 	const char *key = uiString(s, 1);
 	luaL_argcheck(s, *key && core::string::len(key) <= 32, 1, "invalid leaderboard key length");
 	for (const char *c = key; *c; ++c) {
@@ -7804,13 +7804,22 @@ int uiLeaderboard(lua_State *s) {
 					  "invalid leaderboard key");
 	}
 	for (const SceneUICommand &other : context(s).hud.ui) {
-		luaL_argcheck(s, other.type != UIType::Leaderboard, 1, "only one leaderboard per frame");
+		luaL_argcheck(s, other.type != UIType::Leaderboard && other.type != UIType::PublishScore, 1,
+					  "only one leaderboard command per frame");
 	}
-	const int value = checkedInt(s, 2, 0, INT32_MAX);
-	SceneUICommand &cmd = uiCommand(s, UIType::Leaderboard);
+	const int value = checkedInt(s, 2, type == UIType::PublishScore ? 1 : 0, INT32_MAX);
+	SceneUICommand &cmd = uiCommand(s, type);
 	cmd.id = key;
 	cmd.value = value;
 	return 0;
+}
+
+int uiLeaderboard(lua_State *s) {
+	return leaderboardCommand(s, UIType::Leaderboard);
+}
+
+int uiPublishScore(lua_State *s) {
+	return leaderboardCommand(s, UIType::PublishScore);
 }
 
 int uiMetricsSettings(lua_State *s) {
@@ -8165,6 +8174,17 @@ int uiLeaderboard_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiPublishScore_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "publishScore",
+		"summary": "Send a personal best at game end if the player set a public name for this scene. No window is required.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "Board ID used by leaderboard."},
+			{"name": "value", "type": "integer", "description": "Personal best from 1 to 2147483647."}
+		]})");
+	return 1;
+}
+
 int uiMetricsSettings_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "metricsSettings",
@@ -8212,6 +8232,7 @@ void registerUI(lua_State *s) {
 		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
 		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
 		{"leaderboard", uiLeaderboard, uiLeaderboard_jsonhelp},
+		{"publishScore", uiPublishScore, uiPublishScore_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
 		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
 		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},

@@ -19,6 +19,7 @@ Global: `g_ui`
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
+| `publishScore(key, value)` | Send a personal best at game end if the player set a public name for this scene. No window is required. |
 | `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
 | `pushStyleVar(name, x, y)` | Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables. |
 | `sameLine()` | Place the next widget on the same line. |
@@ -140,6 +141,17 @@ Restore the previous style color.
 ### popStyleVar
 
 Restore the previous style variable.
+
+### publishScore
+
+Send a personal best at game end if the player set a public name for this scene. No window is required.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Board ID used by leaderboard. |
+| `value` | `integer` | Personal best from 1 to 2147483647. |
 
 ### pushStyleColor
 

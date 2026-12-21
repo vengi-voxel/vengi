@@ -380,6 +380,7 @@ public:
 		const core::String source = filesystem()->sysAbsolutePath(path);
 #endif
 		_runtime.setScriptEnabled(_scene, true, source);
+		_leaderboard.init(source);
 		_sceneName = core::Path(path).basename().str();
 		_metrics.enabled = filesystem()->load("scene-metrics") != "off";
 		setRelativeMouseMode(false);

@@ -425,11 +425,17 @@ inside a window when users open the rankings. The Scene Player fetches the
 top ten for that key. Use a stable, distinct key for each board and draw
 only one board per frame. A value of zero allows viewing without publishing.
 
-Users choose a public name and press **Publish** to send their local best,
-the key, their name and a separate player UUID to the Vengi API. This action
-is independent of the metrics checkbox. The player remembers the name and
-UUID locally and does not expose them to the script. Clearing a local score
-does not delete an online entry.
+Call `g_ui.publishScore("example", best)` once at the end of a game with
+a positive personal best. It works outside a window. Only one leaderboard
+command is allowed per frame. The Scene Player sends at most one score per
+second and ignores automatic submissions when the public name is blank.
+
+Entering a public name enables automatic sharing for this scene. The player
+stores the name and UUID locally and keeps both private from the script.
+Each submission sends the board key, score, name and UUID to the Vengi API.
+Users can also press **Publish** to sync a local best manually. Clearing the
+name disables automatic sharing. The metrics checkbox is independent.
+Resetting local scores leaves online entries intact.
 
 The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
 script can change or create per update. It defaults to 32 and accepts values

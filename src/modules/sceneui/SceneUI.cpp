@@ -262,6 +262,11 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 				metrics->visible = true;
 			}
 			break;
+		case Type::PublishScore:
+			if (leaderboard) {
+				leaderboard->publish(cmd.id, cmd.value);
+			}
+			break;
 		case Type::Leaderboard:
 			if (leaderboard) {
 				leaderboard->render(cmd.id, cmd.value);

@@ -3,7 +3,7 @@
  */
 
 #include "Leaderboard.h"
-#include "app/App.h"
+#include "core/MD5.h"
 #include "core/StringUtil.h"
 #include "core/UUID.h"
 #include "io/Filesystem.h"
@@ -12,8 +12,35 @@
 
 namespace sceneui {
 
-static constexpr const char *Profile = "leaderboard-player";
 static const char *Endpoint = "https://vengi-voxel.de/api/highscore";
+
+void Leaderboard::init(const core::String &source) {
+	_profile = "leaderboard-player-" + core::md5sum((const uint8_t *)source.c_str(), (uint32_t)source.size());
+	const core::String saved = io::filesystem()->load(_profile);
+	if (!saved.empty()) {
+		const json::Json profile = json::Json::parseStrict(saved);
+		_uuid = core::UUID(profile.strVal("uuid", "")).str();
+		const core::String name = profile.strVal("name", "");
+		core::string::strncpyz(name.c_str(), name.size(), _name, sizeof(_name));
+	}
+	if (_uuid.empty()) {
+		_uuid = core::UUID::generate().str();
+	}
+}
+
+void Leaderboard::publish(const core::String &key, int score) {
+	if (!core::string::isAlphaNum(_name[0]) || ImGui::GetTime() < _nextPublish) {
+		return;
+	}
+	if (_pending) {
+		_client.cancelAll();
+	}
+	if (_key != key) {
+		_key = key;
+		_rows = json::Json();
+	}
+	request(score);
+}
 
 void Leaderboard::request(int score) {
 	const bool publish = score > 0;
@@ -23,10 +50,7 @@ void Leaderboard::request(int score) {
 		json::Json data = json::Json::object();
 		data.set("uuid", _uuid);
 		data.set("name", _name);
-		if (!io::filesystem()->homeWrite(Profile, data.dump())) {
-			_message = "Cannot save player profile.";
-			return;
-		}
+		_nextPublish = ImGui::GetTime() + 1.0;
 		data.set("key", _key);
 		data.set("value", score);
 		req.addHeader("Content-Type", "application/json");
@@ -79,18 +103,6 @@ void Leaderboard::keyboard() {
 }
 
 void Leaderboard::render(const core::String &key, int score) {
-	if (_uuid.empty()) {
-		const core::String saved = io::filesystem()->load(Profile);
-		if (!saved.empty()) {
-			const json::Json profile = json::Json::parseStrict(saved);
-			_uuid = core::UUID(profile.strVal("uuid", "")).str();
-			const core::String name = profile.strVal("name", "");
-			core::string::strncpyz(name.c_str(), name.size(), _name, sizeof(_name));
-		}
-		if (_uuid.empty()) {
-			_uuid = core::UUID::generate().str();
-		}
-	}
 	const int frame = ImGui::GetFrameCount();
 	if (_lastFrame != frame - 1 || _key != key) {
 		_keyboard = false;
@@ -105,6 +117,7 @@ void Leaderboard::render(const core::String &key, int score) {
 		ImGui::TextUnformatted("Loading...");
 		return;
 	}
+	const core::String previousName(_name);
 	ImGui::PushID(key.c_str());
 	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.56f);
 	const auto filter = [](ImGuiInputTextCallbackData *data) {
@@ -119,13 +132,16 @@ void Leaderboard::render(const core::String &key, int score) {
 		_keyboard = true;
 	}
 	ImGui::SameLine();
-	ImGui::BeginDisabled(_pending || score == 0 || !core::string::isAlphaNum(_name[0]));
+	ImGui::BeginDisabled(_pending || ImGui::GetTime() < _nextPublish || score == 0 ||
+						 !core::string::isAlphaNum(_name[0]));
 	if (ImGui::Button("PUBLISH", {-1, 0})) {
 		_keyboard = false;
-		request(score);
+		publish(key, score);
 	}
 	ImGui::EndDisabled();
-	ImGui::TextUnformatted(_message ? _message : (score > 0 ? "Publish your local best" : "Play to set a score"));
+	ImGui::TextUnformatted(
+		_message ? _message
+				 : (core::string::isAlphaNum(_name[0]) ? "Auto-share on. Clear to stop." : "Name enables auto-share."));
 	if (_keyboard) {
 		keyboard();
 	} else if (_rows.isArray()) {
@@ -146,6 +162,12 @@ void Leaderboard::render(const core::String &key, int score) {
 				ImGui::TextColored(color, "%s", value.c_str());
 			}
 		}
+	}
+	if (previousName != _name) {
+		json::Json profile = json::Json::object();
+		profile.set("uuid", _uuid);
+		profile.set("name", _name);
+		_message = io::filesystem()->homeWrite(_profile, profile.dump()) ? nullptr : "Cannot save player profile.";
 	}
 	ImGui::PopID();
 }
