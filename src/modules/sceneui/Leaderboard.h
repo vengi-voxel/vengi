@@ -30,7 +30,7 @@ private:
 public:
 	void init(const core::String &source);
 	void publish(const core::String &key, int score);
-	void render(const core::String &key, int score);
+	void render(const core::String &key);
 };
 
 } // namespace sceneui

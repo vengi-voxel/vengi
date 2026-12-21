@@ -1158,7 +1158,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
 			g_ui.networkSetup()
 			g_ui.metricsSettings()
-			g_ui.leaderboard("test_1", 2147483647)
+			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
@@ -1200,7 +1200,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				metrics = true;
 			} else if (cmd.type == SceneUICommand::Type::Leaderboard) {
 				EXPECT_EQ("test_1", cmd.id);
-				EXPECT_EQ(INT32_MAX, cmd.value);
+				EXPECT_EQ(0, cmd.value);
 				leaderboard = true;
 			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
@@ -1322,6 +1322,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.publishScore('a',0)", "g_ui.publishScore('a&b',1)", "g_ui.publishScore('a',2147483648)",
 		  "g_ui.publishScore('a',1) g_ui.publishScore('b',2)",
 		  "g_ui.beginWindow('test',0,0,1,1,16,65) g_ui.endWindow()",
+		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a') g_ui.endWindow() g_ui.publishScore('a',1)",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',-1) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',1) g_ui.leaderboard('b',1) g_ui.endWindow()",
 		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {

@@ -112,7 +112,7 @@ void Leaderboard::keyboard() {
 	}
 }
 
-void Leaderboard::render(const core::String &key, int score) {
+void Leaderboard::render(const core::String &key) {
 	const int frame = ImGui::GetFrameCount();
 	if (_lastFrame != frame - 1 || _key != key) {
 		_keyboard = false;
@@ -129,7 +129,7 @@ void Leaderboard::render(const core::String &key, int score) {
 	}
 	const core::String previousName(_name);
 	ImGui::PushID(key.c_str());
-	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.56f);
+	ImGui::SetNextItemWidth(-1.0f);
 	const auto filter = [](ImGuiInputTextCallbackData *data) {
 		const int c = data->EventChar;
 		return (c < 128 && (core::string::isAlphaNum(c) || c == ' ' || c == '.' || c == '_' || c == '-')) ? 0 : 1;
@@ -141,14 +141,6 @@ void Leaderboard::render(const core::String &key, int score) {
 	if (ImGui::IsItemClicked() && ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen) {
 		_keyboard = true;
 	}
-	ImGui::SameLine();
-	ImGui::BeginDisabled(_pending || ImGui::GetTime() < _nextPublish || score == 0 ||
-						 !core::string::isAlphaNum(_name[0]));
-	if (ImGui::Button(C_("Leaderboard", "PUBLISH"), {-1, 0})) {
-		_keyboard = false;
-		publish(key, score);
-	}
-	ImGui::EndDisabled();
 	ImGui::TextUnformatted(_message ? C_("Leaderboard", _message)
 									: (core::string::isAlphaNum(_name[0])
 										   ? C_("Leaderboard", "Auto-share on. Clear to stop.")

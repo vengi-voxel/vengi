@@ -7807,7 +7807,7 @@ static int leaderboardCommand(lua_State *s, UIType type) {
 		luaL_argcheck(s, other.type != UIType::Leaderboard && other.type != UIType::PublishScore, 1,
 					  "only one leaderboard command per frame");
 	}
-	const int value = checkedInt(s, 2, type == UIType::PublishScore ? 1 : 0, INT32_MAX);
+	const int value = type == UIType::PublishScore ? checkedInt(s, 2, 1, INT32_MAX) : 0;
 	SceneUICommand &cmd = uiCommand(s, type);
 	cmd.id = key;
 	cmd.value = value;
@@ -7815,6 +7815,9 @@ static int leaderboardCommand(lua_State *s, UIType type) {
 }
 
 int uiLeaderboard(lua_State *s) {
+	if (!lua_isnoneornil(s, 2)) {
+		checkedInt(s, 2, 0, INT32_MAX);
+	}
 	return leaderboardCommand(s, UIType::Leaderboard);
 }
 
@@ -8166,10 +8169,9 @@ int uiUseGameMenu_jsonhelp(lua_State *s) {
 int uiLeaderboard_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "leaderboard",
-		"summary": "Show the public top ten in a Scene Player window. Users can enter a name and publish their best score.",
+		"summary": "Show the public top ten and a name field for automatic score sharing in a Scene Player window.",
 		"parameters": [
-			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."},
-			{"name": "value", "type": "integer", "description": "Local best up to 2147483647. Use 0 to view only."}
+			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."}
 		]})");
 	return 1;
 }

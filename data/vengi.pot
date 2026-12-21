@@ -355,10 +355,6 @@ msgid "Public name"
 msgstr ""
 
 msgctxt "Leaderboard"
-msgid "PUBLISH"
-msgstr ""
-
-msgctxt "Leaderboard"
 msgid "Auto-share on. Clear to stop."
 msgstr ""
 

@@ -12,7 +12,7 @@ Global: `g_ui`
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
-| `leaderboard(key, value)` | Show the public top ten in a Scene Player window. Users can enter a name and publish their best score. |
+| `leaderboard(key)` | Show the public top ten and a name field for automatic score sharing in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
 | `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
@@ -109,14 +109,13 @@ Frame a model or group with the default Game View camera when the target or view
 
 ### leaderboard
 
-Show the public top ten in a Scene Player window. Users can enter a name and publish their best score.
+Show the public top ten and a name field for automatic score sharing in a Scene Player window.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `key` | `string` | Board ID of 1 to 32 lowercase ASCII letters, digits or underscores. |
-| `value` | `integer` | Local best up to 2147483647. Use 0 to view only. |
 
 ### leaveGame
 
