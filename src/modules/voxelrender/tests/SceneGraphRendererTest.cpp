@@ -528,6 +528,31 @@ TEST_F(SceneGraphRendererTest, testClearResetsUuidMapping) {
 	EXPECT_EQ(0, _renderer.nextVolumeIdx());
 }
 
+TEST_F(SceneGraphRendererTest, testGrayGroupInGameView) {
+	scenegraph::SceneGraph graph;
+	const int group = graph.emplace(scenegraph::SceneGraphNode(scenegraph::SceneGraphNodeType::Group));
+	ASSERT_NE(InvalidNodeId, group);
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(0, 0));
+	const int id = graph.emplace(core::move(model), group);
+	ASSERT_NE(InvalidNodeId, id);
+	graph.updateTransforms();
+	RenderContext ctx;
+	ctx.sceneGraph = &graph;
+	ctx.renderMode = RenderMode::Scene;
+	graph.node(group).setProperty("render_gray", "true");
+	_renderer.prepare(_meshState, ctx);
+	const int idx = _renderer.getVolumeIdx(graph.node(id));
+	ASSERT_GE(idx, 0);
+	EXPECT_FALSE(_meshState->grayed(idx));
+	ctx.gameView = true;
+	_renderer.prepare(_meshState, ctx);
+	EXPECT_TRUE(_meshState->grayed(idx));
+	graph.node(group).setProperty("render_gray", "false");
+	_renderer.prepare(_meshState, ctx);
+	EXPECT_FALSE(_meshState->grayed(idx));
+}
+
 TEST_F(SceneGraphRendererTest, testModelReferenceLinksToTargetMeshSlot) {
 	scenegraph::SceneGraph sceneGraph;
 	int modelId = InvalidNodeId;

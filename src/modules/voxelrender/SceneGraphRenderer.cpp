@@ -257,11 +257,13 @@ void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, c
 	}
 	meshState->hide(idx, hideNode);
 
-	if (renderContext.grayInactive) {
-		meshState->gray(idx, node.id() != activeNode.id());
-	} else {
-		meshState->gray(idx, false);
+	bool gray = renderContext.grayInactive && node.id() != activeNode.id();
+	if (renderContext.gameView && !hideNode) {
+		for (const scenegraph::SceneGraphNode *n = &node; n && !gray; n = renderContext.sceneGraph->parentNode(*n)) {
+			gray = n->property("render_gray") == "true";
+		}
 	}
+	meshState->gray(idx, gray);
 	if (renderContext.markLocked) {
 		meshState->setLocked(idx, node.locked());
 	} else {

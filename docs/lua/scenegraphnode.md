@@ -72,7 +72,7 @@
 | `setNormalPalette(normalpalette)` | Set the normal palette of the node. |
 | `setPalette(palette, remap)` | Set the palette of the node. |
 | `setPivot(pivot, translate)` | Set the pivot point of the node. |
-| `setProperty(key, value)` | Set a custom property on any node type. |
+| `setProperty(key, value)` | Set a custom property on any node type. In game view, render_gray set to true displays the node and its descendants in grayscale. |
 | `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
 | `unlock()` | Unlock the node. |
@@ -924,7 +924,7 @@ Set the pivot point of the node.
 
 ### setProperty
 
-Set a custom property on any node type.
+Set a custom property on any node type. In game view, render_gray set to true displays the node and its descendants in grayscale.
 
 **Parameters:**
 

@@ -46,7 +46,7 @@
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setLocalScale(x, y, z)` | Set the local scale of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies cannot be scaled. |
-| `setProperty(key, value)` | Set a custom property on any node type. |
+| `setProperty(key, value)` | Set a custom property on any node type. In game view, render_gray set to true displays the node and its descendants in grayscale. |
 | `setVisible(visible)` | Set the node visibility flag. Animation keyframes can override it. |
 | `show()` | Show the node. |
 | `uuid()` | Get the node UUID. |
@@ -603,7 +603,7 @@ Set the local scale of an unlocked node in the current animation frame. A missin
 
 ### setProperty
 
-Set a custom property on any node type.
+Set a custom property on any node type. In game view, render_gray set to true displays the node and its descendants in grayscale.
 
 **Parameters:**
 

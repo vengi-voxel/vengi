@@ -5079,7 +5079,7 @@ static int luaVoxel_scenegraphnode_removeproperty_jsonhelp(lua_State *s) {
 static int luaVoxel_scenegraphnode_setproperty_jsonhelp(lua_State *s) {
 	const char *json = R"({
 		"name": "setProperty",
-		"summary": "Set a custom property on any node type.",
+		"summary": "Set a custom property on any node type. In game view, render_gray set to true displays the node and its descendants in grayscale.",
 		"parameters": [
 			{"name": "key", "type": "string", "description": "The property key."},
 			{"name": "value", "type": "string", "description": "The property value."}

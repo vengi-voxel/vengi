@@ -30,6 +30,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setCameraMotion(true);
 	setRenderPlane(true);
 	setRenderAxis(true);
+	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-grid").setDescription("Render a grid of shadow casters (side length, up to 32)");
@@ -78,6 +79,11 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		node.setName("sphere");
 		palette::Palette pal;
 		pal.nippon();
+		if (hasArg("--gray-sphere")) {
+			pal.setEmit(1);
+			node.setProperty("render_gray", "true");
+			_renderContext.gameView = true;
+		}
 		node.setPalette(pal);
 		scenegraph::SceneGraphTransform transform;
 		const math::Quatf orientation =

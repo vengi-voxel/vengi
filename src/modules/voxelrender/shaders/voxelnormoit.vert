@@ -33,6 +33,7 @@ void main(void) {
 	}
 
 	if (getGrayFlag() != 0) {
+		glowColor = vec4(0.0);
 		float gray = (0.21 * materialColor.r + 0.72 * materialColor.g + 0.07 * materialColor.b) / 3.0;
 		v_color = vec4(gray, gray, gray, materialColor.a);
 	} else if (getLockedFlag() != 0) {
