@@ -14,6 +14,7 @@
 #include "core/Var.h"
 #include "image/Image.h"
 #include "io/Stream.h"
+#include "json/JSON.h"
 #include "math/Axis.h"
 #include "math/Mat3f.h"
 #include "math/Quatf.h"
@@ -8159,13 +8160,16 @@ int invokeCallback(lua_State *s, const char *name) {
 
 static constexpr size_t MaxSceneStateBytes = 64 * 1024;
 
-static core::String sceneStatePath(const SceneGraph &graph) {
+static core::String sceneStatePath(const core::String &identity) {
+	return "scene-state/" + core::md5sum((const uint8_t *)identity.c_str(), (uint32_t)identity.size()) + ".dat";
+}
+
+static core::String scriptStatePath(const SceneGraph &graph) {
 	const SceneGraphNodeData *script = graph.scriptNode();
 	if (!script || !script->blobData()) {
 		return {};
 	}
 	const SceneGraphNodeBlobData &source = script->blobData();
-	// Regenerating a scene with the same script and modules keeps its save slot.
 	core::String signature = core::md5sum(source->data(), (uint32_t)source->size());
 	for (const core::UUID &id : graph.root().children()) {
 		const SceneGraphNodeData *module = toDataNode(graph.findNodeByUUID(id));
@@ -8174,44 +8178,26 @@ static core::String sceneStatePath(const SceneGraph &graph) {
 			signature += core::md5sum(blob->data(), (uint32_t)blob->size());
 		}
 	}
-	return "scene-state/" + core::md5sum((const uint8_t *)signature.c_str(), (uint32_t)signature.size()) + ".dat";
+	return sceneStatePath(signature);
 }
 
-static int loadSceneState(lua_State *s) {
-	const ScriptContext *ctx = activeSceneScript(s);
-	luaL_argcheck(s, ctx && !ctx->fixed, 1, "expected a scene script outside fixedTick");
+static bool readSceneData(const core::String &slot, core::Buffer<char> &bytes) {
 	const io::FilesystemPtr filesystem = io::filesystem();
-	const core::String slot = sceneStatePath(ctx->graph);
-	if (!slot.empty()) {
-		const core::String path = filesystem->homeWritePath(slot);
-		if (io::Filesystem::sysExists(path)) {
-			const io::FilePtr file = filesystem->open(path, io::FileMode::SysRead);
-			const long length = file->length();
-			if (length > 0 && length <= (long)MaxSceneStateBytes) {
-				core::Buffer<char> bytes;
-				bytes.resize((size_t)length);
-				if (file->read(bytes.data(), (int)length) == length) {
-					lua_pushlstring(s, bytes.data(), (size_t)length);
-					return 1;
-				}
-			}
-			lua_pushnil(s);
-			lua_pushliteral(s, "read_failed");
-			return 2;
-		}
+	const core::String path = filesystem->homeWritePath(slot);
+	if (!io::Filesystem::sysExists(path)) {
+		return true;
 	}
-	lua_pushnil(s);
-	return 1;
+	const io::FilePtr file = filesystem->open(path, io::FileMode::SysRead);
+	const long length = file->length();
+	if (length <= 0 || length > (long)MaxSceneStateBytes) {
+		return false;
+	}
+	bytes.resize((size_t)length);
+	return file->read(bytes.data(), (int)length) == length;
 }
 
-static int saveSceneState(lua_State *s) {
-	const ScriptContext *ctx = activeSceneScript(s);
-	luaL_argcheck(s, ctx && !ctx->fixed, 1, "expected a scene script outside fixedTick");
-	size_t length;
-	const char *bytes = luaL_checklstring(s, 1, &length);
-	luaL_argcheck(s, length > 0 && length <= MaxSceneStateBytes, 1, "expected 1 to 65536 bytes");
+static bool writeSceneData(const core::String &slot, const char *bytes, size_t length) {
 	const io::FilesystemPtr filesystem = io::filesystem();
-	const core::String slot = sceneStatePath(ctx->graph);
 	bool saved = false;
 	if (!slot.empty()) {
 		const core::String temp = slot + "." + core::UUID::generate().str() + ".tmp";
@@ -8222,14 +8208,123 @@ static int saveSceneState(lua_State *s) {
 			io::Filesystem::sysRemoveFile(tempPath);
 		}
 	}
-	lua_pushboolean(s, saved);
+	return saved;
+}
+
+static core::String scriptSlot(lua_State *s, const char *suffix = "") {
+	const ScriptContext *ctx = activeSceneScript(s);
+	luaL_argcheck(s, ctx && !ctx->fixed, 1, "expected a scene script outside fixedTick");
+	const core::String &source = ctx->runtime.sceneSource();
+	return (source.empty() ? scriptStatePath(ctx->graph) : sceneStatePath(source)) + suffix;
+}
+
+static bool readScriptSlot(lua_State *s, const core::String &slot, const char *suffix, core::Buffer<char> &bytes) {
+	if (!readSceneData(slot, bytes)) {
+		return false;
+	}
+	// Promote an existing script-based save on the first load from a known location.
+	const ScriptContext &ctx = context(s);
+	if (!bytes.empty() || ctx.runtime.sceneSource().empty()) {
+		return true;
+	}
+	const core::String previous = scriptStatePath(ctx.graph) + suffix;
+	if (previous == slot) {
+		return true;
+	}
+	return readSceneData(previous, bytes) && (bytes.empty() || writeSceneData(slot, bytes.data(), bytes.size()));
+}
+
+static int loadSceneState(lua_State *s) {
+	const core::String slot = scriptSlot(s);
+	core::Buffer<char> data;
+	if (!slot.empty() && !readScriptSlot(s, slot, "", data)) {
+		lua_pushnil(s);
+		lua_pushliteral(s, "read_failed");
+		return 2;
+	}
+	if (data.empty()) {
+		lua_pushnil(s);
+	} else {
+		lua_pushlstring(s, data.data(), data.size());
+	}
+	return 1;
+}
+
+static int saveSceneState(lua_State *s) {
+	size_t length;
+	const char *bytes = luaL_checklstring(s, 1, &length);
+	luaL_argcheck(s, length > 0 && length <= MaxSceneStateBytes, 1, "expected 1 to 65536 bytes");
+	lua_pushboolean(s, writeSceneData(scriptSlot(s), bytes, length));
+	return 1;
+}
+
+static int sceneSetting(lua_State *s, bool write) {
+	size_t len;
+	const char *key = luaL_checklstring(s, 1, &len);
+	luaL_argcheck(s, len > 0 && len <= 64 && core::string::len(key) == len, 1, "invalid setting key");
+	const char *value = nullptr;
+	if (write) {
+		value = luaL_checklstring(s, 2, &len);
+		luaL_argcheck(s, len <= 1024 && core::string::len(value) == len, 2, "invalid setting value");
+	}
+	const core::String slot = scriptSlot(s, ".settings");
+	core::Buffer<char> bytes;
+	const bool ok = !slot.empty() && readScriptSlot(s, slot, ".settings", bytes);
+	const core::String text = bytes.empty() || !ok ? core::String() : core::String(bytes.data(), bytes.size());
+	json::Json settings = text.empty() ? json::Json::object() : json::Json::parseStrict(text);
+	if (!ok || text.size() != bytes.size() || !settings.isObject()) {
+		lua_pushnil(s);
+		lua_pushliteral(s, "read_failed");
+		return 2;
+	}
+	if (write) {
+		settings.set(key, value);
+		const core::String data = settings.dump();
+		lua_pushboolean(s, !data.empty() && data.size() <= MaxSceneStateBytes &&
+						   writeSceneData(slot, data.c_str(), data.size()));
+	} else {
+		const json::Json item = settings.get(key);
+		lua_pushstring(s, item.isString() ? item.cStr() : nullptr);
+	}
+	return 1;
+}
+
+static int getSetting(lua_State *s) {
+	return sceneSetting(s, false);
+}
+
+static int setSetting(lua_State *s) {
+	return sceneSetting(s, true);
+}
+
+static int getSetting_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "getSetting",
+		"summary": "Read a local setting for this scene outside fixedTick. Updates at the same location keep their settings.",
+		"parameters": [{"name": "key", "type": "string", "description": "Setting name, 1 to 64 bytes."}],
+		"returns": [
+			{"type": "string", "description": "Saved value or nil if missing.", "optional": true},
+			{"type": "string", "description": "read_failed if the settings could not be read.", "optional": true}
+		]})");
+	return 1;
+}
+
+static int setSetting_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "setSetting",
+		"summary": "Store a local setting outside fixedTick. Settings are separate from saveState and limited to 64 KiB per scene.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "Setting name, 1 to 64 bytes."},
+			{"name": "value", "type": "string", "description": "Text up to 1024 bytes. Numbers are stored as text."}
+		],
+		"returns": [{"type": "boolean", "description": "True if the setting was saved."}]})");
 	return 1;
 }
 
 static int loadSceneState_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "loadState",
-		"summary": "Load the save slot for this scene script and its embedded modules.",
+		"summary": "Load the local save for this scene. Updates at the same location keep their save.",
 		"returns": [
 			{"type": "string", "description": "Saved bytes. Returns nil if there is no save."},
 			{"type": "string", "description": "read_failed if an existing save could not be read.", "optional": true}
@@ -8240,7 +8335,7 @@ static int loadSceneState_jsonhelp(lua_State *s) {
 static int saveSceneState_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "saveState",
-		"summary": "Atomically replace this scene script's save slot in the player write path.",
+		"summary": "Atomically replace this scene's local save in the player write path.",
 		"parameters": [
 			{"name": "data", "type": "string", "description": "1 to 65536 bytes to save."}
 		],
@@ -8274,6 +8369,8 @@ void registerSceneGraphGlobals(lua_State *s) {
 		{"simulationEnabled", simulationEnabled, simulationEnabled_jsonhelp},
 		{"physicsTriggerEvents", physicsTriggerEvents, physicsTriggerEvents_jsonhelp},
 		{"raycast", raycast, raycast_jsonhelp},
+		{"getSetting", getSetting, getSetting_jsonhelp},
+		{"setSetting", setSetting, setSetting_jsonhelp},
 		{"loadState", loadSceneState, loadSceneState_jsonhelp},
 		{"saveState", saveSceneState, saveSceneState_jsonhelp},
 		{nullptr, nullptr, nullptr},

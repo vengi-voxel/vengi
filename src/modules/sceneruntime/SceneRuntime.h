@@ -42,7 +42,8 @@ public:
 	virtual void reset() = 0;
 	virtual void resetScript() = 0;
 	virtual void invalidateScriptApproval(const SceneGraph &graph) = 0;
-	virtual void setScriptEnabled(const SceneGraph &graph, bool enabled) = 0;
+	virtual void setScriptEnabled(const SceneGraph &graph, bool enabled, const core::String &source = {}) = 0;
+	virtual const core::String &sceneSource() const = 0;
 	virtual bool scriptEnabled(const SceneGraph &graph) const = 0;
 	virtual bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) = 0;
 	virtual void setChannel(const core::SharedPtr<network::MessageChannel> &channel) = 0;
@@ -61,6 +62,7 @@ private:
 	core::SharedPtr<network::MessageChannel> _channel;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
 	SceneScriptEvents _events;
+	core::String _sceneSource;
 	core::String _eventAnimation;
 	FrameIndex _eventFrame = InvalidFrame;
 	const SceneGraph *_graph = nullptr;
@@ -84,7 +86,8 @@ public:
 	void reset() override;
 	void resetScript() override;
 	void invalidateScriptApproval(const SceneGraph &graph) override;
-	void setScriptEnabled(const SceneGraph &graph, bool enabled) override;
+	void setScriptEnabled(const SceneGraph &graph, bool enabled, const core::String &source = {}) override;
+	const core::String &sceneSource() const override { return _sceneSource; }
 	bool scriptEnabled(const SceneGraph &graph) const override;
 	bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) override;
 	void setChannel(const core::SharedPtr<network::MessageChannel> &channel) override { _channel = channel; }

@@ -270,6 +270,9 @@ public:
 		registerArg("--scene")
 			.setDescription("VENGI scene to run, including its embedded Lua script")
 			.addFlag(ARGUMENT_FLAG_FILE);
+#ifdef __EMSCRIPTEN__
+		registerArg("--scene-source").setDescription("Scene URL used for local saves");
+#endif
 		registerArg("--host").setDescription("Host the scene over TCP on the given port");
 		registerArg("--bind").setDescription("IPv4 address for --host").setDefaultValue("127.0.0.1");
 		registerArg("--connect").setDescription("Connect this scene to address:port over TCP");
@@ -319,7 +322,12 @@ public:
 		_target.shadowSceneLight = true;
 		updateAmbientLight();
 		_scene.physics().setEnabled(true);
-		_runtime.setScriptEnabled(_scene, true);
+#ifdef __EMSCRIPTEN__
+		const core::String source = getArgVal("--scene-source");
+#else
+		const core::String source = filesystem()->sysAbsolutePath(path);
+#endif
+		_runtime.setScriptEnabled(_scene, true, source);
 		setRelativeMouseMode(false);
 		return state;
 	}

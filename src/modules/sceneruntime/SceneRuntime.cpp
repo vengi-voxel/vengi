@@ -19,6 +19,7 @@ SceneRuntime::~SceneRuntime() = default;
 
 void SceneRuntime::reset() {
 	_graph = nullptr;
+	_sceneSource.clear();
 	_eventFrame = InvalidFrame;
 	_eventAnimation.clear();
 	_simulationFailed = false;
@@ -70,13 +71,14 @@ bool SceneRuntime::scriptEnabled(const SceneGraph &graph) const {
 	return foundScript && i == _approvedModules.size();
 }
 
-void SceneRuntime::setScriptEnabled(const SceneGraph &graph, bool enabled) {
+void SceneRuntime::setScriptEnabled(const SceneGraph &graph, bool enabled, const core::String &source) {
 	if (_graph && _graph != &graph) {
 		reset();
 	}
-	if (enabled && scriptEnabled(graph)) {
+	if (enabled && _sceneSource == source && scriptEnabled(graph)) {
 		return;
 	}
+	_sceneSource = source;
 	_approvedModules.clear();
 	_approvedScript.release();
 	resetScript();

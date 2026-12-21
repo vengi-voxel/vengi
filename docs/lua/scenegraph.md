@@ -17,10 +17,11 @@ Global: `g_scenegraph`
 | `get(id)` | Get a scene node by ID, or use the active node when the ID is omitted. |
 | `getByName(name)` | Find a scene node by name. |
 | `getByUUID(uuid)` | Find a scene node by UUID. |
+| `getSetting(key)` | Read a local setting for this scene outside fixedTick. Updates at the same location keep their settings. |
 | `hasAnimation(name)` | Check if an animation exists. |
 | `identifyBodyPart(name)` | Map a node name to an animate.lua body-part key, or nil if unrecognized. |
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
-| `loadState()` | Load the save slot for this scene script and its embedded modules. |
+| `loadState()` | Load the local save for this scene. Updates at the same location keep their save. |
 | `modelIds(includeReferences)` | List models, optionally including model references. |
 | `module(name)` | Load a uniquely named embedded Lua module. |
 | `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
@@ -28,8 +29,9 @@ Global: `g_scenegraph`
 | `physicsTriggerEvents()` | Read the trigger events from the preceding physics step. The list is empty outside fixedTick. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
-| `saveState(data)` | Atomically replace this scene script's save slot in the player write path. |
+| `saveState(data)` | Atomically replace this scene's local save in the player write path. |
 | `setAnimation(name)` | Set the active animation. |
+| `setSetting(key, value)` | Store a local setting outside fixedTick. Settings are separate from saveState and limited to 64 KiB per scene. |
 | `simulationEnabled()` | Check whether scene simulation is enabled. |
 | `updateTransforms()` | Update all transforms in the scene graph. |
 
@@ -198,6 +200,23 @@ Find a scene node by UUID.
 | ---- | ----------- |
 | `node` | Matching node, or nil. |
 
+### getSetting
+
+Read a local setting for this scene outside fixedTick. Updates at the same location keep their settings.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Setting name, 1 to 64 bytes. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `string` | Saved value or nil if missing. |
+| `string` | read_failed if the settings could not be read. |
+
 ### hasAnimation
 
 Check if an animation exists.
@@ -242,7 +261,7 @@ Message shown when a node name is not a recognized body part.
 
 ### loadState
 
-Load the save slot for this scene script and its embedded modules.
+Load the local save for this scene. Updates at the same location keep their save.
 
 **Returns:**
 
@@ -369,7 +388,7 @@ Remove an animation and invalidate its keyframe handles. Removing the active ani
 
 ### saveState
 
-Atomically replace this scene script's save slot in the player write path.
+Atomically replace this scene's local save in the player write path.
 
 **Parameters:**
 
@@ -398,6 +417,23 @@ Set the active animation.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if animation was set successfully. |
+
+### setSetting
+
+Store a local setting outside fixedTick. Settings are separate from saveState and limited to 64 KiB per scene.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Setting name, 1 to 64 bytes. |
+| `value` | `string` | Text up to 1024 bytes. Numbers are stored as text. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the setting was saved. |
 
 ### simulationEnabled
 

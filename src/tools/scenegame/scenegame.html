@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
+	<meta name="referrer" content="no-referrer">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Vengi Scene Player</title>
 	<style>
@@ -39,8 +40,12 @@
 			arguments: ["--scene", "/scene.vengi"],
 			preRun: [function () {
 				addRunDependency("scene-file");
-				function loadScene(bytes) {
-					FS.writeFile("/scene.vengi", new Uint8Array(bytes));
+				function loadScene(bytes, name, source) {
+					const base = name.split(/[\\/]/).pop();
+					const path = "/" + (/^.+[.]vengi$/i.test(base) && !base.includes(String.fromCharCode(0)) ? base : "scene.vengi");
+					FS.writeFile(path, new Uint8Array(bytes));
+					Module.arguments[1] = path;
+					if (source) Module.arguments.push("--scene-source", source);
 					fileInput.hidden = true;
 					document.getElementById("loader").hidden = true;
 					removeRunDependency("scene-file");
@@ -52,15 +57,29 @@
 				fileInput.addEventListener("change", async () => {
 					if (!fileInput.files.length) return;
 					try {
-						loadScene(await fileInput.files[0].arrayBuffer());
+						const file = fileInput.files[0];
+						loadScene(await file.arrayBuffer(), file.name, "upload:" + file.name);
 					} catch (error) {
 						chooseFile(error);
 					}
 				});
-				Promise.resolve().then(() => fetch(sceneURL())).then(response => {
+				Promise.resolve().then(() => fetch(sceneURL())).then(async response => {
 					if (!response.ok) throw new Error("Scene HTTP " + response.status);
-					return response.arrayBuffer();
-				}).then(loadScene).catch(chooseFile);
+					const bytes = await response.arrayBuffer();
+					const url = new URL(scenePath, location.href);
+					let name = "scene.vengi";
+					if (["http:", "https:", "file:"].includes(url.protocol)) {
+						try {
+							name = decodeURIComponent(url.pathname.split("/").pop());
+						} catch {
+							// A malformed escape should not prevent playing a valid scene.
+						}
+					}
+					const resolved = url.protocol === "file:" ? url : new URL(response.url);
+					const source = ["http:", "https:", "file:"].includes(resolved.protocol)
+						? resolved.origin + resolved.pathname : "";
+					loadScene(bytes, name, source);
+				}).catch(chooseFile);
 			}],
 			onRuntimeInitialized: function () {
 				Module.canvas.focus();

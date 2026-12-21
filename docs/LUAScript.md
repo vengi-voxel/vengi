@@ -394,6 +394,17 @@ Move logic that depends on a fixed timestep, such as a recurring impulse,
 from `tick()` to `fixedTick()`. Use `g_scenegraph.simulationEnabled()` to
 check whether physics is active. Only one callback needs to be defined.
 
+Store small preferences with `g_scenegraph.setSetting("volume", 42)`.
+Read the text back with `tonumber(g_scenegraph.getSetting("volume")) or 10`.
+For binary data use `g_scenegraph.saveState(bytes)` and
+`g_scenegraph.loadState()`. These stores are separate and local. The Scene
+Player uses the absolute file path or the resolved scene URL without its
+query string and fragment. Updating the script or modules at that location
+keeps both stores. Keep setting keys stable and version your binary save format.
+Web saves belong to the browser profile and player origin. Files opened with
+the browser file picker use their file name. Hosts without a scene location
+use a slot derived from the script and its embedded modules.
+
 The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
 script can change or create per update. It defaults to 32 and accepts values
 from 1 to 65536. For example, start the native player with

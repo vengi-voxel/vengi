@@ -6848,7 +6848,7 @@ bool SceneManager::startPlay(bool approveScript) {
 	}
 	_playScene = new scenegraph::SceneGraph(_sceneGraph.snapshot());
 	_playFrame = currentFrame();
-	_playRuntime->setScriptEnabled(*_playScene, true);
+	_playRuntime->setScriptEnabled(*_playScene, true, _sceneFile.name);
 	_playScene->physics().setEnabled(true);
 	stopParticlePreview();
 	stopAudioPreview();
@@ -8247,7 +8247,7 @@ bool SceneManager::canRunSceneScript() const {
 }
 
 void SceneManager::setSceneScriptEnabled(bool enabled) {
-	_runtime->setScriptEnabled(_sceneGraph, enabled && canRunSceneScript());
+	_runtime->setScriptEnabled(_sceneGraph, enabled && canRunSceneScript(), _sceneFile.name);
 }
 
 const core::String &SceneManager::sceneScriptError() const {

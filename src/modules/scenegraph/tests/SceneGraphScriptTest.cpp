@@ -64,9 +64,15 @@ TEST_F(SceneGraphScriptTest, testSceneStateSurvivesSceneRestart) {
 			local root = g_scenegraph.get(0)
 			local state = g_scenegraph.loadState()
 			if state == nil then
+				assert(g_scenegraph.setSetting("volume", 42))
+				assert(g_scenegraph.setSetting("name", "a/b"))
+				assert(g_scenegraph.setSetting("volume", 17))
 				assert(g_scenegraph.saveState("round\0save"))
 				root:setProperty("test_state", "written")
 			else
+				assert(g_scenegraph.getSetting("name") == "a/b")
+				assert(g_scenegraph.getSetting("volume") == "17")
+				assert(g_scenegraph.getSetting("other") == nil)
 				assert(state == "round\0save")
 				root:setProperty("test_state", "read")
 			end
@@ -76,15 +82,34 @@ TEST_F(SceneGraphScriptTest, testSceneStateSurvivesSceneRestart) {
 	const core::String key = core::md5sum((const uint8_t *)signature.c_str(), (uint32_t)signature.size());
 	const io::ScopedTempFile cleanup(io::filesystem()->homeWritePath("scene-state/" + key + ".dat"));
 	ASSERT_TRUE(cleanup.valid());
+	const io::ScopedTempFile settings(cleanup.path() + ".settings");
+	ASSERT_TRUE(settings.valid());
 
-	for (const char *expected : {"written", "read"}) {
+	const core::String location = "/games/" + core::UUID::generate().str() + ".vengi";
+	const core::String stableKey = core::md5sum((const uint8_t *)location.c_str(), (uint32_t)location.size());
+	const io::ScopedTempFile state(io::filesystem()->homeWritePath("scene-state/" + stableKey + ".dat"));
+	const io::ScopedTempFile preferences(state.path() + ".settings");
+	ASSERT_TRUE(state.valid() && preferences.valid());
+	for (int version = 0; version < 4; ++version) {
 		SceneGraph graph;
 		SceneRuntime runtime;
-		ASSERT_TRUE(graph.setScript(source));
-		runtime.setScriptEnabled(graph, true);
+		ASSERT_TRUE(graph.setScript(version == 3 ? source + "\n-- update" : source));
+		if (version == 3) {
+			ASSERT_NE(InvalidNodeId, addData(graph, "logic", io::format::lua()->mimeType(), "return {}", "scene-module"));
+		}
+		runtime.setScriptEnabled(graph, true, version < 2 ? core::String() : location);
 		ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
-		EXPECT_EQ(expected, graph.root().property("test_state"));
+		EXPECT_EQ(version == 0 ? "written" : "read", graph.root().property("test_state")) << version;
 	}
+	SceneGraph graph;
+	SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			assert(not g_scenegraph.loadState() and not g_scenegraph.getSetting("volume"))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true, location + ".other");
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 }
 
 TEST_F(SceneGraphScriptTest, testAmbientSoundFollowsSourceAndListener) {
