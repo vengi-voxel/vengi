@@ -318,42 +318,55 @@ msgstr ""
 msgid "The URL to load and publish high scores"
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Offline. Try again."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Please wait before retrying."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Invalid leaderboard response."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Best score synced."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Loading..."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Publishing..."
 msgstr ""
 
+msgctxt "Leaderboard name keyboard"
 msgid "BACKSPACE"
 msgstr ""
 
+msgctxt "Leaderboard name keyboard"
 msgid "DONE"
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Public name"
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "PUBLISH"
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Auto-share on. Clear to stop."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Name enables auto-share."
 msgstr ""
 
+msgctxt "Leaderboard"
 msgid "Cannot save player profile."
 msgstr ""
 
