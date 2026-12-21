@@ -16,6 +16,13 @@ namespace scenegraph {
  * Input supplied by a scene host, using keycodes, button IDs and modifier flags matching SDL.
  */
 struct SceneScriptInput {
+	struct Touch {
+		math::Vec2f position{0.0f};
+		math::Vec2f origin{0.0f};
+		bool down = false;
+		bool released = false;
+	};
+	Touch touches[2];
 	core::DynamicSet<uint32_t> keys;
 	uint16_t modifiers = 0;
 	math::Vec2f mousePosition{0.0f};
@@ -39,6 +46,9 @@ struct SceneScriptInput {
 	}
 
 	void clearStep() {
+		for (Touch &touch : touches) {
+			touch.released = false;
+		}
 		uiValues.clear();
 		clearMouseEdges();
 	}
@@ -49,6 +59,9 @@ struct SceneScriptInput {
 	}
 
 	void clearMouse() {
+		for (Touch &touch : touches) {
+			touch = {};
+		}
 		mouseInViewport = false;
 		hasViewportRay = false;
 		mouseButtons = 0;

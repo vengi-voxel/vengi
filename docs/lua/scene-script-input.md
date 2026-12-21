@@ -12,6 +12,7 @@ Global: `g_input`
 | `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
 | `mousePressed(button)` | Check for a mouse press in the scene viewport since the last call to this callback. |
 | `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
+| `touch(slot)` | Read a finger independently of mouse emulation and camera gestures in tick. The first contact must start in the viewport. |
 | `touchMode()` | Check whether the player is using touch controls. |
 | `viewportRay()` | Read the world-space ray through the mouse position in the focused scene viewport. |
 
@@ -100,6 +101,24 @@ Check for the release of a mouse button that was pressed in the scene viewport.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True once each for tick and fixedTick after a release, even if the pointer left the viewport. |
+
+### touch
+
+Read a finger independently of mouse emulation and camera gestures in tick. The first contact must start in the viewport.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `slot` | `integer` | 1 or 2. A finger keeps its slot until lifted. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`g_vec2`](vector.md) | Position in UI pixels relative to the viewport, or nil when inactive. |
+| [`g_vec2`](vector.md) | Position where the finger first touched the screen. |
+| `boolean` | True while held, false for one tick on release. |
 
 ### touchMode
 

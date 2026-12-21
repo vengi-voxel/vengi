@@ -407,6 +407,12 @@ both callbacks. Mouse presses and releases are reported once to each callback.
 A press between physics steps remains pending for the next `fixedTick()`.
 Handle a one-shot action in just one callback to avoid applying it twice.
 
+For two-finger controls, read `local pos, origin, down = g_input.touch(slot)`
+in `tick()` for slots 1 and 2. Positions are relative to the scene viewport.
+The first finger must start inside it. Each finger keeps its slot until lifted,
+even if the other lifts first. A tap between frames is reported for one tick
+with `down == false`. An inactive or canceled contact returns no values.
+
 ```lua
 function init()
     if g_scenegraph.simulationEnabled() then

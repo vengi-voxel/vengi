@@ -3,13 +3,9 @@
  */
 #pragma once
 
-#include "math/Vec2f.h"
 #include "math/Vec4f.h"
+#include "sceneruntime/SceneScriptInput.h"
 #include <SDL3/SDL_events.h>
-
-namespace scenegraph {
-struct SceneScriptInput;
-}
 
 namespace video {
 class Camera;
@@ -18,11 +14,8 @@ class Camera;
 namespace sceneui {
 
 class SceneTouch {
-	struct Contact {
-		SDL_FingerID id = 0;
-		math::Vec2f position{0.0f};
-	};
-	Contact _contacts[2];
+	SDL_FingerID _ids[2]{};
+	scenegraph::SceneScriptInput::Touch _contacts[2];
 	SDL_TouchID _device = 0;
 	SDL_WindowID _window = 0;
 	math::Vec2f _pointer{0.0f};

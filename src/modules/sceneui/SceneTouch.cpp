@@ -43,11 +43,11 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 		}
 	}
 	int index = 0;
-	while (index < _count && _contacts[index].id != event.fingerID) {
+	while (index < 2 && (!_contacts[index].down || _ids[index] != event.fingerID)) {
 		++index;
 	}
 	if (event.type == SDL_EVENT_FINGER_DOWN) {
-		if (index < _count) {
+		if (index < 2 || _count == 2) {
 			return true;
 		}
 		if (_count == 0) {
@@ -70,12 +70,14 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 			_canceled = true;
 			_pressed = false;
 		}
-		if (_count < 2) {
-			_contacts[_count++] = {event.fingerID, position};
-		}
+		// Keep the other finger in its original slot when one finger lifts.
+		index = _contacts[0].down ? 1 : 0;
+		_ids[index] = event.fingerID;
+		_contacts[index] = {position, position, true, false};
+		++_count;
 		return true;
 	}
-	if (index == _count) {
+	if (index == 2) {
 		return _count > 0;
 	}
 	if (event.type == SDL_EVENT_FINGER_CANCELED) {
@@ -84,7 +86,10 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 		_pointer = position;
 		_released = !_gesture && contains(canvas, position);
 		_canceled = _canceled || (!_gesture && !_released);
-		_contacts[index] = _contacts[--_count];
+		_contacts[index].position = position;
+		_contacts[index].down = false;
+		_contacts[index].released = true;
+		--_count;
 	} else if (event.type == SDL_EVENT_FINGER_MOTION) {
 		math::Vec2f &previous = _contacts[index].position;
 		if (_count == 2) {
@@ -109,18 +114,25 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 
 bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camera &camera,
 						 const math::Vec4f &canvas) {
+	const math::Vec2f offset(canvas.x, canvas.y);
+	for (int i = 0; i < 2; ++i) {
+		input.touches[i] = _contacts[i];
+		input.touches[i].position -= offset;
+		input.touches[i].origin -= offset;
+		_contacts[i].released = false;
+	}
 	if (!input.keys.empty() || (ImGui::GetIO().MouseSource == ImGuiMouseSource_Mouse && ImGui::IsAnyMouseDown())) {
 		input.touchMode = false;
 	} else if (_pressed || _count) {
 		input.touchMode = true;
 	}
-	if (!_count && !_pressed && !_released && !_canceled) {
+	if (!_count && !_pressed && !_released && !_canceled && !input.touches[0].released && !input.touches[1].released) {
 		return false;
 	}
 	const uint32_t left = SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
 	input.mouseInViewport = !_gesture && !_canceled && contains(canvas, _pointer);
 	input.hasViewportRay = input.mouseInViewport && camera.mouseRay(canvas, _pointer, input.viewportRay);
-	input.mousePosition = _pointer - math::Vec2f(canvas.x, canvas.y);
+	input.mousePosition = _pointer - offset;
 	input.mouseButtons = input.mouseInViewport && _count > 0 ? left : 0;
 	input.mousePressed |= input.mouseInViewport && _pressed ? left : 0;
 	input.mouseReleased |= input.mouseInViewport && _released ? left : 0;
@@ -143,6 +155,9 @@ void SceneTouch::navigate(video::Camera &camera) {
 }
 
 void SceneTouch::cancel() {
+	for (scenegraph::SceneScriptInput::Touch &contact : _contacts) {
+		contact = {};
+	}
 	_canceled = _count > 0 || _pressed || _released;
 	_count = 0;
 	_pressed = _released = false;

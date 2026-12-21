@@ -878,11 +878,25 @@ TEST_F(SceneGraphScriptTest, testTouchMode) {
 		function tick()
 			step = step + 1
 			assert(g_input.touchMode() == (step == 2 or step == 3))
+			local pos, origin, down = g_input.touch(1)
+			local tap, _, held = g_input.touch(2)
+			if step == 2 or step == 3 then
+				assert(down and pos.x == 75 and origin.x == 120)
+			else
+				assert(pos == nil)
+			end
+			if step == 2 then
+				assert(tap.y == 43 and held == false)
+			else
+				assert(tap == nil)
+			end
 		end
 	)"));
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	runtime.input().touchMode = true;
+	runtime.input().touches[0] = {{75, 56}, {120, 56}, true, false};
+	runtime.input().touches[1] = {{300, 43}, {300, 43}, false, true};
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	runtime.input().clear();
