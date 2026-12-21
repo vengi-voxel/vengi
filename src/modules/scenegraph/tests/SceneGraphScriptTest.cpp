@@ -1155,7 +1155,9 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			g_ui.sameLine()
 			enabled = g_ui.checkbox("enabled", "Enabled", enabled)
 			g_ui.separator()
-			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
+			local preview = g_scenegraph.getByName("Preview")
+			assert(select("#", g_ui.thumbnail(preview, 80, 80)) == 0)
+			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2) == (step == 2))
 			g_ui.networkSetup()
 			g_ui.metricsSettings()
 			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
@@ -1192,8 +1194,9 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				EXPECT_EQ(30.0f, cmd.args.z);
 			} else if (cmd.type == SceneUICommand::Type::Thumbnail) {
 				EXPECT_EQ(model, cmd.nodeId);
-				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, 0.0f, 0.0f), cmd.args);
-				thumbnail = true;
+				const bool selected = !cmd.id.empty() && step[0] == '2';
+				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, selected ? 1.0f : 0.0f, 0.0f), cmd.args);
+				thumbnail = thumbnail || cmd.id == "pick";
 			} else if (cmd.type == SceneUICommand::Type::NetworkSetup) {
 				network = true;
 			} else if (cmd.type == SceneUICommand::Type::MetricsSettings) {
@@ -1228,6 +1231,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	EXPECT_TRUE(runtime.hud().customGameMenu);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
+	uiValues.put("pick", 1.0f);
 	uiValues.put("enabled", 1.0f);
 	uiValues.put("volume", 0.75f);
 	ASSERT_TRUE(runtime.tick(graph, Step / 2));

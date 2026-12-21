@@ -28,7 +28,7 @@ Global: `g_ui`
 | `size()` | Read the full scene UI area in the player or Game View. Returns zero dimensions when unavailable. |
 | `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
 | `text(text, size)` | Display unformatted text, up to 256 bytes. |
-| `thumbnail(node, width, height)` | Display a cached preview of a model or group at frame zero, including hidden models in the subtree. |
+| `thumbnail(node, width, height, id, selected)` | Display a cached preview of a model or group at frame zero, including hidden models in the subtree. |
 | `useGameMenu()` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
 
 ## Detailed Documentation
@@ -251,6 +251,14 @@ Display a cached preview of a model or group at frame zero, including hidden mod
 | `node` | [`scene-script-node`](scene-script-node.md) |  |
 | `width` | `number` | Width in UI pixels. |
 | `height` | `number` | Height in UI pixels. |
+| `id` | `string` | Optional unique widget ID to make the preview clickable. |
+| `selected` | `boolean` | Outline a selected preview using the CheckMark style color. Defaults to false. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | With an ID, report a click once on the next tick. Without an ID, return no values. |
 
 ### useGameMenu
 

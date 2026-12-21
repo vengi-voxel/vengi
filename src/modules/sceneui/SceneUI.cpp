@@ -284,10 +284,20 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			const ImVec2 dimensions(a.x, a.y);
 			const video::TexturePtr texture =
 				ImGui::IsRectVisible(dimensions) ? thumbnails.get(graph, cmd.nodeId) : nullptr;
-			if (texture) {
+			if (texture && !cmd.id.empty()) {
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+				if (ImGui::ImageButton(cmd.id.c_str(), texture->handle(), dimensions)) {
+					values.put(cmd.id, 1.0f);
+				}
+				ImGui::PopStyleVar();
+			} else if (texture) {
 				ImGui::Image(texture->handle(), dimensions);
 			} else {
 				ImGui::Dummy(dimensions);
+			}
+			if (a.z != 0.0f && ImGui::IsItemVisible()) {
+				ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+													ImGui::GetColorU32(ImGuiCol_CheckMark), 3.0f, 3.0f);
 			}
 			break;
 		}

@@ -7717,11 +7717,11 @@ SceneUICommand &uiCommand(lua_State *s, UIType type) {
 	return cmd;
 }
 
-void uiId(lua_State *s, SceneUICommand &cmd) {
-	const char *id = uiString(s, 1);
-	luaL_argcheck(s, *id && !SDL_strstr(id, "##"), 1, "invalid UI id");
+void uiId(lua_State *s, SceneUICommand &cmd, int idx = 1) {
+	const char *id = uiString(s, idx);
+	luaL_argcheck(s, *id && !SDL_strstr(id, "##"), idx, "invalid UI id");
 	for (const SceneUICommand &other : context(s).hud.ui) {
-		luaL_argcheck(s, other.id != id, 1, "duplicate UI id");
+		luaL_argcheck(s, other.id != id, idx, "duplicate UI id");
 	}
 	cmd.id = id;
 }
@@ -7872,8 +7872,17 @@ int uiThumbnail(lua_State *s) {
 	const float height = uiNumber(s, 3, 1, 1024);
 	SceneUICommand &cmd = uiCommand(s, UIType::Thumbnail);
 	cmd.nodeId = node.id();
-	cmd.args = {width, height, 0.0f, 0.0f};
-	return 0;
+	cmd.args = {width, height, lua_toboolean(s, 5) ? 1.0f : 0.0f, 0.0f};
+	if (lua_isnoneornil(s, 4)) {
+		return 0;
+	}
+	uiId(s, cmd, 4);
+	float clicked = 0.0f;
+	if (const SceneScriptInput *input = context(s).input) {
+		input->uiValues.get(cmd.id, clicked);
+	}
+	lua_pushboolean(s, clicked != 0.0f);
+	return 1;
 }
 
 int uiWidget(lua_State *s, UIType type) {
@@ -8035,8 +8044,11 @@ int uiThumbnail_jsonhelp(lua_State *s) {
 		"parameters": [
 			{"name": "node", "type": "scene-script-node"},
 			{"name": "width", "type": "number", "description": "Width in UI pixels."},
-			{"name": "height", "type": "number", "description": "Height in UI pixels."}
-		]})");
+			{"name": "height", "type": "number", "description": "Height in UI pixels."},
+			{"name": "id", "type": "string", "description": "Optional unique widget ID to make the preview clickable.", "optional": true},
+			{"name": "selected", "type": "boolean", "description": "Outline a selected preview using the CheckMark style color. Defaults to false.", "optional": true}
+		],
+		"returns": [{"type": "boolean", "description": "With an ID, report a click once on the next tick. Without an ID, return no values."}]})");
 	return 1;
 }
 
