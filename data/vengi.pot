@@ -318,6 +318,51 @@ msgstr ""
 msgid "The URL to load and publish high scores"
 msgstr ""
 
+msgid "Offline. Try again."
+msgstr ""
+
+msgid "Please wait before retrying."
+msgstr ""
+
+msgid "Invalid leaderboard response."
+msgstr ""
+
+msgid "Best score synced."
+msgstr ""
+
+msgid "Loading..."
+msgstr ""
+
+msgid "Publishing..."
+msgstr ""
+
+msgid "BACKSPACE"
+msgstr ""
+
+msgid "DONE"
+msgstr ""
+
+msgid "Public name"
+msgstr ""
+
+msgid "PUBLISH"
+msgstr ""
+
+msgid "Auto-share on. Clear to stop."
+msgstr ""
+
+msgid "Name enables auto-share."
+msgstr ""
+
+msgid "Cannot save player profile."
+msgstr ""
+
+msgid "Share scene name & metrics"
+msgstr ""
+
+msgid "Open in Scene Player to view scores."
+msgstr ""
+
 msgid "Enable or disable sound playback"
 msgstr ""
 

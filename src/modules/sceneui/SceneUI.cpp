@@ -6,6 +6,7 @@
 #include "Leaderboard.h"
 #include "SceneNetworkMenu.h"
 #include "SceneThumbnails.h"
+#include "app/I18N.h"
 #include "math/Scalar.h"
 #include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneRuntime.h"
@@ -258,7 +259,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			break;
 		case Type::MetricsSettings:
 			if (metrics) {
-				ImGui::Checkbox("Share scene name & metrics", &metrics->enabled);
+				ImGui::Checkbox(_("Share scene name & metrics"), &metrics->enabled);
 				metrics->visible = true;
 			}
 			break;
@@ -271,7 +272,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			if (leaderboard) {
 				leaderboard->render(cmd.id, cmd.value);
 			} else {
-				ImGui::TextDisabled("Open in Scene Player to view scores.");
+				ImGui::TextDisabled("%s", _("Open in Scene Player to view scores."));
 			}
 			break;
 		case Type::NetworkSetup:

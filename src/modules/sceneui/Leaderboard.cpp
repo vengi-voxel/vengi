@@ -68,18 +68,18 @@ void Leaderboard::request(int score) {
 	_pending = _client.execute(req, [this, publish](const http::Response &response) {
 		_pending = false;
 		if (!response.success || response.statusCode != 200) {
-			_message = response.statusCode == 429 ? "Please wait before retrying." : "Offline. Try again.";
+			_message = response.statusCode == 429 ? N_("Please wait before retrying.") : N_("Offline. Try again.");
 			return;
 		}
 		json::Json list = json::Json::parseStrict(response.text());
 		if (!list.isArray() || list.size() > 10) {
-			_message = "Invalid leaderboard response.";
+			_message = N_("Invalid leaderboard response.");
 			return;
 		}
 		_rows = core::move(list);
-		_message = publish ? "Best score synced." : nullptr;
+		_message = publish ? N_("Best score synced.") : nullptr;
 	}) != 0;
-	_message = _pending ? (publish ? "Publishing..." : "Loading...") : "Offline. Try again.";
+	_message = _pending ? (publish ? N_("Publishing...") : N_("Loading...")) : N_("Offline. Try again.");
 }
 
 void Leaderboard::keyboard() {
@@ -101,11 +101,11 @@ void Leaderboard::keyboard() {
 			}
 		}
 	}
-	if (ImGui::Button("BACKSPACE", {width * 5, height}) && _name[0]) {
+	if (ImGui::Button(_("BACKSPACE"), {width * 5, height}) && _name[0]) {
 		_name[core::string::len(_name) - 1] = 0;
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("DONE", {-1, height})) {
+	if (ImGui::Button(_("DONE"), {-1, height})) {
 		_keyboard = false;
 	}
 }
@@ -122,7 +122,7 @@ void Leaderboard::render(const core::String &key, int score) {
 	}
 	_lastFrame = frame;
 	if (key != _key) {
-		ImGui::TextUnformatted("Loading...");
+		ImGui::TextUnformatted(_("Loading..."));
 		return;
 	}
 	const core::String previousName(_name);
@@ -132,8 +132,8 @@ void Leaderboard::render(const core::String &key, int score) {
 		const int c = data->EventChar;
 		return (c < 128 && (core::string::isAlphaNum(c) || c == ' ' || c == '.' || c == '_' || c == '-')) ? 0 : 1;
 	};
-	if (ImGui::InputTextWithHint("##name", "Public name", _name, sizeof(_name), ImGuiInputTextFlags_CallbackCharFilter,
-								 filter)) {
+	if (ImGui::InputTextWithHint("##name", _("Public name"), _name, sizeof(_name),
+								 ImGuiInputTextFlags_CallbackCharFilter, filter)) {
 		_message = nullptr;
 	}
 	if (ImGui::IsItemClicked() && ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen) {
@@ -142,14 +142,14 @@ void Leaderboard::render(const core::String &key, int score) {
 	ImGui::SameLine();
 	ImGui::BeginDisabled(_pending || ImGui::GetTime() < _nextPublish || score == 0 ||
 						 !core::string::isAlphaNum(_name[0]));
-	if (ImGui::Button("PUBLISH", {-1, 0})) {
+	if (ImGui::Button(_("PUBLISH"), {-1, 0})) {
 		_keyboard = false;
 		publish(key, score);
 	}
 	ImGui::EndDisabled();
-	ImGui::TextUnformatted(
-		_message ? _message
-				 : (core::string::isAlphaNum(_name[0]) ? "Auto-share on. Clear to stop." : "Name enables auto-share."));
+	ImGui::TextUnformatted(_message ? _(_message)
+									: (core::string::isAlphaNum(_name[0]) ? _("Auto-share on. Clear to stop.")
+																		  : _("Name enables auto-share.")));
 	if (_keyboard) {
 		keyboard();
 	} else if (_rows.isArray()) {
@@ -175,7 +175,7 @@ void Leaderboard::render(const core::String &key, int score) {
 		json::Json profile = json::Json::object();
 		profile.set("uuid", _uuid);
 		profile.set("name", _name);
-		_message = io::filesystem()->homeWrite(_profile, profile.dump()) ? nullptr : "Cannot save player profile.";
+		_message = io::filesystem()->homeWrite(_profile, profile.dump()) ? nullptr : N_("Cannot save player profile.");
 	}
 	ImGui::PopID();
 }
