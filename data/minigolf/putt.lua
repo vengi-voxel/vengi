@@ -5,9 +5,9 @@ local maxCupSpeed = 8
 local fallHeight, strokeLimit = 0, 12
 local terrainLayer, ballLayer = 1, 2
 local clubs = {
-	{ name = "Putter", speed = 18.5, loft = 0 },
-	{ name = "Driver", speed = 31.5, loft = 1.2 },
-	{ name = "Wedge", speed = 14, loft = 6.5 },
+	{ name = "Putter", speed = 26, loft = 0 },
+	{ name = "Driver", speed = 45, loft = 1.2 },
+	{ name = "Wedge", speed = 20, loft = 6.5 },
 }
 
 local playerColors = { "White", "Blue", "Pink", "Gold" }

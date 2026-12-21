@@ -330,6 +330,21 @@ TEST_F(LUAApiTest, testMinigolfCheckpoint) {
 	)");
 }
 
+TEST_F(LUAApiTest, testMinigolfShotPower) {
+	scenegraph::SceneGraph graph;
+	run(graph, fileToString("putt.lua") + R"(
+		function main()
+			local direction = g_vec3.new(1, 0, 0)
+			for i, speed in ipairs({26, 45, 20}) do
+				local shot = shotVelocity({}, clubs[i], direction, 1)
+				assert(shot.x == speed and shot.z == 0)
+				assert(shotVelocity({}, clubs[i], direction, 0.5).x == speed / 2)
+			end
+			assert(shotVelocity({}, clubs[3], direction, 1).y == 6.5)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testMinigolfOverlappingLanding) {
 	const core::String source = fileToString("putt.lua");
 	ASSERT_FALSE(source.empty());
