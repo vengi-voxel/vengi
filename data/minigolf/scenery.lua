@@ -797,8 +797,8 @@ function M.build(group,index,course,catalog)
 		end
 	elseif course.setting=="freight" or course.setting=="regatta" then
 		model("Fishing launch",course.setting=="regatta" and w/2 or -3.5,2.25,d/2,0.24,19,24,9,function(b) boat(b,index%2==0 and "denim" or "red") end,"boat",1.57)
-	elseif course.setting=="airfield" or course.setting=="alpine" then
-		local plane=model("Barnstormer",w/2,14,d/2,0.31,13,16,19,biplane,"plane")
+	elseif course.planeHeight then
+		local plane=model("Barnstormer",w/2,course.planeHeight,d/2,0.31,13,16,19,biplane,"plane")
 		model("Propeller",14,7,0,1,1,12,1,function(b)
 			b(0,0,0,1,13,1,"ink"); b(0,11,0,1,2,1,"pearl"); b(0,0,0,1,2,1,"pearl")
 		end,"prop",nil,plane):setPivot(g_vec3.new(0,0.5,0),false)

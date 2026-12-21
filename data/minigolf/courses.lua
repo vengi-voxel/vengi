@@ -255,6 +255,7 @@ local M = {
     {
         name = 'DROP SHOT',
         setting = 'alpine',
+        planeHeight = 26,
         hint = 'Pick a ski run around the ridge.',
         theme = 'ice',
         size = { x = 87, z = 57 },
@@ -273,6 +274,7 @@ local M = {
     },
     {
         name = 'CROSSWIND RUNWAY',
+        planeHeight = 14,
         runway = { x = 20, z = 27, length = 66 },
         setting = 'airfield',
         hint = 'Slalom or outer taxiway.',

@@ -130,6 +130,15 @@ TEST_F(LUAApiTest, testMinigolfScenery) {
 				local island = assert(g_scenegraph.getByName("Miniature " .. index .. ".1"))
 				assert(island:property("golf_decoration_hole") == tostring(index))
 				assert(island:property("collision") == "false")
+				if course.setting == "alpine" or course.setting == "airfield" then
+					local plane = assert(g_scenegraph.getByName("Barnstormer " .. index .. ".2"))
+					local altitude = plane:keyFrame(0):localTranslation().y
+					if course.setting == "alpine" then
+						assert(altitude - 1.25 - 0.31 * 19 * math.sin(0.44) > 20, "Wing must clear the peaks")
+					else
+						assert(altitude == 14)
+					end
+				end
 			end
 		end
 	)");
