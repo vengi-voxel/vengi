@@ -3,6 +3,7 @@
  */
 
 #include "SceneUI.h"
+#include "Leaderboard.h"
 #include "SceneNetworkMenu.h"
 #include "SceneThumbnails.h"
 #include "math/Scalar.h"
@@ -203,7 +204,8 @@ static void renderText(const char *text, int size) {
 }
 
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
-			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu, MetricsSettings *metrics) {
+			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu, MetricsSettings *metrics,
+			Leaderboard *leaderboard) {
 	if (metrics) {
 		metrics->visible = false;
 	}
@@ -222,6 +224,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
 	int window = 0;
 	bool visible = true;
+	bool windowFont = false;
 	for (const scenegraph::SceneUICommand &cmd : commands) {
 		if (!visible && cmd.type != Type::EndWindow) {
 			continue;
@@ -236,9 +239,17 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			if (visible) {
 				renderText(cmd.id.c_str(), cmd.style);
 				ImGui::Separator();
+				if (cmd.value > 0) {
+					ImGui::PushFont(nullptr, (float)cmd.value);
+					windowFont = true;
+				}
 			}
 			break;
 		case Type::EndWindow:
+			if (windowFont) {
+				ImGui::PopFont();
+				windowFont = false;
+			}
 			ImGui::EndChild();
 			visible = true;
 			break;
@@ -249,6 +260,13 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			if (metrics) {
 				ImGui::Checkbox("Share scene name & metrics", &metrics->enabled);
 				metrics->visible = true;
+			}
+			break;
+		case Type::Leaderboard:
+			if (leaderboard) {
+				leaderboard->render(cmd.id, cmd.value);
+			} else {
+				ImGui::TextDisabled("Open in Scene Player to view scores.");
 			}
 			break;
 		case Type::NetworkSetup:

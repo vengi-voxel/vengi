@@ -7735,6 +7735,9 @@ int uiBeginWindow(lua_State *s) {
 	if (!lua_isnoneornil(s, 6)) {
 		cmd.style = checkedInt(s, 6, 8, 64);
 	}
+	if (!lua_isnoneornil(s, 7)) {
+		cmd.value = checkedInt(s, 7, 8, 64);
+	}
 	ctx.inWindow = true;
 	ctx.windowVars = ctx.styleVars;
 	ctx.windowColors = ctx.styleColors;
@@ -7790,6 +7793,23 @@ int uiUseGameMenu(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.fixed, 1, "game menus require tick");
 	ctx.hud.customGameMenu = true;
+	return 0;
+}
+
+int uiLeaderboard(lua_State *s) {
+	const char *key = uiString(s, 1);
+	luaL_argcheck(s, *key && core::string::len(key) <= 32, 1, "invalid leaderboard key length");
+	for (const char *c = key; *c; ++c) {
+		luaL_argcheck(s, (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_', 1,
+					  "invalid leaderboard key");
+	}
+	for (const SceneUICommand &other : context(s).hud.ui) {
+		luaL_argcheck(s, other.type != UIType::Leaderboard, 1, "only one leaderboard per frame");
+	}
+	const int value = checkedInt(s, 2, 0, INT32_MAX);
+	SceneUICommand &cmd = uiCommand(s, UIType::Leaderboard);
+	cmd.id = key;
+	cmd.value = value;
 	return 0;
 }
 
@@ -7958,7 +7978,8 @@ int uiBeginWindow_jsonhelp(lua_State *s) {
 			{"name": "y", "type": "number"},
 			{"name": "width", "type": "number"},
 			{"name": "height", "type": "number"},
-			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64.", "optional": true}
+			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64.", "optional": true},
+			{"name": "fontSize", "type": "integer", "description": "Text and control font size in UI pixels, from 8 to 64.", "optional": true}
 		]})");
 	return 1;
 }
@@ -8133,6 +8154,17 @@ int uiUseGameMenu_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiLeaderboard_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "leaderboard",
+		"summary": "Show the public top ten in a Scene Player window. Users can enter a name and publish their best score.",
+		"parameters": [
+			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."},
+			{"name": "value", "type": "integer", "description": "Local best up to 2147483647. Use 0 to view only."}
+		]})");
+	return 1;
+}
+
 int uiMetricsSettings_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "metricsSettings",
@@ -8179,6 +8211,7 @@ void registerUI(lua_State *s) {
 		{"size", uiSize, uiSize_jsonhelp},
 		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
 		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
+		{"leaderboard", uiLeaderboard, uiLeaderboard_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
 		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
 		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},

@@ -420,6 +420,17 @@ enabled, the Scene Player sends at most one script metric every five seconds
 across both methods and drops additional events. The editor ignores these
 events. Keep local saves independent of the return value.
 
+To offer a public leaderboard, call `g_ui.leaderboard("example", best)`
+inside a window when users open the rankings. The Scene Player fetches the
+top ten for that key. Use a stable, distinct key for each board and draw
+only one board per frame. A value of zero allows viewing without publishing.
+
+Users choose a public name and press **Publish** to send their local best,
+the key, their name and a separate player UUID to the Vengi API. This action
+is independent of the metrics checkbox. The player remembers the name and
+UUID locally and does not expose them to the script. Clearing a local score
+does not delete an online entry.
+
 The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
 script can change or create per update. It defaults to 32 and accepts values
 from 1 to 65536. For example, start the native player with

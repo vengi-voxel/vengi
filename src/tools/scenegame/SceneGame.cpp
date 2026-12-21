@@ -19,6 +19,7 @@
 #include "sceneruntime/AmbientSounds.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
+#include "sceneui/Leaderboard.h"
 #include "sceneui/SceneNetworkMenu.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneThumbnails.h"
@@ -63,6 +64,7 @@ private:
 	core::String _sceneName;
 	double _nextMetric = 0.0;
 	sceneui::MetricsSettings _metrics;
+	sceneui::Leaderboard _leaderboard;
 	bool _metricsRunning = false;
 	bool _loadReported = false;
 
@@ -237,6 +239,9 @@ private:
 			_touch.navigate(_camera);
 			_camera.update(0.0);
 		}
+		if (ImGui::GetIO().WantTextInput) {
+			_runtime.input().keys.clear();
+		}
 		if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
 			_runtime.input().clearControls();
 			_touch.cancel();
@@ -296,7 +301,8 @@ private:
 		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
 		sceneui::renderHud(_runtime.hud(), _camera, view);
 		const sceneui::MetricsSettings previousMetrics = _metrics;
-		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu, &_metrics);
+		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
+						&_metrics, &_leaderboard);
 		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
 		return true;
 	}

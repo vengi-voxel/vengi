@@ -141,6 +141,7 @@ struct SceneUICommand {
 		Slider,
 		NetworkSetup,
 		MetricsSettings,
+		Leaderboard,
 		SameLine,
 		Separator,
 		PushStyleVar,
@@ -154,6 +155,7 @@ struct SceneUICommand {
 	math::Vec4f args{0.0f};
 	int style = 0;
 	int nodeId = -1;
+	int value = 0;
 };
 
 } // namespace scenegraph

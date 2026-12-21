@@ -6,12 +6,13 @@ Global: `g_ui`
 
 | Function | Description |
 | -------- | ----------- |
-| `beginWindow(title, x, y, width, height, titleSize)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
+| `beginWindow(title, x, y, width, height, titleSize, fontSize)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
 | `button(id, label, width, height)` | Report a click once on the next tick. |
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `leaderboard(key, value)` | Show the public top ten in a Scene Player window. Users can enter a name and publish their best score. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
 | `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
@@ -45,6 +46,7 @@ Start a viewport panel. Window and widget IDs must be unique per update. Up to 2
 | `width` | `number` |  |
 | `height` | `number` |  |
 | `titleSize` | `integer` | Title font size in UI pixels, from 8 to 64. |
+| `fontSize` | `integer` | Text and control font size in UI pixels, from 8 to 64. |
 
 ### button
 
@@ -103,6 +105,17 @@ Frame a model or group with the default Game View camera when the target or view
 | `follow` | [`scene-script-node`](scene-script-node.md) | Translate the camera with this node after framing. |
 | `yaw` | `number` | Initial orbit angle in radians from +Z towards +X. Defaults to 0.65. |
 | `pitch` | `number` | Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87. |
+
+### leaderboard
+
+Show the public top ten in a Scene Player window. Users can enter a name and publish their best score.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `key` | `string` | Board ID of 1 to 32 lowercase ASCII letters, digits or underscores. |
+| `value` | `integer` | Local best up to 2147483647. Use 0 to view only. |
 
 ### leaveGame
 

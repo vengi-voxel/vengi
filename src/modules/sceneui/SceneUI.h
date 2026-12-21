@@ -23,6 +23,7 @@ namespace sceneui {
 
 class SceneThumbnails;
 class SceneNetworkMenu;
+class Leaderboard;
 
 struct MetricsSettings {
 	bool enabled = true;
@@ -45,6 +46,6 @@ math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::V
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas);
 void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
 			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu = nullptr,
-			MetricsSettings *metrics = nullptr);
+			MetricsSettings *metrics = nullptr, Leaderboard *leaderboard = nullptr);
 
 } // namespace sceneui

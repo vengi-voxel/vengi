@@ -1148,7 +1148,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				g_ui.frameCamera(step == 1 and preview or nil, preview, 0.3, -0.25)
 			end
 			g_ui.pushStyleVar("WindowPadding", 8, 6)
-			g_ui.beginWindow("Audio", 10, 20, 200, 150, 21)
+			g_ui.beginWindow("Audio", 10, 20, 200, 150, 21, 14)
 			g_ui.pushStyleColor("Button", 1, 0, 0)
 			assert(g_ui.button("play", "Play", 100, 30) == (step == 2))
 			g_ui.popStyleColor()
@@ -1158,6 +1158,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			g_ui.thumbnail(g_scenegraph.getByName("Preview"), 80, 80)
 			g_ui.networkSetup()
 			g_ui.metricsSettings()
+			g_ui.leaderboard("test_1", 2147483647)
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
@@ -1181,9 +1182,11 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		bool thumbnail = false;
 		bool network = false;
 		bool metrics = false;
+		bool leaderboard = false;
 		for (const SceneUICommand &cmd : commands) {
 			if (cmd.type == SceneUICommand::Type::BeginWindow) {
 				EXPECT_EQ(21, cmd.style);
+				EXPECT_EQ(14, cmd.value);
 			} else if (cmd.type == SceneUICommand::Type::Button) {
 				EXPECT_EQ(100.0f, cmd.args.y);
 				EXPECT_EQ(30.0f, cmd.args.z);
@@ -1195,6 +1198,10 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				network = true;
 			} else if (cmd.type == SceneUICommand::Type::MetricsSettings) {
 				metrics = true;
+			} else if (cmd.type == SceneUICommand::Type::Leaderboard) {
+				EXPECT_EQ("test_1", cmd.id);
+				EXPECT_EQ(INT32_MAX, cmd.value);
+				leaderboard = true;
 			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
 				color = true;
@@ -1209,6 +1216,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		EXPECT_TRUE(thumbnail);
 		EXPECT_TRUE(network);
 		EXPECT_TRUE(metrics);
+		EXPECT_TRUE(leaderboard);
 	};
 	ASSERT_TRUE(runtime.tick(graph, Step));
 	checkUI("1");
@@ -1294,6 +1302,10 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",
 		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
 		  "g_ui.pushStyleColor('Text',1,0,math.huge)", "g_ui.pushStyleColor('Missing',1,0,0)",
+		  "g_ui.leaderboard('a',1)", "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a&b',1) g_ui.endWindow()",
+		  "g_ui.beginWindow('test',0,0,1,1,16,65) g_ui.endWindow()",
+		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',-1) g_ui.endWindow()",
+		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',1) g_ui.leaderboard('b',1) g_ui.endWindow()",
 		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {
 		SceneRuntime runtime;
 		SceneGraph graph;
