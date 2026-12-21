@@ -19,7 +19,7 @@ struct MetricState {
 	metric::Metric _metric;
 	core::ThreadPool _threadPool{1, "metric"};
 
-	bool init(const core::String &appname);
+	bool init(const core::String &appname, bool defaultJson);
 	void shutdown();
 
 	static MetricState &getInstance() {
@@ -28,14 +28,14 @@ struct MetricState {
 	}
 };
 
-bool MetricState::init(const core::String &appname) {
+bool MetricState::init(const core::String &appname, bool defaultJson) {
 	const core::VarPtr &flavor = core::getVar(cfg::MetricFlavor);
-	if (flavor->strVal().empty()) {
+	if (flavor->strVal().empty() && !defaultJson) {
 		Log::debug("No metrics activated - skip init");
 		return false;
 	}
 
-	if (flavor->strVal() == "json") {
+	if (flavor->strVal() == "json" || flavor->strVal().empty()) {
 		const core::VarDef metricJsonUrl(cfg::MetricJsonUrl, "https://vengi-voxel.de/api/metric", N_("Metric JSON URL"), N_("The URL to send JSON metrics to"));
 		const core::String &url = core::Var::registerVar(metricJsonUrl)->strVal();
 		const core::String userAgent = appname + "/" PROJECT_VERSION;
@@ -61,8 +61,8 @@ bool MetricState::init(const core::String &appname) {
 }
 
 void MetricState::shutdown() {
-	_metric.shutdown();
 	_threadPool.shutdown(true);
+	_metric.shutdown();
 	if (_sender) {
 		_sender->shutdown();
 		_sender = metric::IMetricSenderPtr();
@@ -71,12 +71,24 @@ void MetricState::shutdown() {
 
 bool count(const core::String &key, int delta, const TagMap &tags) {
 	MetricState &s = MetricState::getInstance();
+	if (!s._sender) {
+		return false;
+	}
 	s._threadPool.schedule([=, &s]() { s._metric.count(key.c_str(), delta, tags); });
 	return true;
 }
 
-bool init(const core::String &appname) {
-	return MetricState::getInstance().init(appname);
+bool gauge(const core::String &key, uint32_t value, const TagMap &tags) {
+	MetricState &s = MetricState::getInstance();
+	if (!s._sender) {
+		return false;
+	}
+	s._threadPool.schedule([=, &s]() { s._metric.gauge(key.c_str(), value, tags); });
+	return true;
+}
+
+bool init(const core::String &appname, bool defaultJson) {
+	return MetricState::getInstance().init(appname, defaultJson);
 }
 
 void shutdown() {

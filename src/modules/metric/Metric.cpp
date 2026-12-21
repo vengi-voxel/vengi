@@ -43,7 +43,7 @@ bool Metric::init(const char *prefix, const IMetricSenderPtr &messageSender) {
 	} else if (flavor == "influx") {
 		_flavor = Flavor::Influx;
 		Log::debug("Using metric flavor 'influx'");
-	} else if (flavor == "json") {
+	} else if (flavor == "json" || flavor.empty()) {
 		_flavor = Flavor::JSON;
 		Log::debug("Using metric flavor 'json'");
 	} else {
