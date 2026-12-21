@@ -110,6 +110,7 @@ set(TEST_FILES
 	minigolf/hazards.lua
 	minigolf/scenery.lua
 	minigolf/powerups.lua
+	minigolf/putt.lua
 	minigolf/windmill.lua
 	shared/font.ttf
 	testvoxelgenerator/cone.qb

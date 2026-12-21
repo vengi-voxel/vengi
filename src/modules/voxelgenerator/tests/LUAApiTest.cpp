@@ -330,6 +330,40 @@ TEST_F(LUAApiTest, testMinigolfCheckpoint) {
 	)");
 }
 
+TEST_F(LUAApiTest, testMinigolfOverlappingLanding) {
+	const core::String source = fileToString("putt.lua");
+	ASSERT_FALSE(source.empty());
+	scenegraph::SceneGraph graph;
+	run(graph, source + R"(
+		function main()
+			local function ball(x)
+				local node = {x = x}
+				function node:physicsState() return self.x, 5.51, 0, 0, 0, 0, true end
+				function node:physicsContacts() return false, true, false, false end
+				function node:physicsCollisionMask(mask) self.mask = mask end
+				return {node = node, strokes = 1, teeProtected = true, verticalSpeed = 0}
+			end
+			phase, playTime, activeHole = "playing", 0, {cup = g_vec3.new(50, 5, 0)}
+			players, playerCount = {ball(26.4), ball(26.5)}, 2
+			selected, turnTaken = 1, true
+			setBallCollisions(true)
+			fixedTick(1/120)
+			assert(selected == 2 and players[2].ready)
+			assert(players[1].node.mask == terrainLayer and players[2].node.mask == terrainLayer)
+			players[2].node.x = 28
+			fixedTick(1/120)
+			assert(players[1].node.mask == terrainLayer + ballLayer)
+			assert(players[2].node.mask == terrainLayer + ballLayer)
+			local hits = 0
+			sounds = {ball = {playSound = function() hits = hits + 1 end}}
+			for i = 1, 60 do playContactSound(players[1], i/120, true, true, false, true) end
+			assert(hits == 1)
+			playContactSound(players[1], 1, true, true, false, true)
+			assert(hits == 2)
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testMinigolfAimPowers) {
 	const core::String source = fileToString("powerups.lua");
 	ASSERT_FALSE(source.empty());

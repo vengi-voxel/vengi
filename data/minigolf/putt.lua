@@ -197,6 +197,23 @@ local function updateBallCollisionMask(player)
 	player.node:physicsCollisionMask(collideBalls and not player.teeProtected and terrainLayer + ballLayer or terrainLayer)
 end
 
+local function releaseBall(player)
+	if not player.teeProtected or player.finished or not player.position or player.strokes == 0
+		or (player.strokes == 1 and not player.ready) then
+		return
+	end
+	-- A protected shot or a checkpoint reset can leave two spheres overlapping.
+	for i = 1, playerCount do
+		local other = players[i]
+		if other ~= player and not other.finished and other.position
+			and g_vec3.distance(player.position, other.position) <= 2 * 0.51 + 0.001 then
+			return
+		end
+	end
+	player.teeProtected = false
+	updateBallCollisionMask(player)
+end
+
 local function setBallCollisions(enabled)
 	collideBalls = enabled
 	for _, player in ipairs(players) do
@@ -1027,10 +1044,10 @@ local function drawHud(status, player, direction, power, sidebar, height, canAct
 end
 
 local function playContactSound(player, now, x, y, z, exchanged)
-	if exchanged and now >= nextBallSound then
+	if exchanged then
+		if now >= nextBallSound then playSound("ball") end
 		nextBallSound = now + 0.12
-		playSound("ball")
-	elseif (x or z) and not exchanged and player.speedSquared > 1 and now >= player.nextWallSound then
+	elseif (x or z) and player.speedSquared > 1 and now >= player.nextWallSound then
 		player.nextWallSound = now + 0.12
 		playSound("wall")
 	elseif y and player.verticalSpeed < -2.5 and now >= player.nextLandingSound then
@@ -1085,6 +1102,8 @@ local function updateBall(player, slot, now, dt)
 		reportEvent(slot, "sticky", nil, g_vec3.new(x, y, z))
 	elseif not player.holed and y < fallHeight then
 		assert(player.node:resetPhysicsBody(player.checkpoint))
+		player.teeProtected = true
+		updateBallCollisionMask(player)
 		player.strokes = math.min(player.strokes + 1, strokeLimit)
 		player.penaltyUntil = now + 1.5
 		x, y, z = player.checkpoint.x, player.checkpoint.y, player.checkpoint.z
@@ -1181,11 +1200,10 @@ function fixedTick(dt)
 				powers.setIce(player, activeHole.powers, playTime)
 			end
 			player.position, player.ready = updateBall(player, i, playTime, dt)
-			if player.teeProtected and player.strokes > 0 and player.ready then
-				player.teeProtected = false
-				updateBallCollisionMask(player)
-			end
 		end
+	end
+	for i = 1, playerCount do
+		releaseBall(players[i])
 	end
 	local player = players[selected]
 	if player.finished or (playerCount > 1 and not simultaneous and turnTaken and player.ready) then
@@ -1298,10 +1316,6 @@ resumeRound = function()
 	for i, saved in ipairs(state.players) do
 		local player = players[i]
 		player.strokes, player.finished, player.holed = saved.strokes, saved.finished, saved.holed
-		if player.strokes > 1 then
-			player.teeProtected = false
-			updateBallCollisionMask(player)
-		end
 		player.club, player.penaltyUntil = clubs[saved.club], saved.penaltyUntil
 		player.boostUntil, player.sticky, player.nextPower = saved.boostUntil, saved.sticky, saved.nextPower
 		player.aimEffect = saved.aimEffect
