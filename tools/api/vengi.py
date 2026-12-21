@@ -233,7 +233,7 @@ def create_app(config=None):
             if data.get(field) is None:
                 return Response(f"Missing {field}", status=400)
         tags = data['tags']
-        userAgent = request.headers.get('User-Agent')
+        userAgent = request.headers.get('X-Vengi-User-Agent') or request.headers.get('User-Agent')
         if not userAgent:
             return Response("Missing User-Agent", status=400)
 

@@ -136,6 +136,22 @@ def test_worker_continues_after_write_failure(caplog):
     assert 'private data' not in caplog.text
 
 
+@pytest.mark.parametrize('headers, application, version', [
+    ({'User-Agent': 'Mozilla/5.0 (Windows NT 10.0)', 'X-Vengi-User-Agent': 'vengi-scenegame/0.8.0.0'},
+     'vengi-scenegame', '0.8.0.0'),
+    ({'User-Agent': 'vengi-voxconvert/0.7.1.0'}, 'vengi-voxconvert', '0.7.1.0'),
+])
+def test_metric_application(script_dirs, monkeypatch, headers, application, version):
+    pending = queue.Queue()
+    monkeypatch.setattr(queue, 'Queue', lambda maxsize: pending)
+    app = create_app(_make_config(script_dirs))
+    with app.test_client() as client:
+        metric = {'name': 'start', 'value': 1, 'uuid': 'a', 'tags': {'os': 'Emscripten'}}
+        assert client.post('/metric', json=metric, headers=headers).status_code == 204
+        assert pending.get_nowait() == ('start', 1, 'a', {
+            'os': 'Emscripten', 'application': application, 'version': version})
+
+
 def test_metric_backpressure(script_dirs, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / 'crashlogs').mkdir()
