@@ -62,11 +62,43 @@ def script_dirs():
 
 
 @pytest.fixture()
-def client(script_dirs):
+def client(script_dirs, tmp_path, monkeypatch):
+    monkeypatch.setenv('STATE_DIRECTORY', str(tmp_path))
     app = create_app(config=_make_config(script_dirs))
     app.config['TESTING'] = True
     with app.test_client() as client:
         yield client
+
+
+def test_highscore(client):
+    def submit(player, name, value, key='example'):
+        response = client.post('/highscore', json={
+            'uuid': f'12345678-9abc-4def-8123-{player:012x}', 'key': key, 'name': name, 'value': value})
+        assert response.status_code == 200
+        return response.get_json()
+
+    assert client.get('/highscore?key=example').get_json() == []
+    assert submit(1, 'Sam', 42) == [{'name': 'Sam', 'value': 42}]
+    assert submit(1, 'Other', 12) == [{'name': 'Sam', 'value': 42}]
+    assert submit(1, 'Alex', 42) == [{'name': 'Alex', 'value': 42}]
+    assert submit(1, 'Alex', 90) == [{'name': 'Alex', 'value': 90}]
+    assert submit(1, 'Alex', 10, 'another') == [{'name': 'Alex', 'value': 10}]
+    for i in range(2, 14):
+        submit(i, 'Guest', i)
+    response = client.get('/highscore?key=example')
+    assert [row['value'] for row in response.get_json()] == [90, 13, 12, 11, 10, 9, 8, 7, 6, 5]
+    assert response.headers['Access-Control-Allow-Origin'] == '*'
+    assert 'POST' in client.options('/highscore').headers['Access-Control-Allow-Methods']
+
+
+@pytest.mark.parametrize('bad', [
+    {'key': ''}, {'key': '../example'}, {'uuid': 'unknown'}, {'name': '   '}, {'name': '<script>'},
+    {'name': 'a' * 17}, {'value': True}, {'value': 1.5}, {'value': 0}, {'value': 2147483648},
+])
+def test_highscore_rejects_invalid_input(client, bad):
+    data = {'uuid': '12345678-9abc-4def-8123-123456789012', 'name': 'Sam', 'key': 'example', 'value': 10}
+    assert client.post('/highscore', json={**data, **bad}).status_code == 400
+    assert client.get('/highscore?key=example').get_json() == []
 
 
 @pytest.mark.parametrize("body", [

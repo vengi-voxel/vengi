@@ -17,6 +17,7 @@ UMask=0027
 NoNewPrivileges=true
 CapabilityBoundingSet=
 ProtectSystem=strict
+StateDirectory=vengi-api
 ReadWritePaths=/var/www/api/crashlogs
 ProtectHome=true
 PrivateDevices=true

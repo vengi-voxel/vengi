@@ -12,6 +12,8 @@ import os
 import json
 import io
 import re
+import sqlite3
+from contextlib import closing
 
 
 def extract_description(lua_content):
@@ -125,7 +127,13 @@ def create_app(config=None):
     @app.after_request
     def public_read_cors(response):
         # The web editor can run on another host or a local development port.
-        if request.endpoint in ('browserData', 'scripts', 'scripts_download'):
+        if request.endpoint == 'highscore':
+            response.headers['Access-Control-Allow-Origin'] = '*'
+            response.headers['Cache-Control'] = 'no-store'
+            if request.method == 'OPTIONS':
+                response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+                response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+        elif request.endpoint in ('browserData', 'scripts', 'scripts_download'):
             response.headers['Access-Control-Allow-Origin'] = '*'
             if request.method == 'OPTIONS':
                 response.headers['Access-Control-Allow-Methods'] = 'GET, HEAD, OPTIONS'
@@ -245,6 +253,40 @@ def create_app(config=None):
 
         app.logger.debug('Got a metric - with {} in queue'.format(q.qsize()))
         return Response(status = 204)
+
+    @app.route('/highscore', methods=['GET', 'POST'])
+    def highscore():
+        submit = request.method == 'POST'
+        data = request.get_json(silent=True) if submit else request.args
+        if not isinstance(data, dict):
+            return Response("Expected JSON object", status=400)
+        key = data.get('key')
+        if not isinstance(key, str) or not re.fullmatch(r'[a-z0-9_]{1,32}', key):
+            return Response("Invalid key", status=400)
+        if submit:
+            player, name, value = data.get('uuid'), data.get('name'), data.get('value')
+            if not isinstance(player, str) or not re.fullmatch(
+                    r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', player):
+                return Response("Invalid UUID", status=400)
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,15}', name.strip()):
+                return Response("Invalid name", status=400)
+            if type(value) is not int or not 1 <= value <= 2147483647:
+                return Response("Invalid score", status=400)
+
+        directory = os.environ.get('STATE_DIRECTORY', app.instance_path)
+        os.makedirs(directory, exist_ok=True)
+        with closing(sqlite3.connect(os.path.join(directory, 'highscores.db'))) as db, db:
+            db.execute('''CREATE TABLE IF NOT EXISTS highscores (
+                key TEXT NOT NULL, uuid TEXT NOT NULL, name TEXT NOT NULL, value INTEGER NOT NULL,
+                PRIMARY KEY (key, uuid))''')
+            db.execute('CREATE INDEX IF NOT EXISTS ranking ON highscores (key, value DESC, name)')
+            if submit:
+                db.execute('''INSERT INTO highscores (key, uuid, name, value) VALUES (?, ?, ?, ?)
+                    ON CONFLICT (key, uuid) DO UPDATE SET name = excluded.name, value = excluded.value
+                    WHERE excluded.value >= highscores.value''', (key, player.lower(), name.strip(), value))
+            rows = db.execute('''SELECT name, value FROM highscores WHERE key = ?
+                ORDER BY value DESC, name LIMIT 10''', (key,)).fetchall()
+        return jsonify([{'name': name, 'value': value} for name, value in rows])
 
     @app.route('/scripts')
     def scripts():
