@@ -234,8 +234,8 @@ private:
 		const bool firstCameraFrame = !_cameraState.initialized;
 		const int previousTarget = _runtime.hud().cameraTarget;
 		if (sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(),
-									  pixelSize(previous))) {
-			sceneui::navigateGameCamera(_camera, previous);
+									  pixelSize(previous), deltaFrameSeconds())) {
+			sceneui::navigateGameCamera(_camera, previous, _runtime.hud().cameraKeyboardPan);
 			_touch.navigate(_camera);
 			_camera.update(0.0);
 		}
