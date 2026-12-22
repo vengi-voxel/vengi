@@ -284,7 +284,9 @@ private:
 		_target.enableBloom = core::getVar(cfg::ClientBloom)->boolVal();
 		_target.beginFrame();
 		_renderer.update(_mesh);
-		_renderer.render(_mesh, _target, _camera);
+		// Without workers, incremental mesh extraction can leave the scene incomplete for hundreds of frames.
+		const bool waitPending = threads() == 0 && (firstCameraFrame || _mesh->pendingExtractions() > 0);
+		_renderer.render(_mesh, _target, _camera, true, waitPending);
 		_target.resolveMultisampling();
 		if (!_particles.particles().empty() && _particleRenderer.init() &&
 			_particleRenderer.render(_particles.particles(), _camera, _target.displayFrameBuffer(), true, true, _target.lighting)) {

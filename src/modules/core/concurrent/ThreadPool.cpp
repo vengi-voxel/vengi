@@ -54,7 +54,13 @@ void ThreadPool::parallelFor(int count, const core::Function<void(int)> &fn) {
 	_parallel = nullptr;
 }
 
-ThreadPool::ThreadPool(size_t threads, const char *name) : _threads(threads), _name(name) {
+ThreadPool::ThreadPool(size_t threads, const char *name)
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+	: _threads(0), _name(name) {
+	(void)threads;
+#else
+	: _threads(threads), _name(name) {
+#endif
 	if (_name == nullptr) {
 		_name = "ThreadPool";
 	}
@@ -83,12 +89,6 @@ void ThreadPool::dump() const {
 }
 
 void ThreadPool::init() {
-#ifdef __EMSCRIPTEN__
-#ifndef __EMSCRIPTEN_PTHREADS__
-#error "Compile with -pthread"
-#endif
-#endif
-
 	_force = false;
 	_stop = false;
 	_workers.reserve(_threads);
@@ -173,6 +173,10 @@ void ThreadPool::schedule(core::Function<void()> &&f) {
 		return;
 	}
 
+	if (_threads == 0) {
+		f();
+		return;
+	}
 	{
 		core::ScopedLock lock(_queueMutex);
 

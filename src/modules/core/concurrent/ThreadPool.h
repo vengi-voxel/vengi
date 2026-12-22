@@ -105,7 +105,7 @@ auto ThreadPool::enqueue(F&& f)
 			return core::Future<return_type>();
 		}
 
-		if (!_inThreadPool || (int)_activeWorkers < (int)_threads) {
+		if (_threads > 0 && (!_inThreadPool || (int)_activeWorkers < (int)_threads)) {
 			auto *state = core::detail::createFutureState<return_type>();
 			state->addRef(); // one ref for the Future, one for the lambda
 			if constexpr (core::is_same<return_type, void>::value) {

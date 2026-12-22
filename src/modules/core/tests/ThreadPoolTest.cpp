@@ -23,8 +23,27 @@ public:
 
 TEST_F(ThreadPoolTest, testMostCpus) {
 	const uint32_t workers = mostcpus();
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+	EXPECT_EQ(workers, 0u);
+#else
 	EXPECT_GE(workers, 1u);
+#endif
 	EXPECT_LE(workers, cpus());
+}
+
+TEST_F(ThreadPoolTest, testNoWorkers) {
+	core::ThreadPool pool(0);
+	pool.init();
+	pool.schedule([this]() { _executed = true; });
+	EXPECT_TRUE(_executed);
+	core::Future<int> result = pool.enqueue([]() { return 42; });
+	EXPECT_EQ(42, result.get());
+	int sum = 0;
+	pool.parallelFor(4, [&sum](int i) { sum += i; });
+	EXPECT_EQ(6, sum);
+	pool.shutdown(true);
+	pool.schedule([&sum]() { ++sum; });
+	EXPECT_EQ(6, sum);
 }
 
 TEST_F(ThreadPoolTest, testPush) {
@@ -39,6 +58,9 @@ TEST_F(ThreadPoolTest, testPush) {
 
 TEST_F(ThreadPoolTest, testParallelForCallerAndWorker) {
 	core::ThreadPool pool(2);
+	if (pool.size() == 0) {
+		GTEST_SKIP() << "This build has no worker threads";
+	}
 	pool.init();
 	core_trace_mutex(core::Lock, lock, "ParallelForTest");
 	core::ConditionVariable ready;
