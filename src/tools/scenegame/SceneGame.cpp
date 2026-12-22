@@ -110,6 +110,11 @@ private:
 		core::String port = getArgVal("--host");
 		if (connect) {
 			const core::String endpoint = getArgVal("--connect");
+#ifdef __EMSCRIPTEN__
+			if (core::string::startsWith(endpoint, "/")) {
+				return _networkMenu.open(_runtime, false, endpoint, 0);
+			}
+#endif
 			const size_t separator = endpoint.rfind(':');
 			if (separator == core::String::npos || separator == 0) {
 				Log::error("Expected --connect address:port");
