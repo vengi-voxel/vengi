@@ -7,8 +7,23 @@
 #include "network/Network.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "ui/IMGUIEx.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
 
 namespace sceneui {
+
+#ifdef __EMSCRIPTEN__
+// clang-format off
+EM_JS(int, copiedRoom, (), {
+	return Module["copyRoomLink"] ? (Module["copiedRoom"] || 0) : -1;
+});
+
+EM_JS(void, copyHostedRoomLink, (int room, const char *label), {
+	Module["copyRoomLink"](room, UTF8ToString(label));
+});
+// clang-format on
+#endif
 
 bool SceneNetworkMenu::open(scenegraph::ISceneRuntime &runtime, bool host, const core::String &address, uint16_t port) {
 	if (!_channel) {
@@ -70,6 +85,22 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime) {
 		if (_channel->active() && ImGui::Button(_("Close"))) {
 			_channel->close();
 		}
+#ifdef __EMSCRIPTEN__
+		if (_channel->server() && _channel->localPeer() == network::MessageChannel::HostPeer) {
+			const int copied = copiedRoom();
+			if (copied >= 0) {
+				const char *label = _("Copy room link");
+				const ImGuiStyle &style = ImGui::GetStyle();
+				const float width = ImGui::CalcTextSize(label).x + style.FramePadding.x * 2;
+				if (ImGui::GetItemRectSize().x + style.ItemSpacing.x + width <= ImGui::GetContentRegionAvail().x) {
+					ImGui::SameLine();
+				}
+				if (ImGui::Button(copied == _port ? _("Link copied") : label)) {
+					copyHostedRoomLink(_port, label);
+				}
+			}
+		}
+#endif
 	}
 }
 

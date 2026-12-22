@@ -23,6 +23,20 @@
 		const scenePath = params.get("scene") || "scene.vengi";
 		const statusLine = document.getElementById("status");
 		const fileInput = document.getElementById("scene-file");
+		async function copyRoomLink(room, label) {
+			const invite = new URL(location.pathname, location.origin);
+			for (const key of ["scene", "relay"]) {
+				if (params.get(key)) invite.searchParams.set(key, params.get(key));
+			}
+			invite.searchParams.set("room", room);
+			try {
+				await navigator.clipboard.writeText(invite.href);
+				Module["copiedRoom"] = room;
+				setTimeout(() => { Module["copiedRoom"] = 0; }, 2000);
+			} catch {
+				window.prompt(label, invite.href);
+			}
+		}
 		function sceneURL() {
 			const url = new URL(scenePath, location.href);
 			if (url.protocol === "file:") {
@@ -46,6 +60,13 @@
 					FS.writeFile(path, new Uint8Array(bytes));
 					Module.arguments[1] = path;
 					if (source) Module.arguments.push("--scene-source", source);
+					if (/^https?:/.test(source)) {
+						Module["copyRoomLink"] = copyRoomLink;
+						const room = params.get("room");
+						if (/^[0-9]{1,5}$/.test(room) && Number(room) >= 1 && Number(room) <= 65535) {
+							Module.arguments.push("--connect", "localhost:" + room);
+						}
+					}
 					fileInput.hidden = true;
 					document.getElementById("loader").hidden = true;
 					removeRunDependency("scene-file");

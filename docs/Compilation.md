@@ -109,6 +109,12 @@ The local server also accepts `?scene=file:///absolute/path/to/scene.vengi` for 
 
 For static HTTPS hosting, deploy `vengi-scenegame.html`, `vengi-scenegame.js`, `vengi-scenegame.wasm` and `coi-serviceworker.js` together from the same build. If the server does not supply cross-origin isolation headers, the player waits for the service worker to activate and reloads once. Open a scene in the same directory with `vengi-scenegame.html?scene=harbor.vengi`.
 
+For multiplayer scenes, **Copy room link** in the host controls creates a guest
+link such as `vengi-scenegame.html?scene=game.vengi&room=14000`.
+The browser joins that room on load. The link keeps the scene and optional
+`relay` parameter. Room codes range from 1 to 65535. Scenes opened with the
+local file picker have no shareable URL.
+
 ## Test coverage
 
 On Linux, use GCC with its matching `gcov` and install `gcovr`.
