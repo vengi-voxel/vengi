@@ -25,6 +25,12 @@
 	  },
 	  {
 		"type": "panel",
+		"id": "bargauge",
+		"name": "Bar gauge",
+		"version": ""
+	  },
+	  {
+		"type": "panel",
 		"id": "stat",
 		"name": "Stat",
 		"version": ""
@@ -512,7 +518,7 @@
 			"groupBy": [
 			  {
 				"params": [
-				  "$interval"
+				  "$__interval"
 				],
 				"type": "time"
 			  },
@@ -666,6 +672,47 @@
 			  ]
 			],
 			"tags": []
+		  },
+		  {
+			"datasource": {
+			  "type": "influxdb",
+			  "uid": "${DS_INFLUXDB}"
+			},
+			"groupBy": [
+			  {
+				"params": [
+				  "$__interval"
+				],
+				"type": "time"
+			  },
+			  {
+				"params": [
+				  "type::tag"
+				],
+				"type": "tag"
+			  }
+			],
+			"hide": false,
+			"measurement": "save",
+			"orderByTime": "ASC",
+			"policy": "default",
+			"refId": "B",
+			"resultFormat": "time_series",
+			"select": [
+			  [
+				{
+				  "params": [
+					"value"
+				  ],
+				  "type": "field"
+				},
+				{
+				  "params": [],
+				  "type": "count"
+				}
+			  ]
+			],
+			"tags": []
 		  }
 		],
 		"title": "formats",
@@ -784,6 +831,6 @@
 	"timezone": "",
 	"title": "vengi",
 	"uid": "b947d4f7-71b1-4442-a220-ff8b6c3cca6d",
-	"version": 13,
+	"version": 14,
 	"weekStart": ""
 }
