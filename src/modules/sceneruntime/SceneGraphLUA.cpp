@@ -7774,8 +7774,12 @@ int uiFrameCamera(lua_State *s) {
 	}
 	ctx.hud.cameraYaw = (float)luaL_optnumber(s, 3, SceneScriptHud::DefaultYaw);
 	ctx.hud.cameraPitch = (float)luaL_optnumber(s, 4, SceneScriptHud::DefaultPitch);
+	ctx.hud.cameraKeyboardPan = clua_optboolean(s, 5, false);
+	ctx.hud.cameraOrbitSeconds = (float)luaL_optnumber(s, 6, 0.0);
 	luaL_argcheck(s, math::isfinite(ctx.hud.cameraYaw), 3, "expected a finite yaw");
 	luaL_argcheck(s, math::abs(ctx.hud.cameraPitch) < math::pi * 0.5f, 4, "expected pitch between -pi/2 and pi/2");
+	luaL_argcheck(s, math::isfinite(ctx.hud.cameraOrbitSeconds) && ctx.hud.cameraOrbitSeconds >= 0.0f, 6,
+				  "expected a finite non-negative orbit duration");
 	return 0;
 }
 
@@ -8165,7 +8169,9 @@ int uiFrameCamera_jsonhelp(lua_State *s) {
 			{"name": "node", "type": "scene-script-node", "description": "Model or group to frame. Omit to frame the visible scene.", "optional": true},
 			{"name": "follow", "type": "scene-script-node", "description": "Translate the camera with this node after framing.", "optional": true},
 			{"name": "yaw", "type": "number", "description": "Initial orbit angle in radians from +Z towards +X. Defaults to 0.65.", "optional": true},
-			{"name": "pitch", "type": "number", "description": "Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87.", "optional": true}
+			{"name": "pitch", "type": "number", "description": "Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87.", "optional": true},
+			{"name": "keyboardPan", "type": "boolean", "description": "Allow WASD to pan the camera on the horizontal plane relative to the view. Defaults to false.", "optional": true},
+			{"name": "orbitSeconds", "type": "number", "description": "Ease from the current view angles to yaw and pitch when changing targets or enabling the orbit. Defaults to zero for an immediate turn.", "optional": true}
 		]})");
 	return 1;
 }

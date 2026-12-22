@@ -43,8 +43,10 @@ struct SceneScriptHud {
 	static constexpr float DefaultPitch = 0.87f;
 	float cameraYaw = DefaultYaw;
 	float cameraPitch = DefaultPitch;
+	float cameraOrbitSeconds = 0.0f;
 	int cameraTarget = InvalidNodeId;
 	int cameraFollow = InvalidNodeId;
+	bool cameraKeyboardPan = false;
 	bool customGameMenu = false;
 	bool leaveGame = false;
 	bool closeNetwork = false;
@@ -54,7 +56,9 @@ struct SceneScriptHud {
 		viewport = math::Vec4f(0.0f);
 		cameraYaw = DefaultYaw;
 		cameraPitch = DefaultPitch;
+		cameraOrbitSeconds = 0.0f;
 		cameraTarget = cameraFollow = InvalidNodeId;
+		cameraKeyboardPan = false;
 		customGameMenu = leaveGame = closeNetwork = pauseSimulation = false;
 		ui.clear();
 		texts.clear();
