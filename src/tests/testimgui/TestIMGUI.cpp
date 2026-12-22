@@ -288,7 +288,7 @@ app::AppState TestIMGUI::onInit() {
 				g_ui.popStyleVar()
 				g_ui.pushStyleColor("ChildBg", 0.5, 0.2, 0.3)
 				g_ui.beginWindow("Overlay", 370, 0, 96, 96, 0)
-				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64)
+				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64, nil, false, "Preview\n100%")
 				g_ui.endWindow()
 				g_ui.popStyleColor()
 			end

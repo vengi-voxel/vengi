@@ -7879,6 +7879,9 @@ int uiThumbnail(lua_State *s) {
 	SceneUICommand &cmd = uiCommand(s, UIType::Thumbnail);
 	cmd.nodeId = node.id();
 	cmd.args = {width, height, lua_toboolean(s, 5) ? 1.0f : 0.0f, 0.0f};
+	if (!lua_isnoneornil(s, 6)) {
+		cmd.label = uiString(s, 6);
+	}
 	if (lua_isnoneornil(s, 4)) {
 		return 0;
 	}
@@ -8052,7 +8055,8 @@ int uiThumbnail_jsonhelp(lua_State *s) {
 			{"name": "width", "type": "number", "description": "Width in UI pixels."},
 			{"name": "height", "type": "number", "description": "Height in UI pixels."},
 			{"name": "id", "type": "string", "description": "Optional unique widget ID to make the preview clickable.", "optional": true},
-			{"name": "selected", "type": "boolean", "description": "Outline a selected preview using the CheckMark style color. Defaults to false.", "optional": true}
+			{"name": "selected", "type": "boolean", "description": "Outline a selected preview using the CheckMark style color. Defaults to false.", "optional": true},
+			{"name": "tooltip", "type": "string", "description": "Text shown on hover, including for previews without a widget ID.", "optional": true}
 		],
 		"returns": [{"type": "boolean", "description": "With an ID, report a click once on the next tick. Without an ID, return no values."}]})");
 	return 1;

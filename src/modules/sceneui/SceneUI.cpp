@@ -341,6 +341,9 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 				ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
 													ImGui::GetColorU32(ImGuiCol_CheckMark), 3.0f, 3.0f);
 			}
+			if (!cmd.label.empty()) {
+				ImGui::SetItemTooltipUnformatted(cmd.label.c_str());
+			}
 			break;
 		}
 		case Type::Button:

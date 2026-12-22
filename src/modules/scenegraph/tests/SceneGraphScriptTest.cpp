@@ -1156,8 +1156,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			enabled = g_ui.checkbox("enabled", "Enabled", enabled)
 			g_ui.separator()
 			local preview = g_scenegraph.getByName("Preview")
-			assert(select("#", g_ui.thumbnail(preview, 80, 80)) == 0)
-			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2) == (step == 2))
+			assert(select("#", g_ui.thumbnail(preview, 80, 80, nil, false, "Preview")) == 0)
+			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2, "Pick\n100%") == (step == 2))
 			g_ui.networkSetup()
 			g_ui.metricsSettings()
 			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
@@ -1194,6 +1194,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				EXPECT_EQ(30.0f, cmd.args.z);
 			} else if (cmd.type == SceneUICommand::Type::Thumbnail) {
 				EXPECT_EQ(model, cmd.nodeId);
+				EXPECT_EQ(cmd.id.empty() ? "Preview" : "Pick\n100%", cmd.label);
 				const bool selected = !cmd.id.empty() && step[0] == '2';
 				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, selected ? 1.0f : 0.0f, 0.0f), cmd.args);
 				thumbnail = thumbnail || cmd.id == "pick";
