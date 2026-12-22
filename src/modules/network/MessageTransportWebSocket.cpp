@@ -20,19 +20,22 @@ constexpr uint64_t RetryInterval = 500;
 constexpr uint64_t ReconnectWindow = 12000;
 
 // clang-format off
-EM_JS(char *, roomURL, (int code, bool hosting), {
+EM_JS(char *, roomURL, (int code, bool hosting, const char *activityPath), {
 	try {
 		const page = new URL(globalThis.location.href);
-		const endpoint = new URL(page.searchParams.get("relay") || "/network", page);
+		const endpoint = activityPath ? new URL(page.origin + UTF8ToString(activityPath))
+			: new URL(page.searchParams.get("relay") || "/network", page);
 		if (endpoint.protocol === "https:") endpoint.protocol = "wss:";
 		if (endpoint.protocol === "http:") endpoint.protocol = "ws:";
 		if (!["ws:", "wss:"].includes(endpoint.protocol) ||
 			(page.protocol === "https:" && endpoint.protocol === "ws:")) return 0;
 		const token = Array.from(crypto.getRandomValues(new Uint8Array(16)),
 			byte => byte.toString(16).padStart(2, "0")).join("");
-		const path = endpoint.pathname;
-		endpoint.pathname = (path.endsWith("/") ? path.slice(0, -1) : path) + "/rooms/" + code;
-		endpoint.searchParams.set("host", hosting ? "1" : "0");
+		if (!activityPath) {
+			const path = endpoint.pathname;
+			endpoint.pathname = (path.endsWith("/") ? path.slice(0, -1) : path) + "/rooms/" + code;
+			endpoint.searchParams.set("host", hosting ? "1" : "0");
+		}
 		endpoint.searchParams.set("token", token);
 		const value = endpoint.href;
 		const result = _malloc(lengthBytesUTF8(value) + 1);
@@ -144,10 +147,10 @@ struct MessageTransport::State {
 		return true;
 	}
 
-	bool open(uint16_t code, bool host) {
+	bool open(uint16_t code, bool host, const char *activityPath = nullptr) {
 		port = code;
 		hosting = host;
-		char *address = code && emscripten_websocket_is_supported() ? roomURL(code, host) : nullptr;
+		char *address = (code || activityPath) && emscripten_websocket_is_supported() ? roomURL(code, host, activityPath) : nullptr;
 		if (address) {
 			url = address;
 			free(address);
@@ -163,6 +166,10 @@ struct MessageTransport::State {
 	bool frame(uint8_t type, const uint8_t *payload, size_t bytes) {
 		if (type == Welcome && !welcomed && bytes == 4) {
 			const uint32_t id = read32(payload);
+			// In an activity the relay assigns the host when the first player arrives.
+			if (port == 0 && identity < 0) {
+				hosting = id == 0;
+			}
 			if (id > INT_MAX || (hosting ? id != 0 : id == 0) || (identity >= 0 && identity != (int)id)) {
 				return false;
 			}
@@ -237,9 +244,10 @@ bool MessageTransport::host(uint16_t port, const core::String &) {
 	return _state->open(port, true);
 }
 
-bool MessageTransport::connect(const core::String &, uint16_t port) {
+bool MessageTransport::connect(const core::String &address, uint16_t port) {
 	close();
-	return _state->open(port, false);
+	const char *activityPath = port == 0 && !address.empty() && address[0] == '/' ? address.c_str() : nullptr;
+	return _state->open(port, false, activityPath);
 }
 
 bool MessageTransport::send(int peer, const core::String &payload) {
