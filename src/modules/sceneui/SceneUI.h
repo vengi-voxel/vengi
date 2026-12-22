@@ -35,12 +35,16 @@ struct GameCameraState {
 	int target = InvalidNodeId;
 	int follow = InvalidNodeId;
 	math::Vec3f followPosition{0.0f};
+	math::Vec2f orbitStart{0.0f};
+	float orbitDuration = 0.0f;
+	float orbitElapsed = 0.0f;
 };
 
 /** Returns whether the camera can be navigated by the player. */
 bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
-					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size);
-void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas);
+					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size,
+					  double deltaSeconds = 0.0);
+void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas, bool keyboardPan = false);
 void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas);

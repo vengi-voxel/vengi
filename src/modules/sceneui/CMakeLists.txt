@@ -3,3 +3,8 @@ engine_add_module(TARGET ${LIB} SRCS SceneUI.h SceneUI.cpp SceneTouch.h SceneTou
 	SceneNetworkMenu.h SceneNetworkMenu.cpp
 	Leaderboard.h Leaderboard.cpp
 	DEPENDENCIES http json network sceneruntime ui voxelrender)
+
+gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
+gtest_suite_sources(tests-${LIB} tests/GameCameraTest.cpp)
+gtest_suite_deps(tests-${LIB} ${LIB} test-app)
+gtest_suite_end(tests-${LIB})

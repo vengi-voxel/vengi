@@ -108,8 +108,14 @@ static void orbitGameCamera(video::Camera &camera, float yaw, float pitch) {
 	camera.lookAt(target);
 }
 
+static math::Vec2f gameCameraAngles(const video::Camera &camera) {
+	const math::Vec3f offset = camera.worldPosition() - camera.target();
+	return {math::atan(offset.x, offset.z), math::atan(offset.y, math::length(math::Vec2f(offset.x, offset.z)))};
+}
+
 bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scenegraph::SceneGraph &graph,
-					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size) {
+					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size,
+					  double deltaSeconds) {
 	const scenegraph::SceneGraph::iterator cameraNode = graph.begin(scenegraph::SceneGraphNodeType::Camera);
 	if (cameraNode != graph.end()) {
 		camera = voxelrender::toCamera(size, graph, scenegraph::toCameraNode(*cameraNode), frame);
@@ -121,11 +127,24 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 	camera.setSize(size);
 	const int target = hud.cameraTarget;
 	const bool reframed = !state.initialized || state.target != target || resized;
+	if (!state.initialized || hud.cameraOrbitSeconds == 0.0f) {
+		state.orbitDuration = state.orbitElapsed = hud.cameraOrbitSeconds;
+	} else if (state.target != target || state.orbitDuration == 0.0f) {
+		state.orbitDuration = hud.cameraOrbitSeconds;
+		state.orbitElapsed = 0.0f;
+		state.orbitStart = gameCameraAngles(camera);
+		// Choose the shortest arc across the yaw wrap.
+		const float delta = state.orbitStart.x - hud.cameraYaw;
+		state.orbitStart.x = hud.cameraYaw + math::atan(math::sin(delta), math::cos(delta));
+	}
 	if (reframed) {
 		const scenegraph::SceneGraphNode *node = graph.hasNode(target) ? &graph.node(target) : nullptr;
-		const voxel::Region region = node ? graph.sceneRegion(*node, frame) : graph.sceneRegion(frame, true);
+		const voxel::Region visible = graph.sceneRegion(frame, true);
+		const voxel::Region region = node ? graph.sceneRegion(*node, frame) : visible;
+		// Zoom can move the camera 1000 units away from a target at the edge of the scene.
+		const float span = visible.isValid() ? math::length(math::Vec3f(visible.getDimensionsInVoxels())) : 0.0f;
 		voxelrender::configureCamera(camera, region.isValid() ? region : voxel::Region(0, 1),
-									 voxelrender::SceneCameraMode::Top, 1024.0f);
+									 voxelrender::SceneCameraMode::Top, 1024.0f + span);
 		float distance = camera.targetDistance() * 1.15f;
 		if (region.isValid()) {
 			const float radius = 0.5f * math::length(math::Vec3f(region.getDimensionsInVoxels()));
@@ -135,9 +154,16 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 			camera.setFarPlane(math::max(camera.farPlane(), distance + radius));
 		}
 		camera.setTargetDistance(distance);
-		orbitGameCamera(camera, hud.cameraYaw, hud.cameraPitch);
 		state.initialized = true;
 		state.target = target;
+	}
+	if (state.orbitElapsed < state.orbitDuration) {
+		state.orbitElapsed += (float)deltaSeconds;
+		const float t = math::smoothstep(0.0f, state.orbitDuration, state.orbitElapsed);
+		orbitGameCamera(camera, math::mix(state.orbitStart.x, hud.cameraYaw, t),
+						math::mix(state.orbitStart.y, hud.cameraPitch, t));
+	} else if (reframed) {
+		orbitGameCamera(camera, hud.cameraYaw, hud.cameraPitch);
 	}
 	if (graph.hasNode(hud.cameraFollow)) {
 		const math::Vec3f position = graph.transformForFrame(graph.node(hud.cameraFollow), frame).worldTranslation();
@@ -154,27 +180,41 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 }
 
 void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels) {
-	const math::Vec3f offset = camera.worldPosition() - camera.target();
-	const float yaw = math::atan(offset.x, offset.z) - pixels.x * 0.008f;
-	const float pitch = math::atan(offset.y, math::length(math::Vec2f(offset.x, offset.z))) + pixels.y * 0.006f;
+	const math::Vec2f angles = gameCameraAngles(camera);
+	const float yaw = angles.x - pixels.x * 0.008f;
+	const float pitch = angles.y + pixels.y * 0.006f;
 	orbitGameCamera(camera, yaw, math::clamp(pitch, 0.25f, 1.45f));
 }
 
-void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas) {
-	if (!ImGui::IsWindowHovered() ||
-		!ImGui::IsMouseHoveringRect({canvas.x, canvas.y}, {canvas.x + canvas.z, canvas.y + canvas.w}) ||
-		ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+static void panGameCamera(video::Camera &camera, const math::Vec2f &pixels) {
+	const math::Vec3f offset = camera.worldPosition() - camera.target();
+	const float yaw = math::atan(offset.x, offset.z);
+	const math::Vec3f right(math::cos(yaw), 0.0f, -math::sin(yaw));
+	const math::Vec3f forward(-math::sin(yaw), 0.0f, -math::cos(yaw));
+	camera.setTarget(camera.target() + (right * pixels.x + forward * pixels.y) * camera.worldUnitsPerPixel());
+}
+
+void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas, bool keyboardPan) {
+	if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
 		return;
 	}
 	const ImGuiIO &io = ImGui::GetIO();
+	if (keyboardPan && !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper &&
+		ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+		const math::Vec2f direction(ImGui::IsKeyDown(ImGuiKey_D) - ImGui::IsKeyDown(ImGuiKey_A),
+									ImGui::IsKeyDown(ImGuiKey_W) - ImGui::IsKeyDown(ImGuiKey_S));
+		if (direction != math::Vec2f(0.0f)) {
+			const float pixels = (float)camera.size().y * 0.65f * math::min(io.DeltaTime, 0.1f);
+			panGameCamera(camera, math::normalize(direction) * pixels);
+		}
+	}
+	if (!ImGui::IsWindowHovered() ||
+		!ImGui::IsMouseHoveringRect({canvas.x, canvas.y}, {canvas.x + canvas.z, canvas.y + canvas.w})) {
+		return;
+	}
 	const bool right = ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f);
 	if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f) || (right && io.KeyShift)) {
-		const math::Vec3f offset = camera.worldPosition() - camera.target();
-		const float yaw = math::atan(offset.x, offset.z);
-		const float units = camera.worldUnitsPerPixel();
-		const math::Vec3f horizontal(math::cos(yaw), 0.0f, -math::sin(yaw));
-		const math::Vec3f vertical(-math::sin(yaw), 0.0f, -math::cos(yaw));
-		camera.setTarget(camera.target() + (vertical * io.MouseDelta.y - horizontal * io.MouseDelta.x) * units);
+		panGameCamera(camera, {-io.MouseDelta.x, io.MouseDelta.y});
 	} else if (right) {
 		rotateGameCamera(camera, {io.MouseDelta.x, io.MouseDelta.y});
 	}
