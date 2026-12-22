@@ -369,6 +369,40 @@ TEST(SceneGraphSimulationTest, testImpulsePreviewTracksMovingObstacle) {
 	EXPECT_LT(preview(60.0f), 2.0f);
 }
 
+TEST(SceneGraphSimulationTest, testRotatedSphereCanRollAfterResetToRestingPosition) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	SceneGraphNode floor(SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(298, 0, 0, 302, 0, 4));
+	floor.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	floor.setPhysicsBodyType(PhysicsBodyType::Static);
+	graph.emplace(core::move(floor));
+	SceneGraphNode ball(SceneGraphNodeType::Model);
+	ball.createVolume(voxel::Region(0, 0));
+	ball.setPivot(math::Vec3f(0.5f));
+	ball.transform().setLocalScale(math::Vec3f(1.02f));
+	ball.transform().setLocalTranslation({300.5f, 1.53f, 1.5f});
+	ball.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	ball.setProperty(PropPhysicsColliderShape, "sphere");
+	ball.setProperty(PropPhysicsStepUp, "false");
+	const int id = graph.emplace(core::move(ball));
+	graph.updateTransforms();
+	graph.physics().setEnabled(true);
+	constexpr double Step = 1.0 / 60.0;
+	for (int i = 0; i < 60; ++i) {
+		ASSERT_TRUE(runtime.tick(graph, Step));
+	}
+	const KinematicBody *body = graph.physics().body(id);
+	ASSERT_NE(nullptr, body);
+	ASSERT_TRUE(body->isGrounded());
+	const math::Vec3f checkpoint = body->modelOrigin();
+	const math::Quatf rolled = math::angleAxis(1.57f, math::Vec3f(0, 0, 1));
+	ASSERT_TRUE(graph.physics().resetBody(id, checkpoint, &rolled));
+	ASSERT_TRUE(graph.physics().applyImpulse(id, math::Vec3f(0, 0, 12)));
+	ASSERT_TRUE(runtime.tick(graph, Step));
+	EXPECT_GT(body->modelOrigin().z, checkpoint.z + 0.1f);
+}
+
 TEST(SceneGraphSimulationTest, testSleepingBodyWakesOnImpulseAndSupportEdit) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;

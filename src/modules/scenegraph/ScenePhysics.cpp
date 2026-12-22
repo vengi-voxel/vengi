@@ -96,11 +96,13 @@ bool fitBody(const SceneGraphNode &node, const FrameTransform &transform, const 
 		math::dot(orientation, orientation) > math::epsilonSqf) {
 		body.initialRotation = math::normalize(orientation);
 	}
-	// Fit the box in the body's frame, including a reference's pivot and world scale.
-	math::Mat4f modelToWorld = transform.calculateWorldMatrix(node.pivot(), region.getDimensionsInVoxels());
-	modelToWorld[3] -= math::Vec4f(origin, 0.0f);
+	// Apply the pivot before scaling. Subtracting a large world origin can leave a rotating center offset.
+	math::AABB<float> bounds = solidBounds;
+	bounds.shift(-node.pivot() * math::Vec3f(region.getDimensionsInVoxels()));
+	math::Mat4f modelToWorld = transform.worldMatrix();
+	modelToWorld[3] = math::Vec4f(0, 0, 0, 1);
 	const math::Mat4f worldToBody = math::mat4_cast(math::conjugate(body.initialRotation));
-	const math::AABB<float> local = worldBounds(solidBounds, worldToBody * modelToWorld);
+	const math::AABB<float> local = worldBounds(bounds, worldToBody * modelToWorld);
 	const math::Vec3f half = local.getWidth() * 0.5f;
 	if (!math::all(math::isfinite(half)) || !math::all(math::lessThanEqual(half, math::Vec3f(MaxStartCoordinate)))) {
 		return false;
