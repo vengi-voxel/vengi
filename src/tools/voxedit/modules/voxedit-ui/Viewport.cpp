@@ -884,8 +884,9 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 			const math::Vec2i pixels = math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(size) * dpiScale()));
 			_renderContext.resize(pixels);
 			const scenegraph::FrameIndex frame = _sceneMgr->playFrame();
-			if (sceneui::updateGameCamera(_camera, _gameCameraState, graph, frame, runtime.hud(), pixels)) {
-				sceneui::navigateGameCamera(_camera, view);
+			if (sceneui::updateGameCamera(_camera, _gameCameraState, graph, frame, runtime.hud(), pixels,
+										  _app->deltaFrameSeconds())) {
+				sceneui::navigateGameCamera(_camera, view, runtime.hud().cameraKeyboardPan);
 				_gameTouch.navigate(_camera);
 				_camera.update(0.0);
 			}
