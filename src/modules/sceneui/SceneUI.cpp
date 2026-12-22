@@ -278,8 +278,10 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			visible = ImGui::BeginChild(ImGui::GetID(++window), {a.z, a.w}, ImGuiChildFlags_Borders,
 										ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
 			if (visible) {
-				renderText(cmd.id.c_str(), cmd.style);
-				ImGui::Separator();
+				if (cmd.style >= 0) {
+					renderText(cmd.id.c_str(), cmd.style);
+					ImGui::Separator();
+				}
 				if (cmd.value > 0) {
 					ImGui::PushFont(nullptr, (float)cmd.value);
 					windowFont = true;

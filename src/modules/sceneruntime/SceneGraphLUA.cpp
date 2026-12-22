@@ -7733,7 +7733,9 @@ int uiBeginWindow(lua_State *s) {
 	uiId(s, cmd);
 	cmd.args = {uiNumber(s, 2, 0, 16384), uiNumber(s, 3, 0, 16384), uiNumber(s, 4, 1, 16384), uiNumber(s, 5, 1, 16384)};
 	if (!lua_isnoneornil(s, 6)) {
-		cmd.style = checkedInt(s, 6, 8, 64);
+		const int size = checkedInt(s, 6, 0, 64);
+		luaL_argcheck(s, size == 0 || size >= 8, 6, "expected 0 or a title size from 8 to 64");
+		cmd.style = size == 0 ? -1 : size;
 	}
 	if (!lua_isnoneornil(s, 7)) {
 		cmd.value = checkedInt(s, 7, 8, 64);
@@ -8003,7 +8005,7 @@ int uiBeginWindow_jsonhelp(lua_State *s) {
 			{"name": "y", "type": "number"},
 			{"name": "width", "type": "number"},
 			{"name": "height", "type": "number"},
-			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64.", "optional": true},
+			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64. Use 0 to hide the title and separator while keeping the window ID.", "optional": true},
 			{"name": "fontSize", "type": "integer", "description": "Text and control font size in UI pixels, from 8 to 64.", "optional": true}
 		]})");
 	return 1;

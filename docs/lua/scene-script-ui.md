@@ -46,7 +46,7 @@ Start a viewport panel. Window and widget IDs must be unique per update. Up to 2
 | `y` | `number` |  |
 | `width` | `number` |  |
 | `height` | `number` |  |
-| `titleSize` | `integer` | Title font size in UI pixels, from 8 to 64. |
+| `titleSize` | `integer` | Title font size in UI pixels, from 8 to 64. Use 0 to hide the title and separator while keeping the window ID. |
 | `fontSize` | `integer` | Text and control font size in UI pixels, from 8 to 64. |
 
 ### button

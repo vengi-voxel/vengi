@@ -1320,6 +1320,26 @@ TEST_F(SceneGraphScriptTest, testPublishScoreWithoutWindow) {
 	EXPECT_TRUE(runtime.hud().ui.empty());
 }
 
+TEST_F(SceneGraphScriptTest, testSceneUIHiddenTitle) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			g_ui.beginWindow("Default", 0, 0, 80, 40)
+			g_ui.endWindow()
+			g_ui.beginWindow("Overlay", 0, 40, 80, 40, 0)
+			g_ui.endWindow()
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016));
+	const core::DynamicArray<SceneUICommand> &ui = runtime.hud().ui;
+	ASSERT_EQ(4u, ui.size());
+	EXPECT_EQ(0, ui[0].style);
+	EXPECT_EQ(-1, ui[2].style);
+	EXPECT_EQ("Overlay", ui[2].id);
+}
+
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
 		 {"g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
@@ -1331,6 +1351,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.publishScore('a',0)", "g_ui.publishScore('a&b',1)", "g_ui.publishScore('a',2147483648)",
 		  "g_ui.publishScore('a',1) g_ui.publishScore('b',2)",
 		  "g_ui.beginWindow('test',0,0,1,1,16,65) g_ui.endWindow()",
+		  "g_ui.beginWindow('test',0,0,1,1,7) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a') g_ui.endWindow() g_ui.publishScore('a',1)",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',-1) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',1) g_ui.leaderboard('b',1) g_ui.endWindow()",

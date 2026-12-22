@@ -212,7 +212,7 @@ void TestIMGUI::onRenderUI() {
 			return;
 		}
 		ImGui::SetNextWindowPos({80, 80}, ImGuiCond_Always);
-		ImGui::SetNextWindowSize({410, 290});
+		ImGui::SetNextWindowSize({510, 290});
 		if (ImGui::Begin("Scene UI preview")) {
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 size = ImGui::GetContentRegionAvail();
@@ -286,6 +286,11 @@ app::AppState TestIMGUI::onInit() {
 				g_ui.endWindow()
 				g_ui.popStyleColor()
 				g_ui.popStyleVar()
+				g_ui.pushStyleColor("ChildBg", 0.5, 0.2, 0.3)
+				g_ui.beginWindow("Overlay", 370, 0, 96, 96, 0)
+				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64)
+				g_ui.endWindow()
+				g_ui.popStyleColor()
 			end
 		)");
 		_runtime.setScriptEnabled(_scene, true);
