@@ -14,6 +14,22 @@ namespace sceneui {
 
 class GameCameraTest : public app::AbstractTest {};
 
+TEST_F(GameCameraTest, testScriptedCameraMovesWithSubject) {
+	video::Camera camera;
+	GameCameraState state;
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneScriptHud hud;
+	const int id = graph.emplace(scenegraph::SceneGraphNode(scenegraph::SceneGraphNodeType::Camera));
+	const math::Vec2i size(640, 360);
+	for (float x : {0.0f, 1.5f, 7.5f, 7.5f, 10.5f}) {
+		ASSERT_FALSE(updateGameCamera(camera, state, graph, 0, hud, size, 1.0 / 60.0));
+		graph.node(id).transform().setLocalTranslation({x, 0.0f, 30.0f});
+		graph.updateTransforms();
+		ASSERT_FALSE(updateGameCamera(camera, state, graph, 0, hud, size));
+		EXPECT_EQ(size / 2, camera.worldToScreen({x, 0.0f, 0.0f}));
+	}
+}
+
 TEST_F(GameCameraTest, testOrbitOnFraming) {
 	video::Camera camera;
 	GameCameraState state;
