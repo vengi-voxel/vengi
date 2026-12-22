@@ -205,15 +205,14 @@ voxel::RawVolume *importAsPlane(const image::Image *image, const palette::Palett
 			voxel::RawVolume::Sampler sampler2 = sampler;
 			for (int y = 0; y < imageHeight; ++y) {
 				const color::RGBA data = image->colorAt(x, y);
-				if (data.a == 0) {
-					continue;
-				}
-				const uint8_t index = palLookup.findClosestIndex(data);
-				const voxel::Voxel voxel = voxel::createVoxel(palette, index);
-				voxel::RawVolume::Sampler sampler3 = sampler2;
-				for (int z = 0; z < thickness; ++z) {
-					sampler3.setVoxel(voxel);
-					sampler3.movePositiveZ();
+				if (data.a) {
+					const uint8_t index = palLookup.findClosestIndex(data);
+					const voxel::Voxel voxel = voxel::createVoxel(palette, index);
+					voxel::RawVolume::Sampler sampler3 = sampler2;
+					for (int z = 0; z < thickness; ++z) {
+						sampler3.setVoxel(voxel);
+						sampler3.movePositiveZ();
+					}
 				}
 				sampler2.moveNegativeY();
 			}
