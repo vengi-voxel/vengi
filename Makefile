@@ -95,30 +95,6 @@ endif
 $(BUILDDIR)/CMakeCache.txt:
 	$(CMAKE) -H$(CURDIR) -B$(BUILDDIR) $(CMAKE_INTERNAL_OPTIONS) $(CMAKE_OPTIONS)
 
-.PHONY: minigolf-assets run-minigolf minigolf-browser-assets server-minigolf-browser
-ifeq ($(OS),Darwin)
-MINIGOLF_ARGUMENTS := --args
-MINIGOLF_CONVERT := open -W $(call APP_PATH,voxconvert)
-else
-MINIGOLF_CONVERT := $(call EXEC_PATH,voxconvert)
-endif
-MINIGOLF_SCENE := $(abspath $(BUILDDIR)/minigolf/clover-green.vengi)
-
-minigolf-assets: voxconvert
-	$(Q)$(CMAKE) -E make_directory "$(dir $(MINIGOLF_SCENE))"
-	$(Q)$(MINIGOLF_CONVERT) $(MINIGOLF_ARGUMENTS) --script "$(CURDIR)/data/minigolf/clover-green.lua $(CURDIR)/data/minigolf/putt.lua" --output "$(MINIGOLF_SCENE)" --force
-
-run-minigolf: minigolf-assets
-	$(Q)$(MAKE) scenegame
-	$(Q)$(call EXEC_PATH,scenegame) $(MINIGOLF_ARGUMENTS) --scene "$(MINIGOLF_SCENE)"
-
-minigolf-browser-assets: minigolf-assets
-	$(Q)$(MAKE) emscripten-scenegame
-	$(Q)$(CMAKE) -E copy_if_different "$(MINIGOLF_SCENE)" build/emscripten/scenegame/scene.vengi
-
-server-minigolf-browser: minigolf-browser-assets
-	$(Q)python3 contrib/network/websocket_gateway.py --directory build/emscripten/scenegame
-
 DISCORD_BUILD := $(abspath $(BUILDDIR)/discord)
 ifeq ($(words $(wildcard contrib/discord/terms.html contrib/discord/privacy.html)),2)
 DISCORD_PAGES := terms privacy
