@@ -76,6 +76,37 @@ TEST(SceneGraphSimulationTest, testFlaggedBodiesSimulateWithoutLua) {
 	EXPECT_EQ(PhysicsBodyType::Kinematic, graph.node(id).physicsBodyType());
 }
 
+TEST(SceneGraphSimulationTest, testSceneGravityAndTrajectory) {
+	SceneGraph graph;
+	SceneGraphNode ball(SceneGraphNodeType::Model);
+	ball.createVolume(voxel::Region(0, 0));
+	ball.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+	const int id = graph.emplace(core::move(ball));
+	graph.updateTransforms();
+	ScenePhysics &physics = graph.physics();
+	physics.setEnabled(true);
+	physics.syncBodies(0);
+	ASSERT_NE(nullptr, physics.body(id));
+
+	graph.node(0).setProperty("physics_gravity", "25");
+	core::DynamicArray<math::Vec3f> path;
+	size_t work = 10000;
+	ASSERT_TRUE(physics.traceImpulse(id, 0, math::Vec3f(0.0f), 4, path, work));
+	ASSERT_EQ(2u, path.size());
+	for (int i = 0; i < 4; ++i) {
+		ASSERT_TRUE(physics.step(0, 1.0 / 60));
+	}
+	EXPECT_NEAR(-25.0f * 4 / 60, physics.body(id)->velocity.y, 0.0001f);
+	EXPECT_NEAR(path.back().y, physics.body(id)->modelOrigin().y, 0.0001f);
+
+	for (const char *value : {"", "-1", "101", "invalid"}) {
+		graph.node(0).setProperty("physics_gravity", value);
+		const float vy = physics.body(id)->velocity.y;
+		ASSERT_TRUE(physics.step(0, 1.0 / 60));
+		EXPECT_NEAR(vy - 9.8f / 60, physics.body(id)->velocity.y, 0.0001f);
+	}
+}
+
 TEST(SceneGraphSimulationTest, testPhysicsPropertyUpdates) {
 	SceneGraphNode node(SceneGraphNodeType::Model);
 	node.setPhysicsBodyType(PhysicsBodyType::Kinematic);

@@ -6,6 +6,7 @@
 #include "SceneGraph.h"
 #include "SceneUtil.h"
 #include "core/Function.h"
+#include "core/StringUtil.h"
 #include "math/Mat3f.h"
 #include "math/Mat4Ops.h"
 #include "math/QuatOps.h"
@@ -18,7 +19,15 @@ namespace scenegraph {
 
 namespace {
 
-constexpr float Gravity = 9.8f;
+float sceneGravity(const SceneGraph &graph) {
+	double gravity;
+	if (core::string::parseDouble(graph.root().property("physics_gravity"), gravity) &&
+		gravity >= 0.0 && gravity <= 100.0) {
+		return (float)gravity;
+	}
+	return 9.8f;
+}
+
 constexpr float MaxBodySpeed = KinematicBody::MaxSpeed;
 constexpr float CellSize = 4.0f;
 constexpr float SleepDelay = 0.5f;
@@ -231,10 +240,10 @@ public:
 using MotionProbe = core::Function<bool(const math::Vec3f &, const KinematicBody &)>;
 
 bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::DynamicArray<KinematicBody *> &bodyColliders,
-			  double seconds, size_t &remainingWork, bool *impact = nullptr, const MotionProbe &observe = {}) {
+			  double seconds, float gravity, size_t &remainingWork, bool *impact = nullptr, const MotionProbe &observe = {}) {
 	if (colliders.empty() && bodyColliders.empty()) {
 		const math::Vec3f from = body.position;
-		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y - Gravity * (float)seconds);
+		body.velocity.y = core_max(-MaxBodySpeed, body.velocity.y - gravity * (float)seconds);
 		body.position += body.velocity * (float)seconds;
 		body.collidedX = body.collidedY = body.collidedZ = false;
 		body.supportId = InvalidNodeId;
@@ -242,7 +251,7 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 		return !observe || observe(from, body);
 	}
 
-	const math::Vec3f gravityTravel(0.0f, Gravity * (float)seconds, 0.0f);
+	const math::Vec3f gravityTravel(0.0f, gravity * (float)seconds, 0.0f);
 	const math::Vec3f travel = (math::abs(body.velocity) + gravityTravel) * (float)seconds;
 	double distance = math::length(travel);
 	for (const CollisionNode &collider : colliders) {
@@ -283,8 +292,8 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 		}
 		const math::Vec3f from = body.position;
 		const bool wasGrounded = impact && body.isGrounded();
-		const bool falling = body.velocity.y - Gravity * (float)dt < 0.0f;
-		physics.update(dt, colliders, body, Gravity);
+		const bool falling = body.velocity.y - gravity * (float)dt < 0.0f;
+		physics.update(dt, colliders, body, gravity);
 		const bool hit = impact && (body.collidedX || body.collidedZ || body.exchangedImpulse ||
 									(body.collidedY && (!wasGrounded || !falling)));
 		body.collidedY = falling && body.collidedY;
@@ -554,6 +563,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 
 	constexpr double Step = 1.0 / 60.0;
 	constexpr int SampleInterval = 4;
+	const float gravity = sceneGravity(_graph);
 	const float radius = math::length(predicted.halfExtents);
 	const float smallestHalf = core_min(predicted.halfExtents.x, core_min(predicted.halfExtents.y, predicted.halfExtents.z));
 	const math::Vec3f reach(MaxBodySpeed * (float)Step + 2.0f * radius - smallestHalf + 4.0f * math::epsilonf);
@@ -580,7 +590,7 @@ bool ScenePhysics::traceImpulse(int nodeId, FrameIndex frame, const math::Vec3f 
 			}
 		}
 		bool impact = false;
-		if (!stepBody(predicted, nearbyStatic, nearbyBodies, Step, remainingWork, &impact)) {
+		if (!stepBody(predicted, nearbyStatic, nearbyBodies, Step, gravity, remainingWork, &impact)) {
 			break;
 		}
 		if (impact || i % SampleInterval == 0 || i == steps) {
@@ -599,6 +609,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		triggerStep.finish(_triggerPairs, _triggerEvents);
 		return true;
 	}
+	const float gravity = sceneGravity(_graph);
 	core::DynamicArray<StaticCollider> staticColliders;
 	core::DynamicArray<StaticCollider> triggers;
 	core::DynamicMap<int, size_t> staticIndex;
@@ -778,7 +789,7 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 				}
 			}
 		}
-		if (!stepBody(body, nearbyStatic, nearbyBodies, dt, remainingWork, nullptr, observe)) {
+		if (!stepBody(body, nearbyStatic, nearbyBodies, dt, gravity, remainingWork, nullptr, observe)) {
 			return false;
 		}
 		updateSleeping(body, (float)dt);
