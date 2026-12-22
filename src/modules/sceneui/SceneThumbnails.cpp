@@ -96,7 +96,7 @@ static image::ImagePtr loadThumbnail(const scenegraph::SceneGraph &graph, const 
 	preview.updateTransforms();
 	voxelformat::ThumbnailContext context;
 	context.outputSize = ThumbnailSize;
-	context.clearColor = {0.055f, 0.10f, 0.12f, 1.0f};
+	context.clearColor = math::Vec4f(0.0f);
 	context.cameraMode = "top";
 	const image::ImagePtr image = voxelrender::volumeThumbnail(preview, context);
 	if (!image || !image->isLoaded()) {
