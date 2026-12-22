@@ -61,6 +61,19 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime) {
 		return;
 	}
 	const bool active = _channel && _channel->active();
+#ifdef __EMSCRIPTEN__
+	if (_port == 0 && !_address.empty() && _address[0] == '/') {
+		if (active) {
+			ImGui::TextUnformatted(_channel->connectionState());
+		} else if (ImGui::Button(_("Join activity"))) {
+			open(runtime, false, _address, 0);
+		}
+		if (!error().empty()) {
+			ImGui::TextUnformatted(error().c_str());
+		}
+		return;
+	}
+#endif
 	ImGui::BeginDisabled(active);
 #ifdef __EMSCRIPTEN__
 	ImGui::InputInt(_("Room code"), &_port);
