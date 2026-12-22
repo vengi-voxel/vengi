@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 import mimetypes
 from pathlib import Path
+import re
 import signal
 import struct
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -17,6 +18,7 @@ WELCOME, DATA, JOINED, LEFT, ROUTED = range(1, 6)
 MAX_FRAME = 65536
 MAX_QUEUE = 262144
 MAX_PEERS = 8
+ACTIVITY = re.compile(r'/network/activities/([0-9a-f]{64})')
 HEADER = struct.Struct('<IB')
 PEER = struct.Struct('<I')
 
@@ -121,6 +123,8 @@ class Gateway:
                 return self.headers(connection.respond(HTTPStatus.FORBIDDEN, 'Origin is not allowed'))
             if self.connections >= self.max_connections:
                 return self.headers(connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, 'Connection limit reached'))
+            if ACTIVITY.fullmatch(path):
+                return None
             if path.startswith('/network/rooms/'):
                 code = path.removeprefix('/network/rooms/')
                 if 1 <= len(code) <= 5 and code.isascii() and code.isdecimal() and 0 < int(code) <= 65535:
@@ -241,14 +245,20 @@ class Gateway:
         self.connections += 1
         try:
             request = urlsplit(socket.request.path)
-            code = int(request.path.rsplit('/', 1)[1])
             query = parse_qs(request.query)
-            hosting = query.get('host') == ['1']
             tokens = query.get('token', [])
             token = tokens[0] if len(tokens) == 1 else ''
             if len(token) != 32 or any(ch not in '0123456789abcdef' for ch in token):
                 await socket.close(1008, 'A room requires a session token')
                 return
+            activity = ACTIVITY.fullmatch(request.path)
+            if activity:
+                code = activity[1]
+                room = self.rooms.get(code)
+                hosting = room is None or room.host.token == token
+            else:
+                code = int(request.path.rsplit('/', 1)[1])
+                hosting = query.get('host') == ['1']
             await self.room(socket, code, hosting, token)
         except (ConnectionClosed, OSError):
             pass

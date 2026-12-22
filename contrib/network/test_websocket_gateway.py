@@ -38,6 +38,26 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(1)))
         return host, guest
 
+    async def activity(self, instance, token):
+        socket = await connect(f'{self.endpoint}/network/activities/{instance * 64}?token={token * 32}')
+        self.sockets.append(socket)
+        return socket
+
+    async def test_activity_isolation_and_host_reconnect(self):
+        host = await self.activity('1', 'a')
+        other = await self.activity('2', 'b')
+        guest = await self.activity('1', 'c')
+        self.assertEqual(await host.recv(), frame(WELCOME, PEER.pack(0)))
+        self.assertEqual(await other.recv(), frame(WELCOME, PEER.pack(0)))
+        self.assertEqual(await guest.recv(), frame(WELCOME, PEER.pack(1)))
+        self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(1)))
+        await self.drop(host, lambda: self.gateway.rooms['1' * 64].host.channel is None)
+        host = await self.activity('1', 'a')
+        self.assertEqual(await host.recv(), frame(WELCOME, PEER.pack(0)))
+        self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(1)))
+        await guest.send(frame(DATA, b'shot'))
+        self.assertEqual(await host.recv(), frame(ROUTED, PEER.pack(1) + b'shot'))
+
     async def eventually(self, condition):
         for _ in range(100):
             if condition():
