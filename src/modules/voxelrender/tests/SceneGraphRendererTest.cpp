@@ -838,6 +838,54 @@ TEST_F(SceneGraphRendererTest, testVolumeThumbnailNotDarkenedByDefault) {
 	EXPECT_GT(avgBrightness(frontLitImg), avgBrightness(backLitImg) + 30.0);
 }
 
+TEST_F(SceneGraphRendererTest, testShadowLodMatchesVisibleSurface) {
+	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
+	_renderer.setSunAngle({65, 25, 0});
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode floor(scenegraph::SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(-32, 0, -32, 31, 7, 31));
+	// A coarse voxel mesh rounds the three-voxel slab up to four.
+	for (int z = -32; z < 32; ++z) {
+		for (int x = -32; x < 32; ++x) {
+			for (int y = 0; y < 3; ++y) {
+				floor.volume()->setVoxel(x, y, z, voxel::createVoxel(voxel::VoxelType::Generic, 1 + ((x + z) & 1)));
+			}
+		}
+	}
+	const int id = scene.emplace(core::move(floor));
+	scenegraph::SceneGraphNode ground(scenegraph::SceneGraphNodeType::Model);
+	ground.createVolume(voxel::Region(-1, -2, -1, 0, -2, 0));
+	ground.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	ground.transform().setLocalScale({600, 1, 600});
+	scene.emplace(core::move(ground));
+	scene.updateTransforms();
+
+	RenderContext context;
+	ASSERT_TRUE(context.init({256, 256}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({256, 256});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(1500.0f);
+	camera.setWorldPosition({0, 70, 70});
+	camera.lookAt({0, 3, 0});
+	camera.update(0);
+	const auto render = [&](bool lod) {
+		util::ScopedVarChange useLod(cfg::RenderLod, lod);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		return context.frameBuffer.image("flat shadow receiver");
+	};
+	const image::ImagePtr full = render(false);
+	const image::ImagePtr actual = render(true);
+	context.shutdown();
+	ASSERT_TRUE(full && actual);
+	ASSERT_GT(_renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque), 8192u);
+	EXPECT_EQ(0, core_memcmp(full->data(), actual->data(), full->width() * full->height() * full->components()));
+}
+
 TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOnUpdate) {
 	util::ScopedVarChange scopedLod(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
 	util::ScopedVarChange scopedShadowMap(cfg::ClientShadowMap, true);

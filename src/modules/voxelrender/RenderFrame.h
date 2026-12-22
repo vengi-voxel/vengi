@@ -32,12 +32,14 @@ static_assert(sizeof(DrawInstanceData) == 80, "DrawInstanceData must match GLSL 
 struct RenderFrame {
 	core::Buffer<int> opaque;
 	core::Buffer<int> transparent;
+	core::Buffer<uint8_t> lod;
 	bool anyVisible = false;
 	bool sceneHasGlow = false;
 
 	void clear() {
 		opaque.clear();
 		transparent.clear();
+		lod.clear();
 		anyVisible = false;
 		sceneHasGlow = false;
 	}
@@ -45,6 +47,7 @@ struct RenderFrame {
 	void release() {
 		opaque.release();
 		transparent.release();
+		lod.release();
 		anyVisible = false;
 		sceneHasGlow = false;
 	}

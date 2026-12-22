@@ -777,6 +777,13 @@ void RawVolumeRenderer::renderNormals(const voxel::MeshStatePtr &meshState, cons
 	}
 }
 
+static inline float computeVoxelWorldSize(const math::Mat4f &m) {
+	const float sx2 = m[0].x * m[0].x + m[0].y * m[0].y + m[0].z * m[0].z;
+	const float sy2 = m[1].x * m[1].x + m[1].y * m[1].y + m[1].z * m[1].z;
+	const float sz2 = m[2].x * m[2].x + m[2].y * m[2].y + m[2].z * m[2].z;
+	return math::sqrt(core_max(sx2, core_max(sy2, sz2)));
+}
+
 void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
 										   RenderFrame &frame, bool orderIndependentTransparency) {
 	core_trace_scoped(PrepareRenderFrame);
@@ -796,6 +803,13 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 	}
 
 	core_trace_value_scoped(BuildRenderLists, active.size());
+	// Visible casters must use the same surface in every cascade and the color pass.
+	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
+	const math::Mat4f &proj = camera.projectionMatrix();
+	const float projScaleY = 0.5f * (float)camera.size().y * math::abs(proj[1][1]);
+	const bool ortho = camera.isOrthographic();
+	const math::Vec3f camPos = camera.worldPosition();
+	frame.lod.resize(meshState->maxSize());
 	frame.opaque.reserve(active.size());
 	frame.transparent.reserve(active.size());
 	for (int idx : active) {
@@ -811,6 +825,32 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 		const uint32_t opaqueIndices = _state[bufferIndex].indices(voxel::MeshType_Opaque);
 		const uint32_t transparentIndices = _state[bufferIndex].indices(voxel::MeshType_Transparency);
 		const bool faded = opacity < 1.0f - 1e-5f;
+		frame.lod[idx] = 0;
+		if (!faded && useLod && opaqueIndices >= 8192u) {
+			const float voxelWorldSize = computeVoxelWorldSize(meshState->model(idx));
+			float pxPerVoxel = 1.0f;
+			if (ortho) {
+				pxPerVoxel = voxelWorldSize * projScaleY;
+			} else {
+				const math::Vec3f &mins = meshState->mins(idx);
+				const math::Vec3f &maxs = meshState->maxs(idx);
+				const math::Vec3f center = (mins + maxs) * 0.5f;
+				const float halfDiag = math::length((maxs - mins) * 0.5f);
+				const float dist = core_max(1.0f, math::length(center - camPos) - halfDiag);
+				pxPerVoxel = (voxelWorldSize * projScaleY) / dist;
+			}
+			int desired = 0;
+			if (pxPerVoxel < 0.20f) {
+				desired = 3;
+			} else if (pxPerVoxel < 0.40f) {
+				desired = 2;
+			} else if (pxPerVoxel < 0.80f) {
+				desired = 1;
+			}
+			if (desired > 0) {
+				frame.lod[idx] = (uint8_t)resolveLod(meshState, bufferIndex, desired);
+			}
+		}
 
 		if (!faded && opaqueIndices > 0u) {
 			frame.opaque.push_back(idx);
@@ -1024,13 +1064,6 @@ int RawVolumeRenderer::resolveLod(const voxel::MeshStatePtr &meshState, int buff
 	return 0;
 }
 
-static inline float computeVoxelWorldSize(const math::Mat4f &m) {
-	const float sx2 = m[0].x * m[0].x + m[0].y * m[0].y + m[0].z * m[0].z;
-	const float sy2 = m[1].x * m[1].x + m[1].y * m[1].y + m[1].z * m[1].z;
-	const float sz2 = m[2].x * m[2].x + m[2].y * m[2].y + m[2].z * m[2].z;
-	return math::sqrt(core_max(sx2, core_max(sy2, sz2)));
-}
-
 void RawVolumeRenderer::submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount,
 										int batchCount, int lod) {
 	core_trace_value_scoped(SubmitMultiDraw, batchCount);
@@ -1080,42 +1113,13 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 	video::ScopedPolygonMode polygonMode(mode);
 
 	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
-	const math::Mat4f &proj = camera.projectionMatrix();
-	const float projScaleY = 0.5f * (float)camera.size().y * math::abs(proj[1][1]);
-	const bool ortho = camera.isOrthographic();
-	const math::Vec3f camPos = camera.worldPosition();
+	const RenderFrame &frame = _renderFrames[_submitFrameIdx];
 
 	_lodDrawScratch.clear();
 	_lodDrawScratch.reserve(sorted.size());
 	for (int idx : sorted) {
 		const int bufferIndex = meshState->resolveIdx(idx);
-		int lod = 0;
-		if (useLod && _state[bufferIndex].indices(voxel::MeshType_Opaque) >= 8192u) {
-			const float voxelWorldSize = computeVoxelWorldSize(meshState->model(idx));
-			float pxPerVoxel = 1.0f;
-			if (ortho) {
-				pxPerVoxel = voxelWorldSize * projScaleY;
-			} else {
-				const math::Vec3f &mins = meshState->mins(idx);
-				const math::Vec3f &maxs = meshState->maxs(idx);
-				const math::Vec3f center = (mins + maxs) * 0.5f;
-				const float halfDiag = math::length((maxs - mins) * 0.5f);
-				const float dist = core_max(1.0f, math::length(center - camPos) - halfDiag);
-				pxPerVoxel = (voxelWorldSize * projScaleY) / dist;
-			}
-			int desired = 0;
-			if (pxPerVoxel < 0.20f) {
-				desired = 3;
-			} else if (pxPerVoxel < 0.40f) {
-				desired = 2;
-			} else if (pxPerVoxel < 0.80f) {
-				desired = 1;
-			}
-			if (desired > 0) {
-				lod = resolveLod(meshState, bufferIndex, desired);
-			}
-		}
-		_lodDrawScratch.push_back({idx, bufferIndex, (uint8_t)lod, meshState->cullFace(idx)});
+		_lodDrawScratch.push_back({idx, bufferIndex, frame.lod[idx], meshState->cullFace(idx)});
 	}
 	if (useLod && _lodDrawScratch.size() > 1) {
 		auto sortFunc = [&meshState](const LodDrawItem &a, const LodDrawItem &b) {
@@ -1284,7 +1288,9 @@ void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState
 			if (math::length(maxs - mins) * texelsPerWorldUnit < 1.5f) {
 				continue;
 			}
-			if (_state[bufferIndex].indices(voxel::MeshType_Opaque) >= 8192u) {
+			if (!_state[idx]._culled) {
+				lod = _renderFrames[_submitFrameIdx].lod[idx];
+			} else if (_state[bufferIndex].indices(voxel::MeshType_Opaque) >= 8192u) {
 				const float texelsPerVoxel = computeVoxelWorldSize(meshState->model(idx)) * texelsPerWorldUnit;
 				int desired = 0;
 				if (texelsPerVoxel < 0.22f) {

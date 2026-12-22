@@ -33,6 +33,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--shadow-lod").setDescription("Check shadows on a thin patterned floor").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-grid").setDescription("Render a grid of shadow casters (side length, up to 32)");
 	registerArg("--shadow-outlier").setDescription("Add a voxel far below the shadow receivers").addFlag(ARGUMENT_FLAG_BOOL);
 }
@@ -122,7 +123,13 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		_sceneGraph.emplace(core::move(node));
 	}
 
-	if (hasArg("--shadow-grid") || hasArg("--shadow-close")) {
+	const bool shadowLod = hasArg("--shadow-lod");
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+	if (shadowLod) {
+		_showTestEngine = false;
+	}
+#endif
+	if (hasArg("--shadow-grid") || hasArg("--shadow-close") || shadowLod) {
 		core::getVar(cfg::ClientShadowMap)->setVal(true);
 		const int side = math::clamp(getArgVal("--shadow-grid", "8").toInt(), 1, 32);
 		for (int z = 0; z < side; ++z) {
@@ -138,10 +145,21 @@ app::AppState TestSceneGraphRenderer::onInit() {
 			}
 		}
 		scenegraph::SceneGraphNode floor(scenegraph::SceneGraphNodeType::Model);
-		floor.createVolume(voxel::Region(-40, -2, -40, side * 40, -1, side * 40));
+		const int height = shadowLod ? 3 : 2;
+		floor.createVolume(voxel::Region(-40, -height, -40, side * 40, shadowLod ? 0 : -1, side * 40));
 		voxelgenerator::shape::createCubeNoCenter(*floor.volume(), floor.region().getLowerCorner(),
-			floor.region().getWidthInVoxels(), 2, floor.region().getDepthInVoxels(),
+			floor.region().getWidthInVoxels(), height, floor.region().getDepthInVoxels(),
 			voxel::createVoxel(voxel::VoxelType::Generic, 3));
+		if (shadowLod) {
+			// Keep the receiver above the mesh simplification threshold.
+			for (int z = -40; z <= side * 40; ++z) {
+				for (int x = -40; x <= side * 40; ++x) {
+					if (((x / 4 + z / 4) & 1) != 0) {
+						floor.volume()->setVoxel(x, -1, z, voxel::createVoxel(voxel::VoxelType::Generic, 4));
+					}
+				}
+			}
+		}
 		palette::Palette pal;
 		pal.nippon();
 		floor.setPalette(pal);
@@ -152,14 +170,19 @@ app::AppState TestSceneGraphRenderer::onInit() {
 
 	const voxel::Region sceneRegion = _sceneGraph.sceneRegion();
 	voxelrender::configureCamera(camera(), sceneRegion, voxelrender::SceneCameraMode::Free, 500.0f);
-	if (hasArg("--shadow-close")) {
+	if (hasArg("--shadow-close") || shadowLod) {
 		setRenderPlane(false);
 		setRenderAxis(false);
 		camera().setRotationType(video::CameraRotationType::Eye);
 		camera().setNearPlane(0.1f);
 		camera().setTargetDistance(100.0f);
-		camera().setWorldPosition({65.0f, 6.0f, 65.0f});
-		camera().lookAt({85.0f, 1.0f, 85.0f});
+		if (shadowLod) {
+			camera().setWorldPosition({80.0f, 105.0f, 200.0f});
+			camera().lookAt({80.0f, 0.0f, 80.0f});
+		} else {
+			camera().setWorldPosition({65.0f, 6.0f, 65.0f});
+			camera().lookAt({85.0f, 1.0f, 85.0f});
+		}
 		_renderer.setSunAngle({35.0f, 90.3f, 0.0f});
 	}
 	camera().update(0.0);
