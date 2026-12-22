@@ -1377,15 +1377,19 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 			local position = g_vec2.new(12, 24)
 			local from = g_vec3.new(0, 1, 0)
 			local to = g_vec3.new(step, 1, 0)
+			local color = g_vec4.new(1, 0.5, 0, 1)
+			local a, b, c = g_vec2.new(0, 0), g_vec2.new(1, 0), g_vec2.new(1, 2)
 			if step == 1 then
 				assert(g_hud.text(position, 'first step'))
 				assert(g_hud.worldLine(from, to))
-				assert(g_hud.worldArrow(from, to, 48))
+				assert(g_hud.worldPolygon(from, to, color, a, b, c))
 			elseif step == 2 then
 				assert(g_hud.text(position, 'second step'))
 				assert(g_hud.worldLine(from, to))
-				assert(g_hud.worldArrow(from, to, 48, true, "band"))
-				assert(g_hud.worldArrow(from, to, 26, false, "marker"))
+				assert(g_hud.worldPolygon(from, to, color, a, b, c, g_vec2.new(0, 2)))
+				for i = 1, 254 do assert(g_hud.worldLine(from, to)) end
+				assert(not g_hud.worldPolygon(from, to, color, a, b, c))
+				assert(not g_hud.worldLine(from, to))
 			elseif step == 4 then
 				assert(g_hud.text(position, 'discarded'))
 				g_hud.worldLine(from, g_vec3.new(math.huge, 1, 0))
@@ -1403,28 +1407,26 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 	EXPECT_EQ("first step", hud.texts.front().text);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(1.0f, 1.0f, 0.0f), hud.worldLines.front().to);
-	ASSERT_EQ(1u, hud.worldArrows.size());
-	EXPECT_EQ(48.0f, hud.worldArrows.front().length);
-	EXPECT_FALSE(hud.worldArrows.front().anchorTip);
+	ASSERT_EQ(1u, hud.worldPolygons.size());
+	EXPECT_EQ(3, hud.worldPolygons.front().count);
+	EXPECT_EQ(math::Vec4f(1, 0.5f, 0, 1), hud.worldPolygons.front().color);
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("second step", hud.texts.front().text);
 	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
-	ASSERT_EQ(2u, hud.worldArrows.size());
-	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldArrows.front().to);
-	EXPECT_EQ(48.0f, hud.worldArrows.front().length);
-	EXPECT_TRUE(hud.worldArrows.front().anchorTip);
-	EXPECT_EQ(SceneScriptHud::WorldArrow::Style::Band, hud.worldArrows.front().style);
-	EXPECT_EQ(SceneScriptHud::WorldArrow::Style::Marker, hud.worldArrows.back().style);
+	ASSERT_EQ(1u, hud.worldPolygons.size());
+	EXPECT_EQ(4, hud.worldPolygons.front().count);
+	EXPECT_EQ(math::Vec3f(2, 1, 0), hud.worldPolygons.front().toward);
+	EXPECT_EQ(math::Vec2f(0, 2), hud.worldPolygons.front().points[3]);
 	EXPECT_FALSE(graph.dirty());
 	EXPECT_TRUE(runtime.changes().empty());
 
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_TRUE(hud.worldLines.empty());
-	EXPECT_TRUE(hud.worldArrows.empty());
+	EXPECT_TRUE(hud.worldPolygons.empty());
 	EXPECT_FALSE(runtime.tick(graph, Step));
 	EXPECT_TRUE(hud.texts.empty());
 	EXPECT_NE(core::String::npos, runtime.error().find("line endpoint is out of range"));

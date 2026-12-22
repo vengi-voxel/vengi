@@ -5571,7 +5571,7 @@ constexpr int64_t MaxEditVoxels = 1024 * 1024;
 constexpr size_t MaxEvents = 32;
 constexpr size_t MaxHudTexts = 32;
 constexpr size_t MaxHudTextBytes = 256;
-constexpr size_t MaxHudWorldLines = 256;
+constexpr size_t MaxHudWorldShapes = 256;
 constexpr size_t MaxQueryWork = 65536;
 constexpr double CoordinateLimit = 1 << 20;
 constexpr const char *SceneModulesRegistryKey = "vengi.sceneModules";
@@ -7612,7 +7612,7 @@ int hudWorldLine(lua_State *s) {
 	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(from), limit)), 1, "line endpoint is out of range");
 	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(to), limit)), 2, "line endpoint is out of range");
 	SceneScriptHud &hud = context(s).hud;
-	const bool accepted = hud.worldLines.size() + hud.worldArrows.size() < MaxHudWorldLines;
+	const bool accepted = hud.worldLines.size() + hud.worldPolygons.size() < MaxHudWorldShapes;
 	if (accepted) {
 		hud.worldLines.push_back({from, to});
 	}
@@ -7629,48 +7629,52 @@ int hudWorldLine_jsonhelp(lua_State *s) {
 			{"name": "to", "type": "g_vec3", "description": "End of the segment in world coordinates."}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the segment fits in the HUD's 256-line budget for this update."}
+			{"type": "boolean", "description": "True if the segment fits in the shared budget of 256 lines and polygons per update."}
 		]})");
 	return 1;
 }
 
-int hudWorldArrow(lua_State *s) {
-	const math::Vec3f from = clua_tovec<math::Vec3f>(s, 1);
-	const math::Vec3f to = clua_tovec<math::Vec3f>(s, 2);
+int hudWorldPolygon(lua_State *s) {
+	SceneScriptHud::WorldPolygon polygon{};
+	polygon.count = lua_gettop(s) - 3;
+	luaL_argcheck(s, polygon.count == 3 || polygon.count == 4, 4, "expected three or four vertices");
+	polygon.anchor = clua_tovec<math::Vec3f>(s, 1);
+	polygon.toward = clua_tovec<math::Vec3f>(s, 2);
 	const math::Vec3f limit(CoordinateLimit);
-	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(from), limit)), 1, "arrow endpoint is out of range");
-	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(to), limit)), 2, "arrow endpoint is out of range");
-	const float length = (float)luaL_checknumber(s, 3);
-	luaL_argcheck(s, length > 0.0f && length <= 16384.0f, 3, "arrow length is out of range");
-	if (!lua_isnoneornil(s, 4)) {
-		luaL_checktype(s, 4, LUA_TBOOLEAN);
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(polygon.anchor), limit)), 1, "anchor is out of range");
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(polygon.toward), limit)), 2, "target is out of range");
+	polygon.color = clua_tovec<math::Vec4f>(s, 3);
+	luaL_argcheck(s, math::all(math::greaterThanEqual(polygon.color, math::Vec4f(0.0f))) &&
+						 math::all(math::lessThanEqual(polygon.color, math::Vec4f(1.0f))), 3, "invalid RGBA color");
+	for (int i = 0; i < polygon.count; ++i) {
+		polygon.points[i] = clua_tovec<math::Vec2f>(s, 4 + i);
+		luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(polygon.points[i]), math::Vec2f(16384.0f))),
+					  4 + i, "vertex is out of range");
 	}
-	const bool anchorTip = lua_toboolean(s, 4);
-	using Style = SceneScriptHud::WorldArrow::Style;
-	static const char *styles[] = {"arrow", "band", "marker", nullptr};
-	const Style style = static_cast<Style>(luaL_checkoption(s, 5, "arrow", styles));
 	SceneScriptHud &hud = context(s).hud;
-	const bool accepted = hud.worldLines.size() + hud.worldArrows.size() < MaxHudWorldLines;
+	const bool accepted = hud.worldLines.size() + hud.worldPolygons.size() < MaxHudWorldShapes;
 	if (accepted) {
-		hud.worldArrows.push_back({from, to, length, anchorTip, style});
+		hud.worldPolygons.push_back(polygon);
 	}
 	lua_pushboolean(s, accepted);
 	return 1;
 }
 
-int hudWorldArrow_jsonhelp(lua_State *s) {
+int hudWorldPolygon_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
-		"name": "worldArrow",
-		"summary": "Draw an arrow anchored in the scene with a fixed screen length.",
+		"name": "worldPolygon",
+		"summary": "Draw a filled, camera-facing triangle or convex quad. Supply clockwise offsets in world units at the anchor depth. Local X points toward the projected target and local Y points down when X points right.",
 		"parameters": [
-			{"name": "from", "type": "g_vec3", "description": "World-space anchor."},
-			{"name": "to", "type": "g_vec3", "description": "A world-space point indicating the direction."},
-			{"name": "length", "type": "number", "description": "Arrow length in UI pixels."},
-			{"name": "anchorTip", "type": "boolean", "description": "Place the tip at the anchor instead of the tail.", "optional": true},
-			{"name": "style", "type": "string", "description": "arrow, band or marker. A band has no head and a marker draws only the head.", "optional": true}
+			{"name": "anchor", "type": "g_vec3", "description": "World position of the local origin."},
+			{"name": "toward", "type": "g_vec3", "description": "World position defining the local X direction."},
+			{"name": "color", "type": "g_vec4", "description": "RGBA components from 0 to 1."},
+			{"name": "a", "type": "g_vec2", "description": "First vertex offset."},
+			{"name": "b", "type": "g_vec2", "description": "Second vertex offset."},
+			{"name": "c", "type": "g_vec2", "description": "Third vertex offset."},
+			{"name": "d", "type": "g_vec2", "description": "Fourth vertex offset for a quad.", "optional": true}
 		],
 		"returns": [
-			{"type": "boolean", "description": "True if the arrow fits in the HUD's 256-line and arrow budget."}
+			{"type": "boolean", "description": "True if the polygon fits in the shared budget of 256 lines and polygons per update."}
 		]})");
 	return 1;
 }
@@ -7680,7 +7684,7 @@ void registerHud(lua_State *s) {
 	static const clua_Reg hudFuncs[] = {
 		{"text", hudText, hudText_jsonhelp},
 		{"worldLine", hudWorldLine, hudWorldLine_jsonhelp},
-		{"worldArrow", hudWorldArrow, hudWorldArrow_jsonhelp},
+		{"worldPolygon", hudWorldPolygon, hudWorldPolygon_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
 	// clang-format on

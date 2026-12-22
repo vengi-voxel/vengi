@@ -21,7 +21,7 @@ static_assert(lengthof(scenegraph::SceneStyleVars) == ImGuiStyleVar_COUNT);
 static_assert(lengthof(scenegraph::SceneStyleColors) == ImGuiCol_COUNT + 1);
 
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas) {
-	if ((hud.texts.empty() && hud.worldLines.empty() && hud.worldArrows.empty()) ||
+	if ((hud.texts.empty() && hud.worldLines.empty() && hud.worldPolygons.empty()) ||
 		camera.size().x <= 0 || camera.size().y <= 0) {
 		return;
 	}
@@ -58,40 +58,25 @@ void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camer
 	};
 	strokeLines(contrast, 4.0f);
 	strokeLines(color, 2.0f);
-	for (const scenegraph::SceneScriptHud::WorldArrow &arrow : hud.worldArrows) {
+	for (const scenegraph::SceneScriptHud::WorldPolygon &polygon : hud.worldPolygons) {
 		math::Vec2i from, to;
-		if (!camera.worldSegmentToScreen(arrow.from, arrow.to, from, to) || from == to) {
+		if (!camera.worldSegmentToScreen(polygon.anchor, polygon.toward, from, to) || from == to) {
 			continue;
 		}
+		const float w = (camera.viewProjectionMatrix() * math::Vec4f(polygon.anchor, 1.0f)).w;
+		if (w <= 0.000001f) {
+			continue;
+		}
+		const float pixels = 0.5f * canvas.w * math::abs(camera.projectionMatrix()[1][1]) / w;
 		const math::Vec2f anchor = origin + math::Vec2f(from) * scale;
-		const math::Vec2f direction = math::normalize(math::Vec2f(to - from) * scale);
-		const math::Vec2f tail = arrow.anchorTip ? anchor - direction * arrow.length : anchor;
-		const math::Vec2f tip = arrow.anchorTip ? anchor : anchor + direction * arrow.length;
-		const float headLength = math::min(9.0f, arrow.length * 0.4f);
-		const math::Vec2f base = tip - direction * headLength;
-		const math::Vec2f perpendicular(-direction.y, direction.x);
-		using Style = scenegraph::SceneScriptHud::WorldArrow::Style;
-		if (arrow.style == Style::Band) {
-			const math::Vec2f tailEdge = perpendicular * 4.0f;
-			const math::Vec2f tipEdge = perpendicular * 1.25f;
-			drawList->AddQuadFilled({tail.x - tailEdge.x, tail.y - tailEdge.y},
-									{tip.x - tipEdge.x, tip.y - tipEdge.y},
-									{tip.x + tipEdge.x, tip.y + tipEdge.y},
-									{tail.x + tailEdge.x, tail.y + tailEdge.y}, IM_COL32(89, 210, 177, 255));
-			continue;
+		const math::Vec2f axis = math::normalize(math::Vec2f(to - from) * scale) * pixels;
+		const math::Vec2f normal(-axis.y, axis.x);
+		for (int i = 0; i < polygon.count; ++i) {
+			const math::Vec2f point = anchor + axis * polygon.points[i].x + normal * polygon.points[i].y;
+			drawList->PathLineTo({point.x, point.y});
 		}
-		const auto stroke = [&](ImU32 strokeColor, float width, float headInset) {
-			const math::Vec2f headBase = base + direction * headInset;
-			const float headWidth = arrow.style == Style::Marker ? 0.4f : 0.6f;
-			const math::Vec2f side = perpendicular * ((headLength - headInset) * headWidth);
-			if (arrow.style == Style::Arrow) {
-				drawList->AddLine({tail.x, tail.y}, {headBase.x, headBase.y}, strokeColor, width);
-			}
-			drawList->AddTriangleFilled({tip.x, tip.y}, {headBase.x + side.x, headBase.y + side.y},
-										{headBase.x - side.x, headBase.y - side.y}, strokeColor);
-		};
-		stroke(contrast, 4.0f, 0.0f);
-		stroke(color, 2.0f, 1.0f);
+		const math::Vec4f &c = polygon.color;
+		drawList->PathFillConvex(ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w)));
 	}
 	for (const scenegraph::SceneScriptHud::Text &label : hud.texts) {
 		const math::Vec2f position = origin + label.position;

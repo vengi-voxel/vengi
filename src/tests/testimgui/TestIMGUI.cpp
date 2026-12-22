@@ -18,6 +18,7 @@
 #ifdef USE_IMPLOT_DEMO
 #include "ui/dearimgui/implot.h"
 #endif
+#include "video/Camera.h"
 #include "video/Renderer.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
@@ -216,6 +217,12 @@ void TestIMGUI::onRenderUI() {
 		if (ImGui::Begin("Scene UI preview")) {
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 size = ImGui::GetContentRegionAvail();
+			video::Camera camera;
+			camera.setSize({(int)size.x, (int)size.y});
+			camera.setWorldPosition({0, 0, 10});
+			camera.lookAt({0, 0, 0});
+			camera.update(0.0);
+			sceneui::renderHud(_runtime.hud(), camera, {origin.x, origin.y, size.x, size.y});
 			sceneui::render(_runtime, _scene, _thumbnails, {origin.x, origin.y}, {size.x, size.y});
 		}
 		ImGui::End();
@@ -269,6 +276,8 @@ app::AppState TestIMGUI::onInit() {
 		_scene.setScript(R"(
 			local count, sound, gain = 0, true, 0.6
 			function tick()
+				g_hud.worldPolygon(g_vec3.new(0), g_vec3.new(1, 0, 0), g_vec4.new(1, 0.65, 0.2, 1),
+					g_vec2.new(6, 0), g_vec2.new(7, 1.5), g_vec2.new(6, 3), g_vec2.new(5, 1.5))
 				g_ui.pushStyleVar("WindowPadding", 14, 12)
 				g_ui.pushStyleColor("ChildBg", 0.08, 0.13, 0.2)
 				g_ui.beginWindow("Audio", 0, 0, 360, 220)

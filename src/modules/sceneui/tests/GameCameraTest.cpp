@@ -83,6 +83,40 @@ TEST_F(GameCameraTest, testKeyboardPan) {
 	ImGui::DestroyContext(ctx);
 }
 
+TEST_F(GameCameraTest, testWorldPolygonZoom) {
+	ImGuiContext *ctx = ImGui::CreateContext();
+	ImGuiIO &io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = {800, 600};
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+	video::Camera camera;
+	camera.setSize({800, 600});
+	ImGui::NewFrame();
+	ImGui::Begin("Game");
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	draw->Flags &= ~ImDrawFlags_AAFill;
+	for (float distance : {20.0f, 60.0f}) {
+		camera.setWorldPosition({0, 0, distance});
+		camera.lookAt({0, 0, 0});
+		camera.update(0.0);
+		const math::Vec3f anchor(0, 0, 5);
+		const math::Vec3f target(1, 0, 5);
+		const int pixels = camera.worldToScreen(target).x - camera.worldToScreen(anchor).x;
+		EXPECT_GT(pixels, 1);
+		scenegraph::SceneScriptHud hud;
+		hud.worldPolygons.push_back({anchor, target, {1, 0, 0, 1}, {{0, 0}, {1, 0}, {1, 1}}, 3});
+		const int first = draw->VtxBuffer.Size;
+		renderHud(hud, camera, {0, 0, 800, 600});
+		ASSERT_EQ(first + 3, draw->VtxBuffer.Size);
+		EXPECT_EQ(IM_COL32(255, 0, 0, 255), draw->VtxBuffer[first].col);
+		EXPECT_NEAR(draw->VtxBuffer[first + 1].pos.x - draw->VtxBuffer[first].pos.x, pixels, 1.0f);
+		EXPECT_NEAR(draw->VtxBuffer[first + 2].pos.y - draw->VtxBuffer[first].pos.y, pixels, 1.0f);
+	}
+	ImGui::End();
+	ImGui::EndFrame();
+	ImGui::DestroyContext(ctx);
+}
+
 TEST_F(GameCameraTest, testZoomOutWithDistantModels) {
 	scenegraph::SceneGraph graph;
 	const auto addModel = [&](int z) {

@@ -7,8 +7,8 @@ Global: `g_hud`
 | Function | Description |
 | -------- | ----------- |
 | `text(position, text)` | Add a label to the HUD for this scene update. |
-| `worldArrow(from, to, length, anchorTip, style)` | Draw an arrow anchored in the scene with a fixed screen length. |
 | `worldLine(from, to)` | Add a world-space line segment to the HUD for this scene update. |
+| `worldPolygon(anchor, toward, color, a, b, c, d)` | Draw a filled, camera-facing triangle or convex quad. Supply clockwise offsets in world units at the anchor depth. Local X points toward the projected target and local Y points down when X points right. |
 
 ## Detailed Documentation
 
@@ -29,26 +29,6 @@ Add a label to the HUD for this scene update.
 | ---- | ----------- |
 | `boolean` | True if the label fits in the HUD's 32-label budget for this update. |
 
-### worldArrow
-
-Draw an arrow anchored in the scene with a fixed screen length.
-
-**Parameters:**
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| `from` | [`g_vec3`](vector.md) | World-space anchor. |
-| `to` | [`g_vec3`](vector.md) | A world-space point indicating the direction. |
-| `length` | `number` | Arrow length in UI pixels. |
-| `anchorTip` | `boolean` | Place the tip at the anchor instead of the tail. |
-| `style` | `string` | arrow, band or marker. A band has no head and a marker draws only the head. |
-
-**Returns:**
-
-| Type | Description |
-| ---- | ----------- |
-| `boolean` | True if the arrow fits in the HUD's 256-line and arrow budget. |
-
 ### worldLine
 
 Add a world-space line segment to the HUD for this scene update.
@@ -64,5 +44,27 @@ Add a world-space line segment to the HUD for this scene update.
 
 | Type | Description |
 | ---- | ----------- |
-| `boolean` | True if the segment fits in the HUD's 256-line budget for this update. |
+| `boolean` | True if the segment fits in the shared budget of 256 lines and polygons per update. |
+
+### worldPolygon
+
+Draw a filled, camera-facing triangle or convex quad. Supply clockwise offsets in world units at the anchor depth. Local X points toward the projected target and local Y points down when X points right.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `anchor` | [`g_vec3`](vector.md) | World position of the local origin. |
+| `toward` | [`g_vec3`](vector.md) | World position defining the local X direction. |
+| `color` | [`g_vec4`](vector.md) | RGBA components from 0 to 1. |
+| `a` | [`g_vec2`](vector.md) | First vertex offset. |
+| `b` | [`g_vec2`](vector.md) | Second vertex offset. |
+| `c` | [`g_vec2`](vector.md) | Third vertex offset. |
+| `d` | [`g_vec2`](vector.md) | Fourth vertex offset for a quad. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True if the polygon fits in the shared budget of 256 lines and polygons per update. |
 
