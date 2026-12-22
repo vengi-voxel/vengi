@@ -119,6 +119,35 @@ minigolf-browser-assets: minigolf-assets
 server-minigolf-browser: minigolf-browser-assets
 	$(Q)python3 contrib/network/websocket_gateway.py --directory build/emscripten/scenegame
 
+DISCORD_BUILD := $(abspath $(BUILDDIR)/discord)
+ifeq ($(words $(wildcard contrib/discord/terms.html contrib/discord/privacy.html)),2)
+DISCORD_PAGES := terms privacy
+else
+DISCORD_HIDE_LINKS := -e '/<nav /,/<\/nav>/d'
+endif
+
+.PHONY: discord-activity discord-player
+discord-player: $(BUILDDIR)/CMakeCache.txt $(EMSDK_DIR)/emsdk_env.sh
+	$(Q)$(CMAKE) --build $(BUILDDIR) --target engine_codegen
+	$(Q)$(CMAKE) -E copy_directory $(BUILDDIR)/generated $(DISCORD_BUILD)/wasm/generated
+	$(Q)$(EMCMAKE) $(CMAKE) -S . -B $(DISCORD_BUILD)/wasm -GNinja -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DUSE_LINK_TIME_OPTIMIZATION=OFF -DUSE_SANITIZERS=OFF -DVENGI_PTHREAD_POOL_SIZE=0
+	$(Q)$(CMAKE) --build $(DISCORD_BUILD)/wasm --target scenegame
+
+ACTIVITY_TITLE ?= Vengi
+ACTIVITY_DIR ?= $(DISCORD_BUILD)/site
+discord-activity: discord-player
+	$(Q)test -f "$(ACTIVITY_SCENE)" || { echo "Set ACTIVITY_SCENE to a .vengi file" >&2; exit 1; }
+	$(Q)npm ci --prefix contrib/discord --ignore-scripts --no-audit --no-fund
+	$(Q)npm --prefix contrib/discord test
+	$(Q)npm run --prefix contrib/discord build -- --outfile=$(ACTIVITY_DIR)/activity.js
+	$(Q)$(CMAKE) -E copy_if_different contrib/discord/legal.css $(ACTIVITY_SCENE) \
+		$(DISCORD_BUILD)/wasm/scenegame/vengi-scenegame.js $(DISCORD_BUILD)/wasm/scenegame/vengi-scenegame.wasm $(ACTIVITY_DIR)/
+	$(Q)for page in index $(DISCORD_PAGES); do \
+		sed $(DISCORD_HIDE_LINKS) -e 's/@TITLE@/$(ACTIVITY_TITLE)/g;s/@SCENE@/$(basename $(notdir $(ACTIVITY_SCENE)))/g' \
+			contrib/discord/$$page.html > $(ACTIVITY_DIR)/$$page.html || exit 1; \
+	done
+
 release:
 	$(Q)$(MAKE) BUILDTYPE=RelWithDebInfo
 

@@ -1,0 +1,15 @@
+{
+  "name": "vengi-discord-activity",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild activity.js --bundle --minify",
+    "test": "node --test activity.test.js"
+  },
+  "dependencies": {
+    "@discord/embedded-app-sdk": "2.5.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
