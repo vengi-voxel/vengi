@@ -160,6 +160,10 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 		state.followPosition = position;
 	}
 	state.follow = hud.cameraFollow;
+	// Preserve depth precision between stacked surfaces at large orbit distances.
+	if (!camera.isOrthographic()) {
+		camera.setNearPlane(math::max(0.1f, camera.targetDistance() * 0.002f));
+	}
 	camera.update(0.0);
 	return true;
 }

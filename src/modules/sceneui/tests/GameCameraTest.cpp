@@ -133,8 +133,12 @@ TEST_F(GameCameraTest, testZoomOutWithDistantModels) {
 	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, hud, {800, 600}));
 	EXPECT_LT(camera.targetDistance(), 100.0f);
 	camera.setTargetDistance(1000.0f);
-	camera.update(0.0);
+	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, hud, {800, 600}));
 	EXPECT_GT(camera.farPlane(), camera.targetDistance() + 400.0f);
+	EXPECT_GE(camera.nearPlane(), 1.0f);
+	camera.setTargetDistance(10.0f);
+	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, hud, {800, 600}));
+	EXPECT_FLOAT_EQ(camera.nearPlane(), 0.1f);
 }
 
 } // namespace sceneui
