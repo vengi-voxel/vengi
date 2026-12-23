@@ -1944,6 +1944,9 @@ core::String LUAApi::description(lua::LUA &lua) const {
 
 bool LUAApi::prepare(lua::LUA &lua, const core::String &luaScript) const {
 	lua::StackChecker stackCheck(lua);
+	if (!_moduleDir.empty()) {
+		clua_setmoduledir(lua, _moduleDir.str());
+	}
 	const int top = lua_gettop(lua);
 	if (luaL_dostring(lua, luaScript.c_str())) {
 		lua.setError(lua_isstring(lua, -1) ? lua_tostring(lua, -1) : "Non-string Lua error");
@@ -2263,7 +2266,7 @@ bool luaVoxel_pushargs(lua_State *s, const core::DynamicArray<core::String> &arg
 	return true;
 }
 
-core::String LUAApi::load(const core::String& scriptName) const {
+core::String LUAApi::load(const core::String &scriptName, core::Path *moduleDir) const {
 	core::String filename = scriptName;
 	io::normalizePath(filename);
 	if (!_filesystem->exists(filename)) {
@@ -2272,11 +2275,18 @@ core::String LUAApi::load(const core::String& scriptName) const {
 		}
 		filename = core::string::path("scripts", filename);
 	}
+	const io::FilePtr &file = _filesystem->open(filename);
+	if (moduleDir) {
+		*moduleDir = file->dir();
+		if (moduleDir->empty()) {
+			*moduleDir = core::Path(".");
+		}
+	}
 #if LUA_VERSION_NUM < 504
-	core::String luaStr = _filesystem->load(filename);
+	core::String luaStr = file->load();
 	return core::string::replaceAll(luaStr, "<const>", "");
 #else
-	return _filesystem->load(filename);
+	return file->load();
 #endif
 }
 

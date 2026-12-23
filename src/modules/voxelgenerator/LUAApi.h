@@ -96,6 +96,7 @@ class LUAApi : public core::IComponent {
 private:
 	noise::Noise _noise;
 	io::FilesystemPtr _filesystem;
+	core::Path _moduleDir;
 	lua::LUA _lua;
 	core::DynamicArray<LUAParameterDescription> _argsInfo;
 	LuaDirtyRegions _dirtyRegions;
@@ -103,6 +104,7 @@ private:
 	int _nargs = 0;
 
 	void registerBindings(lua::LUA &lua);
+	core::String load(const core::String &scriptName, core::Path *moduleDir) const;
 	bool resetScript();
 	bool schedule(const core::String &script, scenegraph::SceneGraph &graph, int nodeId, const voxel::Region &region,
 				  const voxel::Voxel &voxel, const core::DynamicArray<core::String> &args);
@@ -124,7 +126,13 @@ public:
 
 	const core::String &error() const;
 
-	core::String load(const core::String &scriptName) const;
+	core::String load(const core::String &scriptName) const {
+		return load(scriptName, nullptr);
+	}
+	/** @brief Prefer modules beside the loaded script for subsequent executions on this instance. */
+	core::String loadWithModules(const core::String &scriptName) {
+		return load(scriptName, &_moduleDir);
+	}
 	bool prepare(lua::LUA &lua, const core::String &luaScript) const;
 	core::DynamicArray<LUAScript> listScripts() const;
 	bool argumentInfo(lua::LUA& lua, core::DynamicArray<LUAParameterDescription> &params);

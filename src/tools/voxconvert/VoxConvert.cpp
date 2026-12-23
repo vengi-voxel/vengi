@@ -1004,7 +1004,7 @@ bool VoxConvert::script(const core::String &scriptParameters, scenegraph::SceneG
 		for (const core::String &token : tokens) {
 			Log::debug("Script token: %s", token.c_str());
 		}
-		const core::String luaScript = tokens.empty() ? "" : script.load(tokens[0]);
+		const core::String luaScript = tokens.empty() ? "" : script.loadWithModules(tokens[0]);
 		if (luaScript.empty()) {
 			Log::error("Failed to load %s", scriptParameters.c_str());
 		} else {

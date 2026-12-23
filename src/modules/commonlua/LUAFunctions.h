@@ -60,6 +60,7 @@ template<> struct clua_name<math::Quatf> { static char const *name() {return "g_
 
 int clua_assignmetatable(lua_State* s, const char *name);
 
+void clua_setmoduledir(lua_State *s, const core::String &dir);
 int clua_ioloader(lua_State *s);
 
 template<class T>

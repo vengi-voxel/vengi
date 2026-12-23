@@ -8,6 +8,11 @@ If you need a way to automate your voxel assets for your art pipeline, `vengi-vo
 
 If you e.g. need to apply a snow layer on top of your voxels, put grass everywhere or just thicken your voxels - check our the [lua script](../LUAScript.md) integration and the default scripts that are shipped with the tool.
 
+When you pass a Lua file to `--script`, `require` looks beside that script first,
+then searches the usual Vengi paths. For example, `--script /tools/shapes/main.lua`
+resolves `require "modules.util"` to `/tools/shapes/modules/util.lua` if it exists.
+Each `--script` uses its own directory, even when you run several scripts in one command.
+
 If you have images that you would like to convert to voxels including depth, you can import the image as a plane and apply the depth values for each voxel.
 
 Just check out the examples and the usage links below.

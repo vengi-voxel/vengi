@@ -76,3 +76,14 @@ test -f "$SPLITTARGETFILE"
 echo "check that $SPLITTARGETFILE has 3 models (1 node did not have voxels, so it got removed)"
 $BINARY --input "$SPLITTARGETFILE" --json | jq | grep "\"type\": \"Model\"" | wc -l | grep 3
 echo
+
+echo "check that local Lua modules take precedence only for their own script"
+scriptdir=$(mktemp -d)
+trap 'rm -rf "$scriptdir"' EXIT
+mkdir -p "$scriptdir/first/modules"
+echo 'return "local"' > "$scriptdir/first/modules/util.lua"
+echo 'local util = require "modules.util"
+function main(node) node:setName(util) end' > "$scriptdir/first/main.lua"
+echo 'function main(node) node:setName(node:name() .. "-" .. type(require "modules.util")) end' > "$scriptdir/second.lua"
+"$BINARY" --input "@DATA_DIR@/$FILE" --script "$scriptdir/first/main.lua" --script "$scriptdir/second.lua" \
+  --json nodedetails,children | jq -e 'any(.. | objects; .name == "local-table")'

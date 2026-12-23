@@ -750,11 +750,29 @@ void clua_logregister(lua_State* s) {
 	clua_registerfuncsglobal(s, funcs, clua_metalog(), "g_log");
 }
 
+static constexpr const char *ModuleDirRegistryKey = "vengi.moduleDir";
+
+void clua_setmoduledir(lua_State *s, const core::String &dir) {
+	lua_pushstring(s, dir.c_str());
+	lua_setfield(s, LUA_REGISTRYINDEX, ModuleDirRegistryKey);
+}
+
 int clua_ioloader(lua_State *s) {
 	core::String name = luaL_checkstring(s, 1);
 	name.replaceAllChars('.', '/');
 	name.append(".lua");
-	io::FilePtr file = io::filesystem()->open(name);
+	io::FilePtr file;
+	lua_getfield(s, LUA_REGISTRYINDEX, ModuleDirRegistryKey);
+	if (const char *dir = lua_tostring(s, -1)) {
+		const core::Path local(dir, name);
+		if (io::Filesystem::sysExists(local)) {
+			file = io::filesystem()->open(local, io::FileMode::SysRead);
+		}
+	}
+	lua_pop(s, 1);
+	if (!file) {
+		file = io::filesystem()->open(name);
+	}
 	if (!file->exists()) {
 		file.release();
 		return clua_error(s, "Could not open required file %s", name.c_str());
