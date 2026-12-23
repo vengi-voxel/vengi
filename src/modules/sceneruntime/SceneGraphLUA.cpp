@@ -8129,12 +8129,11 @@ int uiImage(lua_State *s) {
 	cmd.args.w = uiNumber(s, 3, 1, 16384);
 	cmd.label = lua_isnoneornil(s, 4) ? "contain" : uiString(s, 4);
 	luaL_argcheck(s, cmd.label == "contain" || cmd.label == "cover" || cmd.label == "stretch", 4, "invalid image fit");
-	if (!ctx.inWindow) {
+	cmd.style = lua_isnoneornil(s, 7) ? 255 : (int)(uiNumber(s, 7, 0, 1) * 255.0f);
+	if (!ctx.inWindow || lua_gettop(s) > 4) {
 		cmd.args.x = uiNumber(s, 5, -16384, 16384);
 		cmd.args.y = uiNumber(s, 6, -16384, 16384);
-		cmd.value = 1;
-	} else {
-		luaL_argcheck(s, lua_gettop(s) <= 4, 5, "positioned images require a canvas");
+		cmd.value = clua_optboolean(s, 8, false) ? 2 : 1;
 	}
 	return 0;
 }
@@ -8574,14 +8573,16 @@ int uiMetricsSettings_jsonhelp(lua_State *s) {
 int uiImage_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "image",
-		"summary": "Draw an embedded image in the current window layout or at canvas coordinates outside a window.",
+		"summary": "Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space.",
 		"parameters": [
 			{"name": "name", "type": "string", "description": "Image Data node under the scene root."},
 			{"name": "width", "type": "number", "description": "Width in UI pixels."},
 			{"name": "height", "type": "number", "description": "Height in UI pixels."},
 			{"name": "fit", "type": "string", "description": "contain (default), cover (center crop) or stretch.", "optional": true},
 			{"name": "x", "type": "number", "description": "Left pixel position. Required outside windows only.", "optional": true},
-			{"name": "y", "type": "number", "description": "Top pixel position. Required outside windows only.", "optional": true}
+			{"name": "y", "type": "number", "description": "Top pixel position. Required outside windows only.", "optional": true},
+			{"name": "opacity", "type": "number", "description": "Positioned image opacity from 0 to 1.", "optional": true},
+			{"name": "overlay", "type": "boolean", "description": "Draw above panels, clipped to the canvas.", "optional": true}
 		]
 	})");
 	return 1;

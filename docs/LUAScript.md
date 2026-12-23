@@ -317,6 +317,10 @@ For drag and drop, call `local x, y, pressed, down, released = g_ui.pointer(g_in
 in `tick()`. Coordinates are relative to the previous frame's canvas, even over
 child panels. Cancel the drag if the pointer leaves the canvas and the call returns `nil`.
 
+Passing both canvas coordinates to `g_ui.image` skips layout inside panels.
+Use `g_ui.image("Badge", 64, 64, "contain", x, y, 0.6, true)` to draw
+a translucent preview above the panels.
+
 Build panels in `tick()` using pixel coordinates relative to the viewport.
 VoxEdit and SceneGame draw the latest panel on every frame. A click or edit
 reaches Lua on the next `tick()`. Store checkbox and slider values in Lua.

@@ -344,8 +344,16 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			const float x = cmd.label == "contain" ? v * a.z : 0.0f;
 			const float y = cmd.label == "contain" ? u * a.w : 0.0f;
 			const ImVec2 uv = cmd.label == "cover" ? ImVec2(u, v) : ImVec2(0, 0);
-			ImGui::GetWindowDrawList()->AddImage(image->handle(), {pos.x + x, pos.y + y},
-											   {pos.x + a.z - x, pos.y + a.w - y}, uv, {1.0f - uv.x, 1.0f - uv.y});
+			const bool overlay = cmd.value == 2;
+			ImDrawList *draw = overlay ? ImGui::GetForegroundDrawList() : ImGui::GetWindowDrawList();
+			if (overlay) {
+				draw->PushClipRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, true);
+			}
+			draw->AddImage(image->handle(), {pos.x + x, pos.y + y}, {pos.x + a.z - x, pos.y + a.w - y}, uv,
+						   {1.0f - uv.x, 1.0f - uv.y}, IM_COL32(255, 255, 255, cmd.style));
+			if (overlay) {
+				draw->PopClipRect();
+			}
 			break;
 		}
 		case Type::ProgressBar:

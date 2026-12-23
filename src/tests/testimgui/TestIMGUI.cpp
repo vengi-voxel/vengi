@@ -6,6 +6,9 @@
 #include "core/Log.h"
 #include "core/StringUtil.h"
 #include "core/Var.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "sceneui/SceneUI.h"
 #include "sceneruntime/SceneScriptUI.h"
 #include "palette/Palette.h"
@@ -299,6 +302,15 @@ app::AppState TestIMGUI::onInit() {
 			}
 		}
 		_scene.emplace(core::move(model));
+		const uint8_t pixel[] = {255, 160, 32, 255};
+		io::BufferedReadWriteStream png;
+		scenegraph::SceneGraphNodeData marker;
+		marker.setName("Marker");
+		marker.setProperty(scenegraph::PropMimetype, "image/png");
+		if (!image::Image::writePNG(png, pixel, 1, 1, 4) || !marker.setBlobData(png.getBuffer(), png.size())) {
+			return app::AppState::InitFailure;
+		}
+		_scene.emplace(core::move(marker));
 		_scene.setScript(R"(
 			local count, sound, gain = 0, true, 0.6
 			function tick()
@@ -316,6 +328,10 @@ app::AppState TestIMGUI::onInit() {
 				g_ui.separator()
 				g_ui.text("Plays: " .. count)
 				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64)
+				local x, y, _, down = g_ui.pointer(g_input.MOUSE.LEFT)
+				if down then
+					g_ui.image("Marker", 48, 48, "stretch", x - 24, y - 24, 0.6, true)
+				end
 				g_ui.popStyleColor()
 				g_ui.popStyleVar()
 				g_ui.endWindow()

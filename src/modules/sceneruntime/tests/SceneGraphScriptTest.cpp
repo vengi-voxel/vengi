@@ -1142,6 +1142,7 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 				g_ui.beginWindow("Images", 0, 0, 320, 200)
 				g_ui.image("Title", 80, 60)
 				assert(not g_ui.thumbnail("Title", 80, 40, "pick"))
+				g_ui.image("Title", 80, 60, "contain", 17, 22, 0.5, true)
 				g_ui.endWindow()
 			end
 		end
@@ -1149,7 +1150,7 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60)) << runtime.error().c_str();
 	const core::DynamicArray<SceneUICommand> &ui = runtime.hud().ui;
-	ASSERT_EQ(5u, ui.size());
+	ASSERT_EQ(6u, ui.size());
 	EXPECT_EQ(SceneUICommand::Type::Image, ui[0].type);
 	EXPECT_EQ(image, ui[0].nodeId);
 	EXPECT_EQ(math::Vec4f(-2, 3, 800, 600), ui[0].args);
@@ -1157,8 +1158,12 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 	EXPECT_EQ(1, ui[0].value);
 	EXPECT_EQ("contain", ui[2].label);
 	EXPECT_EQ(0, ui[2].value);
+	EXPECT_EQ(255, ui[2].style);
 	EXPECT_EQ(SceneUICommand::Type::Thumbnail, ui[3].type);
 	EXPECT_EQ(image, ui[3].nodeId);
+	EXPECT_EQ(math::Vec4f(17, 22, 80, 60), ui[4].args);
+	EXPECT_EQ(127, ui[4].style);
+	EXPECT_EQ(2, ui[4].value);
 	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60));
 	EXPECT_TRUE(runtime.hud().ui.empty());
 }
@@ -1395,6 +1400,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIHiddenTitle) {
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
 		 {"g_ui.pointer(0)", "g_ui.image('missing',80,60,'cover',0,0)",
+		  "g_ui.image('Title',80,60,'cover',0,0,1,0)", "g_ui.image('Title',80,60,'cover',0,0,1.1)",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.networkSetup('invalid') g_ui.endWindow()",
 		  "g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
 		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",
@@ -1412,6 +1418,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {
 		SceneRuntime runtime;
 		SceneGraph graph;
+		ASSERT_NE(InvalidNodeId, addData(graph, "Title", "image/png", "image", ""));
 		ASSERT_TRUE(graph.setScript(core::String::format("function tick() %s end", code)));
 		runtime.setScriptEnabled(graph, true);
 		EXPECT_FALSE(runtime.tick(graph, 0.016)) << code;

@@ -12,7 +12,7 @@ Global: `g_ui`
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch, keyboardPan, orbitSeconds)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
-| `image(name, width, height, fit, x, y)` | Draw an embedded image in the current window layout or at canvas coordinates outside a window. |
+| `image(name, width, height, fit, x, y, opacity, overlay)` | Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space. |
 | `leaderboard(key)` | Show the public top ten and a name field for automatic score sharing in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
@@ -114,7 +114,7 @@ Frame a model or group with the default Game View camera when the target or view
 
 ### image
 
-Draw an embedded image in the current window layout or at canvas coordinates outside a window.
+Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space.
 
 **Parameters:**
 
@@ -126,6 +126,8 @@ Draw an embedded image in the current window layout or at canvas coordinates out
 | `fit` | `string` | contain (default), cover (center crop) or stretch. |
 | `x` | `number` | Left pixel position. Required outside windows only. |
 | `y` | `number` | Top pixel position. Required outside windows only. |
+| `opacity` | `number` | Positioned image opacity from 0 to 1. |
+| `overlay` | `boolean` | Draw above panels, clipped to the canvas. |
 
 ### leaderboard
 
