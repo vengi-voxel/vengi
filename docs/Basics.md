@@ -47,6 +47,21 @@ if (USE_BENCHMARKS)
 endif()
 ```
 
+### Scene graph Lua bindings
+
+Build with `USE_BENCHMARKS=ON` in Release mode. The scene graph benchmark runs Lua calls in the scene sandbox and in the generator environment. For example, compare volume queries with the cost of entering Lua.
+
+```sh
+cmake --build build --config Release --target benchmarks-scenegraph
+build/vengi/vengi-benchmarks-scenegraph \
+  --benchmark_filter='^SceneGraphLUABenchmark/Scene/(volume:|baseline)' \
+  --benchmark_min_time=0.05s --benchmark_repetitions=5
+```
+
+Use `--benchmark_filter='^SceneGraphLUABenchmark/'` to run all bindings. Times are per call on a 16 x 8 x 16 model with a solid floor. Short calls run in batches. The baseline measures the loop and Lua entry overhead. Destructive operations use 32 fresh scenes with setup outside the timer. Paired UI operations are measured together. Network calls run offline. State and palette file operations include local disk access.
+
+When adding a binding in `SceneGraphLUA.cpp`, add a Lua call to the corresponding table in `SceneGraphLUABenchmark.cpp`. Use `FreshScene` for operations that change subsequent iterations.
+
 ## Coding style
 
 Rule of thumb - stick to the existing coding style - you can also use the `clang-format` settings to format your code. In general
