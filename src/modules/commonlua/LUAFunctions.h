@@ -636,7 +636,7 @@ void clua_streamregister(lua_State *s);
 void clua_imageregister(lua_State *s);
 void clua_ioregister(lua_State *s);
 void clua_cmdregister(lua_State *s);
-void clua_varregister(lua_State *s);
+void clua_varregister(lua_State *s, bool restricted = false);
 void clua_logregister(lua_State *s);
 
 const char *clua_metahttp();

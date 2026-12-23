@@ -9048,6 +9048,7 @@ void registerEnvironment(lua_State *s) {
 		lua_pop(s, 1);
 	}
 	clua_mathregister(s);
+	clua_varregister(s, true);
 	registerRegionBindings(s);
 	registerInput(s);
 	registerHud(s);

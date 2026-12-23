@@ -447,82 +447,70 @@ static int clua_varcreate(lua_State *s) {
 	return 0;
 }
 
-static int clua_vargetstr(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
+static constexpr const char *RestrictedVarsKey = "vengi.restrictedVars";
+
+static core::VarPtr clua_checkedvar(lua_State *s) {
+	const char *name = luaL_checkstring(s, 1);
+	core::VarPtr var = core::findVar(name);
+	if (!var) {
+		clua_error(s, "Invalid variable %s", name);
 	}
+	if (var->isSecret()) {
+		lua_getfield(s, LUA_REGISTRYINDEX, RestrictedVarsKey);
+		const bool restricted = lua_toboolean(s, -1);
+		lua_pop(s, 1);
+		if (restricted) {
+			var.release();
+			clua_error(s, "Invalid variable %s", name);
+		}
+	}
+	return var;
+}
+
+static int clua_vargetstr(lua_State *s) {
+	const core::VarPtr v = clua_checkedvar(s);
 	lua_pushstring(s, v->strVal().c_str());
 	return 1;
 }
 
 static int clua_vargetint(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	lua_pushinteger(s, v->intVal());
 	return 1;
 }
 
 static int clua_vargetbool(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	lua_pushboolean(s, v->boolVal());
 	return 1;
 }
 
 static int clua_vargetfloat(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	lua_pushnumber(s, v->floatVal());
 	return 1;
 }
 
 static int clua_varsetstr(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	v->setVal(luaL_checkstring(s, 2));
 	return 0;
 }
 
 static int clua_varsetbool(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	v->setVal(clua_checkboolean(s, 2));
 	return 0;
 }
 
 static int clua_varsetint(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	v->setVal((int)luaL_checkinteger(s, 2));
 	return 0;
 }
 
 static int clua_varsetfloat(lua_State *s) {
-	const char *var = luaL_checkstring(s, 1);
-	const core::VarPtr& v = core::findVar(var);
-	if (!v) {
-		return clua_error(s, "Invalid variable %s", var);
-	}
+	const core::VarPtr v = clua_checkedvar(s);
 	v->setVal((float)luaL_checknumber(s, 2));
 	return 0;
 }
@@ -642,7 +630,7 @@ static int clua_var_setfloat_jsonhelp(lua_State *s) {
 	return 1;
 }
 
-void clua_varregister(lua_State* s) {
+void clua_varregister(lua_State *s, bool restricted) {
 	static const clua_Reg funcs[] = {
 		{"create", clua_varcreate, clua_var_create_jsonhelp},
 		{"str", clua_vargetstr, clua_var_str_jsonhelp},
@@ -655,7 +643,12 @@ void clua_varregister(lua_State* s) {
 		{"setFloat", clua_varsetfloat, clua_var_setfloat_jsonhelp},
 		{nullptr, nullptr, nullptr}
 	};
-	clua_registerfuncsglobal(s, funcs, clua_metavar(), "g_var");
+	if (restricted) {
+		lua_pushboolean(s, true);
+		lua_setfield(s, LUA_REGISTRYINDEX, RestrictedVarsKey);
+	}
+	// The first entry creates variables and can assign their flags.
+	clua_registerfuncsglobal(s, restricted ? funcs + 1 : funcs, clua_metavar(), "g_var");
 }
 
 static int clua_loginfo(lua_State *s) {

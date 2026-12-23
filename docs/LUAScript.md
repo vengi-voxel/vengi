@@ -276,6 +276,11 @@ The generated SceneScript reference covers the
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
+Scene scripts can read and change existing [console variables](lua/var.md)
+through `g_var`. These settings affect the whole application and can persist
+after the scene closes. Scene scripts cannot create variables or read or write
+variables marked `CV_SECRET`. Regular generator scripts retain full access.
+
 ### World decals
 
 Set the `decal.image` property of a Point node to the name of an embedded
