@@ -2226,7 +2226,7 @@ static int luaVoxel_scenegraph_activeanimation(lua_State *s) {
 static int luaVoxel_scenegraph_animations(lua_State *s) {
 	const scenegraph::SceneGraphAnimationIds &animations = bindingGraph(s).animations();
 	spendSceneScriptWork(s, animations.size());
-	lua_newtable(s);
+	lua_createtable(s, (int)animations.size(), 0);
 	for (size_t i = 0; i < animations.size(); ++i) {
 		lua_pushstring(s, animations[i].c_str());
 		lua_rawseti(s, -2, (int)i + 1);
@@ -5868,7 +5868,7 @@ int getByUUID(lua_State *s) {
 static int listNodeIds(lua_State *s, SceneGraphNodeType filter) {
 	const SceneGraph &graph = bindingGraph(s);
 	spendSceneScriptWork(s, graph.nodeSize());
-	lua_newtable(s);
+	lua_createtable(s, filter == SceneGraphNodeType::All ? (int)graph.nodeSize() : 0, 0);
 	lua_Integer i = 1;
 	for (SceneGraph::iterator node = graph.begin(filter); node != graph.end(); ++node) {
 		const SceneGraphNodeType type = (*node).type();
@@ -5981,9 +5981,12 @@ int nodeChildIds(lua_State *s) {
 	const bool recursive = clua_optboolean(s, 3, false);
 	const SceneGraph &graph = bindingGraph(s);
 
-	lua_newtable(s);
+	lua_createtable(s, roleLength == 0 ? (int)node.children().size() : 0, 0);
+	if (node.children().empty()) {
+		return 1;
+	}
 	const int result = lua_gettop(s);
-	lua_newtable(s);
+	lua_createtable(s, 1, 0);
 	const int pending = lua_gettop(s);
 	lua_pushinteger(s, node.id());
 	lua_rawseti(s, pending, 1);
