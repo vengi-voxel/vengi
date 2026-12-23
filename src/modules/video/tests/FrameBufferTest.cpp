@@ -4,6 +4,7 @@
 
 #include "color/RGBA.h"
 #include "image/Image.h"
+#include "util/VarUtil.h"
 #include "video/FrameBuffer.h"
 #include "video/FrameBufferConfig.h"
 #include "video/Renderer.h"
@@ -41,12 +42,14 @@ TEST_F(FrameBufferTest, testSwitchDepthLayersAndReplaceAttachment) {
 	if (IsSkipped()) {
 		return;
 	}
+	util::ScopedVarChange anisotropy(cfg::RenderMaxAnisotropy, -1);
 	const FrameBufferConfig cfg = defaultDepthBufferConfig(math::Vec2i(16), 4);
 	FrameBuffer fb;
 	FrameBuffer other;
 	ASSERT_TRUE(fb.init(cfg));
 	ASSERT_TRUE(other.init(cfg));
 	const FrameBufferAttachment depth = FrameBufferAttachment::Depth;
+	EXPECT_LE(fb.texture(depth)->config().maxAnisotropy(), 1.0f);
 	fb.bind(false);
 	for (int layer = 0; layer < 4; ++layer) {
 		EXPECT_TRUE(fb.bindTextureAttachment(depth, layer, true));

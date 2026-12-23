@@ -58,7 +58,7 @@ TextureConfig& TextureConfig::maxAnisotropy(float aniso) {
 		return *this;
 	}
 	const float maxAnisotropy = video::limit(video::Limit::MaxAnisotropy);
-	if (aniso <= 1.0f) {
+	if (aniso < 1.0f) {
 		aniso = maxAnisotropy;
 	}
 	// Anisotropy values < 1.0 are not meaningful. Enforce a sensible minimum here.

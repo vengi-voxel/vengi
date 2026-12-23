@@ -69,7 +69,8 @@ FrameBufferConfig& FrameBufferConfig::samples(int samples) {
 FrameBufferConfig defaultDepthBufferConfig(const math::Vec2i& dimension, int maxDepthBuffers) {
 	TextureConfig cfg;
 	cfg.format(TextureFormat::D32F).type(TextureType::Texture2DArray);
-	cfg.filter(TextureFilter::Nearest);
+	// Each receiver-plane comparison needs exactly one depth texel.
+	cfg.filter(TextureFilter::Nearest).maxAnisotropy(1.0f);
 	cfg.compareFunc(CompareFunc::Less).compareMode(TextureCompareMode::RefToTexture).layers(maxDepthBuffers);
 	// coordinates outside the depth buffer will result in no shadow
 	cfg.borderColor(math::Vec4f(1.0f));
