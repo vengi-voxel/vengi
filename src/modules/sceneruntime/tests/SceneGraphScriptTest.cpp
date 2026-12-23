@@ -1190,7 +1190,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			local preview = g_scenegraph.getByName("Preview")
 			assert(select("#", g_ui.thumbnail(preview, 80, 80, nil, false, "Preview")) == 0)
 			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2, "Pick\n100%") == (step == 2))
-			g_ui.networkSetup()
+			g_ui.networkSetup(step == 1 and "join" or step == 2 and "create" or nil)
 			g_ui.metricsSettings()
 			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
@@ -1231,6 +1231,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				EXPECT_EQ(math::Vec4f(80.0f, 80.0f, selected ? 1.0f : 0.0f, 0.0f), cmd.args);
 				thumbnail = thumbnail || cmd.id == "pick";
 			} else if (cmd.type == SceneUICommand::Type::NetworkSetup) {
+				EXPECT_EQ(step[0] == '1' ? "join" : step[0] == '2' ? "create" : "", cmd.label);
 				network = true;
 			} else if (cmd.type == SceneUICommand::Type::MetricsSettings) {
 				metrics = true;
@@ -1376,6 +1377,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIHiddenTitle) {
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
 		 {"g_ui.image('missing',80,60,'cover',0,0)",
+		  "g_ui.beginWindow('b',0,0,1,1) g_ui.networkSetup('invalid') g_ui.endWindow()",
 		  "g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
 		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",
 		  "g_ui.frameCamera(nil,nil,0,0,false,-1)", "g_ui.frameCamera(nil,nil,0,0,false,math.huge)",

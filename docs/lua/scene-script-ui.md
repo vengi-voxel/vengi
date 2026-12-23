@@ -16,7 +16,7 @@ Global: `g_ui`
 | `leaderboard(key)` | Show the public top ten and a name field for automatic score sharing in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
-| `networkSetup()` | Draw the host's network setup controls inside the current scene UI window. |
+| `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
@@ -146,6 +146,12 @@ Add a checkbox to the current window so users can choose whether to share the sc
 ### networkSetup
 
 Draw the host's network setup controls inside the current scene UI window.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `mode` | `string` | Show only create or join. Omit for both. |
 
 ### pauseSimulation
 

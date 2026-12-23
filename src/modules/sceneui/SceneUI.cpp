@@ -308,7 +308,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			break;
 		case Type::NetworkSetup:
 			if (networkMenu) {
-				networkMenu->renderControls(runtime);
+				networkMenu->renderControls(runtime, cmd.label);
 			}
 			break;
 		case Type::Image: {

@@ -8119,7 +8119,11 @@ int uiImage(lua_State *s) {
 }
 
 int uiNetworkSetup(lua_State *s) {
-	uiCommand(s, UIType::NetworkSetup);
+	SceneUICommand &cmd = uiCommand(s, UIType::NetworkSetup);
+	if (!lua_isnoneornil(s, 1)) {
+		cmd.label = uiString(s, 1);
+		luaL_argcheck(s, cmd.label == "create" || cmd.label == "join", 1, "expected create or join");
+	}
 	return 0;
 }
 
@@ -8520,7 +8524,8 @@ int uiImage_jsonhelp(lua_State *s) {
 int uiNetworkSetup_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "networkSetup",
-		"summary": "Draw the host's network setup controls inside the current scene UI window."
+		"summary": "Draw the host's network setup controls inside the current scene UI window.",
+		"parameters": [{"name": "mode", "type": "string", "description": "Show only create or join. Omit for both.", "optional": true}]
 	})");
 	return 1;
 }

@@ -55,7 +55,7 @@ void SceneNetworkMenu::render(scenegraph::ISceneRuntime &runtime) {
 	ImGui::EndMenu();
 }
 
-void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime) {
+void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime, const core::String &mode) {
 	if (!network::isNetworkSupported()) {
 		ImGui::TextUnformatted(_("Network unavailable"));
 		return;
@@ -82,9 +82,11 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime) {
 	ImGui::InputInt(_("Port"), &_port);
 #endif
 	ImGui::BeginDisabled(_address.empty() || _port < 1 || _port > UINT16_MAX);
-	const bool host = ImGui::Button(_("Host"));
-	ImGui::SameLine();
-	const bool connect = ImGui::Button(_("Connect"));
+	const bool host = mode != "join" && ImGui::Button(mode.empty() ? _("Host") : _("Create"));
+	if (mode.empty()) {
+		ImGui::SameLine();
+	}
+	const bool connect = mode != "create" && ImGui::Button(mode.empty() ? _("Connect") : _("Join"));
 	ImGui::EndDisabled();
 	ImGui::EndDisabled();
 	if (host || connect) {
