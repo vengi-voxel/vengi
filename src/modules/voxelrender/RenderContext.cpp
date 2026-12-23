@@ -207,6 +207,12 @@ void RenderContext::resolveMultisampling() {
 	video::blitFramebuffer(src, dst, video::ClearFlag::Depth, dim.x, dim.y);
 }
 
+void RenderContext::renderDecals(const video::Camera &camera) {
+	if (sceneGraph && (isSceneMode() || gameView)) {
+		_decals.render(*sceneGraph, frame, camera, displayFrameBuffer());
+	}
+}
+
 void RenderContext::applyBloom() {
 	if (!enableBloom || !sceneHasGlow) {
 		return;
@@ -260,6 +266,7 @@ void RenderContext::endFrame() {
 
 void RenderContext::shutdown() {
 	_samplesVar.release();
+	_decals.shutdown();
 	surfaceOverlay.shutdown();
 	oitFrameBuffer.shutdown();
 	frameBuffer.shutdown();

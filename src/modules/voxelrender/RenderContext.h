@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "DecalRenderer.h"
 #include "core/NonCopyable.h"
 #include "core/Var.h"
 #include "render/BloomRenderer.h"
@@ -78,6 +79,7 @@ struct RenderContext : public core::NonCopyable {
 	 * Color1 (emit/glow) is blitted separately so Color0 is not copied onto it.
 	 */
 	void resolveMultisampling();
+	void renderDecals(const video::Camera &camera);
 	/**
 	 * Composite bloom onto the displayed color target. Must run after MSAA resolve and
 	 * before overlay (grid, cursor, gizmos) rendering so those stay unbloomed.
@@ -95,6 +97,7 @@ struct RenderContext : public core::NonCopyable {
 	void endFrame();
 
 private:
+	DecalRenderer _decals;
 	core::VarPtr _samplesVar;
 	int sceneSamples() const;
 	// Remember failed MSAA requests so the fallback stays active until resize or a settings change.

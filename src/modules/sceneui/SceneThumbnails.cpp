@@ -8,10 +8,10 @@
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/Filesystem.h"
-#include "io/FormatDescription.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
+#include "scenegraph/SceneGraphImage.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "voxel/RawVolume.h"
 #include "voxelformat/FormatThumbnail.h"
@@ -25,13 +25,7 @@ static constexpr size_t MaxThumbnails = 128;
 
 static image::ImagePtr loadThumbnail(const scenegraph::SceneGraph &graph, const scenegraph::SceneGraphNode &root) {
 	if (const scenegraph::SceneGraphNodeData *data = scenegraph::toDataNode(&root)) {
-		const io::FormatDescription *format = data->imageDataFormat();
-		const scenegraph::SceneGraphNodeBlobData &blob = data->blobData();
-		if (!format || !blob || blob->size() > scenegraph::SceneGraphNodeData::MaxBlobBytes) {
-			return {};
-		}
-		const core::String name = root.uuid().str() + format->mainExtension(true);
-		return image::loadImageLimited(name, blob->data(), (int)blob->size(), image::MaxEmbeddedImageDimension);
+		return scenegraph::loadEmbeddedImage(*data);
 	}
 	scenegraph::SceneGraph preview;
 	io::BufferedReadWriteStream signature;

@@ -3,6 +3,7 @@ set(SRCS
 	BuildView.h BuildView.cpp
 	BuildViewRenderer.h BuildViewRenderer.cpp
 	CameraMovement.h CameraMovement.cpp
+	DecalRenderer.h DecalRenderer.cpp
 	SceneGraphRenderer.cpp SceneGraphRenderer.h
 	Shadow.h Shadow.cpp
 	RawVolumeRenderer.cpp RawVolumeRenderer.h
@@ -14,6 +15,7 @@ set(SRCS
 	ImageGenerator.h ImageGenerator.cpp
 )
 set(SHADERS
+	decal
 	buildview
 	voxel
 	voxelnorm

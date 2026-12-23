@@ -91,6 +91,7 @@ static image::ImagePtr volumeThumbnail(const voxel::MeshStatePtr &meshState, Ren
 	renderContext.beginFrame();
 	volumeRenderer.render(meshState, renderContext, camera, ctx.shadow, true);
 	renderContext.resolveMultisampling();
+	renderContext.renderDecals(camera);
 	renderContext.applyBloom();
 	renderContext.frameBuffer.unbind();
 	video::FrameBuffer &display = renderContext.displayFrameBuffer();

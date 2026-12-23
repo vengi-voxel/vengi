@@ -276,6 +276,27 @@ The generated SceneScript reference covers the
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
+### World decals
+
+Set the `decal.image` property of a Point node to the name of an embedded
+image Data node under the scene root. The node's world transform places a
+projection box centered on the point. Local X and Y set the width and height,
+and local Z sets the projection depth. Use a shallow box to avoid marking
+nearby geometry. The renderer projects onto opaque surfaces before particles
+and respects the node's visibility, opacity, parent and animation.
+The renderer supports up to 64 decals per frame.
+
+A generator can place a four-unit marking on a horizontal floor like this.
+
+```lua
+local point = g_scenegraph.new("Landing zone", "Point", true, 0)
+point:setProperty("decal.image", "Badge")
+local frame = point:keyFrame(0)
+frame:setLocalTranslation(8, 1, 8)
+frame:setLocalOrientation(g_quat.rotateX(-math.pi / 2))
+frame:setLocalScale(4, 4, 0.2)
+```
+
 ### Interactive scene UI
 
 Use `g_ui.image("Backdrop", size.x, size.y, "cover", 0, 0)` with

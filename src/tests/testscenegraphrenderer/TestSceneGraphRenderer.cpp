@@ -6,6 +6,9 @@
 #include "core/Log.h"
 #include "core/ConfigVar.h"
 #include "core/Var.h"
+#include "image/Image.h"
+#include "io/BufferedReadWriteStream.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -30,6 +33,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setCameraMotion(true);
 	setRenderPlane(true);
 	setRenderAxis(true);
+	registerArg("--decal").setDescription("Project a translucent color pattern onto the sphere").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
@@ -123,9 +127,26 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		_sceneGraph.emplace(core::move(node));
 	}
 
+	if (hasArg("--decal")) {
+		const uint8_t pixels[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0};
+		io::BufferedReadWriteStream png;
+		scenegraph::SceneGraphNodeData image;
+		image.setName("Pattern");
+		image.setProperty(scenegraph::PropMimetype, "image/png");
+		if (!image::Image::writePNG(png, pixels, 2, 2, 4) || !image.setBlobData(png.getBuffer(), png.size())) {
+			return app::AppState::InitFailure;
+		}
+		_sceneGraph.emplace(core::move(image));
+		scenegraph::SceneGraphNode point(scenegraph::SceneGraphNodeType::Point);
+		point.setProperty("decal.image", "Pattern");
+		point.transform().setLocalTranslation({15, 15, 15});
+		point.transform().setLocalScale({22, 22, 32});
+		_sceneGraph.emplace(core::move(point));
+	}
+
 	const bool shadowLod = hasArg("--shadow-lod");
 #ifdef IMGUI_ENABLE_TEST_ENGINE
-	if (shadowLod) {
+	if (shadowLod || hasArg("--decal")) {
 		_showTestEngine = false;
 	}
 #endif
@@ -217,7 +238,18 @@ void TestSceneGraphRenderer::doRender() {
 	video::ScopedState scopedDepthMask(video::State::DepthMask, true);
 	video::ScopedState scopedBlend(video::State::Blend, true);
 
+	if (!hasArg("--decal")) {
+		_renderer.render(_meshState, _renderContext, camera(), true, true);
+		return;
+	}
+	const math::Vec2i size = frameBufferDimension();
+	_renderContext.resize(size);
+	_renderContext.beginFrame();
 	_renderer.render(_meshState, _renderContext, camera(), true, true);
+	_renderContext.resolveMultisampling();
+	_renderContext.renderDecals(camera());
+	_renderContext.frameBuffer.unbind();
+	video::blitFramebuffer(_renderContext.displayFrameBuffer().handle(), video::InvalidId, video::ClearFlag::Color, size.x, size.y);
 }
 
 app::AppState TestSceneGraphRenderer::onCleanup() {

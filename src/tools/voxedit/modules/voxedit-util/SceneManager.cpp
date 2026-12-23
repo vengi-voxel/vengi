@@ -4180,6 +4180,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 		renderContext.resolveMultisampling();
 	}
 	if (renderScene) {
+		renderContext.renderDecals(camera);
 		const core::DynamicArray<particle::Particle> &preview = _particlePreview.particles();
 		const core::DynamicArray<particle::Particle> &script = sceneScriptParticles();
 		if (script.empty() || !renderContext.isSceneMode()) {
@@ -6902,6 +6903,7 @@ void SceneManager::renderPlay(voxelrender::RenderContext &context, const video::
 	context.beginFrame();
 	_sceneRenderer->renderScene(context, camera);
 	context.resolveMultisampling();
+	context.renderDecals(camera);
 	_sceneRenderer->renderParticles(context, camera, _sceneScriptParticles.particles());
 	context.applyBloom();
 	context.beginOverlays();

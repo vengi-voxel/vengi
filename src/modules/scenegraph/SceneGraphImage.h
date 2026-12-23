@@ -10,6 +10,9 @@
 namespace scenegraph {
 
 class SceneGraph;
+class SceneGraphNodeData;
+
+image::ImagePtr loadEmbeddedImage(const SceneGraphNodeData &node);
 
 /**
  * @brief Render every visible model in @p sceneGraph, or one subtree.

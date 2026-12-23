@@ -10,10 +10,12 @@
 #include "core/TimeProvider.h"
 #include "core/UUID.h"
 #include "core/Var.h"
+#include "io/BufferedReadWriteStream.h"
 #include "palette/Material.h"
 #include "palette/Palette.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "util/VarUtil.h"
@@ -74,6 +76,62 @@ protected:
 private:
 	using Super = video::AbstractGLTest;
 };
+
+TEST_F(SceneGraphRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-4, -4, 0, 4, 4, 0));
+	model.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	model.palette().setColor(1, color::RGBA(220, 40, 40));
+	scene.emplace(core::move(model));
+	const uint8_t pixels[] = {0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 0, 255, 0, 0, 0, 0};
+	io::BufferedReadWriteStream png;
+	ASSERT_TRUE(image::Image::writePNG(png, pixels, 2, 2, 4));
+	scenegraph::SceneGraphNodeData data;
+	data.setName("Paint");
+	data.setProperty(scenegraph::PropMimetype, "image/png");
+	ASSERT_TRUE(data.setBlobData(png.getBuffer(), png.size()));
+	scene.emplace(core::move(data));
+	scenegraph::SceneGraphNode point(scenegraph::SceneGraphNodeType::Point);
+	point.setProperty("decal.image", "Paint");
+	point.transform().setLocalScale({3, 3, 0.3f});
+	point.transform().setLocalTranslation({0, 0, 1});
+	const int id = scene.emplace(core::move(point));
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	context.onlyModels = true;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setWorldPosition({0, 0, 12});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.resolveMultisampling();
+		context.renderDecals(camera);
+		context.frameBuffer.unbind();
+		return context.displayFrameBuffer().image("decal");
+	};
+	const image::ImagePtr painted = draw();
+	scene.node(id).setVisible(false);
+	const image::ImagePtr hidden = draw();
+	scene.node(id).setVisible(true);
+	scene.node(id).transform().setLocalTranslation({0, 0, -1});
+	const image::ImagePtr behind = draw();
+	_renderer.clear(_meshState);
+	context.shutdown();
+	ASSERT_TRUE(painted && hidden && behind);
+	EXPECT_GT(painted->colorAt(23, 23).b, 240);
+	EXPECT_GT(painted->colorAt(40, 23).g, 240);
+	EXPECT_EQ(hidden->colorAt(40, 40), painted->colorAt(40, 40));
+	EXPECT_LT(hidden->colorAt(23, 23).b, 200);
+	EXPECT_EQ(hidden->colorAt(23, 23), behind->colorAt(23, 23));
+	EXPECT_EQ(hidden->colorAt(15, 32), painted->colorAt(15, 32));
+}
 
 TEST_F(SceneGraphRendererTest, testGameDepthPrepassMatchesSinglePass) {
 	scenegraph::SceneGraph scene;

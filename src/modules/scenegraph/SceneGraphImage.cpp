@@ -4,6 +4,9 @@
 
 #include "SceneGraphImage.h"
 #include "SceneGraph.h"
+#include "SceneGraphNodeData.h"
+#include "image/Image.h"
+#include "io/FormatDescription.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/collection/Buffer.h"
@@ -298,6 +301,16 @@ bool bakeScene(const scenegraph::SceneGraph &sceneGraph, int nodeId, scenegraph:
 }
 
 } // namespace
+
+image::ImagePtr loadEmbeddedImage(const SceneGraphNodeData &node) {
+	const io::FormatDescription *format = node.imageDataFormat();
+	const SceneGraphNodeBlobData &blob = node.blobData();
+	if (!format || !blob || blob->size() > SceneGraphNodeData::MaxBlobBytes) {
+		return {};
+	}
+	const core::String name = node.uuid().str() + format->mainExtension(true);
+	return image::loadImageLimited(name, blob->data(), (int)blob->size(), image::MaxEmbeddedImageDimension);
+}
 
 image::ImagePtr renderToImage(const SceneGraph &sceneGraph, const voxelutil::ImageRenderConfig &config, int nodeId,
 							  FrameIndex frameIdx) {

@@ -252,6 +252,7 @@ void ScenePreview::renderFrame(double deltaSeconds) {
 	_renderContext.beginFrame();
 	_renderer.render(_meshState, _renderContext, _camera, true, true);
 	_renderContext.resolveMultisampling();
+	_renderContext.renderDecals(_camera);
 	_renderContext.applyBloom();
 	_renderContext.frameBuffer.unbind();
 }
