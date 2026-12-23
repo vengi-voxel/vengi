@@ -37,13 +37,15 @@ The model should have the correct parent and child relationships (a hand or arm 
 
 ## Generate a map with lua
 
-There are several map generators available.
+The `aos_*` generators use the public domain code from
+[aoemap](https://silverspaceship.com/aosmap/). To generate a forest with a river, run
 
-`./vengi-voxconvert --script aos_forest_river --output aos_forest_river.vengi`
+`./vengi-voxconvert --script aos_forest-river --output aos_forest_river.vengi`
 
-They are generating for the Ace of Spades map size (based on the public domain code from [aoemap](https://silverspaceship.com/aosmap/) - so we can also directly create the `vxl` for Ace of Spades.
+For Ace of Spades, specify the output format because Tiberian Sun also uses
+the `.vxl` extension.
 
-`./vengi-voxconvert --script aos_forest_river --output aos_forest_river.vxl`
+`./vengi-voxconvert --script aos_forest-river --output-format AceOfSpades --output aos_forest_river.vxl`
 
 ## Level of detail (LOD)
 
