@@ -78,6 +78,15 @@ public:
 	/// you could check to ensure that the voxel above is empty and the voxel below is solid.
 	core::Function<bool(const VolumeType*, const math::Vec3i&)> isVoxelValidForPath;
 
+	/// Optional transition test for steps, headroom and diagonal corners.
+	core::Function<bool(const math::Vec3i&, const math::Vec3i&)> isStepValid;
+
+	/// Optional metric giving exact neighbor costs and a lower bound for longer paths.
+	core::Function<float(const math::Vec3i&, const math::Vec3i&)> distance;
+
+	/// Inclusive path cost limit. A negative value disables the limit.
+	float maxCost = -1.0f;
+
 	/// This function is called by the AStarPathfinder to report on its progress in getting to
 	/// the goal. The progress is reported by computing the distance from the closest node found
 	/// so far to the end node, and comparing this with the distance from the start node to the
@@ -244,8 +253,8 @@ bool AStarPathfinder<VolumeType>::execute() {
 		}
 
 		if (_allNodes.size() > _params.maxNumberOfNodes) {
-			Log::warn("We've reached the specified maximum number of nodes. Just give up on the search.");
-			break;
+			Log::debug("A* node limit exceeded");
+			return false;
 		}
 	}
 
@@ -273,6 +282,18 @@ bool AStarPathfinder<VolumeType>::execute() {
 
 template<typename VolumeType>
 void AStarPathfinder<VolumeType>::processNeighbour(const math::Vec3i& neighbourPos, float neighbourGVal) {
+	if (_params.distance) {
+		neighbourGVal = _current->gVal + _params.distance(_current->position, neighbourPos);
+	}
+	if (_params.maxCost >= 0.0f) {
+		const float remaining = _params.distance ? _params.distance(neighbourPos, _params.end) : 0.0f;
+		if (neighbourGVal + remaining > _params.maxCost) {
+			return;
+		}
+	}
+	if (_params.isStepValid && !_params.isStepValid(_current->position, neighbourPos)) {
+		return;
+	}
 	bool bIsVoxelValidForPath = _params.isVoxelValidForPath(_params.volume, neighbourPos);
 	if (!bIsVoxelValidForPath) {
 		return;
@@ -359,6 +380,9 @@ float AStarPathfinder<VolumeType>::TwentySixConnectedCost(const math::Vec3i& a, 
 
 template<typename VolumeType>
 float AStarPathfinder<VolumeType>::computeH(const math::Vec3i& a, const math::Vec3i& b) {
+	if (_params.distance) {
+		return _params.distance(a, b) * _params.hBias;
+	}
 	float hVal;
 
 	switch (_params.connectivity) {

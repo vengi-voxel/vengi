@@ -6,6 +6,7 @@
 | ------ | ----------- |
 | `setVoxel(x, y, z, color, normal)` | Write one voxel. |
 | `voxel(x, y, z)` | Read one voxel. |
+| `walkPath(start, goal, height, radius, occupied, budget, stepCost)` | Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps. |
 
 ## Detailed Documentation
 
@@ -46,4 +47,26 @@ Read one voxel.
 | Type | Description |
 | ---- | ----------- |
 | `integer` | Palette index, or -1 for air. |
+
+### walkPath
+
+Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `start` | [`ivec3`](vector.md) | First free cell above the ground. |
+| `goal` | [`ivec3`](vector.md) | Destination foot cell. |
+| `height` | `integer` | Required clearance from 1 to 8 cells. |
+| `radius` | `integer` | 0 for a walker, 1 to 3 for a flat square footprint of side 2 * radius + 1. |
+| `occupied` | `table` | Array of up to 128 unavailable foot cells. |
+| `budget` | `integer` | Optional maximum path cost from 0 to 65535. Without either cost parameter, use geometric distance. |
+| `stepCost` | `integer` | Straight step cost from 1 to 255, default 1. Diagonal steps cost one more. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of cells including both endpoints, or nil if no path is found within 2048 nodes. |
 

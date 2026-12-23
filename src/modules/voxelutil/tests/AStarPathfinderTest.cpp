@@ -72,6 +72,9 @@ TEST_F(AStarPathfinderTest, testObstacleForcesDetour) {
 		}
 	}
 	EXPECT_TRUE(crossedGap);
+
+	params.maxCost = 41.0f; // 14 steps across and 14 each way to and from the gap.
+	EXPECT_FALSE(AStarPathfinder(params).execute());
 }
 
 TEST_F(AStarPathfinderTest, testUnreachableReturnsFalse) {

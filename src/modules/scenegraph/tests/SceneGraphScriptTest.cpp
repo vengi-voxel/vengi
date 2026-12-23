@@ -1565,6 +1565,37 @@ TEST_F(SceneGraphScriptTest, testChangedNodeLimit) {
 	EXPECT_EQ(nullptr, graph.findNodeByName("extra"));
 }
 
+TEST_F(SceneGraphScriptTest, testWalkPath) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_NE(InvalidNodeId, addModelNode(graph));
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local v = g_scenegraph.getByName("model"):volume()
+			for x = 0, 3 do
+				for z = 0, 3 do v:setVoxel(x, 0, z, 1) end
+			end
+			local a, b = {x=1,y=1,z=1}, {x=2,y=1,z=2}
+			assert(#v:walkPath(a, b, 2, 0, {}, 3, 2) == 2)
+			local blocked = {{x=2,y=1,z=1}}
+			assert(not v:walkPath(a, b, 2, 0, blocked, 3, 2))
+			local path = assert(v:walkPath(a, b, 2, 0, blocked, 4, 2))
+			assert(#path == 3 and path[2].x == 1 and path[2].z == 2)
+			assert(#v:walkPath(a, b, 2, 1, {}) == 2)
+			assert(not v:walkPath(a, b, 2, 1, blocked))
+
+			v:setVoxel(2, 1, 1, 1)
+			assert(not v:walkPath(a, b, 2, 1, {}))
+			local step = {x=2,y=2,z=1}
+			assert(#v:walkPath(a, step, 2, 0, {}) == 2)
+			v:setVoxel(1, 3, 1, 1)
+			assert(not v:walkPath(a, step, 2, 0, {}, 2, 2))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016, 0.016, 0)) << runtime.error().c_str();
+}
+
 TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;

@@ -14,6 +14,7 @@
 #include "core/StringUtil.h"
 #include "core/UUID.h"
 #include "core/Var.h"
+#include "core/collection/DynamicMap.h"
 #include "image/Image.h"
 #include "io/Stream.h"
 #include "json/JSON.h"
@@ -6644,6 +6645,139 @@ math::Vec3i position(lua_State *s) {
 			checkedInt(s, 4, INT_MIN, INT_MAX)};
 }
 
+math::Vec3i walkCell(lua_State *s, int arg) {
+	luaL_checktype(s, arg, LUA_TTABLE);
+	math::Vec3i cell;
+	for (int axis = 0; axis < 3; ++axis) {
+		lua_getfield(s, arg, VEC_MEMBERS[axis]);
+		cell[axis] = checkedInt(s, -1, -CoordinateLimit, CoordinateLimit);
+		lua_pop(s, 1);
+	}
+	return cell;
+}
+
+int pushWalkPath(lua_State *s) {
+	const core::List<math::Vec3i> &path = *(const core::List<math::Vec3i> *)lua_touserdata(s, 1);
+	lua_createtable(s, (int)path.size(), 0);
+	int i = 0;
+	for (const math::Vec3i &point : path) {
+		clua_pushvec(s, point);
+		lua_rawseti(s, -2, ++i);
+	}
+	return 1;
+}
+
+int volumeWalkPath(lua_State *s) {
+	const math::Vec3i start = walkCell(s, 2);
+	const math::Vec3i end = walkCell(s, 3);
+	const int height = checkedInt(s, 4, 1, 8);
+	const int radius = checkedInt(s, 5, 0, 3);
+	luaL_checktype(s, 6, LUA_TTABLE);
+	const size_t count = lua_rawlen(s, 6);
+	const int budget = lua_isnoneornil(s, 7) ? -1 : checkedInt(s, 7, 0, UINT16_MAX);
+	const bool geometric = budget < 0 && lua_isnoneornil(s, 8);
+	const int stepCost = lua_isnoneornil(s, 8) ? 1 : checkedInt(s, 8, 1, UINT8_MAX);
+	math::Vec3i occupied[128];
+	luaL_argcheck(s, count <= lengthof(occupied), 6, "too many occupied cells");
+	for (size_t i = 0; i < count; ++i) {
+		lua_rawgeti(s, 6, i + 1);
+		occupied[i] = walkCell(s, -1);
+		lua_pop(s, 1);
+	}
+	const voxel::RawVolume *volume = getModelNode(s, luaVoxel_metascenescriptvolume()).volume();
+	ScriptContext &ctx = context(s);
+	spendSceneScriptWork(s, 64);
+	bool exhausted = false;
+	const int side = 2 * radius + 1;
+	const voxel::Region &region = volume->region();
+	const auto fits = [&](const voxel::RawVolume *v, const math::Vec3i &p) {
+		if (!region.containsPoint(p - math::Vec3i(radius, 1, radius)) ||
+			!region.containsPoint(p + math::Vec3i(radius, height - 1, radius))) {
+			return false;
+		}
+		for (size_t i = 0; i < count; ++i) {
+			const math::Vec3i &cell = occupied[i];
+			if (cell.y == p.y && cell.x >= p.x - radius && cell.x <= p.x + radius &&
+				cell.z >= p.z - radius && cell.z <= p.z + radius) {
+				return false;
+			}
+		}
+		for (int x = p.x - radius; x <= p.x + radius; ++x) {
+			for (int z = p.z - radius; z <= p.z + radius; ++z) {
+				if (!voxel::isBlocked(v->voxel(x, p.y - 1, z).getMaterial())) {
+					return false;
+				}
+				for (int y = p.y; y < p.y + height; ++y) {
+					if (voxel::isBlocked(v->voxel(x, y, z).getMaterial())) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	};
+	{
+		// Adjacent steps and diagonal corner checks can share footprint tests within this search.
+		core::DynamicMap<math::Vec3i, bool, 257, math::Vec3iHash> clearance;
+		const auto passable = [&](const voxel::RawVolume *v, const math::Vec3i &p) {
+			bool valid = false;
+			const bool cached = radius > 0 && clearance.get(p, valid);
+			if (exhausted || !ctx.spendWork(cached ? 1 : side * side)) {
+				exhausted = true;
+				return false;
+			}
+			if (!cached) {
+				valid = fits(v, p);
+				if (radius > 0) {
+					clearance.put(p, valid);
+				}
+			}
+			return valid;
+		};
+		constexpr int maxNodes = 2048;
+		core::List<math::Vec3i> path(maxNodes);
+		voxelutil::AStarPathfinderParams<voxel::RawVolume> params(volume, start, end, &path, passable, 1.0f, maxNodes,
+																  voxel::Connectivity::EighteenConnected);
+		params.maxCost = (float)budget;
+		params.distance = [geometric, stepCost](const math::Vec3i &a, const math::Vec3i &b) {
+			if (geometric) {
+				return math::length(math::Vec3f(a - b));
+			}
+			const int dx = math::abs(a.x - b.x);
+			const int dz = math::abs(a.z - b.z);
+			const int horizontal = math::max(dx, dz) * stepCost + math::min(dx, dz);
+			return (float)math::max(horizontal, math::abs(a.y - b.y) * stepCost);
+		};
+		params.isStepValid = [&](const math::Vec3i &a, const math::Vec3i &b) {
+			if (exhausted || (a.x == b.x && a.z == b.z)) {
+				return false;
+			}
+			if (a.x != b.x && a.z != b.z) {
+				// Both intermediate footprints must fit to clear the corner.
+				return passable(volume, {a.x, a.y, b.z}) && passable(volume, {b.x, a.y, a.z});
+			}
+			if (a.y == b.y) {
+				return true;
+			}
+			const math::Vec3i &lower = a.y < b.y ? a : b;
+			return radius == 0 && !voxel::isBlocked(volume->voxel(lower.x, lower.y + height, lower.z).getMaterial());
+		};
+		if (passable(volume, start) && passable(volume, end) && voxelutil::AStarPathfinder(params).execute() &&
+			!exhausted) {
+			// Release the native path even if creating the Lua result runs out of memory.
+			lua_pushcfunction(s, pushWalkPath);
+			lua_pushlightuserdata(s, &path);
+			if (lua_pcall(s, 1, 1, 0) == LUA_OK) {
+				return 1;
+			}
+		} else if (!exhausted) {
+			lua_pushnil(s);
+			return 1;
+		}
+	}
+	return exhausted ? luaL_error(s, "Scene script query budget exceeded") : lua_error(s);
+}
+
 int volumeVoxel(lua_State *s) {
 	const auto &voxel = getModelNode(s, luaVoxel_metascenescriptvolume()).volume()->voxel(position(s));
 	lua_pushinteger(s, voxel::isAir(voxel.getMaterial()) ? -1 : voxel.getColor());
@@ -7542,6 +7676,23 @@ int physicsBounciness_jsonhelp(lua_State *s) {
 		"returns": [
 			{"type": "number", "description": "Current bounciness."}
 		]})");
+	return 1;
+}
+
+int volumeWalkPath_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "walkPath",
+		"summary": "Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps.",
+		"parameters": [
+			{"name": "start", "type": "ivec3", "description": "First free cell above the ground."},
+			{"name": "goal", "type": "ivec3", "description": "Destination foot cell."},
+			{"name": "height", "type": "integer", "description": "Required clearance from 1 to 8 cells."},
+			{"name": "radius", "type": "integer", "description": "0 for a walker, 1 to 3 for a flat square footprint of side 2 * radius + 1."},
+			{"name": "occupied", "type": "table", "description": "Array of up to 128 unavailable foot cells."},
+			{"name": "budget", "type": "integer", "description": "Optional maximum path cost from 0 to 65535. Without either cost parameter, use geometric distance.", "optional": true},
+			{"name": "stepCost", "type": "integer", "description": "Straight step cost from 1 to 255, default 1. Diagonal steps cost one more.", "optional": true}
+		],
+		"returns": [{"type": "table", "description": "Array of cells including both endpoints, or nil if no path is found within 2048 nodes."}]})");
 	return 1;
 }
 
@@ -8786,6 +8937,7 @@ void registerEnvironment(lua_State *s) {
 	// clang-format off
 	static const clua_Reg volumeFuncs[] = {
 		{"voxel", volumeVoxel, volumeVoxel_jsonhelp},
+		{"walkPath", volumeWalkPath, volumeWalkPath_jsonhelp},
 		{"setVoxel", setVolumeVoxel, setVolumeVoxel_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
