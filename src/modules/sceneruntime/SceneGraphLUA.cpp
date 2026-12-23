@@ -15,6 +15,9 @@
 #include "core/UUID.h"
 #include "core/Var.h"
 #include "core/collection/DynamicMap.h"
+#ifdef TRACY_ENABLE
+#include "core/tracy/public/tracy/TracyLua.hpp"
+#endif
 #include "image/Image.h"
 #include "io/Stream.h"
 #include "json/JSON.h"
@@ -5613,6 +5616,9 @@ struct ScriptContext {
 	const size_t maxChangedNodes =
 		(size_t)math::clamp(core::getVar(cfg::SceneScriptMaxChangedNodes)->intVal(), 1, 65536);
 	size_t remainingWork = MaxQueryWork;
+#ifdef TRACY_ENABLE
+	int traceDepth = 0;
+#endif
 	bool fixed = false;
 	bool inWindow = false;
 	int styleVars = 0;
@@ -8663,6 +8669,21 @@ void instructionLimit(lua_State *s, lua_Debug *) {
 	luaL_error(s, "Scene script exceeded instruction limit");
 }
 
+#ifdef TRACY_ENABLE
+void traceScript(lua_State *s, lua_Debug *ar) {
+	if (ar->event == LUA_HOOKCOUNT) {
+		instructionLimit(s, ar);
+		return;
+	}
+	if (ar->event == LUA_HOOKCALL) {
+		++context(s).traceDepth;
+	} else if (ar->event == LUA_HOOKRET) {
+		--context(s).traceDepth;
+	}
+	tracy::LuaHook(s, ar);
+}
+#endif
+
 core::String aiCommand(lua_State *s, const core::String &request) {
 	if (request.size() > 1024) {
 		return "error: command too long";
@@ -9187,10 +9208,26 @@ bool SceneGraphScript::call(int arguments, int results) {
 		return 1;
 	});
 	lua_insert(s, handler);
-	lua_sethook(s, instructionLimit, LUA_MASKCOUNT, MaxInstructions);
+	lua_Hook hook = instructionLimit;
+	int mask = LUA_MASKCOUNT;
+#ifdef TRACY_ENABLE
+	if (tracy::GetProfiler().IsConnected()) {
+		hook = traceScript;
+		mask |= LUA_MASKCALL | LUA_MASKRET;
+	}
+#endif
+	lua_sethook(s, hook, mask, MaxInstructions);
 	const int result = lua_pcall(s, arguments, results, handler);
 	lua_remove(s, handler);
 	lua_sethook(s, nullptr, 0, 0);
+#ifdef TRACY_ENABLE
+	// Lua skips return hooks when an error unwinds the stack.
+	while (context(s).traceDepth > 0) {
+		lua_Debug end{};
+		end.event = LUA_HOOKRET;
+		traceScript(s, &end);
+	}
+#endif
 	if (result == LUA_OK) {
 		return true;
 	}
@@ -9292,6 +9329,9 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 		_hud.clear();
 	}
 	_editVoxels = ctx.editVoxels;
+#ifdef TRACY_ENABLE
+	tracy::Profiler::PlotData("Scene script query work", (int64_t)(MaxQueryWork - ctx.remainingWork));
+#endif
 	return success && (fixed || _hasTick);
 }
 

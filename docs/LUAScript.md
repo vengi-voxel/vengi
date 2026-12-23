@@ -444,6 +444,12 @@ Move logic that depends on a fixed timestep, such as a recurring impulse,
 from `tick()` to `fixedTick()`. Use `g_scenegraph.simulationEnabled()` to
 check whether physics is active. Only one callback needs to be defined.
 
+In native builds with Tracy, connect the profiler to the Scene Player to
+record Lua calls inside these callbacks. The **Scene script query work**
+plot measures the work charged against the script budget per update or
+physics step. A high count can explain a budget error even in a short
+update. Recording every call adds overhead, especially in tight loops.
+
 Store small preferences with `g_scenegraph.setSetting("volume", 42)`.
 Read the text back with `tonumber(g_scenegraph.getSetting("volume")) or 10`.
 For binary data use `g_scenegraph.saveState(bytes)` and
