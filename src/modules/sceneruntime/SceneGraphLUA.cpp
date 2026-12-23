@@ -8162,6 +8162,17 @@ int uiText(lua_State *s) {
 	return 0;
 }
 
+int uiProgressBar(lua_State *s) {
+	SceneUICommand &cmd = uiCommand(s, UIType::ProgressBar);
+	cmd.args.x = uiNumber(s, 1, 0, 1);
+	cmd.args.y = uiNumber(s, 2, 1, 16384);
+	cmd.args.z = uiNumber(s, 3, 1, 16384);
+	if (!lua_isnoneornil(s, 4)) {
+		cmd.label = uiString(s, 4);
+	}
+	return 0;
+}
+
 int uiThumbnail(lua_State *s) {
 	int nodeId;
 	if (lua_type(s, 1) == LUA_TSTRING) {
@@ -8340,6 +8351,19 @@ int uiButton_jsonhelp(lua_State *s) {
 			{"name": "height", "type": "number", "description": "Button height in UI pixels. Zero uses the label height.", "optional": true}
 		],
 		"returns": [{"type": "boolean"}]})");
+	return 1;
+}
+
+int uiProgressBar_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "progressBar",
+		"summary": "Display a read-only bar using the PlotHistogram and FrameBg colors.",
+		"parameters": [
+			{"name": "fraction", "type": "number", "description": "Value between 0 and 1."},
+			{"name": "width", "type": "number", "description": "Width in UI pixels."},
+			{"name": "height", "type": "number", "description": "Height in UI pixels."},
+			{"name": "label", "type": "string", "description": "Optional overlay text.", "optional": true}
+		]})");
 	return 1;
 }
 
@@ -8587,6 +8611,7 @@ void registerUI(lua_State *s) {
 		{"button", uiButton, uiButton_jsonhelp},
 		{"checkbox", uiCheckbox, uiCheckbox_jsonhelp},
 		{"slider", uiSlider, uiSlider_jsonhelp},
+		{"progressBar", uiProgressBar, uiProgressBar_jsonhelp},
 		{"sameLine", uiSameLine, uiSameLine_jsonhelp},
 		{"separator", uiSeparator, uiSeparator_jsonhelp},
 		{"pushStyleVar", uiPushStyleVar, uiPushStyleVar_jsonhelp},

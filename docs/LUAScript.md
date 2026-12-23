@@ -285,6 +285,7 @@ in the layout and preserves the aspect ratio. Embedded images are limited to
 2048 pixels per side.
 
 For a clickable image, use `g_ui.thumbnail("Badge", 64, 64, "select")`.
+Use `g_ui.progressBar(0.6, 160, 16, "60 / 100")` for a read-only meter.
 
 Build panels in `tick()` using pixel coordinates relative to the viewport.
 VoxEdit and SceneGame draw the latest panel on every frame. A click or edit

@@ -139,6 +139,7 @@ struct SceneUICommand {
 		Button,
 		Checkbox,
 		Slider,
+		ProgressBar,
 		NetworkSetup,
 		MetricsSettings,
 		Leaderboard,

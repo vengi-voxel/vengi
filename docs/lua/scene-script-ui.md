@@ -20,6 +20,7 @@ Global: `g_ui`
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
+| `progressBar(fraction, width, height, label)` | Display a read-only bar using the PlotHistogram and FrameBg colors. |
 | `publishScore(key, value)` | Send a personal best at game end if the player set a public name for this scene. No window is required. |
 | `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
 | `pushStyleVar(name, x, y)` | Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables. |
@@ -164,6 +165,19 @@ Restore the previous style color.
 ### popStyleVar
 
 Restore the previous style variable.
+
+### progressBar
+
+Display a read-only bar using the PlotHistogram and FrameBg colors.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `fraction` | `number` | Value between 0 and 1. |
+| `width` | `number` | Width in UI pixels. |
+| `height` | `number` | Height in UI pixels. |
+| `label` | `string` | Optional overlay text. |
 
 ### publishScore
 

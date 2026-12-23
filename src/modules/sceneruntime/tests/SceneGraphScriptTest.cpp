@@ -1199,6 +1199,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
+			g_ui.progressBar(volume, 120, 12, "Volume")
 			g_ui.text(tostring(step), 17)
 			g_ui.endWindow()
 			g_ui.popStyleVar()
@@ -1216,6 +1217,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		ASSERT_GT(commands.size(), 0u) << runtime.error().c_str();
 		bool color = false;
 		bool text = false;
+		bool progress = false;
 		bool thumbnail = false;
 		bool network = false;
 		bool metrics = false;
@@ -1227,6 +1229,10 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			} else if (cmd.type == SceneUICommand::Type::Button) {
 				EXPECT_EQ(100.0f, cmd.args.y);
 				EXPECT_EQ(30.0f, cmd.args.z);
+			} else if (cmd.type == SceneUICommand::Type::ProgressBar) {
+				EXPECT_EQ(math::Vec4f(step[0] == '1' ? 0.25f : 0.75f, 120, 12, 0), cmd.args);
+				EXPECT_EQ("Volume", cmd.label);
+				progress = true;
 			} else if (cmd.type == SceneUICommand::Type::Thumbnail) {
 				EXPECT_EQ(model, cmd.nodeId);
 				EXPECT_EQ(cmd.id.empty() ? "Preview" : "Pick\n100%", cmd.label);
@@ -1253,6 +1259,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 		}
 		EXPECT_TRUE(color);
 		EXPECT_TRUE(text);
+		EXPECT_TRUE(progress);
 		EXPECT_TRUE(thumbnail);
 		EXPECT_TRUE(network);
 		EXPECT_TRUE(metrics);

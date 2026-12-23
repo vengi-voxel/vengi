@@ -334,6 +334,9 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 											   {pos.x + a.z - x, pos.y + a.w - y}, uv, {1.0f - uv.x, 1.0f - uv.y});
 			break;
 		}
+		case Type::ProgressBar:
+			ImGui::ProgressBar(a.x, {a.y, a.z}, cmd.label.c_str());
+			break;
 		case Type::Thumbnail: {
 			const ImVec2 dimensions(a.x, a.y);
 			const video::TexturePtr texture =
