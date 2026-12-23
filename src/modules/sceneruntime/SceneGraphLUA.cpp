@@ -6645,6 +6645,30 @@ math::Vec3i position(lua_State *s) {
 			checkedInt(s, 4, INT_MIN, INT_MAX)};
 }
 
+int volumeTrace(lua_State *s) {
+	const voxel::RawVolume *volume = getModelNode(s, luaVoxel_metascenescriptvolume()).volume();
+	const math::Vec3f from = checkedPoint(s, 2, "ray coordinate is out of range");
+	const math::Vec3f to = checkedPoint(s, 5, "ray coordinate is out of range");
+	spendSceneScriptWork(s, 1);
+	ScriptContext &ctx = context(s);
+	math::Vec3i hit(0);
+	bool exhausted = false;
+	const voxelutil::RaycastResult result = voxelutil::raycastWithEndpoints(
+		volume, from, to, [&](const voxel::RawVolume::Sampler &sampler) {
+			exhausted = !ctx.spendWork();
+			hit = sampler.position();
+			return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
+		});
+	if (exhausted) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	if (result.isCompleted()) {
+		lua_pushnil(s);
+		return 1;
+	}
+	return clua_pushvec(s, hit);
+}
+
 math::Vec3i walkCell(lua_State *s, int arg) {
 	luaL_checktype(s, arg, LUA_TTABLE);
 	math::Vec3i cell;
@@ -7676,6 +7700,22 @@ int physicsBounciness_jsonhelp(lua_State *s) {
 		"returns": [
 			{"type": "number", "description": "Current bounciness."}
 		]})");
+	return 1;
+}
+
+int volumeTrace_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "trace",
+		"summary": "Trace a model-space segment against this volume, even when hidden.",
+		"parameters": [
+			{"name": "x0", "type": "number", "description": "Start X."},
+			{"name": "y0", "type": "number", "description": "Start Y."},
+			{"name": "z0", "type": "number", "description": "Start Z."},
+			{"name": "x1", "type": "number", "description": "End X."},
+			{"name": "y1", "type": "number", "description": "End Y."},
+			{"name": "z1", "type": "number", "description": "End Z."}
+		],
+		"returns": [{"type": "ivec3", "description": "First blocked cell, or nil."}]})");
 	return 1;
 }
 
@@ -8937,6 +8977,7 @@ void registerEnvironment(lua_State *s) {
 	// clang-format off
 	static const clua_Reg volumeFuncs[] = {
 		{"voxel", volumeVoxel, volumeVoxel_jsonhelp},
+		{"trace", volumeTrace, volumeTrace_jsonhelp},
 		{"walkPath", volumeWalkPath, volumeWalkPath_jsonhelp},
 		{"setVoxel", setVolumeVoxel, setVolumeVoxel_jsonhelp},
 		{nullptr, nullptr, nullptr},

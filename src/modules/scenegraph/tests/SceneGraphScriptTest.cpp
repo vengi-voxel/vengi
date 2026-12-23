@@ -1525,6 +1525,12 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			assert(id and math.abs(x - 16) < 0.001)
 			local _, fraction, _, _, _, nx = g_scenegraph.raycast(16.5, 0.5, 1.5, 20, 0.5, 1.5)
 			assert(fraction == 0 and nx == 0)
+
+			local volume = g_scenegraph.getByName("model"):volume()
+			volume:setVoxel(2, 0, 0, 1)
+			local hit = assert(volume:trace(5, 0.5, 0.5, -1, 0.5, 0.5))
+			assert(hit.x == 2 and hit.y == 0 and hit.z == 0)
+			assert(volume:trace(5, 1.5, 0.5, -1, 1.5, 0.5) == nil)
 		end
 	)"));
 	runtime.setScriptEnabled(sceneGraph, true);

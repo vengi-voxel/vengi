@@ -5,6 +5,7 @@
 | Method | Description |
 | ------ | ----------- |
 | `setVoxel(x, y, z, color, normal)` | Write one voxel. |
+| `trace(x0, y0, z0, x1, y1, z1)` | Trace a model-space segment against this volume, even when hidden. |
 | `voxel(x, y, z)` | Read one voxel. |
 | `walkPath(start, goal, height, radius, occupied, budget, stepCost)` | Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps. |
 
@@ -29,6 +30,27 @@ Write one voxel.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True if the voxel changed. |
+
+### trace
+
+Trace a model-space segment against this volume, even when hidden.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x0` | `number` | Start X. |
+| `y0` | `number` | Start Y. |
+| `z0` | `number` | Start Z. |
+| `x1` | `number` | End X. |
+| `y1` | `number` | End Y. |
+| `z1` | `number` | End Z. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`ivec3`](vector.md) | First blocked cell, or nil. |
 
 ### voxel
 
