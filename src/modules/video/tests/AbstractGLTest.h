@@ -46,7 +46,7 @@ protected:
 		core::Var::registerVar(clientShadowMapSize);
 		const core::VarDef renderCheckerBoard(cfg::RenderCheckerBoard, false, "", "");
 		core::Var::registerVar(renderCheckerBoard);
-		const core::VarDef clientDebugShadow(cfg::ClientDebugShadow, 1, "", "");
+		const core::VarDef clientDebugShadow(cfg::ClientDebugShadow, false, "", "");
 		core::Var::registerVar(clientDebugShadow)->setVal(val.clientDebugShadow);
 		const core::VarDef clientGamma(cfg::ClientGamma, 1.0f, "", "");
 		core::Var::registerVar(clientGamma);
@@ -64,8 +64,6 @@ protected:
 		core::Var::registerVar(renderNormals);
 		const core::VarDef toneMapping(cfg::RenderToneMapping, 0, "", "");
 		core::Var::registerVar(toneMapping);
-		const core::VarDef clientDebugShadow2(cfg::ClientDebugShadow, false, "", "");
-		core::Var::registerVar(clientDebugShadow2);
 		const core::VarDef clientDebugShadowMapCascade(cfg::ClientDebugShadowMapCascade, false, "", "");
 		core::Var::registerVar(clientDebugShadowMapCascade);
 	}
