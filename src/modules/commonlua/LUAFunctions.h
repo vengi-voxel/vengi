@@ -211,21 +211,6 @@ struct LuaNumberFuncs<bool> {
 static constexpr const char *VEC_MEMBERS[] = { "x", "y", "z", "w" };
 
 template<>
-inline int clua_push<math::Quatf>(lua_State* s, const math::Quatf& v) {
-	lua_newtable(s);
-
-	for (int i = 0; i < 4; ++i) {
-		lua_pushstring(s, VEC_MEMBERS[i]);
-		LuaNumberFuncs<math::Quatf::value_type>::push(s, v[i]);
-		lua_settable(s, -3);
-	}
-
-	luaL_getmetatable(s, clua_meta<math::Quatf>::name());
-	lua_setmetatable(s, -2);
-	return 1;
-}
-
-template<>
 inline int clua_push<float>(lua_State* s, const float& v) {
 	lua_pushnumber(s, v);
 	return 1;
@@ -252,21 +237,19 @@ T clua_tovec(lua_State *s, int n) {
 	return v;
 }
 
-template<class V>
+template<class V, int Components = V::length()>
 int clua_pushvec(lua_State* s, const V& v) {
-	lua_newtable(s);
-
-	for (int i = 0; i < V::length(); ++i) {
-		lua_pushstring(s, VEC_MEMBERS[i]);
+	lua_createtable(s, 0, Components);
+	for (int i = 0; i < Components; ++i) {
 		LuaNumberFuncs<typename V::value_type>::push(s, v[i]);
-		lua_settable(s, -3);
+		lua_setfield(s, -2, VEC_MEMBERS[i]);
 	}
-
 	luaL_getmetatable(s, clua_meta<V>::name());
 	lua_setmetatable(s, -2);
 	return 1;
 }
 
+template<> inline int clua_push<math::Quatf>(lua_State* s, const math::Quatf& v) { return clua_pushvec<math::Quatf, 4>(s, v); }
 template<> inline int clua_push<math::Vec2i>(lua_State* s, const math::Vec2i& v) { return clua_pushvec(s, v); }
 template<> inline int clua_push<math::Vec3i>(lua_State* s, const math::Vec3i& v) { return clua_pushvec(s, v); }
 template<> inline int clua_push<math::Vec4i>(lua_State* s, const math::Vec4i& v) { return clua_pushvec(s, v); }
