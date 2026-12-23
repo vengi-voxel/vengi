@@ -22,3 +22,13 @@ endforeach()
 configure_file(SceneAI.cpp.in SceneAI.cpp @ONLY)
 target_sources(${LIB} PRIVATE SceneAI.h ${CMAKE_CURRENT_BINARY_DIR}/SceneAI.cpp)
 target_link_libraries(${LIB} PRIVATE sdl3 scene-ai-modules)
+
+gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
+gtest_suite_sources(tests-${LIB} tests/SceneGraphScriptTest.cpp tests/SceneRuntimeTest.cpp)
+gtest_suite_deps(tests-${LIB} ${LIB} test-app)
+gtest_suite_end(tests-${LIB})
+
+if (USE_BENCHMARKS)
+	engine_add_executable(TARGET benchmarks-${LIB} SRCS benchmarks/SceneGraphLUABenchmark.cpp NOINSTALL)
+	engine_target_link_libraries(TARGET benchmarks-${LIB} DEPENDENCIES benchmark-app ${LIB})
+endif()

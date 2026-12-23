@@ -538,3 +538,5 @@ const bool registered = []() {
 
 } // namespace
 } // namespace scenegraph
+
+BENCHMARK_MAIN();

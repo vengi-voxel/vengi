@@ -49,11 +49,11 @@ endif()
 
 ### Scene graph Lua bindings
 
-Build with `USE_BENCHMARKS=ON` in Release mode. The scene graph benchmark runs Lua calls in the scene sandbox and in the generator environment. For example, compare volume queries with the cost of entering Lua.
+Build with `USE_BENCHMARKS=ON` in Release mode. The scene runtime benchmark runs Lua calls in the scene sandbox and in the generator environment. For example, compare volume queries with the cost of entering Lua.
 
 ```sh
-cmake --build build --config Release --target benchmarks-scenegraph
-build/vengi/vengi-benchmarks-scenegraph \
+cmake --build build --config Release --target benchmarks-sceneruntime
+build/vengi/vengi-benchmarks-sceneruntime \
   --benchmark_filter='^SceneGraphLUABenchmark/Scene/(volume:|baseline)' \
   --benchmark_min_time=0.05s --benchmark_repetitions=5
 ```

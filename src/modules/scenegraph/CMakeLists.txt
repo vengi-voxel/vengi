@@ -38,7 +38,6 @@ set(TEST_SRCS
 	tests/PhysicsTest.cpp
 	tests/SceneGraphTest.cpp
 	tests/SceneGraphImageTest.cpp
-	tests/SceneGraphScriptTest.cpp
 	tests/SceneGraphNodeDataTest.cpp
 	tests/SceneGraphNodeParticleEmitterTest.cpp
 	tests/SceneGraphBodyPartTest.cpp
@@ -52,15 +51,14 @@ set(TEST_SRCS
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
 gtest_suite_sources(tests-${LIB} ${TEST_SRCS})
 gtest_suite_files(tests-${LIB} ${TEST_FILES})
-gtest_suite_deps(tests-${LIB} ${LIB} test-app video sceneruntime)
+gtest_suite_deps(tests-${LIB} ${LIB} test-app video)
 gtest_suite_end(tests-${LIB})
 
 if (USE_BENCHMARKS)
 	set(BENCHMARK_SRCS
 		benchmarks/PhysicsBenchmark.cpp
 		benchmarks/SceneGraphBenchmark.cpp
-		benchmarks/SceneGraphLUABenchmark.cpp
 	)
 	engine_add_executable(TARGET benchmarks-${LIB} SRCS ${BENCHMARK_SRCS} NOINSTALL)
-	engine_target_link_libraries(TARGET benchmarks-${LIB} DEPENDENCIES benchmark-app ${LIB} sceneruntime)
+	engine_target_link_libraries(TARGET benchmarks-${LIB} DEPENDENCIES benchmark-app ${LIB})
 endif()
