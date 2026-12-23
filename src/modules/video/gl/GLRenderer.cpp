@@ -2401,6 +2401,12 @@ void _priv::GLRenderer::setupTexture(Id texture, const TextureConfig &config) {
 				glTextureParameteri(texture, GL_TEXTURE_WRAP_S, glWrapS);
 				checkError();
 			}
+			if ((config.type() == TextureType::Texture2D || config.type() == TextureType::Texture3D) &&
+				config.wrapT() != TextureWrap::Max) {
+				const GLenum glWrapT = _priv::TextureWraps[core::enumVal(config.wrapT())];
+				glTextureParameteri(texture, GL_TEXTURE_WRAP_T, glWrapT);
+				checkError();
+			}
 			if (config.compareMode() != TextureCompareMode::Max) {
 				const GLenum glMode = _priv::TextureCompareModes[core::enumVal(config.compareMode())];
 				glTextureParameteri(texture, GL_TEXTURE_COMPARE_MODE, glMode);
