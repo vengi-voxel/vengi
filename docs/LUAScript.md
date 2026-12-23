@@ -284,6 +284,8 @@ Use `g_ui.image("Backdrop", size.x, size.y, "cover", 0, 0)` with
 in the layout and preserves the aspect ratio. Embedded images are limited to
 2048 pixels per side.
 
+For a clickable image, use `g_ui.thumbnail("Badge", 64, 64, "select")`.
+
 Build panels in `tick()` using pixel coordinates relative to the viewport.
 VoxEdit and SceneGame draw the latest panel on every frame. A click or edit
 reaches Lua on the next `tick()`. Store checkbox and slider values in Lua.

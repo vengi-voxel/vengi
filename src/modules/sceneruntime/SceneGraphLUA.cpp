@@ -8097,13 +8097,18 @@ int uiMetricsSettings(lua_State *s) {
 	return 0;
 }
 
+static int embeddedImageId(lua_State *s) {
+	const SceneGraphNodeData *node = namedData(s, dataName(s));
+	luaL_argcheck(s, node && node->imageDataFormat() && node->hasBlobData(), 1, "expected an embedded image");
+	return node->id();
+}
+
 int uiImage(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.fixed, 1, "images require tick");
-	const SceneGraphNodeData *node = namedData(s, dataName(s));
-	luaL_argcheck(s, node && node->imageDataFormat() && node->hasBlobData(), 1, "expected an embedded image");
+	const int image = embeddedImageId(s);
 	SceneUICommand &cmd = uiCommand(s, UIType::Image);
-	cmd.nodeId = node->id();
+	cmd.nodeId = image;
 	cmd.args.z = uiNumber(s, 2, 1, 16384);
 	cmd.args.w = uiNumber(s, 3, 1, 16384);
 	cmd.label = lua_isnoneornil(s, 4) ? "contain" : uiString(s, 4);
@@ -8158,12 +8163,18 @@ int uiText(lua_State *s) {
 }
 
 int uiThumbnail(lua_State *s) {
-	const SceneGraphNode &node = getNode(s);
-	luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
+	int nodeId;
+	if (lua_type(s, 1) == LUA_TSTRING) {
+		nodeId = embeddedImageId(s);
+	} else {
+		const SceneGraphNode &node = getNode(s);
+		luaL_argcheck(s, node.isGroupNode() || node.isAnyModelNode(), 1, "expected a model or group");
+		nodeId = node.id();
+	}
 	const float width = uiNumber(s, 2, 1, 1024);
 	const float height = uiNumber(s, 3, 1, 1024);
 	SceneUICommand &cmd = uiCommand(s, UIType::Thumbnail);
-	cmd.nodeId = node.id();
+	cmd.nodeId = nodeId;
 	cmd.args = {width, height, lua_toboolean(s, 5) ? 1.0f : 0.0f, 0.0f};
 	if (!lua_isnoneornil(s, 6)) {
 		cmd.label = uiString(s, 6);
@@ -8335,9 +8346,9 @@ int uiButton_jsonhelp(lua_State *s) {
 int uiThumbnail_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "thumbnail",
-		"summary": "Display a cached preview of a model or group at frame zero, including hidden models in the subtree.",
+		"summary": "Show an embedded image by name or a preview of a model or group at frame zero, including hidden models.",
 		"parameters": [
-			{"name": "node", "type": "scene-script-node"},
+			{"name": "node", "type": "scene-script-node or string"},
 			{"name": "width", "type": "number", "description": "Width in UI pixels."},
 			{"name": "height", "type": "number", "description": "Height in UI pixels."},
 			{"name": "id", "type": "string", "description": "Optional unique widget ID to make the preview clickable.", "optional": true},

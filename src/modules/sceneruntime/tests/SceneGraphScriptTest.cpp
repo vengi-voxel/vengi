@@ -1141,6 +1141,7 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 				g_ui.image("Title", 800, 600, "cover", -2, 3)
 				g_ui.beginWindow("Images", 0, 0, 320, 200)
 				g_ui.image("Title", 80, 60)
+				assert(not g_ui.thumbnail("Title", 80, 40, "pick"))
 				g_ui.endWindow()
 			end
 		end
@@ -1148,7 +1149,7 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60)) << runtime.error().c_str();
 	const core::DynamicArray<SceneUICommand> &ui = runtime.hud().ui;
-	ASSERT_EQ(4u, ui.size());
+	ASSERT_EQ(5u, ui.size());
 	EXPECT_EQ(SceneUICommand::Type::Image, ui[0].type);
 	EXPECT_EQ(image, ui[0].nodeId);
 	EXPECT_EQ(math::Vec4f(-2, 3, 800, 600), ui[0].args);
@@ -1156,6 +1157,8 @@ TEST_F(SceneGraphScriptTest, testSceneImages) {
 	EXPECT_EQ(1, ui[0].value);
 	EXPECT_EQ("contain", ui[2].label);
 	EXPECT_EQ(0, ui[2].value);
+	EXPECT_EQ(SceneUICommand::Type::Thumbnail, ui[3].type);
+	EXPECT_EQ(image, ui[3].nodeId);
 	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60));
 	EXPECT_TRUE(runtime.hud().ui.empty());
 }
