@@ -21,6 +21,7 @@
 #include "voxelgenerator/ShapeGenerator.h"
 #include "voxelrender/RenderUtil.h"
 #include "math/Quatf.h"
+#include "math/QuatOps.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
 #include "math/Scalar.h"
@@ -209,6 +210,16 @@ app::AppState TestSceneGraphRenderer::onInit() {
 	camera().update(0.0);
 	if (hasArg("--game-lights")) {
 		_renderContext.gameView = true;
+		if (shadowLod || hasArg("--shadow-close")) {
+			_renderContext.shadowSceneLight = true;
+			_renderer.setAmbientColor({0.5f, 0.6f, 0.7f});
+			scenegraph::SceneGraphNodeLight sun;
+			sun.setLightType(scenegraph::LightType::Directional);
+			const math::Vec3f direction = voxelrender::sunDirectionFromAngle({50.0f, 52.0f, 0.0f});
+			sun.transform().setLocalOrientation(math::rotation({0, 0, 1}, direction));
+			sun.setIntensity(1.35f);
+			_sceneGraph.emplace(core::move(sun));
+		}
 		for (int i = 0; i < 4; ++i) {
 			scenegraph::SceneGraphNodeLight light;
 			light.setLightType(scenegraph::LightType::Point);

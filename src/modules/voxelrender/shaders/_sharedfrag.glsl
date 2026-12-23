@@ -219,8 +219,7 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 		int cascade = shadowCascade(v_lightspacepos);
 		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
 		visibility = filteredShadow(cascade, uv, v_lightspacepos);
-		// Keep the shadow visible when ambient light dominates.
-		shaded = color * ambient * mix(0.25, 1.0, visibility);
+		shaded = color * ambient;
 	} else {
 		shaded = shadow(color, keyDiffuse, ambient + fillDiffuse);
 	}

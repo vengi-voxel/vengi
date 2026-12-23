@@ -29,6 +29,7 @@
 #include "voxelrender/RenderUtil.h"
 #include "voxelformat/FormatThumbnail.h"
 #include "image/Image.h"
+#include "math/QuatOps.h"
 #include "math/Vec4f.h"
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
@@ -272,7 +273,7 @@ TEST_F(SceneGraphRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesInc
 
 TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFittingDistantVoxels) {
 	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
-	_renderer.setSunAngle({45, 0, 0});
+	_renderer.setAmbientColor({0.5f, 0.6f, 0.7f});
 	palette::Palette palette;
 	palette.setColor(1, color::RGBA(220, 220, 220));
 	scenegraph::SceneGraph scene;
@@ -288,7 +289,12 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	scene.node(addBox(voxel::Region(-2, 1))).transform().setLocalTranslation({50, 50, 6});
 	const int caster = addBox(voxel::Region(-2, 1));
 	const int outlier = addBox(voxel::Region(0, 0));
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.transform().setLocalOrientation(math::rotation({0, 0, 1}, sunDirectionFromAngle({45, 0, 0})));
+	scene.emplace(core::move(sun));
 	RenderContext context;
+	context.shadowSceneLight = true;
 	ASSERT_TRUE(context.init({128, 128}));
 	context.sceneGraph = &scene;
 	context.renderMode = RenderMode::Scene;
@@ -319,6 +325,7 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	context.endFrame();
 	const image::ImagePtr disabled = context.frameBuffer.image("disabled shadows");
 	ASSERT_TRUE(disabled && shadow);
+	EXPECT_NEAR(220 * 0.5f, shadow->colorAt(64, 64).r, 1);
 	EXPECT_GT(disabled->colorAt(64, 64).r, shadow->colorAt(64, 64).r + 20);
 	const image::ImagePtr below = render(42, {0, -5000, 0});
 	const image::ImagePtr culled = render(42, {0, -5000, 0}, true);
