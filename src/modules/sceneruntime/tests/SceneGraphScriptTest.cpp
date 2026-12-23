@@ -504,7 +504,7 @@ TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
 	EXPECT_EQ(3u, sceneGraph.node(nodeId).volume()->voxel(1, 2, 1).getColor());
 	SceneScriptNodeChanges changes;
 	ASSERT_TRUE(runtime.changes().get(nodeId, changes));
-	EXPECT_TRUE(changes.volume.containsPoint(math::Vec3i(1, 2, 1)));
+	EXPECT_EQ(voxel::Region(1, 2, 1, 1, 2, 1), changes.volume);
 	ASSERT_TRUE(runtime.tick(sceneGraph, 0.016, 0.032, 1));
 	EXPECT_TRUE(runtime.changes().empty());
 }

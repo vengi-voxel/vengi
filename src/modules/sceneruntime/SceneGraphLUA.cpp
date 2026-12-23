@@ -6825,9 +6825,11 @@ int setVolumeVoxel(lua_State *s) {
 
 	ScriptContext &ctx = context(s);
 	auto &changes = changesFor(s, node.id());
-	voxel::Region region = changes.volume;
-	region.accumulate(pos);
 	const int64_t previous = changes.volume.isValid() ? changes.volume.voxels() : 0;
+	voxel::Region region(pos, pos);
+	if (previous > 0) {
+		region.accumulate(changes.volume);
+	}
 	if (region.voxels() > MaxEditVoxels - (ctx.editVoxels - previous)) {
 		return luaL_error(s, "Scene script voxel edits span too large a region in one update");
 	}
