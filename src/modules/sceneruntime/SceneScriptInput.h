@@ -27,6 +27,13 @@ struct SceneScriptInput {
 	uint16_t modifiers = 0;
 	math::Vec2f mousePosition{0.0f};
 	math::Vec2f uiSize{0.0f};
+	struct Pointer {
+		math::Vec2f position{0.0f};
+		uint32_t down = 0;
+		uint32_t pressed = 0;
+		uint32_t released = 0;
+		bool inside = false;
+	} uiPointer;
 	bool touchMode = false;
 	bool mouseInViewport = false;
 	math::Ray viewportRay{math::Vec3f(0.0f), math::Vec3f(0.0f)};
@@ -50,6 +57,7 @@ struct SceneScriptInput {
 			touch.released = false;
 		}
 		uiValues.clear();
+		uiPointer = {};
 		clearMouseEdges();
 	}
 
@@ -70,6 +78,7 @@ struct SceneScriptInput {
 	}
 
 	void clearControls() {
+		uiPointer = {};
 		keys.clear();
 		modifiers = 0;
 		clearMouse();

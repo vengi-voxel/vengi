@@ -18,6 +18,7 @@ Global: `g_ui`
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
 | `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
+| `pointer(button)` | Read the last rendered UI pointer in tick, including over child panels. Returns nil outside the canvas. |
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
 | `progressBar(fraction, width, height, label)` | Display a read-only bar using the PlotHistogram and FrameBg colors. |
@@ -157,6 +158,26 @@ Draw the host's network setup controls inside the current scene UI window.
 ### pauseSimulation
 
 Skip physics and fixedTick for this update. Call again each tick until play resumes.
+
+### pointer
+
+Read the last rendered UI pointer in tick, including over child panels. Returns nil outside the canvas.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `button` | `integer` | Left, middle or right from g_input.MOUSE. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Canvas X. |
+| `number` | Canvas Y. |
+| `boolean` | Pressed. |
+| `boolean` | Down. |
+| `boolean` | Released. |
 
 ### popStyleColor
 

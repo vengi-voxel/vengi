@@ -313,6 +313,10 @@ in the layout and preserves the aspect ratio. Embedded images are limited to
 For a clickable image, use `g_ui.thumbnail("Badge", 64, 64, "select")`.
 Use `g_ui.progressBar(0.6, 160, 16, "60 / 100")` for a read-only meter.
 
+For drag and drop, call `local x, y, pressed, down, released = g_ui.pointer(g_input.MOUSE.LEFT)`
+in `tick()`. Coordinates are relative to the previous frame's canvas, even over
+child panels. Cancel the drag if the pointer leaves the canvas and the call returns `nil`.
+
 Build panels in `tick()` using pixel coordinates relative to the viewport.
 VoxEdit and SceneGame draw the latest panel on every frame. A click or edit
 reaches Lua on the next `tick()`. Store checkbox and slider values in Lua.

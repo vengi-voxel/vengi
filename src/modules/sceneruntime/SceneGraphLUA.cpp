@@ -8012,6 +8012,22 @@ int uiSize(lua_State *s) {
 	return clua_pushvec(s, input ? input->uiSize : math::Vec2f(0.0f));
 }
 
+int uiPointer(lua_State *s) {
+	const ScriptContext &ctx = context(s);
+	const uint32_t mask = SDL_BUTTON_MASK(checkedInt(s, 1, SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT));
+	if (!ctx.input || !ctx.input->uiPointer.inside || ctx.fixed) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const SceneScriptInput::Pointer &p = ctx.input->uiPointer;
+	lua_pushnumber(s, p.position.x);
+	lua_pushnumber(s, p.position.y);
+	lua_pushboolean(s, (p.pressed & mask) != 0);
+	lua_pushboolean(s, (p.down & mask) != 0);
+	lua_pushboolean(s, (p.released & mask) != 0);
+	return 5;
+}
+
 int uiSetViewport(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.fixed, 1, "viewport layout requires tick");
@@ -8465,6 +8481,21 @@ int uiPopStyleColor_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiPointer_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pointer",
+		"summary": "Read the last rendered UI pointer in tick, including over child panels. Returns nil outside the canvas.",
+		"parameters": [{"name": "button", "type": "integer", "description": "Left, middle or right from g_input.MOUSE."}],
+		"returns": [
+			{"type": "number", "description": "Canvas X."},
+			{"type": "number", "description": "Canvas Y."},
+			{"type": "boolean", "description": "Pressed."},
+			{"type": "boolean", "description": "Down."},
+			{"type": "boolean", "description": "Released."}
+		]})");
+	return 1;
+}
+
 int uiSize_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "size",
@@ -8593,6 +8624,7 @@ void registerUI(lua_State *s) {
 	// clang-format off
 	static const clua_Reg funcs[] = {
 		{"size", uiSize, uiSize_jsonhelp},
+		{"pointer", uiPointer, uiPointer_jsonhelp},
 		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
 		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
 		{"leaderboard", uiLeaderboard, uiLeaderboard_jsonhelp},

@@ -1176,6 +1176,13 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			step = step + 1
 			local size = g_ui.size()
 			assert(size.x == 800 and size.y == 600)
+			local x, y, pressed, down, released = g_ui.pointer(g_input.MOUSE.LEFT)
+			if step == 2 then
+				assert(x == 17 and y == 22 and pressed and down and not released)
+				assert(select(5, g_ui.pointer(g_input.MOUSE.RIGHT)))
+			else
+				assert(x == nil)
+			end
 			if step < 3 then
 				g_ui.useGameMenu()
 				g_ui.setViewport(280, 50, 520, 550)
@@ -1280,6 +1287,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	uiValues.put("pick", 1.0f);
 	uiValues.put("enabled", 1.0f);
 	uiValues.put("volume", 0.75f);
+	runtime.input().uiPointer = {{17, 22}, SDL_BUTTON_LMASK, SDL_BUTTON_LMASK, SDL_BUTTON_RMASK, true};
 	ASSERT_TRUE(runtime.tick(graph, Step / 2));
 	checkUI("2");
 	EXPECT_FALSE(runtime.hud().cameraKeyboardPan);
@@ -1386,7 +1394,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIHiddenTitle) {
 
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
-		 {"g_ui.image('missing',80,60,'cover',0,0)",
+		 {"g_ui.pointer(0)", "g_ui.image('missing',80,60,'cover',0,0)",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.networkSetup('invalid') g_ui.endWindow()",
 		  "g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
 		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",

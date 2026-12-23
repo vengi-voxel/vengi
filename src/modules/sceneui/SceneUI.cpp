@@ -243,6 +243,20 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 		networkMenu->reset(runtime);
 	}
 	const core::DynamicArray<scenegraph::SceneUICommand> &commands = runtime.hud().ui;
+	scenegraph::SceneScriptInput::Pointer &pointer = runtime.input().uiPointer;
+	pointer = {};
+	if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+		ImGui::IsMouseHoveringRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y})) {
+		const ImVec2 pos = ImGui::GetMousePos();
+		pointer.position = {pos.x - origin.x, pos.y - origin.y};
+		pointer.inside = true;
+		constexpr int buttons[] = {ImGuiMouseButton_Left, ImGuiMouseButton_Middle, ImGuiMouseButton_Right};
+		for (int i = 0; i < lengthof(buttons); ++i) {
+			pointer.down |= (uint32_t)ImGui::IsMouseDown(buttons[i]) << i;
+			pointer.pressed |= (uint32_t)ImGui::IsMouseClicked(buttons[i]) << i;
+			pointer.released |= (uint32_t)ImGui::IsMouseReleased(buttons[i]) << i;
+		}
+	}
 	if (commands.empty()) {
 		return;
 	}
