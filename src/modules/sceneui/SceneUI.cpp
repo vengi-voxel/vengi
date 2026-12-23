@@ -311,6 +311,29 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 				networkMenu->renderControls(runtime);
 			}
 			break;
+		case Type::Image: {
+			const bool positioned = cmd.value != 0;
+			const ImVec2 pos = positioned ? ImVec2(origin.x + a.x, origin.y + a.y) : ImGui::GetCursorScreenPos();
+			if (!positioned) {
+				ImGui::Dummy({a.z, a.w});
+				if (!ImGui::IsItemVisible()) {
+					break;
+				}
+			}
+			const video::TexturePtr image = thumbnails.get(graph, cmd.nodeId);
+			if (!image) {
+				break;
+			}
+			const float ratio = a.z * (float)image->height() / (a.w * (float)image->width());
+			const float u = 0.5f * math::max(0.0f, 1.0f - ratio);
+			const float v = 0.5f * math::max(0.0f, 1.0f - 1.0f / ratio);
+			const float x = cmd.label == "contain" ? v * a.z : 0.0f;
+			const float y = cmd.label == "contain" ? u * a.w : 0.0f;
+			const ImVec2 uv = cmd.label == "cover" ? ImVec2(u, v) : ImVec2(0, 0);
+			ImGui::GetWindowDrawList()->AddImage(image->handle(), {pos.x + x, pos.y + y},
+											   {pos.x + a.z - x, pos.y + a.w - y}, uv, {1.0f - uv.x, 1.0f - uv.y});
+			break;
+		}
 		case Type::Thumbnail: {
 			const ImVec2 dimensions(a.x, a.y);
 			const video::TexturePtr texture =

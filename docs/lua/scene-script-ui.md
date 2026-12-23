@@ -12,6 +12,7 @@ Global: `g_ui`
 | `closeNetwork()` | Ask the player to close its active game connection. |
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch, keyboardPan, orbitSeconds)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
+| `image(name, width, height, fit, x, y)` | Draw an embedded image in the current window layout or at canvas coordinates outside a window. |
 | `leaderboard(key)` | Show the public top ten and a name field for automatic score sharing in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
@@ -108,6 +109,21 @@ Frame a model or group with the default Game View camera when the target or view
 | `pitch` | `number` | Initial elevation in radians, strictly between -pi/2 and pi/2. Defaults to 0.87. |
 | `keyboardPan` | `boolean` | Allow WASD to pan the camera on the horizontal plane relative to the view. Defaults to false. |
 | `orbitSeconds` | `number` | Ease from the current view angles to yaw and pitch when changing targets or enabling the orbit. Defaults to zero for an immediate turn. |
+
+### image
+
+Draw an embedded image in the current window layout or at canvas coordinates outside a window.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `name` | `string` | Image Data node under the scene root. |
+| `width` | `number` | Width in UI pixels. |
+| `height` | `number` | Height in UI pixels. |
+| `fit` | `string` | contain (default), cover (center crop) or stretch. |
+| `x` | `number` | Left pixel position. Required outside windows only. |
+| `y` | `number` | Top pixel position. Required outside windows only. |
 
 ### leaderboard
 

@@ -8097,6 +8097,27 @@ int uiMetricsSettings(lua_State *s) {
 	return 0;
 }
 
+int uiImage(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	luaL_argcheck(s, !ctx.fixed, 1, "images require tick");
+	const SceneGraphNodeData *node = namedData(s, dataName(s));
+	luaL_argcheck(s, node && node->imageDataFormat() && node->hasBlobData(), 1, "expected an embedded image");
+	SceneUICommand &cmd = uiCommand(s, UIType::Image);
+	cmd.nodeId = node->id();
+	cmd.args.z = uiNumber(s, 2, 1, 16384);
+	cmd.args.w = uiNumber(s, 3, 1, 16384);
+	cmd.label = lua_isnoneornil(s, 4) ? "contain" : uiString(s, 4);
+	luaL_argcheck(s, cmd.label == "contain" || cmd.label == "cover" || cmd.label == "stretch", 4, "invalid image fit");
+	if (!ctx.inWindow) {
+		cmd.args.x = uiNumber(s, 5, -16384, 16384);
+		cmd.args.y = uiNumber(s, 6, -16384, 16384);
+		cmd.value = 1;
+	} else {
+		luaL_argcheck(s, lua_gettop(s) <= 4, 5, "positioned images require a canvas");
+	}
+	return 0;
+}
+
 int uiNetworkSetup(lua_State *s) {
 	uiCommand(s, UIType::NetworkSetup);
 	return 0;
@@ -8480,6 +8501,22 @@ int uiMetricsSettings_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiImage_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "image",
+		"summary": "Draw an embedded image in the current window layout or at canvas coordinates outside a window.",
+		"parameters": [
+			{"name": "name", "type": "string", "description": "Image Data node under the scene root."},
+			{"name": "width", "type": "number", "description": "Width in UI pixels."},
+			{"name": "height", "type": "number", "description": "Height in UI pixels."},
+			{"name": "fit", "type": "string", "description": "contain (default), cover (center crop) or stretch.", "optional": true},
+			{"name": "x", "type": "number", "description": "Left pixel position. Required outside windows only.", "optional": true},
+			{"name": "y", "type": "number", "description": "Top pixel position. Required outside windows only.", "optional": true}
+		]
+	})");
+	return 1;
+}
+
 int uiNetworkSetup_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "networkSetup",
@@ -8520,6 +8557,7 @@ void registerUI(lua_State *s) {
 		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
 		{"leaderboard", uiLeaderboard, uiLeaderboard_jsonhelp},
 		{"publishScore", uiPublishScore, uiPublishScore_jsonhelp},
+		{"image", uiImage, uiImage_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
 		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
 		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},

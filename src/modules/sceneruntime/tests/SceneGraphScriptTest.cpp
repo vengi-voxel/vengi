@@ -1128,6 +1128,38 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 	ASSERT_TRUE(runtime.tick(graph, Step, 3.0 * Step, 0)) << runtime.error().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testSceneImages) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	const int image = addData(graph, "Title", "image/png", "image", "");
+	ASSERT_NE(InvalidNodeId, image);
+	ASSERT_TRUE(graph.setScript(R"(
+		local first = true
+		function tick()
+			if first then
+				first = false
+				g_ui.image("Title", 800, 600, "cover", -2, 3)
+				g_ui.beginWindow("Images", 0, 0, 320, 200)
+				g_ui.image("Title", 80, 60)
+				g_ui.endWindow()
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60)) << runtime.error().c_str();
+	const core::DynamicArray<SceneUICommand> &ui = runtime.hud().ui;
+	ASSERT_EQ(4u, ui.size());
+	EXPECT_EQ(SceneUICommand::Type::Image, ui[0].type);
+	EXPECT_EQ(image, ui[0].nodeId);
+	EXPECT_EQ(math::Vec4f(-2, 3, 800, 600), ui[0].args);
+	EXPECT_EQ("cover", ui[0].label);
+	EXPECT_EQ(1, ui[0].value);
+	EXPECT_EQ("contain", ui[2].label);
+	EXPECT_EQ(0, ui[2].value);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60));
+	EXPECT_TRUE(runtime.hud().ui.empty());
+}
+
 TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	SceneRuntime runtime;
 	SceneGraph graph;
@@ -1343,7 +1375,8 @@ TEST_F(SceneGraphScriptTest, testSceneUIHiddenTitle) {
 
 TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 	for (const char *code :
-		 {"g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
+		 {"g_ui.image('missing',80,60,'cover',0,0)",
+		  "g_ui.text('outside')", "g_ui.endWindow()", "g_ui.beginWindow('open',0,0,1,1)",
 		  "g_ui.frameCamera(nil,nil,0/0)", "g_ui.frameCamera(nil,nil,0,math.pi/2)", "g_ui.frameCamera(nil,nil,0,-2)",
 		  "g_ui.frameCamera(nil,nil,0,0,false,-1)", "g_ui.frameCamera(nil,nil,0,0,false,math.huge)",
 		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
