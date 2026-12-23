@@ -215,7 +215,8 @@ public:
 	~SceneGraphScript() = default;
 
 	bool tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds, double nowSeconds,
-			  FrameIndex frameIdx, const SceneScriptInput *input, network::MessageChannel *channel, bool fixed = false);
+			  FrameIndex frameIdx, const SceneScriptInput *input, network::MessageChannel *channel, bool fixed = false,
+			  SceneAIDebugger *aiDebugger = nullptr);
 	void beginUpdate();
 	void reset();
 

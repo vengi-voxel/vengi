@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "app/I18N.h"
 #include "color/ColorUtil.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
@@ -12,6 +13,7 @@
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "metric/MetricFacade.h"
+#include "network/MessageTransport.h"
 #include "network/Network.h"
 #include "particle/ParticleRenderer.h"
 #include "particle/ParticleSystem.h"
@@ -20,6 +22,7 @@
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneruntime/SceneScriptHud.h"
 #include "sceneui/Leaderboard.h"
+#include "sceneui/SceneAIView.h"
 #include "sceneui/SceneNetworkMenu.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneThumbnails.h"
@@ -47,6 +50,10 @@ private:
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
 	sceneui::SceneNetworkMenu _networkMenu;
+	sceneui::SceneAIView _aiView;
+	core::ScopedPtr<network::MessageTransport> _aiClient;
+	bool _showAI = false;
+	bool _waiting = false;
 	sceneui::SceneThumbnails _thumbnails;
 	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
 	voxelrender::SceneGraphRenderer _renderer;
@@ -92,7 +99,30 @@ private:
 		}
 	}
 
+	static int parsePort(const core::String &port) {
+		const int value = port.size() <= 5 && core::string::isInteger(port) ? port.toInt() : 0;
+		if (value < 1 || value > UINT16_MAX) {
+			Log::error("Expected a TCP port in [1, 65535]");
+			return 0;
+		}
+		return value;
+	}
+
 	bool configureNetwork() {
+#ifndef __EMSCRIPTEN__
+		if (hasArg("--ai-debug")) {
+			const int port = parsePort(getArgVal("--ai-debug"));
+			if (!port) {
+				return false;
+			}
+			const core::SharedPtr<network::MessageTransport> debugger = core::make_shared<network::MessageTransport>();
+			if (!debugger->host((uint16_t)port)) {
+				Log::error("Could not start AI debugger: %s", debugger->error().c_str());
+				return false;
+			}
+			_runtime.setAIDebugger(debugger);
+		}
+#endif
 		const bool host = hasArg("--host");
 		const bool connect = hasArg("--connect");
 		if (!host && !connect) {
@@ -123,9 +153,8 @@ private:
 			address = endpoint.substr(0, separator);
 			port = endpoint.substr(separator + 1);
 		}
-		const int portValue = port.size() <= 5 && core::string::isInteger(port) ? port.toInt() : 0;
-		if (portValue < 1 || portValue > UINT16_MAX) {
-			Log::error("Expected a TCP port in [1, 65535]");
+		const int portValue = parsePort(port);
+		if (!portValue) {
 			return false;
 		}
 		if (!_networkMenu.open(_runtime, host, address, (uint16_t)portValue)) {
@@ -133,6 +162,27 @@ private:
 			return false;
 		}
 		return true;
+	}
+
+	void remoteAI() {
+		scenegraph::SceneAIDebugger &debug = _runtime.aiDebugger();
+		_aiClient->update();
+		network::MessageEvent event;
+		while (_aiClient->receive(event)) {
+			if (event.type == network::MessageEventType::Message) {
+				debug.response = event.payload;
+				debug.request.clear();
+				_waiting = false;
+			}
+		}
+		if (_aiClient->localPeer() <= 0) {
+			ImGui::Text("%s %s", _aiClient->connectionState(), _aiClient->error().c_str());
+			return;
+		}
+		_aiView.render(debug);
+		if (!_waiting && !debug.request.empty()) {
+			_waiting = _aiClient->send(0, debug.request);
+		}
 	}
 
 	void collectMouse(const math::Vec4f &canvas) {
@@ -328,11 +378,16 @@ public:
 
 	app::AppState onConstruct() override {
 		const app::AppState state = Super::onConstruct();
+		registerArg("--ai-view").setDescription("Show the behaviour tree inspector (F8)").addFlag(ARGUMENT_FLAG_BOOL);
 		registerArg("--scene")
 			.setDescription("VENGI scene to run, including its embedded Lua script")
 			.addFlag(ARGUMENT_FLAG_FILE);
 #ifdef __EMSCRIPTEN__
 		registerArg("--scene-source").setDescription("Scene URL used for local saves");
+#else
+		registerArg("--ai-connect").setDescription("Inspect a Scene Player on a local or forwarded TCP port");
+		registerArg("--ai-debug")
+			.setDescription("Listen on 127.0.0.1 for behaviour tree debugging on the given TCP port");
 #endif
 		registerArg("--host").setDescription("Host the scene over TCP on the given port");
 		registerArg("--bind").setDescription("IPv4 address for --host").setDefaultValue("127.0.0.1");
@@ -349,6 +404,18 @@ public:
 		if (state != app::AppState::Running) {
 			return state;
 		}
+		_showAI = hasArg("--ai-view");
+#ifndef __EMSCRIPTEN__
+		if (hasArg("--ai-connect")) {
+			const int port = parsePort(getArgVal("--ai-connect"));
+			_aiClient = new network::MessageTransport();
+			if (!port || !_aiClient->connect("127.0.0.1", (uint16_t)port)) {
+				Log::error("Could not connect AI debugger: %s", _aiClient->error().c_str());
+				return app::AppState::InitFailure;
+			}
+			return state;
+		}
+#endif
 		core::String path = getArgVal("--scene");
 		if (path.empty() && _argc == 2 && _argv[1][0] != '-') {
 			path = _argv[1];
@@ -399,6 +466,10 @@ public:
 	bool handleSDLEvent(SDL_Event &event) override {
 		scenegraph::SceneScriptInput &input = _runtime.input();
 		if (event.type == SDL_EVENT_KEY_DOWN) {
+			if (event.key.key == SDLK_F8 && !event.key.repeat && !_aiClient) {
+				_showAI = !_showAI;
+				return false;
+			}
 			if (event.key.key == SDLK_ESCAPE && !_runtime.hud().customGameMenu) {
 				requestQuit();
 				return false;
@@ -423,6 +494,13 @@ public:
 		const ImGuiViewport &viewport = *ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(viewport.WorkPos);
 		ImGui::SetNextWindowSize(viewport.WorkSize);
+		if (_aiClient) {
+			if (ImGui::Begin("AI Debugger", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking)) {
+				remoteAI();
+			}
+			ImGui::End();
+			return;
+		}
 		ui::ScopedStyle style;
 		style.setWindowPadding(ImVec2());
 		style.setWindowBorderSize(0.0f);
@@ -432,16 +510,27 @@ public:
 		if (ImGui::Begin(WindowName, nullptr, flags)) {
 			if (ImGui::BeginMenuBar()) {
 				_networkMenu.render(_runtime);
+				ImGui::MenuItem(_("Behaviour tree"), "F8", &_showAI);
 				ImGui::EndMenuBar();
 			}
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 available = ImGui::GetContentRegionAvail();
 			const math::Vec2i size = frameBufferDimension();
 			if (size.x > 0 && size.y > 0 && available.x > 0 && available.y > 0) {
-				const math::Vec4f canvas(origin.x, origin.y, available.x, available.y);
+				const float sidebar = _showAI ? core_min(available.x * 0.48f, ImGui::GetFontSize() * 27.0f) : 0.0f;
+				const math::Vec4f canvas(origin.x, origin.y, available.x - sidebar, available.y);
 				if (!drawScene(size, canvas)) {
 					_exitCode = 1;
 					requestQuit();
+				}
+				if (_showAI) {
+					ImGui::SetCursorScreenPos({origin.x + canvas.z, origin.y});
+					ui::ScopedStyle sidebarStyle;
+					sidebarStyle.setWindowPadding({12, 10});
+					if (ImGui::BeginChild("##ai", {sidebar, available.y}, ImGuiChildFlags_AlwaysUseWindowPadding)) {
+						_aiView.render(_runtime.aiDebugger());
+					}
+					ImGui::EndChild();
 				}
 			}
 		}

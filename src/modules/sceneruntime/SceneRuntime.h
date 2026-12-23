@@ -58,10 +58,17 @@ public:
 
 using SceneRuntimePtr = core::SharedPtr<ISceneRuntime>;
 
+struct SceneAIDebugger {
+	core::SharedPtr<network::MessageChannel> channel;
+	core::String request;
+	core::String response;
+};
+
 class SceneRuntime : public ISceneRuntime {
 private:
 	SceneScriptInput _input;
 	core::SharedPtr<network::MessageChannel> _channel;
+	SceneAIDebugger _aiDebugger;
 	core::ScopedPtr<SceneGraphScript> _scriptRuntime;
 	SceneScriptEvents _events;
 	core::String _sceneSource;
@@ -92,6 +99,12 @@ public:
 	const core::String &sceneSource() const override { return _sceneSource; }
 	bool scriptEnabled(const SceneGraph &graph) const override;
 	bool tick(SceneGraph &graph, double deltaSeconds, double nowSeconds = 0.0, FrameIndex frameIdx = 0) override;
+	void setAIDebugger(const core::SharedPtr<network::MessageChannel> &channel) {
+		_aiDebugger.channel = channel;
+	}
+	SceneAIDebugger &aiDebugger() {
+		return _aiDebugger;
+	}
 	void setChannel(const core::SharedPtr<network::MessageChannel> &channel) override { _channel = channel; }
 	SceneScriptInput &input() override { return _input; }
 	const core::String &error() const override;

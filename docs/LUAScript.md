@@ -384,6 +384,9 @@ node:physicsColliderBounds(-0.5, -1.5, -0.5, 0.5, 1.5, 0.5)
 
 Call `node:physicsColliderBounds(nil)` to restore automatic fitting.
 
+Use [scene behaviour trees](SceneAI.md) to control agents from Lua and debug
+them remotely in the native Scene Player.
+
 Approved scene scripts support three optional callbacks.
 
 - `init()` runs once when the script starts or resets.

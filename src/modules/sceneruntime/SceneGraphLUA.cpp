@@ -3,6 +3,7 @@
  */
 
 #include "SceneGraphLUA.h"
+#include "SceneAI.h"
 #include "SceneScriptInput.h"
 #include "app/App.h"
 #include "color/ColorUtil.h"
@@ -11,6 +12,7 @@
 #include "core/MD5.h"
 #include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "core/UUID.h"
 #include "core/Var.h"
 #include "image/Image.h"
 #include "io/Stream.h"
@@ -5575,6 +5577,7 @@ constexpr size_t MaxHudWorldShapes = 256;
 constexpr size_t MaxQueryWork = 65536;
 constexpr double CoordinateLimit = 1 << 20;
 constexpr const char *SceneModulesRegistryKey = "vengi.sceneModules";
+constexpr const char *AIDebugRegistryKey = "vengi.aiDebug";
 
 const char *luaVoxel_metascenescriptnode() {
 	return "__meta_scene_script_node";
@@ -6203,6 +6206,23 @@ static int nodeMetricCount(lua_State *s) {
 	return nodeMetric(s, SceneScriptEvent::Type::MetricCount, delta);
 }
 
+static int nodeSampleLocalTransform(lua_State *s) {
+	const SceneGraphNode &node = getNode(s);
+	size_t len;
+	const char *name = luaL_checklstring(s, 2, &len);
+	luaL_argcheck(s, len > 0 && core::string::len(name) == len, 2, "invalid animation name");
+	const int frame = checkedInt(s, 3, 0, INT_MAX);
+	const SceneGraphKeyFramesMap &tracks = node.allKeyFrames();
+	const auto iter = tracks.find(name);
+	luaL_argcheck(s, iter != tracks.end() && !iter->value.empty(), 2, "missing animation track");
+	spendSceneScriptWork(s, iter->value.size());
+	const SceneGraphTransform pose = sampleLocalTransform(iter->value, frame);
+	clua_push(s, pose.localTranslation());
+	clua_push(s, pose.localOrientation());
+	clua_push(s, pose.localScale());
+	return 3;
+}
+
 int nodeLocalPosition(lua_State *s) {
 	const SceneGraphNode &node = getNode(s);
 	const SceneGraphKeyFrames &keys = node.keyFrames();
@@ -6693,10 +6713,10 @@ const char *dataName(lua_State *s) {
 	return name;
 }
 
-const SceneGraphNodeData *namedData(lua_State *s, const char *name) {
+const SceneGraphNodeData *namedData(lua_State *s, const char *name, bool *ambiguous = nullptr) {
 	const SceneGraph &graph = bindingGraph(s);
 	spendSceneScriptWork(s, graph.root().children().size());
-	return graph.rootDataNode(name);
+	return graph.rootDataNode(name, ambiguous);
 }
 
 int embeddedData(lua_State *s) {
@@ -6728,24 +6748,51 @@ int embeddedModule(lua_State *s) {
 		return luaL_error(s, "Cyclic scene module dependency: %s", name);
 	}
 	lua_pop(s, 1);
-	const SceneGraphNodeData *node = namedData(s, name);
-	if (!node || !node->isSceneScriptModule()) {
+	bool ambiguous;
+	const SceneGraphNodeData *node = namedData(s, name, &ambiguous);
+	const ScriptContext *ctx = activeSceneScript(s);
+	const char *source = nullptr;
+	size_t length = 0;
+	bool tree = false;
+	if (node && node->isSceneScriptModule()) {
+		source = (const char *)node->blobData()->data();
+		length = node->blobData()->size();
+	} else if (ctx && !node && !ambiguous) {
+		source = sceneAIModule(name, length);
+		tree = strcmp(name, "ai.tree") == 0;
+	}
+	if (!source) {
 		return luaL_error(s, "No unique Lua scene module named '%s'", name);
 	}
 	// A script can change Data node roles and MIME types before the next tick.
-	if (const ScriptContext *ctx = activeSceneScript(s)) {
-		if (!ctx->runtime.scriptEnabled(ctx->graph)) {
-			return luaL_error(s, "Scene module requires approval");
-		}
+	if (ctx && !ctx->runtime.scriptEnabled(ctx->graph)) {
+		return luaL_error(s, "Scene module requires approval");
 	}
-	const auto &blob = node->blobData();
-	spendSceneScriptWork(s, (blob->size() + 63) / 64);
+	spendSceneScriptWork(s, (length + 63) / 64);
 	lua_pushboolean(s, false);
 	lua_setfield(s, -2, name);
-	if (luaL_loadbufferx(s, (const char *)blob->data(), blob->size(), name, "t") != LUA_OK) {
+	if (luaL_loadbufferx(s, source, length, name, "t") != LUA_OK) {
 		return lua_error(s);
 	}
-	lua_call(s, 0, 1);
+	if (tree) {
+		lua_newtable(s);
+		lua_newtable(s);
+		lua_pushliteral(s, "v");
+		lua_setfield(s, -2, "__mode");
+		lua_setmetatable(s, -2);
+		const char *debugSource = sceneAIDebugger(length);
+		if (luaL_loadbufferx(s, debugSource, length, "ai.debug", "t") != LUA_OK) {
+			return lua_error(s);
+		}
+		lua_pushcfunction(s, [](lua_State *state) {
+			lua_pushstring(state, core::UUID::generate().str().c_str());
+			return 1;
+		});
+		lua_call(s, 3, 2);
+		lua_setfield(s, LUA_REGISTRYINDEX, AIDebugRegistryKey);
+	} else {
+		lua_call(s, 0, 1);
+	}
 	if (!lua_istable(s, -1)) {
 		return luaL_error(s, "Scene module '%s' must return a table", name);
 	}
@@ -7027,7 +7074,7 @@ int embeddedData_jsonhelp(lua_State *s) {
 int embeddedModule_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "module",
-		"summary": "Load a uniquely named embedded Lua module.",
+		"summary": "Load a uniquely named embedded Lua module. Scene scripts can also load built-in ai.* modules for behaviour trees. See SceneAI.md.",
 		"parameters": [
 			{"name": "name", "type": "string", "description": "Scene module name."}
 		],
@@ -7084,6 +7131,22 @@ int nodeChildIds_jsonhelp(lua_State *s) {
 		],
 		"returns": [
 			{"type": "table", "description": "Array of node IDs."}
+		]})");
+	return 1;
+}
+
+static int nodeSampleLocalTransform_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "sampleLocalTransform",
+		"summary": "Sample an animation track relative to the parent without changing the active animation.",
+		"parameters": [
+			{"name": "animation", "type": "string", "description": "Name of an animation on this node."},
+			{"name": "frame", "type": "integer", "description": "Non-negative frame to sample."}
+		],
+		"returns": [
+			{"type": "vec3", "description": "Local translation."},
+			{"type": "quat", "description": "Local orientation."},
+			{"type": "vec3", "description": "Local scale."}
 		]})");
 	return 1;
 }
@@ -8292,6 +8355,57 @@ void instructionLimit(lua_State *s, lua_Debug *) {
 	luaL_error(s, "Scene script exceeded instruction limit");
 }
 
+core::String aiCommand(lua_State *s, const core::String &request) {
+	if (request.size() > 1024) {
+		return "error: command too long";
+	}
+	// Isolate inspection failures from the game's callback and instruction budget.
+	lua_pushcfunction(s, [](lua_State *state) {
+		lua_getfield(state, LUA_REGISTRYINDEX, AIDebugRegistryKey);
+		if (!lua_isfunction(state, -1)) {
+			lua_pushliteral(state, "No agents");
+			return 1;
+		}
+		lua_pushstring(state, (const char *)lua_touserdata(state, 1));
+		lua_call(state, 1, 1);
+		return 1;
+	});
+	lua_pushlightuserdata(s, (void *)request.c_str());
+	lua_sethook(s, instructionLimit, LUA_MASKCOUNT, MaxInstructions);
+	const int result = lua_pcall(s, 1, 1, 0);
+	lua_sethook(s, nullptr, 0, 0);
+	size_t length = 0;
+	const char *reply = lua_type(s, -1) == LUA_TSTRING ? lua_tolstring(s, -1, &length) : nullptr;
+	core::String response;
+	if (!reply || !network::MessageChannel::validPayload(reply, length)) {
+		response = "error: invalid or oversized AI response";
+	} else if (result != LUA_OK) {
+		response = core::String::format("error: %.256s", reply);
+	} else {
+		response = core::String(reply, length);
+	}
+	lua_pop(s, 1);
+	return response;
+}
+
+void updateAIDebugger(lua_State *s, SceneAIDebugger &debugger) {
+	if (!debugger.request.empty()) {
+		debugger.response = aiCommand(s, debugger.request);
+		debugger.request.clear();
+	}
+	if (!debugger.channel) {
+		return;
+	}
+	debugger.channel->update();
+	network::MessageEvent event;
+	while (debugger.channel->receive(event)) {
+		if (event.type == network::MessageEventType::Message) {
+			debugger.channel->send(event.peer, aiCommand(s, event.payload));
+			break;
+		}
+	}
+}
+
 int invokeCallback(lua_State *s, const char *name) {
 	const int arguments = lua_gettop(s);
 	lua_getglobal(s, name);
@@ -8582,6 +8696,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{nullptr, nullptr, nullptr},
 	};
 	static const clua_Reg sceneScriptNodeFuncs[] = {
+		{"sampleLocalTransform", nodeSampleLocalTransform, nodeSampleLocalTransform_jsonhelp},
 		{"volume", nodeVolume, nodeVolume_jsonhelp},
 		{"palette", nodePalette, nodePalette_jsonhelp},
 		{nullptr, nullptr, nullptr},
@@ -8833,7 +8948,7 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
 							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input,
-							network::MessageChannel *channel, bool fixed) {
+							network::MessageChannel *channel, bool fixed, SceneAIDebugger *aiDebugger) {
 	if (_failed || (!_loaded && !open())) {
 		return false;
 	}
@@ -8853,6 +8968,9 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 		success = call(1);
 	} else {
 		success = runScript(blob, deltaSeconds, nowSeconds, frameIdx);
+		if (success && aiDebugger) {
+			updateAIDebugger(s, *aiDebugger);
+		}
 	}
 	if (success && (ctx.inWindow || ctx.styleVars || ctx.styleColors)) {
 		_error = "Unbalanced g_ui window or style stack";

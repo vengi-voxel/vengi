@@ -37,6 +37,7 @@ nav:
       - Formats.md
       - 3DPrinting.md
       - LUAScript.md
+      - SceneAI.md
       - Palette.md
       - Material.md
       - Meshing.md

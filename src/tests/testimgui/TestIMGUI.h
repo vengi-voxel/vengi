@@ -7,6 +7,7 @@
 #include "core/String.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "sceneui/SceneThumbnails.h"
+#include "sceneui/SceneAIView.h"
 #include "testcore/TestApp.h"
 #include "math/Vec4f.h"
 #include "math/Vec3f.h"
@@ -20,6 +21,7 @@ private:
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
 	sceneui::SceneThumbnails _thumbnails;
+	sceneui::SceneAIView _aiView;
 	bool _showTestWindow = false;
 	bool _showMetricsWindow = false;
 	bool _showImPlotWindow = false;

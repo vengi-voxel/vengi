@@ -1,0 +1,29 @@
+#include "sceneruntime/SceneAI.h"
+#include <string.h>
+#include "ai_debug.h"
+@AI_INCLUDES@
+namespace scenegraph {
+
+const char *sceneAIModule(const char *name, size_t &length) {
+	struct Module {
+		const char *name;
+		const unsigned char *data;
+		size_t length;
+	};
+	static const Module modules[] = {
+@AI_MODULES@	};
+	for (const Module &module : modules) {
+		if (strcmp(module.name, name) == 0) {
+			length = module.length;
+			return (const char *)module.data;
+		}
+	}
+	return nullptr;
+}
+
+const char *sceneAIDebugger(size_t &length) {
+	length = ai_debug_size;
+	return (const char *)ai_debug_data;
+}
+
+} // namespace scenegraph

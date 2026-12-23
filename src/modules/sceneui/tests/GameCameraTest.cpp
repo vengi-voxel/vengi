@@ -3,6 +3,8 @@
  */
 
 #include "sceneui/SceneUI.h"
+#include "sceneui/SceneAIView.h"
+#include "sceneruntime/SceneRuntime.h"
 #include "app/tests/AbstractTest.h"
 #include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneScriptHud.h"
@@ -96,6 +98,54 @@ TEST_F(GameCameraTest, testKeyboardPan) {
 	rotateGameCamera(camera, {-math::pi / 0.016f, 0.0f});
 	camera.update(0.0);
 	EXPECT_NEAR(forward.z, move(true).x, 0.0001f);
+	ImGui::DestroyContext(ctx);
+}
+
+TEST_F(GameCameraTest, testBehaviourInspector) {
+	ImGuiContext *ctx = ImGui::CreateContext();
+	ImGuiIO &io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = {800, 600};
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript(R"(
+		local bt = g_scenegraph.module("ai.tree")
+		local nodes = {}
+		for i = 1, 1700 do nodes[i] = bt.wait(i) end
+		local a = bt.agent("guard", bt.sequence(nodes), {speed = 4})
+		a:expose("speed", 0, 10)
+		function tick(dt) a:tick(dt) end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	scenegraph::SceneAIDebugger &debugger = runtime.aiDebugger();
+	SceneAIView view;
+	const auto frame = [&]() {
+		ImGui::NewFrame();
+		ImGui::SetNextWindowSize({540, 550});
+		ImGui::Begin("Inspector");
+		view.render(debugger);
+		ImGui::End();
+		ImGui::EndFrame();
+	};
+	frame();
+	EXPECT_EQ("snapshot 0", debugger.request);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	EXPECT_TRUE(debugger.response.contains("wait 1\t"));
+	EXPECT_TRUE(debugger.response.contains("value\tspeed\t4\tnumber\t0\t10"));
+	frame();
+	ASSERT_TRUE(runtime.tick(graph, 0.1));
+	EXPECT_TRUE(debugger.response.contains("state\trunning"));
+	EXPECT_FALSE(debugger.response.contains("node\t"));
+	debugger.request = "snapshot 1 @36";
+	ASSERT_TRUE(runtime.tick(graph, 0.1));
+	EXPECT_TRUE(debugger.response.contains("wait 1700\t"));
+	frame();
+	debugger.request.clear();
+	debugger.response = "No agents";
+	frame();
+	EXPECT_EQ("snapshot 0", debugger.request);
 	ImGui::DestroyContext(ctx);
 }
 

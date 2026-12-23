@@ -8,6 +8,7 @@ set(LUA_SRCS
 	scripts/modules/tree_utils.lua
 	scripts/modules/url.lua
 	scripts/modules/util.lua
+	scripts/ai_patrol.lua
 	scripts/align.lua
 	scripts/anim_export.lua
 	scripts/anim_import.lua

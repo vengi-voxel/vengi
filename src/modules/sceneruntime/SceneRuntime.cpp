@@ -31,6 +31,8 @@ void SceneRuntime::reset() {
 }
 
 void SceneRuntime::resetScript() {
+	_aiDebugger.request.clear();
+	_aiDebugger.response.clear();
 	_events.clear();
 	_input.uiValues.clear();
 	_input.clearFixedEdges();
@@ -184,8 +186,8 @@ bool SceneRuntime::tickScene(SceneGraph &graph, double deltaSeconds, double nowS
 	}
 	bool ticked = false;
 	if (_approvedScript) {
-		ticked =
-			_scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input, _channel.get());
+		ticked = _scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input,
+									  _channel.get(), false, &_aiDebugger);
 		if (physics.enabled()) {
 			_input.fixedMousePressed |= _input.mousePressed;
 			_input.fixedMouseReleased |= _input.mouseReleased;

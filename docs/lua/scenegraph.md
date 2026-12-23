@@ -23,7 +23,7 @@ Global: `g_scenegraph`
 | `identifyBodyPartSkipMessage()` | Message shown when a node name is not a recognized body part. |
 | `loadState()` | Load the local save for this scene. Updates at the same location keep their save. |
 | `modelIds(includeReferences)` | List models, optionally including model references. |
-| `module(name)` | Load a uniquely named embedded Lua module. |
+| `module(name)` | Load a uniquely named embedded Lua module. Scene scripts can also load built-in ai.* modules for behaviour trees. See SceneAI.md. |
 | `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
 | `nodeIds()` | List scene nodes excluding the root and embedded data. |
 | `physicsTriggerEvents()` | Read the trigger events from the preceding physics step. The list is empty outside fixedTick. |
@@ -288,7 +288,7 @@ List models, optionally including model references.
 
 ### module
 
-Load a uniquely named embedded Lua module.
+Load a uniquely named embedded Lua module. Scene scripts can also load built-in ai.* modules for behaviour trees. See SceneAI.md.
 
 **Parameters:**
 

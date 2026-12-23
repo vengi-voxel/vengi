@@ -35,6 +35,7 @@ TestIMGUI::TestIMGUI(const io::FilesystemPtr &filesystem, const core::TimeProvid
 
 app::AppState TestIMGUI::onConstruct() {
 	const app::AppState state = Super::onConstruct();
+	registerArg("--ai-view").setDescription("Preview the behaviour tree inspector").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--scene-ui").setDescription("Preview styled Lua scene widgets").addFlag(ARGUMENT_FLAG_BOOL);
 	// Keep widgets in the main framebuffer so --screenshot captures the UI.
 	core::Var::getVar(cfg::UIMultiMonitor)->setVal("false");
@@ -206,6 +207,16 @@ void TestIMGUI::renderStylePreview() {
 }
 
 void TestIMGUI::onRenderUI() {
+	if (hasArg("--ai-view")) {
+		_runtime.tick(_scene, deltaFrameSeconds());
+		ImGui::SetNextWindowPos({40, 40});
+		ImGui::SetNextWindowSize({460, 690});
+		if (ImGui::Begin("AI inspector")) {
+			_aiView.render(_runtime.aiDebugger());
+		}
+		ImGui::End();
+		return;
+	}
 	if (hasArg("--scene-ui")) {
 		if (!_runtime.tick(_scene, deltaFrameSeconds())) {
 			Log::error("%s", _runtime.error().c_str());
@@ -253,6 +264,21 @@ app::AppState TestIMGUI::onInit() {
 	}
 	_logLevelVar->setVal((int)Log::Level::Debug);
 	Log::init();
+	if (hasArg("--ai-view")) {
+		_showTestEngine = false;
+		core::getVar(cfg::UIShowMetrics)->setVal("false");
+		_scene.setScript(R"(
+			local bt = g_scenegraph.module("ai.tree")
+			local a = bt.agent("Guard", bt.reactiveSelector {
+				bt.condition("Alert", function(b) return b.alert end),
+				bt.sequence {bt.wait(10), bt.wait(1)}
+			}, {speed = 4, alert = false})
+			a:expose("speed", 0, 10)
+			a:expose("alert")
+			function tick(dt) a:tick(dt) end
+		)");
+		_runtime.setScriptEnabled(_scene, true);
+	}
 
 	if (hasArg("--scene-ui")) {
 		_showTestEngine = false;

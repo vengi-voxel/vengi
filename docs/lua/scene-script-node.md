@@ -43,6 +43,7 @@
 | `referenceId()` | Get the numeric ID of the model targeted by this reference. |
 | `referenceUUID()` | Get the UUID of the model targeted by this reference. |
 | `resetPhysicsBody(position, orientation, velocity, angularVelocity)` | Move an active body to a free world-space position and clear its contacts. |
+| `sampleLocalTransform(animation, frame)` | Sample an animation track relative to the parent without changing the active animation. |
 | `setLocalOrientation(orientation)` | Set the local orientation of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies control their own orientation. SceneScript edits are undoable in VoxEdit. |
 | `setLocalPosition(x, y, z)` | Set the translation of an unlocked scene node in the current animation frame. If needed, a new keyframe starts from the sampled pose. SceneScript edits are undoable in VoxEdit. Use applyImpulse to move an active kinematic body. |
 | `setLocalScale(x, y, z)` | Set the local scale of an unlocked node in the current animation frame. A missing keyframe starts from the sampled pose. Active physics bodies cannot be scaled. |
@@ -566,6 +567,25 @@ Move an active body to a free world-space position and clear its contacts.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | Whether an active body was reset to a valid position. |
+
+### sampleLocalTransform
+
+Sample an animation track relative to the parent without changing the active animation.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `animation` | `string` | Name of an animation on this node. |
+| `frame` | `integer` | Non-negative frame to sample. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`vec3`](vector.md) | Local translation. |
+| [`quat`](quat.md) | Local orientation. |
+| [`vec3`](vector.md) | Local scale. |
 
 ### setLocalOrientation
 

@@ -9,6 +9,7 @@
 #include "io/FormatDescription.h"
 #include "json/JSON.h"
 #include "math/Bezier.h"
+#include "math/Scalar.h"
 #include "noise/Simplex.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
@@ -16,6 +17,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeData.h"
+#include "sceneruntime/SceneRuntime.h"
 #include "voxelformat/FormatConfig.h"
 #include "math/Quatf.h"
 #include "math/Vec3i.h"
@@ -1524,6 +1526,51 @@ TEST_F(LUAApiTest, testScriptSmooth) {
 TEST_F(LUAApiTest, testScriptRemapColors) {
 	scenegraph::SceneGraph sceneGraph;
 	runFile(sceneGraph, "remapcolors.lua");
+}
+
+TEST_F(LUAApiTest, testScriptAIPatrol) {
+	scenegraph::SceneGraph graph;
+	runFile(graph, "ai_patrol.lua", {"6"});
+	scenegraph::SceneRuntime runtime;
+	runtime.setScriptEnabled(graph, true);
+	const scenegraph::SceneGraphNode *guard = graph.findNodeByName("Guard");
+	const scenegraph::SceneGraphNode *leg = graph.findNodeByName("Guard leg 1");
+	const scenegraph::SceneGraphNode *scout = graph.findNodeByName("Scout");
+	const scenegraph::SceneGraphNode *cargo = graph.findNodeByName("Cargo");
+	ASSERT_NE(nullptr, guard);
+	ASSERT_NE(nullptr, leg);
+	ASSERT_NE(nullptr, scout);
+	ASSERT_NE(nullptr, cargo);
+	const core::String rest = graph.activeAnimation();
+	ASSERT_TRUE(graph.hasAnimation("walk"));
+	ASSERT_TRUE(graph.hasAnimation("work"));
+	ASSERT_TRUE(graph.hasAnimation("carry"));
+	for (float x : {6.0f, 12.0f, 6.0f}) {
+		ASSERT_TRUE(runtime.tick(graph, 1.0)) << runtime.error().c_str();
+		EXPECT_FLOAT_EQ(x, guard->transform(0).localTranslation().x);
+	}
+	EXPECT_GT(scout->transform(0).localTranslation().x, -12.0f);
+	EXPECT_TRUE(cargo->visible());
+	scenegraph::SceneAIDebugger &debug = runtime.aiDebugger();
+	debug.request = "set 1 speed 0";
+	ASSERT_TRUE(runtime.tick(graph, 0.25)) << runtime.error().c_str();
+	EXPECT_EQ("speed = 0", debug.response);
+	EXPECT_GT(math::abs(leg->transform(0).localOrientation().x), 0.2f);
+	const float x = guard->transform(0).localTranslation().x;
+	debug.request = "snapshot 1";
+	ASSERT_TRUE(runtime.tick(graph, 0.25)) << runtime.error().c_str();
+	EXPECT_FLOAT_EQ(x, guard->transform(0).localTranslation().x);
+	EXPECT_FLOAT_EQ(0.0f, leg->transform(0).localOrientation().x);
+	EXPECT_TRUE(debug.response.contains("value\tclip\tidle"));
+	EXPECT_TRUE(debug.response.contains("agent\t3\tMechanic"));
+	debug.request = "set 3 onDuty false";
+	ASSERT_TRUE(runtime.tick(graph, 0.25)) << runtime.error().c_str();
+	debug.request = "show 3";
+	ASSERT_TRUE(runtime.tick(graph, 0.25)) << runtime.error().c_str();
+	EXPECT_TRUE(debug.response.contains("clip = idle"));
+	EXPECT_EQ(rest, graph.activeAnimation());
+	ASSERT_TRUE(runtime.tick(graph, 1.0)) << runtime.error().c_str();
+	EXPECT_FALSE(cargo->visible());
 }
 
 TEST_F(LUAApiTest, testScriptGameoflife) {

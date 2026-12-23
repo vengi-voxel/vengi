@@ -1823,6 +1823,386 @@ TEST_F(SceneGraphScriptTest, testScriptApprovalRequiresUniqueScriptAfterRoleChan
 	EXPECT_FALSE(runtime.tick(graph, 0.016));
 }
 
+TEST_F(SceneGraphScriptTest, testBehaviourTreeLifecycle) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local bt = g_scenegraph.module("ai.tree")
+		local aborted, finished = 0, 0
+		local task = bt.action("task", function(_, dt, memory)
+			memory.t = (memory.t or 0) + dt
+			return memory.t >= 1 and bt.SUCCESS or bt.RUNNING
+		end, {
+			onEnter = function(b) b.started = (b.started or 0) + 1 end,
+			onAbort = function(b, memory)
+				assert(memory.t == 0.5)
+				b.pose, aborted = nil, aborted + 1
+			end,
+			onExit = function(_, _, status) assert(status == bt.SUCCESS) finished = finished + 1 end
+		})
+		local yes = bt.condition("yes", function() return true end)
+		local no = bt.fail(yes)
+		local flee = bt.action("flee", function(b) b.pose = "flee" return bt.SUCCESS end)
+		local function danger(b) return b.danger end
+		local root = bt.reactiveSelector {
+			bt.guard(function() return true end, bt.guard(danger, flee)),
+			bt.probabilitySelector({0, 1}, {no, task})
+		}
+		local a, b = bt.agent("a", root), bt.agent("b", root)
+		function tick()
+			assert(a:tick(0.5) == bt.RUNNING and b:tick(0.5) == bt.RUNNING)
+			a.board.danger = true
+			assert(a:tick(0.5) == bt.SUCCESS and aborted == 1 and a.board.pose == "flee")
+			assert(b:tick(0.5) == bt.SUCCESS and b.board.started == 1 and finished == 1)
+			a:setTree(bt.selector {bt.condition("danger", danger), task})
+			a.board.danger = false
+			assert(a:tick(0.5) == bt.RUNNING)
+			a.board.danger = true
+			assert(a:tick(0.5) == bt.SUCCESS and a.board.started == 2 and finished == 2)
+			a:setTree(bt.sequence {bt.invert(no), bt.succeed(no)})
+			assert(a:tick(0) == bt.SUCCESS)
+			a:setTree(bt.parallel({task, yes}, 1))
+			assert(a:tick(0.5) == bt.SUCCESS and aborted == 2)
+			a:setTree(bt.parallel({task, no}, 2))
+			assert(a:tick(0.5) == bt.FAILURE and aborted == 3)
+			a:setTree(bt.parallel {task, no})
+			assert(a:tick(0.5) == bt.RUNNING and a:tick(0.5) == bt.SUCCESS)
+			a:setTree(bt.randomSelector {yes, no, task})
+			assert(a:tick(0.5) == bt.RUNNING)
+			a:reset()
+			assert(aborted == 4)
+			a:setTree(bt.limit(1, no))
+			assert(a:tick(0) == bt.FAILURE and a:tick(0) == bt.SUCCESS)
+			a:reset()
+			assert(a:tick(0) == bt.FAILURE)
+			a:setTree(bt.cooldown(1, yes))
+			assert(a:tick(0) == bt.SUCCESS and a:tick(0.5) == bt.BLOCKED and a:tick(0.5) == bt.SUCCESS)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+
+	ASSERT_TRUE(graph.setScript(R"(
+		local bt = g_scenegraph.module("ai.tree")
+		local a = bt.agent("bad", bt.action("missing result", function() end))
+		function tick(dt) a:tick(dt) end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.5));
+	EXPECT_TRUE(runtime.error().contains("invalid action result for missing result"));
+}
+
+TEST_F(SceneGraphScriptTest, testBehaviourTreeResources) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"lua(
+		local bt = g_scenegraph.module("ai.tree")
+		local shoot = bt.action("shoot", function(b, _, memory)
+			memory.frames = (memory.frames or 0) + 1
+			b.shots = memory.frames
+			return bt.RUNNING
+		end, {
+			resources = {"arms", "weapon"}, priority = 5,
+			onEnter = function(b) b.starts = (b.starts or 0) + 1 end,
+			onAbort = function(b) b.aborts = (b.aborts or 0) + 1 end
+		})
+		local reload = bt.guard(function(b) return b.reload end, bt.action("reload", function(b)
+			b.reload = false
+			return bt.SUCCESS
+		end, {
+			resources = {"weapon"}, priority = 10,
+			onEnter = function(b) assert(b.aborts == 1) end
+		}))
+		local wave = bt.action("wave", function(b)
+			b.waves = (b.waves or 0) + 1
+			return bt.SUCCESS
+		end, {resources = {"arms"}})
+		local root = bt.parallel {shoot, wave, bt.sequence {reload}}
+		local a, b = bt.agent("guard", root), bt.agent("scout", root)
+		function tick()
+			if a.ticks > 0 then return end
+			assert(a:tick(1) == bt.RUNNING and a.board.starts == 1 and not a.board.waves)
+			assert(a:tick(1) == bt.RUNNING and a.board.shots == 2)
+			a.board.reload = true
+			assert(a:tick(1) == bt.SUCCESS and a.board.starts == 1 and a.board.aborts == 1)
+			assert(a.nodes[2].status == bt.BLOCKED and a.board.waves == 1)
+			assert(b:tick(1) == bt.RUNNING and b.board.shots == 1)
+			assert(a:tick(1) == bt.RUNNING and a.board.starts == 2 and a.board.shots == 1)
+			a:reset()
+			assert(a.board.aborts == 2 and a:tick(1) == bt.RUNNING)
+			local pay = bt.action("pay", function(board)
+				assert(not board.paid)
+				board.paid = true
+				return bt.SUCCESS
+			end)
+			a:setTree(bt.parallel({wave, bt.sequence {pay, bt.succeed(wave), wave}}, 2))
+			assert(a.board.aborts == 3 and a:tick(1) == bt.RUNNING and a.board.waves == 2)
+			assert(a:tick(1) == bt.SUCCESS and a.board.waves == 4)
+			local busy = bt.guard(function(board) return board.busy end, bt.action("use arms", function()
+				return bt.FAILURE
+			end, {resources = {"arms"}, priority = 1}))
+			a:setTree(bt.parallel {wave, busy})
+			a.board.busy = true
+			assert(a:tick(1) == bt.SUCCESS and a.board.waves == 4)
+			a.board.busy = false
+			assert(a:tick(1) == bt.SUCCESS and a.board.waves == 5)
+			a:setTree(bt.parallel {bt.parallel({shoot, bt.wait(0)}, 1), wave})
+			assert(a:tick(1) == bt.SUCCESS and a.board.waves == 5 and a.board.aborts == 4)
+			a:setTree(bt.randomSelector {wave, shoot})
+			assert(a:tick(1) == bt.RUNNING and a.board.waves == 5)
+			assert(a.nodes[2].status == bt.BLOCKED)
+		end
+	)lua"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	runtime.aiDebugger().request = "snapshot 1";
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	EXPECT_TRUE(runtime.aiDebugger().response.contains("arms held by #"));
+}
+
+TEST_F(SceneGraphScriptTest, testBehaviourTreeZone) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local bt = g_scenegraph.module("ai.tree")
+		local f = g_scenegraph.module("ai.filter")
+		local c = g_scenegraph.module("ai.condition")
+		local z = g_scenegraph.module("ai.zone").new("test")
+		local function add(x)
+			local agent = bt.agent("member", bt.wait(1), {position = g_vec3.new(x, 0, 0)})
+			assert(z:add(agent) and not z:add(agent))
+			return agent
+		end
+		function tick()
+			local a, b, d = add(0), add(4), add(12)
+			assert(z:join(1, a) and z:join(1, b) and not z:join(1, b))
+			assert(z:join(2, b) and z:join(2, d))
+			assert(z:center(1).x == 2 and z:leader(1) == a)
+			assert(c.inGroup()(nil, b) and c.closeToGroup(1, 2)(nil, b))
+			assert(c.isLeader(2)(nil, b) and not c.isLeader(2)(nil, a))
+			assert(c.all {c.always, c.negate(c.never)}() and c.any {c.never, c.always}())
+			local one, two = f.members(1), f.members(2)
+			assert(#f.union {one, two}(a) == 3 and f.intersection {one, two}(a)[1] == b.id)
+			assert(f.difference {one, two}(a)[1] == a.id and f.complement(one)(a)[1] == d.id)
+			assert(f.first(two)(a)[1] == b.id and f.last(one)(a)[1] == b.id and #f.first(f.empty)(a) == 0)
+			assert(#f.random(20, one)(a) == 2 and f.nearby(5)(a)[1] == b.id)
+			a.aggro:decay("value", 2)
+			a.aggro:add(b.id, 4)
+			a.aggro:add(b.id, 2)
+			a.aggro:add(d.id, 5)
+			a.aggro:decay("ratio", 0.5, 1, d.id)
+			assert(c.hasEnemies(2)(nil, a) and a.aggro:highest() == b.id)
+			assert(c.filter(f.highestAggro)(nil, a) and a.selection[1] == b.id)
+			z:tick(1)
+			assert(a.aggro:entries()[1].value == 4 and a.aggro:entries()[2].value == 2.5)
+			z:tick(2)
+			assert(not c.hasEnemies()(nil, a))
+			assert(z:remove(a) and not z:remove(a) and z:leader(1) == b)
+			b.aggro:add(d.id, 1)
+			b.selection = {d.id}
+			z:each(function(member) assert(member == b and z:remove(d) and z:add(d)) end)
+			assert(z:destroy(d.id))
+			assert(not z:get(d.id) and not b.aggro:highest() and #b.selection == 0)
+			z:leaveAll(b)
+			assert(not z:center(2) and not z:contains(nil, b))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testBehaviourTreeSteeringAndFactories) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	addModelNode(graph, "actor");
+	ASSERT_TRUE(graph.setScript(R"lua(
+		local bt = g_scenegraph.module("ai.tree")
+		local m = g_scenegraph.module("ai.movement")
+		local z = g_scenegraph.module("ai.zone").new("arena")
+		local l = g_scenegraph.module("ai.loader")
+		local actor = g_scenegraph.getByName("actor")
+		local a = bt.agent("a", bt.wait(1), {actor = actor, speed = 4})
+		local b = bt.agent("b", bt.wait(1), {position = g_vec3.new(10, 0, 0)})
+		z:add(a)
+		z:add(b)
+		z:join(1, b)
+		function tick()
+			local f = g_scenegraph.module("ai.filter")
+			local c = g_scenegraph.module("ai.condition")
+			assert(not c.filter(f.chain {f.zone, f.empty, f.all})(a.board, a))
+			l.register("node", "Check", function()
+				return bt.condition("check", c.filter(f.intersection {f.last(f.zone), f.members(1)}))
+			end)
+			l.add("move", m.steer(m.weighted({m.group(1), m.selection(true)}, {3, 1})))
+			assert(l.names()[1] == "move" and l.load("move"))
+			a:setTree(bt.sequence {l.node("Check"), l.node("Subtree{move}", "SelectGroupLeader{1}")})
+			assert(a:tick(1) == bt.SUCCESS and actor:localPosition().x == 2)
+			a:setTree(m.steer(m.target(g_vec3.new(3, 0, 0))))
+			assert(a:tick(1) == bt.SUCCESS and actor:localPosition().x == 3)
+			a:setTree(m.steer(m.target(g_vec3.new(4, 0, 0), true)))
+			assert(a:tick(1) == bt.SUCCESS and actor:localPosition().x == -1)
+			assert(m.selection()(a, 2, 1).x == 2 and m.group(1, true)(a, 2, 1).x == -2)
+			assert(not m.selection()(b, 1, 1) and not m.group(99)(b, 1, 1))
+			assert(m.wander(0)(b, 2, 1).z == 2)
+			l.register("steering", "Forward", function() return m.wander(0) end)
+			l.register("filter", "None", function() return function() return {} end end)
+			l.register("condition", "OK", function() return function() return true end end)
+			assert(not l.condition("None")(b.board, b))
+			b:setTree(l.node("Forward", "OK"))
+			assert(b:tick(1) == bt.SUCCESS and b.board.position.z == 1)
+		end
+	)lua"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+}
+
+TEST_F(SceneGraphScriptTest, testBehaviourTreeSceneActions) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	addModelNode(graph, "actor");
+	addModelNode(graph, "target");
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(graph.setScript(R"lua(
+		local scene = g_scenegraph.module("ai.scene")
+		local bt = g_scenegraph.module("ai.tree")
+		local actor = g_scenegraph.getByName("actor")
+		local target = g_scenegraph.getByName("target")
+		local c = g_scenegraph.module("ai.condition")
+		local m = g_scenegraph.module("ai.movement")
+		local ready = c.property("ready", true)
+		local weak = g_scenegraph.module("ai.loader").condition("Property{hp,15,target}")
+		local agent = bt.agent("guard", bt.reactiveSequence {
+			bt.condition("ready", ready), scene.within(2),
+			bt.guard(weak, bt.parallel({scene.moveTo(60, 1), m.steer(m.target(g_vec3.new(-5, 0, 0)))}, 1))
+		}, {actor = actor, target = target})
+		function fixedTick(dt)
+			target:setLocalPosition(1.5, 0, 0)
+			assert(not ready({}) and agent:tick(dt) == bt.FAILURE)
+			actor:setProperty("ready", "true")
+			assert(agent:tick(dt) == bt.BLOCKED)
+			target:setProperty("hp", "15")
+			assert(agent:tick(dt) == bt.RUNNING and actor:localPosition().x == 1)
+			assert(agent:tick(dt) == bt.SUCCESS and actor:localPosition().x == 1.5)
+			target:setLocalPosition(4, 0, 0)
+			assert(agent:tick(dt) == bt.FAILURE and actor:localPosition().x == 1.5)
+		end
+	)lua"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60.0)) << runtime.error().c_str();
+	EXPECT_TRUE(runtime.changes().find(graph.findNodeByName("actor")->id()) != runtime.changes().end());
+}
+
+TEST_F(SceneGraphScriptTest, testBehaviourTreeDebuggerLoopback) {
+	if (!network::isNetworkSupported()) {
+		GTEST_SKIP() << "Native TCP is unavailable";
+	}
+	const core::SharedPtr<network::MessageTransport> host = core::make_shared<network::MessageTransport>();
+	network::MessageTransport client;
+	ASSERT_TRUE(host->host(0));
+	ASSERT_TRUE(client.connect("127.0.0.1", host->port()));
+	SceneRuntime runtime;
+	runtime.setAIDebugger(host);
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local bt = g_scenegraph.module("ai.tree")
+		local count = bt.action("count", function(board, dt, memory)
+			memory.n = (memory.n or 0) + 1
+			board.n = memory.n
+			return bt.RUNNING
+		end)
+		local root = bt.sequence {count, count}
+		local loader = g_scenegraph.module("ai.loader")
+		loader.add("other", bt.sequence {bt.wait(1), bt.wait(2)})
+		loader.add("rest", bt.guard(function() return false end, bt.wait(0.5), "off duty"))
+		local a = bt.agent("guard", root)
+		local b = bt.agent("scout", root)
+		local z = g_scenegraph.module("ai.zone").new("test")
+		z:add(a)
+		z:add(b)
+		a.board.speed, a.board.flag, a.board.title = 4, false, "test"
+		a:expose("speed", 0, 10)
+		a:expose("flag")
+		a:expose("title")
+		function tick(dt)
+			assert(g_net.status() == "offline" and g_net.receive() == nil)
+			a:tick(dt)
+			b:tick(dt)
+			g_scenegraph.get(0):setProperty("guard", tostring(a.board.n))
+			g_scenegraph.get(0):setProperty("scout", tostring(b.board.n))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	bool sent = false;
+	core::String response;
+	for (int i = 0; i < 1000 && response.empty(); ++i) {
+		ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+		client.update();
+		if (!sent && client.localPeer() > 0) {
+			sent = client.send(0, "pause 1");
+		}
+		network::MessageEvent event;
+		while (client.receive(event)) {
+			if (event.type == network::MessageEventType::Message) {
+				response = event.payload;
+			}
+		}
+		wait(1);
+	}
+	ASSERT_TRUE(response.contains("1 guard paused"));
+	const auto request = [&](const core::String &command) {
+		runtime.aiDebugger().request = command;
+		EXPECT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+		return runtime.aiDebugger().response;
+	};
+	const int paused = graph.root().property("guard").toInt();
+	EXPECT_TRUE(request("show 1").contains(core::String::format("n = %i", paused)));
+	EXPECT_EQ(paused, graph.root().property("guard").toInt());
+	EXPECT_GT(graph.root().property("scout").toInt(), paused);
+	EXPECT_TRUE(request("reset 1").contains("ticks=0 idle"));
+	EXPECT_EQ("step queued", request("step 1"));
+	EXPECT_TRUE(request("show 1").contains("paused ticks=1 running"));
+	EXPECT_EQ("1", graph.root().property("guard"));
+	EXPECT_TRUE(request("eval 1").contains("unknown command"));
+	EXPECT_EQ("agents 2", request("zone test pause"));
+	EXPECT_EQ("speed = 7", request("set 1 speed 7"));
+	EXPECT_EQ("flag = true", request("set 1 flag true"));
+	EXPECT_EQ("title = new name", request("set 1 title new name"));
+	EXPECT_TRUE(request("set 1 speed 11").contains("out of range"));
+	EXPECT_TRUE(request("set 1 n 5").contains("not editable"));
+	EXPECT_TRUE(request("update 1 1 Subtree{other}").contains("error:"));
+	EXPECT_TRUE(request("update 1 2 Idle{10} Not(").contains("error:"));
+	EXPECT_TRUE(request("delete 1 1").contains("error:"));
+	EXPECT_TRUE(request("show 1").contains("count [running]"));
+
+	const core::String snapshot = request("snapshot 1");
+	const size_t last = snapshot.rfind("node\t");
+	ASSERT_NE(core::String::npos, last);
+	const core::String uuid = snapshot.substr(last + 5, 36);
+	ASSERT_TRUE(core::UUID(uuid).isValid());
+	EXPECT_EQ("breakpoint set", request("break 1 " + uuid));
+	EXPECT_EQ("tree updated", request("update 1 3 Subtree{rest}"));
+	EXPECT_TRUE(request("show 1").contains("off duty"));
+	EXPECT_EQ("tree updated", request("delete 1 2"));
+	EXPECT_EQ("tree updated", request("add 1 1 Idle{200} True more"));
+	EXPECT_TRUE(request("delete 1 2").contains("unknown node"));
+	EXPECT_EQ("tree updated", request("update 1 " + uuid + " Idle{500} Keep changed"));
+	EXPECT_EQ("agents 2", request("zone test step 250"));
+	const core::String stopped = request("show 1");
+	EXPECT_TRUE(stopped.contains("*3 ") && stopped.contains("changed [blocked]") && stopped.contains("more [idle]"));
+	EXPECT_TRUE(request("show 2").contains("count [running]"));
+	EXPECT_TRUE(request("clear 1").contains("paused"));
+	EXPECT_EQ("tree updated", request("update 1 3 Keep -"));
+	EXPECT_EQ("step queued", request("step 1 250"));
+	EXPECT_TRUE(request("show 1").contains("changed [running]"));
+	EXPECT_EQ("step queued", request("step 1 250"));
+	EXPECT_TRUE(request("show 1").contains("changed [success]"));
+	EXPECT_EQ("breakpoint set", request("break 1 3"));
+	EXPECT_TRUE(request("resume 1").contains("active"));
+	EXPECT_TRUE(request("show 1").contains("paused"));
+	runtime.resetScript();
+	EXPECT_TRUE(request("list").contains("1 guard active"));
+}
+
 TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
@@ -1885,6 +2265,16 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModuleRejectsCyclesAndUntypedData) {
 	EXPECT_TRUE(runtime.error().contains("Cyclic scene module"));
 
 	ASSERT_TRUE(graph.setScript("g_scenegraph.module('text')"));
+	runtime.setScriptEnabled(graph, true);
+	EXPECT_FALSE(runtime.tick(graph, 0.1));
+	EXPECT_TRUE(runtime.error().contains("No unique Lua scene module"));
+
+	const core::String mime = io::format::lua()->mimeType();
+	ASSERT_NE(InvalidNodeId, addData(graph, "ai.tree", mime, "return {custom = true}", "scene-module"));
+	ASSERT_TRUE(graph.setScript("function tick() assert(g_scenegraph.module('ai.tree').custom) end"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.1)) << runtime.error().c_str();
+	ASSERT_NE(InvalidNodeId, addData(graph, "ai.tree", mime, "return {}", "scene-module"));
 	runtime.setScriptEnabled(graph, true);
 	EXPECT_FALSE(runtime.tick(graph, 0.1));
 	EXPECT_TRUE(runtime.error().contains("No unique Lua scene module"));
