@@ -431,6 +431,7 @@ set(TEST_FILES
 	"tests/qubicle.qef"
 	"tests/r.0.-2.mca"
 	"tests/r.0.-2.qb"
+	"tests/regions.litematic"
 	"tests/rgb.csv"
 	"tests/rgb.cub"
 	"tests/rgb.gltf"

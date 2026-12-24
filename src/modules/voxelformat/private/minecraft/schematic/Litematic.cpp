@@ -7,6 +7,7 @@
 #include "Util.h"
 #include "core/Log.h"
 #include "voxel/RawVolume.h"
+#include "voxel/VolumeTileDispatch.h"
 #include "math/Vec3i.h"
 
 namespace voxelformat {
@@ -31,22 +32,18 @@ static bool readLitematicBlockStates(const math::Vec3i &size, int nbtPaletteSize
 
 	voxel::RawVolume *v = node.volume();
 	const palette::Palette &palette = node.palette();
+	const uint64_t mask = ((uint64_t)1 << bits) - 1;
 	core::AtomicBool success{true};
-	app::for_parallel(0, size.y, [bits, size, data, &mcpal, &waterPal, &invisiblePal, v, &palette, &success](int start, int end) {
-		voxel::RawVolume::Sampler sampler(v);
-		sampler.setPosition(0, start, 0);
-		const uint64_t mask = (1 << bits) - 1;
-		for (int y = start; y < end; ++y) {
-			voxel::RawVolume::Sampler sampler2 = sampler;
-			for (int z = 0; z < size.z; ++z) {
-				voxel::RawVolume::Sampler sampler3 = sampler2;
-				const uint64_t indexyz = size.x * size.z * y + size.x * z;
-				for (int x = 0; x < size.x; ++x) {
-					const uint64_t index = indexyz + x;
-					const uint64_t startBit = index * bits;
+	voxel::forEachTileWriteParallel(*v, v->region(), [&](voxel::ParallelTileWriter &tile) {
+		const voxel::Region &tr = tile.region();
+		for (int z = tr.getLowerZ(); z <= tr.getUpperZ(); ++z) {
+			for (int y = tr.getLowerY(); y <= tr.getUpperY(); ++y) {
+				const uint64_t stride = ((uint64_t)y * size.z + z) * size.x;
+				for (int x = tr.getLowerX(); x <= tr.getUpperX(); ++x) {
+					const uint64_t startBit = (stride + x) * bits;
 					const uint64_t startIdx = startBit / 64;
 					const uint64_t rshiftVal = startBit & 63;
-					const uint64_t endIdx = startBit % 64 + bits;
+					const uint64_t endIdx = rshiftVal + bits;
 					uint64_t id = 0;
 					if (endIdx <= 64 && startIdx < data->size()) {
 						id = (uint64_t)((*data)[startIdx]) >> rshiftVal & mask;
@@ -63,18 +60,15 @@ static bool readLitematicBlockStates(const math::Vec3i &size, int nbtPaletteSize
 							 mask;
 					}
 					if (id == 0) {
-						sampler3.movePositiveX();
 						continue;
 					}
 					const int colorIdx = mcpal[id];
 					const bool water = schematic::schematicPaletteEntryIsWater(waterPal, (int)id);
 					const bool invisible = schematic::schematicPaletteEntryIsInvisible(invisiblePal, (int)id);
-					sampler3.setVoxel(schematic::createSchematicVoxel(palette, (uint8_t)colorIdx, water, invisible));
-					sampler3.movePositiveX();
+					tile.setVoxelOverwrite(x, y, z,
+										   schematic::createSchematicVoxel(palette, (uint8_t)colorIdx, water, invisible));
 				}
-				sampler2.movePositiveY();
 			}
-			sampler.movePositiveZ();
 		}
 	});
 
@@ -97,7 +91,8 @@ bool loadGroupsPalette(const priv::NamedBinaryTag &schematic, scenegraph::SceneG
 			const priv::NamedBinaryTag &regionCompound = regionEntry->second;
 			const core::String &name = regionEntry->first;
 			const math::Vec3i &pos = schematic::parsePosList(regionCompound, "Position");
-			const math::Vec3i &size = math::abs(schematic::parsePosList(regionCompound, "Size"));
+			const math::Vec3i &signedSize = schematic::parsePosList(regionCompound, "Size");
+			const math::Vec3i &size = math::abs(signedSize);
 			const voxel::Region region({0, 0, 0}, size - 1);
 			if (!region.isValid()) {
 				Log::error("Invalid region mins: %i %i %i maxs: %i %i %i", pos.x, pos.y, pos.z, size.x, size.y, size.z);
@@ -137,6 +132,8 @@ bool loadGroupsPalette(const priv::NamedBinaryTag &schematic, scenegraph::SceneG
 				Log::error("Failed to read 'BlockStates'");
 				return false;
 			}
+			// a negative size extends the region from its position into the negative direction
+			node.volume()->translate(pos + (math::min)(signedSize + 1, 0));
 			if (sceneGraph.emplace(core::move(node)) == InvalidNodeId) {
 				Log::error("Failed to add node to the scenegraph");
 				return false;
