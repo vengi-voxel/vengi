@@ -2308,6 +2308,13 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 	const core::String luaMime = io::format::lua()->mimeType();
 	const int module = addData(graph, "rules", luaMime, "return { step = 2 }", "scene-module");
 	ASSERT_NE(InvalidNodeId, module);
+	ASSERT_NE(InvalidNodeId, addData(graph, "de.po", "text/x-gettext-translation", R"(msgid "Scene orders"
+msgstr "Befehle"
+
+msgctxt "rail"
+msgid "Train"
+msgstr "Zug"
+)", ""));
 	const char config[] = {'a', '\0', 'b'};
 	SceneGraphNodeData settings;
 	settings.setName("settings");
@@ -2318,6 +2325,11 @@ TEST_F(SceneGraphScriptTest, testEmbeddedModulesRunOnlyWithCurrentApproval) {
 		return { advance = function(remaining, dt) return math.max(0, remaining - dt) end }
 	)", "scene-module"));
 	ASSERT_TRUE(graph.setScript(R"(
+		assert(g_i18n.translate("Scene orders") == "Scene orders")
+		assert(g_i18n.register("de.po") and not g_i18n.register("absent.po"))
+		assert(not g_i18n.register("settings"))
+		assert(g_i18n.translate("Scene orders") == "Befehle")
+		assert(g_i18n.translateCtxt("rail", "Train") == "Zug")
 		local rules = g_scenegraph.module("rules")
 		assert(g_scenegraph.module("rules") == rules)
 		local cooldowns = g_scenegraph.module("cooldowns")

@@ -7,8 +7,10 @@
 #include "SceneRuntime.h"
 #include "SceneScriptHud.h"
 
+#include "app/i18n/Dictionary.h"
 #include "commonlua/LUA.h"
 #include "commonlua/LUAFunctions.h"
+#include "core/ScopedPtr.h"
 #include "core/collection/DynamicMap.h"
 #include "math/Axis.h"
 #include "scenegraph/SceneGraph.h"
@@ -198,6 +200,7 @@ private:
 	SceneScriptChanges _changes;
 	SceneScriptEvents _events;
 	SceneScriptHud _hud;
+	core::ScopedPtr<app::Dictionary> _dictionary;
 	int64_t _editVoxels = 0;
 	lua::LUA _lua{false, lua::Libraries::None};
 	core::String _error;

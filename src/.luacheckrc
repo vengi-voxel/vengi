@@ -16,6 +16,7 @@ globals = {
 	"g_font",
 	"g_http",
 	"g_hud",
+	"g_i18n",
 	"g_import",
 	"g_input",
 	"g_io",

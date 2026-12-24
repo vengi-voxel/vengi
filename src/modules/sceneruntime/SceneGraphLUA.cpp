@@ -6,6 +6,7 @@
 #include "SceneAI.h"
 #include "SceneScriptInput.h"
 #include "app/App.h"
+#include "app/i18n/POParser.h"
 #include "color/ColorUtil.h"
 #include "commonlua/NetworkLUA.h"
 #include "core/Log.h"
@@ -20,6 +21,7 @@
 #include "core/tracy/public/tracy/TracyLua.hpp"
 #endif
 #include "image/Image.h"
+#include "io/MemoryReadStream.h"
 #include "io/Stream.h"
 #include "json/JSON.h"
 #include "math/Axis.h"
@@ -5611,6 +5613,7 @@ struct ScriptContext {
 	SceneScriptChanges &changes;
 	SceneScriptEvents &events;
 	SceneScriptHud &hud;
+	core::ScopedPtr<app::Dictionary> &dictionary;
 	const SceneScriptInput *input;
 	const FrameIndex frame;
 	int64_t editVoxels;
@@ -5629,10 +5632,11 @@ struct ScriptContext {
 	int windowColors = 0;
 
 	ScriptContext(lua_State *luaState, const ISceneRuntime &owner, SceneGraph &sceneGraph, SceneScriptChanges &nodeChanges,
-				  SceneScriptEvents &sceneEvents, SceneScriptHud &sceneHud, int64_t editedVoxels, FrameIndex frameIdx,
+				  SceneScriptEvents &sceneEvents, SceneScriptHud &sceneHud, core::ScopedPtr<app::Dictionary> &catalog,
+				  int64_t editedVoxels, FrameIndex frameIdx,
 				  const SceneScriptInput *keyboard, network::MessageChannel *channel)
-		: state(luaState), runtime(owner), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), hud(sceneHud), input(keyboard),
-		  frame(frameIdx), editVoxels(editedVoxels) {
+		: state(luaState), runtime(owner), graph(sceneGraph), changes(nodeChanges), events(sceneEvents), hud(sceneHud),
+		  dictionary(catalog), input(keyboard), frame(frameIdx), editVoxels(editedVoxels) {
 		*(ScriptContext **)lua_getextraspace(state) = this;
 		clua_setnetworkchannel(state, channel);
 	}
@@ -6915,6 +6919,88 @@ const SceneGraphNodeData *namedData(lua_State *s, const char *name, bool *ambigu
 		*ambiguous = found && id == InvalidNodeId;
 	}
 	return id == InvalidNodeId ? nullptr : toDataNode(&graph.node(id));
+}
+
+int registerCatalog(lua_State *s) {
+	const SceneGraphNodeData *node = namedData(s, dataName(s));
+	if (!node || !node->blobData() || node->blobData()->empty()) {
+		lua_pushboolean(s, false);
+		return 1;
+	}
+	const SceneGraphNodeBlobData &blob = node->blobData();
+	spendSceneScriptWork(s, (blob->size() + 63) / 64);
+	io::MemoryReadStream stream(blob->data(), blob->size());
+	core::ScopedPtr<app::Dictionary> dictionary(new app::Dictionary());
+	const bool parsed = app::POParser::parse(node->name(), stream, *dictionary);
+	if (parsed) {
+		dictionary->setLogMissingTranslations(false);
+		context(s).dictionary = dictionary.release();
+	}
+	lua_pushboolean(s, parsed);
+	return 1;
+}
+
+int registerCatalog_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "register",
+		"summary": "Load a supplemental gettext PO catalog from an embedded Data node. Replaces only the current scene catalog on success.",
+		"parameters": [{"name": "name", "type": "string", "description": "Unique Data node name."}],
+		"returns": [{"type": "boolean", "description": "True if the catalog was loaded."}]
+	})");
+	return 1;
+}
+
+const char *translationKey(lua_State *s, int arg) {
+	size_t length;
+	const char *msgid = luaL_checklstring(s, arg, &length);
+	luaL_argcheck(s, length <= 4096 && core::string::len(msgid) == length, arg, "invalid translation key");
+	spendSceneScriptWork(s, 1 + length / 64);
+	return msgid;
+}
+
+int translateMessage(lua_State *s, const char *ctxt, const char *msgid) {
+	const app::Dictionary *dict = context(s).dictionary;
+	const char *text = msgid;
+	if (dict) {
+		text = ctxt ? dict->translateCtxt(ctxt, msgid) : dict->translate(msgid);
+	}
+	if (text == msgid) {
+		const app::App *application = app::App::getInstance();
+		text = ctxt ? application->translateCtxt(ctxt, msgid) : application->translate(msgid);
+	}
+	lua_pushstring(s, text);
+	return 1;
+}
+
+int translate(lua_State *s) {
+	return translateMessage(s, nullptr, translationKey(s, 1));
+}
+
+int translate_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "translate",
+		"summary": "Look up a message in the scene catalog, then the application catalog.",
+		"parameters": [{"name": "msgid", "type": "string", "description": "Source message."}],
+		"returns": [{"type": "string", "description": "Translation or original message."}]
+	})");
+	return 1;
+}
+
+int translateCtxt(lua_State *s) {
+	return translateMessage(s, translationKey(s, 1), translationKey(s, 2));
+}
+
+int translateCtxt_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "translateCtxt",
+		"summary": "Look up a message with gettext context.",
+		"parameters": [
+			{"name": "context", "type": "string", "description": "Translation context."},
+			{"name": "msgid", "type": "string", "description": "Source message."}
+		],
+		"returns": [{"type": "string", "description": "Translation or original message."}]
+	})");
+	return 1;
 }
 
 int embeddedData(lua_State *s) {
@@ -9135,6 +9221,13 @@ void registerEnvironment(lua_State *s) {
 	clua_mathregister(s);
 	clua_varregister(s, true);
 	registerRegionBindings(s);
+	static const clua_Reg i18nFuncs[] = {
+		{"register", registerCatalog, registerCatalog_jsonhelp},
+		{"translate", translate, translate_jsonhelp},
+		{"translateCtxt", translateCtxt, translateCtxt_jsonhelp},
+		{nullptr, nullptr, nullptr},
+	};
+	clua_registerfuncsglobal(s, i18nFuncs, "__meta_scene_script_i18n", "g_i18n");
 	registerInput(s);
 	registerHud(s);
 	registerUI(s);
@@ -9185,6 +9278,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *global
 		const char *type;
 	} sections[] = {
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
+		{"scene-script-i18n", "__meta_scene_script_i18n", "global"},
 		{"scene-script-ui", "__meta_scene_script_ui", "global"},
 		{"scene-script-hud", luaVoxel_metascenescripthud(), "global"},
 		{"scene-script-network", clua_metanet(), "global"},
@@ -9213,6 +9307,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *global
 
 void SceneGraphScript::reset() {
 	_lua.shutdown();
+	_dictionary.deallocate();
 	beginUpdate();
 	_hud.clear();
 	_error.clear();
@@ -9336,7 +9431,7 @@ bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData
 		_hud.clear();
 	}
 	lua_State *s = _lua.state();
-	ScriptContext ctx(s, _runtime, sceneGraph, _changes, _events, _hud, _editVoxels, frameIdx, input, channel);
+	ScriptContext ctx(s, _runtime, sceneGraph, _changes, _events, _hud, _dictionary, _editVoxels, frameIdx, input, channel);
 	ctx.fixed = fixed;
 	bool success;
 	if (fixed) {

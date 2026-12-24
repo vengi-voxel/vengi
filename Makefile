@@ -178,7 +178,7 @@ thumbnails: thumbnailer $(patsubst data/voxedit/%.vengi,%.png,$(wildcard data/vo
 
 .PHONY: $(BUILDDIR)/POTFILES
 $(BUILDDIR)/POTFILES:
-	$(Q)git grep -l -w "[NC]*_(" src/ > $@
+	$(Q)git grep -l -w "[NC]*_(" -- src/ ':(exclude)*.lua' > $@
 
 data/vengi.pot: $(BUILDDIR)/POTFILES
 
@@ -187,6 +187,10 @@ pot: data/vengi.pot
 		--no-location --sort-by-file \
 		--keyword=_ --keyword=N_ --keyword="C_:1c,2" --keyword="NC_:1c,2" \
 		-C --files-from=$(BUILDDIR)/POTFILES
+	$(Q)git ls-files 'src/*.lua' > $(BUILDDIR)/POTFILES.lua
+	$(Q)xgettext --language=Lua --from-code=UTF-8 --join-existing --output=$< --omit-header \
+		--no-location --keyword= --keyword=g_i18n.translate --keyword=g_i18n.translateCtxt:1c,2 \
+		--files-from=$(BUILDDIR)/POTFILES.lua
 
 POFILES := $(wildcard data/shared/*.po)
 

@@ -38,3 +38,40 @@ use the `_` macro to mark a string as being translatable. E.g. `_("my string")`
 For only extracting them, but not translating them, you can use `N_("my string")`. Now `my string` appears in the `pot` file, but the location where the string is stored, is still the english string `my string` - not anything translated.
 
 By adding a context to the translators you could make things clearer, e.g. use `C_("Some string that describes the translatable string", "my string")` to add a `msgctxt` line to the pot file. And there is also a `NC_` version that works like the above mentioned `N_`.
+
+### Scene scripts
+
+Use `g_i18n.translate("Orders")` for a message or `g_i18n.translateCtxt("rail", "Train")`
+when the same word has different meanings. Translate whole sentences before wrapping
+or formatting them. Keep widget IDs and game state independent of the displayed text.
+
+The engine's `make pot` includes Lua sources under `src/`. For a separate game,
+keep the scene script in its own Lua file. Gettext treats a script inside a Lua
+long string as data. Run extraction on the actual script and module sources.
+
+```sh
+xgettext --language=Lua --from-code=UTF-8 --keyword= --keyword=g_i18n.translate \
+  --keyword=g_i18n.translateCtxt:1c,2 -o game.pot menu.lua
+msgmerge --update de.po game.pot
+```
+
+Embed a UTF-8 PO file when generating the scene.
+
+```lua
+local po = assert(g_io.open("de.po", "r"))
+g_scenegraph.addData("de.po", "text/x-gettext-translation", po:readString(false))
+po:close()
+```
+
+Register the matching Data node once during scene startup, before translating text.
+
+```lua
+local language = g_var.str("core_language"):match("^%a+")
+if language then g_i18n.register(language .. ".po") end
+```
+
+Registration reads a unique root Data node and never opens a file. A successful
+registration replaces the scene's supplemental catalog. A failed registration
+returns false and leaves the previous catalog intact. Missing entries fall back
+to the application's dictionary and finally the source message. The scene catalog
+is discarded when the script resets.

@@ -273,6 +273,7 @@ The generated SceneScript reference covers the
 [scene graph](lua/scenegraph.md), [nodes](lua/scene-script-node.md),
 [input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md),
 [interactive UI](lua/scene-script-ui.md),
+[scene translations](lua/scene-script-i18n.md),
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 

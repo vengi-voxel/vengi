@@ -66,6 +66,7 @@ set(DOCS
 	lua/quat.md
 	lua/region.md
 	lua/scene-script-hud.md
+	lua/scene-script-i18n.md
 	lua/scene-script-ui.md
 	lua/scene-script-input.md
 	lua/scene-script-network.md
