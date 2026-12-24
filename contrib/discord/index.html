@@ -7,16 +7,15 @@
 	<style>
 		html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10191c; color: #dcebe1; font: 16px sans-serif; }
 		canvas { display: block; outline: none; touch-action: none; }
-		#status { position: fixed; inset: 20px; pointer-events: none; }
-		nav { position: fixed; left: 20px; bottom: 20px; }
+		nav { position: fixed; z-index: 2; left: 20px; bottom: 20px; }
 		nav a { color: #95edcb; margin-right: 1rem; }
-		#status[hidden] + nav { display: none; }
+		#loader[hidden] + nav { display: none; }
 	</style>
 	<script defer src="./activity.js"></script>
 </head>
 <body data-scene="@SCENE@">
 	<canvas id="canvas" tabindex="0"></canvas>
-	<div id="status" role="status">Connecting to Discord...</div>
+	@SCENE_LOADER@
 	<nav aria-label="Legal">
 		<a href="terms.html" target="_blank" rel="noreferrer">Terms of Service</a>
 		<a href="privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a>

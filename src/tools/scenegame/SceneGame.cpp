@@ -25,6 +25,7 @@
 #include "sceneui/SceneAIView.h"
 #include "sceneui/SceneNetworkMenu.h"
 #include "sceneui/SceneTouch.h"
+#include "sceneui/SceneFog.h"
 #include "sceneui/SceneThumbnails.h"
 #include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
@@ -55,6 +56,7 @@ private:
 	bool _showAI = false;
 	bool _waiting = false;
 	sceneui::SceneThumbnails _thumbnails;
+	sceneui::SceneFog _fog;
 	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
 	voxelrender::SceneGraphRenderer _renderer;
 	voxelrender::RenderContext _target;
@@ -354,7 +356,7 @@ private:
 		_target.beginOverlays();
 		_target.endFrame();
 
-		const video::FrameBuffer &display = _target.displayFrameBuffer();
+		const video::FrameBuffer &display = _fog.render(_target.displayFrameBuffer(), _camera, _runtime.hud().fog);
 		const video::TexturePtr &texture = display.texture(video::FrameBufferAttachment::Color0);
 		const math::Vec4f &uv = display.uv();
 		ImGui::SetCursorScreenPos({view.x, view.y});
@@ -539,6 +541,7 @@ public:
 	}
 
 	app::AppState onCleanup() override {
+		_fog.shutdown();
 		_thumbnails.clear();
 		_networkMenu.reset(_runtime);
 		_runtime.reset();

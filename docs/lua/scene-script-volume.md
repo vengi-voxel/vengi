@@ -7,7 +7,7 @@
 | `setVoxel(x, y, z, color, normal)` | Write one voxel. |
 | `trace(x0, y0, z0, x1, y1, z1)` | Trace a model-space segment against this volume, even when hidden. |
 | `voxel(x, y, z)` | Read one voxel. |
-| `walkPath(start, goal, height, radius, occupied, budget, stepCost)` | Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps. |
+| `walkPath(start, goal, height, radius, occupied, budget, stepCost, queryLimit)` | Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps. |
 
 ## Detailed Documentation
 
@@ -85,6 +85,7 @@ Find a supported eight-direction A* path in model space. Diagonals require both 
 | `occupied` | `table` | Array of up to 128 unavailable foot cells. |
 | `budget` | `integer` | Optional maximum path cost from 0 to 65535. Without either cost parameter, use geometric distance. |
 | `stepCost` | `integer` | Straight step cost from 1 to 255, default 1. Diagonal steps cost one more. |
+| `queryLimit` | `integer` | Optional work limit for this search, 1 to 65536. Return nil when reached. |
 
 **Returns:**
 

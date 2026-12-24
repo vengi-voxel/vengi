@@ -361,7 +361,9 @@ void Viewport::renderViewportImage(const math::Vec2i &contentSize) {
 	core_trace_scoped(ViewportImage);
 
 	// Choose the correct framebuffer based on multisampling
-	video::FrameBuffer &displayFrameBuffer = _renderContext.displayFrameBuffer();
+	const video::FrameBuffer &scene = _renderContext.displayFrameBuffer();
+	const video::FrameBuffer &displayFrameBuffer =
+		isSceneMode() ? _fog.render(scene, camera(), _sceneMgr->sceneRuntime().hud().fog) : scene;
 
 	// use the uv coords here to take a potential fb flip into account
 	const math::Vec4f &uv = displayFrameBuffer.uv();
@@ -908,6 +910,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 }
 
 void Viewport::shutdown() {
+	_fog.shutdown();
 	_thumbnails.clear();
 	stopVideoRecording();
 	_captureTool.abort();

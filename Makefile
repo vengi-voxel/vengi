@@ -120,7 +120,8 @@ discord-activity: discord-player
 	$(Q)$(CMAKE) -E copy_if_different contrib/discord/legal.css $(ACTIVITY_SCENE) \
 		$(DISCORD_BUILD)/wasm/scenegame/vengi-scenegame.js $(DISCORD_BUILD)/wasm/scenegame/vengi-scenegame.wasm $(ACTIVITY_DIR)/
 	$(Q)for page in index $(DISCORD_PAGES); do \
-		sed $(DISCORD_HIDE_LINKS) -e 's/@TITLE@/$(ACTIVITY_TITLE)/g;s/@SCENE@/$(basename $(notdir $(ACTIVITY_SCENE)))/g' \
+		sed $(DISCORD_HIDE_LINKS) -e '/@SCENE_LOADER@/r src/tools/scenegame/loader.html' -e '/@SCENE_LOADER@/d' \
+			-e 's/@TITLE@/$(ACTIVITY_TITLE)/g;s/@SCENE@/$(basename $(notdir $(ACTIVITY_SCENE)))/g' \
 			contrib/discord/$$page.html > $(ACTIVITY_DIR)/$$page.html || exit 1; \
 	done
 

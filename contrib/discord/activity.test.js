@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {webcrypto} from "node:crypto";
 import {test} from "node:test";
 import {runInNewContext} from "node:vm";
 import {buildSync} from "esbuild";
 
+const loader = readFileSync("../../src/tools/scenegame/loader.html", "utf8").split("<script>")[1].split("</script>")[0];
 const bundle = buildSync({entryPoints: ["activity.js"], bundle: true, write: false}).outputFiles[0].text;
 
 async function launch(instance, frame, game = "example") {
@@ -21,13 +23,13 @@ async function launch(instance, frame, game = "example") {
 	const window = {location, parent, addEventListener: (_, listener) => receive = listener};
 	const fetch = async path => {
 		scene = path;
-		return {ok: true, arrayBuffer: async () => new ArrayBuffer(1)};
+		return new Response(new Uint8Array(1));
 	};
 	const script = await new Promise((append, reject) => {
 		const status = {set textContent(text) { if (text.startsWith("Could not")) reject(new Error(text)); }};
 		const document = {body: {append, dataset: {scene: game}}, createElement: () => ({}),
 			getElementById: id => id === "status" ? status : new EventTarget()};
-		runInNewContext(bundle, {window, location, document, fetch, crypto: webcrypto,
+		runInNewContext(loader + bundle, {window, location, document, fetch, crypto: webcrypto,
 			TextEncoder, URLSearchParams, setTimeout, clearTimeout});
 	});
 	assert.equal(handshake[0], 0);
@@ -47,4 +49,25 @@ test("Discord frames share a room only within the same instance", async () => {
 	assert.equal(room, await launch("first", "b"));
 	assert.notEqual(room, await launch("second", "c"));
 	await launch("third", "d", "other-scene");
+});
+
+
+test("Scene download reports real byte counts and then returns to busy mode", async () => {
+	const values = [];
+	const bar = {
+		style: {setProperty() {}, removeProperty() {}},
+		setAttribute(name, value) { values.push(value); },
+		removeAttribute() { values.push(null); },
+	};
+	const read = runInNewContext(loader + "readScene", {
+		document: {getElementById: () => bar}, window: {TransformStream}, TransformStream, Response,
+	});
+	const body = new ReadableStream({start(s) {
+		s.enqueue(Uint8Array.of(1));
+		s.enqueue(Uint8Array.of(2, 3, 4));
+		s.close();
+	}});
+	const result = await read(new Response(body, {headers: {"Content-Length": "4"}}));
+	assert.deepEqual([...new Uint8Array(result)], [1, 2, 3, 4]);
+	assert.deepEqual(values, [25, 100, null]);
 });

@@ -8,21 +8,56 @@
 	<style>
 		html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10191c; color: #dcebe1; font: 16px sans-serif; }
 		canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
-		#loader { position: fixed; left: 20px; top: 12px; }
+		#scene-file { max-width: 90vw; }
+		#rotate:not([hidden]) {
+			position: fixed; inset: 0; z-index: 2; background: #10191c;
+			display: grid; place-content: center; justify-items: center; gap: 20px;
+			font: bold 18px monospace; text-align: center;
+		}
+		#rotate button { border: 0; padding: 16px 24px; font: inherit; background: #ffbf5b; color: #10191c; }
 	</style>
 	<script src="./coi-serviceworker.js"></script>
 </head>
 <body>
-	<div id="loader">
-		<div id="status" role="status">Loading scene...</div>
-		<input id="scene-file" type="file" accept=".vengi" aria-label="Open VENGI scene" hidden>
-	</div>
+	@SCENE_LOADER@
+	<input id="scene-file" type="file" accept=".vengi" aria-label="Open VENGI scene" hidden>
 	<canvas id="canvas" tabindex="0"></canvas>
+	<div id="rotate" hidden>
+		<svg width="96" height="64" viewBox="0 0 24 16" fill="#60cdb5" aria-hidden="true">
+			<path fill-rule="evenodd" d="M1 1h22v14H1zM3 3v10h16V3zM20 7v2h2V7z"/>
+			<path fill="#ffbf5b" d="M9 5v6l5-3z"/>
+		</svg>
+		<span></span><button type="button"></button>
+	</div>
 	<script>
+		if (document.body.hasAttribute("data-landscape") && navigator.maxTouchPoints > 0) {
+			const rotate = document.getElementById("rotate");
+			const button = rotate.querySelector("button");
+			const de = navigator.language.startsWith("de");
+			const portrait = matchMedia("(orientation: portrait)");
+			function layout() {
+				rotate.hidden = !portrait.matches;
+			}
+			rotate.querySelector("span").textContent = de ? "Bitte ins Querformat drehen" : "Rotate to landscape";
+			button.textContent = de ? "Im Vollbild spielen" : "Play fullscreen";
+			button.hidden = !document.fullscreenEnabled;
+			button.onclick = async () => {
+				try {
+					await document.documentElement.requestFullscreen({navigationUI: "hide"});
+					await screen.orientation.lock("landscape");
+				} catch {
+					button.hidden = true;
+				}
+			};
+			portrait.addEventListener("change", layout);
+			layout();
+		}
 		const params = new URLSearchParams(location.search);
-		const scenePath = params.get("scene") || "scene.vengi";
+		const scenePath = params.get("scene") || document.body.dataset.scene || "scene.vengi";
 		const statusLine = document.getElementById("status");
 		const fileInput = document.getElementById("scene-file");
+		const loader = document.getElementById("loader");
+		loader.append(fileInput);
 		async function copyRoomLink(room, label) {
 			const invite = new URL(location.pathname, location.origin);
 			for (const key of ["scene", "relay"]) {
@@ -68,10 +103,11 @@
 						}
 					}
 					fileInput.hidden = true;
-					document.getElementById("loader").hidden = true;
+					statusLine.textContent = "Building scene...";
 					removeRunDependency("scene-file");
 				}
 				function chooseFile(error) {
+					document.getElementById("track").hidden = true;
 					statusLine.textContent = params.has("scene") ? error.message : "Open a VENGI scene";
 					fileInput.hidden = false;
 				}
@@ -79,14 +115,15 @@
 					if (!fileInput.files.length) return;
 					try {
 						const file = fileInput.files[0];
+						document.getElementById("track").hidden = false;
 						loadScene(await file.arrayBuffer(), file.name, "upload:" + file.name);
 					} catch (error) {
 						chooseFile(error);
 					}
 				});
+				statusLine.textContent = "Loading scene...";
 				Promise.resolve().then(() => fetch(sceneURL())).then(async response => {
-					if (!response.ok) throw new Error("Scene HTTP " + response.status);
-					const bytes = await response.arrayBuffer();
+					const bytes = await readScene(response);
 					const url = new URL(scenePath, location.href);
 					let name = "scene.vengi";
 					if (["http:", "https:", "file:"].includes(url.protocol)) {
@@ -102,11 +139,13 @@
 					loadScene(bytes, name, source);
 				}).catch(chooseFile);
 			}],
-			onRuntimeInitialized: function () {
+			postRun: [function () {
+				loader.hidden = true;
 				Module.canvas.focus();
-			},
+			}],
 			onAbort: function (message) {
-				document.getElementById("loader").hidden = false;
+				loader.hidden = false;
+				document.getElementById("track").hidden = true;
 				statusLine.textContent = "Game failed to start: " + message;
 			}
 		};

@@ -1,0 +1,67 @@
+<style>
+	#loader {
+		position: fixed; inset: 0; z-index: 1;
+		background: radial-gradient(ellipse at center, #183d42, #091a21 72%);
+		color: #ffdc80; font: bold 15px/1.5 monospace; text-align: center;
+	}
+	#loader:not([hidden]) { display: grid; place-content: center; justify-items: center; gap: 16px; }
+	#loader svg { width: 120px; height: 96px; filter: drop-shadow(0 6px #08161e); }
+	#status { max-width: 90vw; overflow-wrap: anywhere; }
+	#track {
+		width: min(320px, 80vw); padding: 4px; background: #09171b;
+		box-shadow: 0 -3px #79b4aa, 3px 0 #79b4aa, -3px 0 #79b4aa, 0 3px #407c79, 0 8px #08161e;
+	}
+	#meter {
+		height: 20px; overflow: hidden; background: #244249;
+		mask: repeating-linear-gradient(to right, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+	}
+	#meter::before {
+		content: ""; display: block; height: 100%; width: var(--fill, 25%);
+		background: linear-gradient(#fff0ac 20%, #ffc050 20% 75%, #cd6d36 75%);
+	}
+	#meter:not([aria-valuenow])::before { animation: sweep 1.1s steps(15) infinite alternate; }
+	@keyframes sweep { to { transform: translateX(300%); } }
+	@media (prefers-reduced-motion: reduce) { #meter:not([aria-valuenow])::before { animation: none; } }
+</style>
+<div id="loader">
+	<svg viewBox="0 0 30 24" shape-rendering="crispEdges" aria-hidden="true">
+		<defs>
+			<g id="block">
+				<path fill="currentColor" d="M0 4h2V3h2V2h2V1h2V0h2v1h2v1h2v1h2v1h2v10h-2v1h-2v1h-2v1h-2v1H8v-1H6v-1H4v-1H2v-1H0z"/>
+				<path opacity=".2" d="M0 5h2v1h2v1h2v1h2v1h1v9H8v-1H6v-1H4v-1H2v-1H0z"/>
+				<path opacity=".45" d="M18 5h-2v1h-2v1h-2v1h-2v1H9v9h1v-1h2v-1h2v-1h2v-1h2z"/>
+			</g>
+		</defs>
+		<use href="#block" transform="translate(0 10) scale(.75)" color="#60cdb5"/>
+		<use href="#block" transform="translate(16 10) scale(.75)" color="#60cdb5"/>
+		<use href="#block" transform="translate(8 0) scale(.75)" color="#ffca60"/>
+	</svg>
+	<div id="status" role="status">Loading player...</div>
+	<div id="track"><div id="meter" role="progressbar" aria-labelledby="status"></div></div>
+</div>
+<script>
+	async function readScene(response) {
+		if (!response.ok) throw new Error("Scene HTTP " + response.status);
+		const total = Number(response.headers.get("Content-Length"));
+		if (!total || response.headers.has("Content-Encoding") || !response.body || !window.TransformStream) {
+			return response.arrayBuffer();
+		}
+		const bar = document.getElementById("meter");
+		let loaded = 0;
+		const stream = response.body.pipeThrough(new TransformStream({
+			transform(chunk, controller) {
+				loaded += chunk.byteLength;
+				const percent = Math.min(100, Math.floor(100 * loaded / total));
+				bar.setAttribute("aria-valuenow", percent);
+				bar.style.setProperty("--fill", Math.floor(percent / 5) * 5 + "%");
+				controller.enqueue(chunk);
+			}
+		}));
+		try {
+			return await new Response(stream).arrayBuffer();
+		} finally {
+			bar.removeAttribute("aria-valuenow");
+			bar.style.removeProperty("--fill");
+		}
+	}
+</script>

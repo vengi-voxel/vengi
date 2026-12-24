@@ -6725,6 +6725,8 @@ int volumeWalkPath(lua_State *s) {
 	const int budget = lua_isnoneornil(s, 7) ? -1 : checkedInt(s, 7, 0, UINT16_MAX);
 	const bool geometric = budget < 0 && lua_isnoneornil(s, 8);
 	const int stepCost = lua_isnoneornil(s, 8) ? 1 : checkedInt(s, 8, 1, UINT8_MAX);
+	const bool limited = !lua_isnoneornil(s, 9);
+	size_t work = limited ? (size_t)checkedInt(s, 9, 1, MaxQueryWork) : MaxQueryWork;
 	math::Vec3i occupied[128];
 	luaL_argcheck(s, count <= lengthof(occupied), 6, "too many occupied cells");
 	for (size_t i = 0; i < count; ++i) {
@@ -6770,10 +6772,12 @@ int volumeWalkPath(lua_State *s) {
 		const auto passable = [&](const voxel::RawVolume *v, const math::Vec3i &p) {
 			bool valid = false;
 			const bool cached = radius > 0 && clearance.get(p, valid);
-			if (exhausted || !ctx.spendWork(cached ? 1 : side * side)) {
+			const size_t cost = cached ? 1 : side * side;
+			if (exhausted || cost > work || !ctx.spendWork(cost)) {
 				exhausted = true;
 				return false;
 			}
+			work -= cost;
 			if (!cached) {
 				valid = fits(v, p);
 				if (radius > 0) {
@@ -6818,7 +6822,7 @@ int volumeWalkPath(lua_State *s) {
 			if (lua_pcall(s, 1, 1, 0) == LUA_OK) {
 				return 1;
 			}
-		} else if (!exhausted) {
+		} else if (!exhausted || limited) {
 			lua_pushnil(s);
 			return 1;
 		}
@@ -7856,7 +7860,8 @@ int volumeWalkPath_jsonhelp(lua_State *s) {
 			{"name": "radius", "type": "integer", "description": "0 for a walker, 1 to 3 for a flat square footprint of side 2 * radius + 1."},
 			{"name": "occupied", "type": "table", "description": "Array of up to 128 unavailable foot cells."},
 			{"name": "budget", "type": "integer", "description": "Optional maximum path cost from 0 to 65535. Without either cost parameter, use geometric distance.", "optional": true},
-			{"name": "stepCost", "type": "integer", "description": "Straight step cost from 1 to 255, default 1. Diagonal steps cost one more.", "optional": true}
+			{"name": "stepCost", "type": "integer", "description": "Straight step cost from 1 to 255, default 1. Diagonal steps cost one more.", "optional": true},
+			{"name": "queryLimit", "type": "integer", "description": "Optional work limit for this search, 1 to 65536. Return nil when reached.", "optional": true}
 		],
 		"returns": [{"type": "table", "description": "Array of cells including both endpoints, or nil if no path is found within 2048 nodes."}]})");
 	return 1;
@@ -7985,6 +7990,46 @@ int hudText_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int hudFogOfWar(lua_State *s) {
+	const math::Vec3f origin = clua_tovec<math::Vec3f>(s, 1);
+	const math::Vec3f cellSize = clua_tovec<math::Vec3f>(s, 2);
+	const math::Vec3f limit(CoordinateLimit);
+	luaL_argcheck(s, math::all(math::lessThanEqual(math::abs(origin), limit)), 1, "invalid fog origin");
+	luaL_argcheck(s, math::all(math::greaterThanEqual(cellSize, math::Vec3f(0.001f))) &&
+						 math::all(math::lessThanEqual(cellSize, limit)), 2, "invalid fog cell size");
+	const int width = checkedInt(s, 3, 1, 256);
+	const int depth = checkedInt(s, 4, 1, 256);
+	const int layers = checkedInt(s, 5, 1, 8);
+	size_t len;
+	const char *bytes = luaL_checklstring(s, 6, &len);
+	luaL_argcheck(s, len == (size_t)(width * depth * layers), 6, "invalid fog data size");
+	SceneScriptHud::FogOfWar &fog = context(s).hud.fog;
+	luaL_argcheck(s, fog.visibility.empty(), 6, "fog already set");
+	fog.origin = origin;
+	fog.cellSize = cellSize;
+	fog.width = width;
+	fog.depth = depth;
+	fog.layers = layers;
+	fog.visibility.resize(len);
+	core_memcpy(fog.visibility.data(), bytes, len);
+	return 0;
+}
+
+int hudFogOfWar_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "fogOfWar",
+		"summary": "Shade the scene by world-space visibility for this update. The nearest layer applies above or below the grid.",
+		"parameters": [
+			{"name": "origin", "type": "g_vec3", "description": "Minimum world corner."},
+			{"name": "cellSize", "type": "g_vec3", "description": "Positive world size of one cell, Y is the layer height."},
+			{"name": "width", "type": "integer", "description": "Cells along X, 1 to 256."},
+			{"name": "depth", "type": "integer", "description": "Cells along Z, 1 to 256."},
+			{"name": "layers", "type": "integer", "description": "Layers along Y, 1 to 8."},
+			{"name": "visibility", "type": "string", "description": "One byte per cell, X fastest, then Z, then Y. 0 unknown, 128 explored, 255 visible."}
+		]})");
+	return 1;
+}
+
 int hudWorldLine(lua_State *s) {
 	const math::Vec3f from = clua_tovec<math::Vec3f>(s, 1);
 	const math::Vec3f to = clua_tovec<math::Vec3f>(s, 2);
@@ -7994,7 +8039,13 @@ int hudWorldLine(lua_State *s) {
 	SceneScriptHud &hud = context(s).hud;
 	const bool accepted = hud.worldLines.size() + hud.worldPolygons.size() < MaxHudWorldShapes;
 	if (accepted) {
-		hud.worldLines.push_back({from, to});
+		math::Vec4f color(-1.0f);
+		if (!lua_isnoneornil(s, 3)) {
+			color = clua_tovec<math::Vec4f>(s, 3);
+			luaL_argcheck(s, math::all(math::greaterThanEqual(color, math::Vec4f(0.0f))) &&
+								 math::all(math::lessThanEqual(color, math::Vec4f(1.0f))), 3, "invalid line color");
+		}
+		hud.worldLines.push_back({from, to, color});
 	}
 	lua_pushboolean(s, accepted);
 	return 1;
@@ -8006,7 +8057,8 @@ int hudWorldLine_jsonhelp(lua_State *s) {
 		"summary": "Add a world-space line segment to the HUD for this scene update.",
 		"parameters": [
 			{"name": "from", "type": "g_vec3", "description": "Start of the segment in world coordinates."},
-			{"name": "to", "type": "g_vec3", "description": "End of the segment in world coordinates."}
+			{"name": "to", "type": "g_vec3", "description": "End of the segment in world coordinates."},
+			{"name": "color", "type": "g_vec4", "description": "Optional RGBA stroke in the range 0 to 1.", "optional": true}
 		],
 		"returns": [
 			{"type": "boolean", "description": "True if the segment fits in the shared budget of 256 lines and polygons per update."}
@@ -8063,6 +8115,7 @@ void registerHud(lua_State *s) {
 	// clang-format off
 	static const clua_Reg hudFuncs[] = {
 		{"text", hudText, hudText_jsonhelp},
+		{"fogOfWar", hudFogOfWar, hudFogOfWar_jsonhelp},
 		{"worldLine", hudWorldLine, hudWorldLine_jsonhelp},
 		{"worldPolygon", hudWorldPolygon, hudWorldPolygon_jsonhelp},
 		{nullptr, nullptr, nullptr},

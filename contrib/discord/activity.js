@@ -1,16 +1,19 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 
+const loader = document.getElementById("loader");
 const status = document.getElementById("status");
 const canvas = document.getElementById("canvas");
 
 function fail(error) {
-	status.hidden = false;
+	loader.hidden = false;
+	document.getElementById("track").hidden = true;
 	status.textContent = "Could not start " + document.title + ". " + error;
 }
 
 async function start() {
 	const clientId = location.hostname.match(/^([0-9]+)\.discordsays\.com$/)?.[1];
 	if (!clientId) throw new Error("Open this activity in Discord.");
+	status.textContent = "Connecting to Discord...";
 	const sdk = new DiscordSDK(clientId, {disableConsoleLogOverride: true});
 	const timeout = setTimeout(() => fail("Discord did not respond."), 15000);
 	try {
@@ -27,8 +30,8 @@ async function start() {
 	const file = "/" + document.body.dataset.scene + ".vengi";
 	status.textContent = "Loading " + document.title + "...";
 	const response = await fetch(prefix + file);
-	if (!response.ok) throw new Error("Scene HTTP " + response.status);
-	const scene = new Uint8Array(await response.arrayBuffer());
+	const scene = new Uint8Array(await readScene(response));
+	status.textContent = "Loading player...";
 
 	canvas.addEventListener("contextmenu", event => event.preventDefault());
 	window.Module = {
@@ -40,10 +43,10 @@ async function start() {
 		],
 		locateFile: name => prefix + "/" + name,
 		preRun: [() => window.Module.FS.writeFile(file, scene)],
-		onRuntimeInitialized() {
-			status.hidden = true;
+		postRun: [() => {
+			loader.hidden = true;
 			canvas.focus();
-		},
+		}],
 		onAbort: fail,
 	};
 	const script = document.createElement("script");

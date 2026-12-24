@@ -94,6 +94,47 @@ For a touch smoke test, tap or drag with the mouse in the emulator window. Hold 
 
 `make android-tests` builds the gtest suites for the host CPU (`x86_64` or `arm64-v8a`), pushes each binary and its data files to `/data/local/tmp/vengi-tests` on the emulator, and runs them there. `GTEST_FILTER` is passed through to gtest. `ANDROID_TEST_TIMEOUT` is the per-suite limit in seconds (default 900). Results are written to `build/android-tests/android-test-results.txt`.
 
+## Scene game projects
+
+In a game repository with Vengi checked out under `vengi/`, use a Makefile like this.
+
+```make
+GAME := clover-green
+ACTIVITY_TITLE := Clover Green
+VENGI_DIR ?= vengi
+-include config.mk
+include $(VENGI_DIR)/contrib/scenegame.mk
+```
+
+The default target builds `build/clover-green.vengi` from `clover-green.lua`.
+Set `SCENE_SCRIPT` for another generator, `SCENE_ARGS` for its arguments or
+`MAP` for a source volume. Set `SCENE` on the command line to run or package
+an existing scene. `VOXCONVERT`, `SCENEGAME` and `SCENEGAME_WEB` can point to
+a converter, a native player and a prebuilt browser player directory.
+Set `SCENE_LANDSCAPE := 1` for games that need a wide screen. The browser
+player prompts touch users in portrait mode to rotate their device and
+offers fullscreen with landscape orientation where supported.
+
+| Target | Alias | Result |
+| --- | --- | --- |
+| scenegame-build | scene | Generate the scene |
+| scenegame-run | run | Launch the native player with optional `ARGS` |
+| scenegame-web-build | web-build | Package the browser player, loader and scene in `build/web/` |
+| scenegame-web | web | Start the local HTTP and WebSocket gateway |
+| scenegame-discord | discord | Package a Discord Activity in `build/discord/` |
+| scenegame-test | test | Run `tests/run.lua` when present |
+| scenegame-test-scene | test-scene | Run the scene built by the game's `test-assets` recipe when `tests/scene.lua` is present |
+| scenegame-deploy | deploy | Upload the scene via SFTP |
+| scenegame-deploy-web | deploy-web | Upload the complete browser site via SFTP |
+
+Set `DEPLOY_HOST` and `DEPLOY_DIR` in an untracked `config.mk`. Use a separate,
+existing directory for each browser game. The web upload replaces `index.html`
+and player files there. Host the multiplayer gateway separately.
+
+The WebAssembly and Discord players show scene download progress when the
+uncompressed size is known. The loader animates during setup and when the
+server omits the size. It also respects reduced motion preferences.
+
 ## Browser Scene Player
 
 Build the Emscripten Scene Player and serve it locally with the required cross-origin isolation headers.

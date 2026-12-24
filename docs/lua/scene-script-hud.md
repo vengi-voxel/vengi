@@ -6,11 +6,27 @@ Global: `g_hud`
 
 | Function | Description |
 | -------- | ----------- |
+| `fogOfWar(origin, cellSize, width, depth, layers, visibility)` | Shade the scene by world-space visibility for this update. The nearest layer applies above or below the grid. |
 | `text(position, text)` | Add a label to the HUD for this scene update. |
-| `worldLine(from, to)` | Add a world-space line segment to the HUD for this scene update. |
+| `worldLine(from, to, color)` | Add a world-space line segment to the HUD for this scene update. |
 | `worldPolygon(anchor, toward, color, a, b, c, d)` | Draw a filled, camera-facing triangle or convex quad. Supply clockwise offsets in world units at the anchor depth. Local X points toward the projected target and local Y points down when X points right. |
 
 ## Detailed Documentation
+
+### fogOfWar
+
+Shade the scene by world-space visibility for this update. The nearest layer applies above or below the grid.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `origin` | [`g_vec3`](vector.md) | Minimum world corner. |
+| `cellSize` | [`g_vec3`](vector.md) | Positive world size of one cell, Y is the layer height. |
+| `width` | `integer` | Cells along X, 1 to 256. |
+| `depth` | `integer` | Cells along Z, 1 to 256. |
+| `layers` | `integer` | Layers along Y, 1 to 8. |
+| `visibility` | `string` | One byte per cell, X fastest, then Z, then Y. 0 unknown, 128 explored, 255 visible. |
 
 ### text
 
@@ -39,6 +55,7 @@ Add a world-space line segment to the HUD for this scene update.
 | ---- | ---- | ----------- |
 | `from` | [`g_vec3`](vector.md) | Start of the segment in world coordinates. |
 | `to` | [`g_vec3`](vector.md) | End of the segment in world coordinates. |
+| `color` | [`g_vec4`](vector.md) | Optional RGBA stroke in the range 0 to 1. |
 
 **Returns:**
 

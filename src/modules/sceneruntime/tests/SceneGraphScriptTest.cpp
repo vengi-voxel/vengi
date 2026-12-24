@@ -1441,7 +1441,8 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 			local a, b, c = g_vec2.new(0, 0), g_vec2.new(1, 0), g_vec2.new(1, 2)
 			if step == 1 then
 				assert(g_hud.text(position, 'first step'))
-				assert(g_hud.worldLine(from, to))
+				g_hud.fogOfWar(from, g_vec3.new(2,7,2), 2, 1, 2, string.char(0, 128, 255, 0))
+				assert(g_hud.worldLine(from, to, color))
 				assert(g_hud.worldPolygon(from, to, color, a, b, c))
 			elseif step == 2 then
 				assert(g_hud.text(position, 'second step'))
@@ -1465,14 +1466,18 @@ TEST_F(SceneGraphScriptTest, testSceneScriptHudPublishesOncePerUpdate) {
 	const SceneScriptHud &hud = runtime.hud();
 	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("first step", hud.texts.front().text);
+	ASSERT_EQ(4u, hud.fog.visibility.size());
+	EXPECT_EQ(255, hud.fog.visibility[2]);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(1.0f, 1.0f, 0.0f), hud.worldLines.front().to);
+	EXPECT_EQ(math::Vec4f(1, 0.5f, 0, 1), hud.worldLines.front().color);
 	ASSERT_EQ(1u, hud.worldPolygons.size());
 	EXPECT_EQ(3, hud.worldPolygons.front().count);
 	EXPECT_EQ(math::Vec4f(1, 0.5f, 0, 1), hud.worldPolygons.front().color);
 	ASSERT_TRUE(runtime.tick(graph, 0.5 * Step));
 	ASSERT_GT(hud.texts.size(), 0u);
 	EXPECT_EQ("second step", hud.texts.front().text);
+	EXPECT_TRUE(hud.fog.visibility.empty());
 	EXPECT_EQ(math::Vec2f(12.0f, 24.0f), hud.texts.front().position);
 	ASSERT_GT(hud.worldLines.size(), 0u);
 	EXPECT_EQ(math::Vec3f(2.0f, 1.0f, 0.0f), hud.worldLines.front().to);
@@ -1642,6 +1647,7 @@ TEST_F(SceneGraphScriptTest, testWalkPath) {
 				for z = 0, 3 do v:setVoxel(x, 0, z, 1) end
 			end
 			local a, b = {x=1,y=1,z=1}, {x=2,y=1,z=2}
+			assert(not v:walkPath(a, b, 2, 0, {}, 3, 2, 1))
 			assert(#v:walkPath(a, b, 2, 0, {}, 3, 2) == 2)
 			local blocked = {{x=2,y=1,z=1}}
 			assert(not v:walkPath(a, b, 2, 0, blocked, 3, 2))

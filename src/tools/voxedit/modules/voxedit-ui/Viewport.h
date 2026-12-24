@@ -8,6 +8,7 @@
 #include "core/collection/MRUBuffer.h"
 #include "image/CaptureTool.h"
 #include "scenegraph/SceneGraphNode.h"
+#include "sceneui/SceneFog.h"
 #include "sceneui/SceneThumbnails.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneUI.h"
@@ -96,6 +97,7 @@ private:
 	sceneui::GameCameraState _gameCameraState;
 	sceneui::SceneTouch _gameTouch;
 	sceneui::SceneThumbnails _thumbnails;
+	sceneui::SceneFog _fog;
 	math::Vec2f _canvasMax{0.0f};
 	ImVec2 _sliceControlsMax{0.0f, 0.0f};
 	math::Vec2i _size{0};

@@ -34,18 +34,22 @@ void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camer
 	const auto strokeLines = [&](ImU32 stroke, float width) {
 		math::Vec2i previous;
 		bool connected = false;
+		ImU32 active = stroke;
 		for (const scenegraph::SceneScriptHud::WorldLine &line : hud.worldLines) {
 			math::Vec2i from, to;
 			if (!camera.worldSegmentToScreen(line.from, line.to, from, to)) {
-				drawList->PathStroke(stroke, width);
+				drawList->PathStroke(active, width);
 				connected = false;
 				continue;
 			}
 			if (from == to) {
 				continue;
 			}
-			if (!connected || previous != from) {
-				drawList->PathStroke(stroke, width);
+			const math::Vec4f &c = line.color;
+			const ImU32 next = width == 2.0f && c.w >= 0.0f ? ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w)) : stroke;
+			if (!connected || previous != from || active != next) {
+				drawList->PathStroke(active, width);
+				active = next;
 				const math::Vec2f a = origin + math::Vec2f(from) * scale;
 				drawList->PathLineTo({a.x, a.y});
 			}
@@ -54,7 +58,7 @@ void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camer
 			previous = to;
 			connected = true;
 		}
-		drawList->PathStroke(stroke, width);
+		drawList->PathStroke(active, width);
 	};
 	strokeLines(contrast, 4.0f);
 	strokeLines(color, 2.0f);

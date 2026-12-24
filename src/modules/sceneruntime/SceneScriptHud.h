@@ -16,6 +16,15 @@ namespace scenegraph {
 
 /** Viewport overlay from the latest scene script step. */
 struct SceneScriptHud {
+	struct FogOfWar {
+		math::Vec3f origin{0.0f};
+		math::Vec3f cellSize{1.0f};
+		int width = 0;
+		int depth = 0;
+		int layers = 0;
+		core::DynamicArray<uint8_t> visibility;
+	};
+	FogOfWar fog;
 	struct Text {
 		math::Vec2f position;
 		core::String text;
@@ -23,6 +32,7 @@ struct SceneScriptHud {
 	struct WorldLine {
 		math::Vec3f from;
 		math::Vec3f to;
+		math::Vec4f color;
 	};
 	struct WorldPolygon {
 		math::Vec3f anchor;
@@ -52,6 +62,7 @@ struct SceneScriptHud {
 	bool pauseSimulation = false;
 
 	void clear() {
+		fog.visibility.clear();
 		viewport = math::Vec4f(0.0f);
 		cameraYaw = DefaultYaw;
 		cameraPitch = DefaultPitch;
