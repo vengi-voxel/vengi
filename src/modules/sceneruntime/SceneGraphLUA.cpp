@@ -6263,7 +6263,15 @@ int setNodeLocalTransform(lua_State *s, SceneGraphNode &node, const T &value,
 	if ((pose.*read)() == value) {
 		return 0;
 	}
-	spendSceneScriptWork(s, graph.nodeSize() + keys->size());
+	if (activeSceneScript(s)) {
+		// updateNodeTransforms visits this subtree, independent of other models in the scene.
+		size_t work = 1 + keys->size();
+		const SceneGraph &scene = graph;
+		scene.visitChildren(node.id(), true, [&](const SceneGraphNode &child) {
+			work += 1 + child.keyFrames().size();
+		});
+		spendSceneScriptWork(s, work);
+	}
 	const int id = node.id();
 	SceneScriptNodeChanges *changes = activeSceneScript(s) ? &changesFor(s, id) : nullptr;
 	KeyFrameIndex index;
