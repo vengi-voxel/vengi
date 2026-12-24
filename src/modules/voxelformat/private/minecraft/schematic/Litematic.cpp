@@ -63,6 +63,10 @@ static bool readLitematicBlockStates(const math::Vec3i &size, int nbtPaletteSize
 						continue;
 					}
 					const int colorIdx = mcpal[id];
+					if (colorIdx == 0) {
+						// other air blocks like cave_air or void_air
+						continue;
+					}
 					const bool water = schematic::schematicPaletteEntryIsWater(waterPal, (int)id);
 					const bool invisible = schematic::schematicPaletteEntryIsInvisible(invisiblePal, (int)id);
 					tile.setVoxelOverwrite(x, y, z,

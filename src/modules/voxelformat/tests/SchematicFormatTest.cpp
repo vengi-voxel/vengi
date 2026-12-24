@@ -32,6 +32,8 @@ TEST_F(SchematicFormatTest, testLoadLitematicRegions) {
 	EXPECT_EQ(voxel::Region(0, 0, 0, 1, 2, 3), first->region());
 	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(0, 0, 0).getMaterial()));
 	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(1, 2, 3).getMaterial()));
+	// cave_air at 1:0:0 must not end up as a voxel
+	EXPECT_EQ(2, voxelutil::countVoxels(*first->volume()));
 
 	// position 10:5:-1 and size -3:-2:-1
 	const scenegraph::SceneGraphNode *second = sceneGraph.findNodeByName("second");
