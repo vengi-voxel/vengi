@@ -5,7 +5,9 @@
 #include "Litematic.h"
 #include "../MinecraftPaletteMap.h"
 #include "Util.h"
+#include "core/ConfigVar.h"
 #include "core/Log.h"
+#include "core/Var.h"
 #include "voxel/RawVolume.h"
 #include "voxel/VolumeTileDispatch.h"
 #include "math/Vec3i.h"
@@ -33,6 +35,7 @@ static bool readLitematicBlockStates(const math::Vec3i &size, int nbtPaletteSize
 	voxel::RawVolume *v = node.volume();
 	const palette::Palette &palette = node.palette();
 	const uint64_t mask = ((uint64_t)1 << bits) - 1;
+	const bool separateWater = core::getVar(cfg::VoxformatMCSeparateWater)->boolVal();
 	core::AtomicBool success{true};
 	voxel::forEachTileWriteParallel(*v, v->region(), [&](voxel::ParallelTileWriter &tile) {
 		const voxel::Region &tr = tile.region();
@@ -70,7 +73,8 @@ static bool readLitematicBlockStates(const math::Vec3i &size, int nbtPaletteSize
 					const bool water = schematic::schematicPaletteEntryIsWater(waterPal, (int)id);
 					const bool invisible = schematic::schematicPaletteEntryIsInvisible(invisiblePal, (int)id);
 					tile.setVoxelOverwrite(x, y, z,
-										   schematic::createSchematicVoxel(palette, (uint8_t)colorIdx, water, invisible));
+										   schematic::createSchematicVoxel(palette, (uint8_t)colorIdx, water, invisible,
+																		   separateWater));
 				}
 			}
 		}

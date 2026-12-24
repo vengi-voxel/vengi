@@ -5,9 +5,11 @@
 #include "../MinecraftPaletteMap.h"
 #include "../NamedBinaryTag.h"
 #include "Util.h"
+#include "core/ConfigVar.h"
 #include "core/FourCC.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
+#include "core/Var.h"
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/MemoryReadStream.h"
@@ -64,6 +66,7 @@ static bool loadAxiom(const priv::NamedBinaryTag &schematic, scenegraph::SceneGr
 
 	voxel::RawVolume *volume = node.volume();
 	voxel::RawVolume::Sampler sampler(volume);
+	const bool separateWater = core::getVar(cfg::VoxformatMCSeparateWater)->boolVal();
 
 	// Process each region
 	for (const auto &regionTag : blockRegions) {
@@ -156,8 +159,8 @@ static bool loadAxiom(const priv::NamedBinaryTag &schematic, scenegraph::SceneGr
 					const bool water = schematic::schematicPaletteEntryIsWater(waterPal, (int)blockStateData[i]);
 					const bool invisible =
 						schematic::schematicPaletteEntryIsInvisible(invisiblePal, (int)blockStateData[i]);
-					sampler.setVoxel(
-						schematic::createSchematicVoxel(node.palette(), (uint8_t)colorIdx, water, invisible));
+					sampler.setVoxel(schematic::createSchematicVoxel(node.palette(), (uint8_t)colorIdx, water, invisible,
+																	 separateWater));
 					sampler.movePositiveX();
 				}
 			}

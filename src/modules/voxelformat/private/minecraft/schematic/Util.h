@@ -28,7 +28,12 @@ void setSchematicPaletteEntry(SchematicPalette &colors, SchematicWaterPalette &w
 							  int idx, const core::String &blockName);
 bool schematicPaletteEntryIsWater(const SchematicWaterPalette &water, int paletteIdx);
 bool schematicPaletteEntryIsInvisible(const SchematicInvisiblePalette &invisible, int paletteIdx);
-voxel::Voxel createSchematicVoxel(const palette::Palette &palette, uint8_t colorIdx, bool water, bool invisible);
+/**
+ * @param separateWater The value of @c cfg::VoxformatMCSeparateWater - looking up the cvar takes a lock, so don't do this
+ * for every voxel
+ */
+voxel::Voxel createSchematicVoxel(const palette::Palette &palette, uint8_t colorIdx, bool water, bool invisible,
+								  bool separateWater);
 bool schematicLegacyBlockIsWater(int blockId);
 
 } // namespace schematic
