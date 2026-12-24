@@ -15,7 +15,6 @@ namespace {
 
 enum WireType : uint8_t { Welcome = 1, Data, Joined, Left, Routed };
 constexpr size_t HeaderBytes = 5;
-constexpr size_t MaxPeers = 8;
 constexpr uint64_t RetryInterval = 500;
 constexpr uint64_t ReconnectWindow = 12000;
 

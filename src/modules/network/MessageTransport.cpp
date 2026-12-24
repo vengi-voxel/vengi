@@ -15,7 +15,6 @@
 namespace network {
 namespace {
 constexpr uint8_t Welcome = 1, Data = 2;
-constexpr size_t MaxPeers = 8;
 constexpr size_t HeaderBytes = 5;
 constexpr size_t ChunkBytes = 16384;
 

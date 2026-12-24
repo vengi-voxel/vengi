@@ -15,6 +15,7 @@ class MessageTransport : public MessageChannel, public core::NonCopyable {
 	core::ScopedPtr<State> _state;
 
 public:
+	static constexpr size_t MaxPeers = 15;
 	static constexpr size_t MaxQueuedBytes = 262144;
 	using Events = core::RingBuffer<MessageEvent, 128>;
 	explicit MessageTransport(uint32_t timeoutMillis = 10000);

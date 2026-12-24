@@ -17,7 +17,7 @@ from websockets.exceptions import ConnectionClosed
 WELCOME, DATA, JOINED, LEFT, ROUTED = range(1, 6)
 MAX_FRAME = 65536
 MAX_QUEUE = 262144
-MAX_PEERS = 8
+MAX_PEERS = 15
 ACTIVITY = re.compile(r'/network/activities/([0-9a-f]{64})')
 HEADER = struct.Struct('<IB')
 PEER = struct.Struct('<I')
