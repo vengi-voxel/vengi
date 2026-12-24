@@ -4,9 +4,7 @@
 
 #include "Util.h"
 #include "../MinecraftPaletteMap.h"
-#include "core/ConfigVar.h"
 #include "core/Log.h"
-#include "core/Var.h"
 #include "palette/Palette.h"
 #include "voxel/Voxel.h"
 #include "math/Vec3i.h"
@@ -66,11 +64,12 @@ bool schematicPaletteEntryIsInvisible(const SchematicInvisiblePalette &invisible
 	return invisible[paletteIdx] != 0u;
 }
 
-voxel::Voxel createSchematicVoxel(const palette::Palette &palette, uint8_t colorIdx, bool water, bool invisible) {
+voxel::Voxel createSchematicVoxel(const palette::Palette &palette, uint8_t colorIdx, bool water, bool invisible,
+								  bool separateWater) {
 	if (invisible) {
 		return voxel::createVoxel(voxel::VoxelType::Generic, colorIdx, NO_NORMAL, voxel::FlagOutline);
 	}
-	if (core::getVar(cfg::VoxformatMCSeparateWater)->boolVal() && water) {
+	if (separateWater && water) {
 		return voxel::createVoxel(voxel::VoxelType::Transparent, colorIdx);
 	}
 	return voxel::createVoxel(palette, colorIdx);

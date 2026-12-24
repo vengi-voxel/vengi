@@ -6,8 +6,10 @@
 #include "../MinecraftPaletteMap.h"
 #include "IntReader.h"
 #include "Util.h"
+#include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/StringUtil.h"
+#include "core/Var.h"
 #include "palette/Palette.h"
 #include "voxel/RawVolume.h"
 #include "voxel/VolumeTileDispatch.h"
@@ -221,6 +223,7 @@ static bool parseVarIntBlockData(const priv::NamedBinaryTag &schematic, scenegra
 
 	const voxel::Region region(0, 0, 0, width - 1, height - 1, depth - 1);
 	voxel::RawVolume *volume = new voxel::RawVolume(region);
+	const bool separateWater = core::getVar(cfg::VoxformatMCSeparateWater)->boolVal();
 	// TODO: PERF: FOR_PARALLEL: maybe load all pal indices first?
 	voxel::RawVolume::Sampler sampler(volume);
 	sampler.setPosition(0, 0, 0);
@@ -241,7 +244,8 @@ static bool parseVarIntBlockData(const priv::NamedBinaryTag &schematic, scenegra
 						const bool invisible =
 							paletteEntry == 0 ? false
 											  : schematic::schematicPaletteEntryIsInvisible(invisiblePal, palIdx);
-						sampler3.setVoxel(schematic::createSchematicVoxel(palette, currentPalIdx, water, invisible));
+						sampler3.setVoxel(
+							schematic::createSchematicVoxel(palette, currentPalIdx, water, invisible, separateWater));
 					}
 				}
 				sampler3.movePositiveX();
@@ -303,6 +307,7 @@ static bool parseBlocks(const priv::NamedBinaryTag &schematic, scenegraph::Scene
 	const voxel::Region region(0, 0, 0, width - 1, height - 1, depth - 1);
 	voxel::RawVolume *volume = new voxel::RawVolume(region);
 	const core::Buffer<int8_t> &blockBytes = *blocks.byteArray();
+	const bool separateWater = core::getVar(cfg::VoxformatMCSeparateWater)->boolVal();
 	voxel::forEachTileWriteParallel(*volume, region, [&](voxel::ParallelTileWriter &tile) {
 		const voxel::Region &tr = tile.region();
 		for (int z = tr.getLowerZ(); z <= tr.getUpperZ(); ++z) {
@@ -327,7 +332,8 @@ static bool parseBlocks(const priv::NamedBinaryTag &schematic, scenegraph::Scene
 							? false
 							: schematic::schematicPaletteEntryIsInvisible(invisiblePal, (int)palIdx);
 					tile.setVoxelOverwrite(x, y, z,
-										   schematic::createSchematicVoxel(palette, currentPalIdx, water, invisible));
+										   schematic::createSchematicVoxel(palette, currentPalIdx, water, invisible,
+																		   separateWater));
 				}
 			}
 		}
