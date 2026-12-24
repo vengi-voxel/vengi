@@ -293,7 +293,11 @@ static bool parseBlocks(const priv::NamedBinaryTag &schematic, scenegraph::Scene
 	schematic::SchematicPalette mcpal;
 	schematic::SchematicWaterPalette waterPal;
 	schematic::SchematicInvisiblePalette invisiblePal;
-	const int paletteEntry = parsePalette(schematic, mcpal, waterPal, invisiblePal);
+	int paletteEntry = parsePalette(schematic, mcpal, waterPal, invisiblePal);
+	if (paletteEntry < 0) {
+		// no palette - the values are legacy block ids
+		paletteEntry = 0;
+	}
 
 	const int16_t width = schematic.get("Width").int16();
 	const int16_t height = schematic.get("Height").int16();
@@ -304,9 +308,15 @@ static bool parseBlocks(const priv::NamedBinaryTag &schematic, scenegraph::Scene
 	// * https://github.com/mcedit/mcedit2/blob/master/src/mceditlib/schematic.py#L143
 	// * https://github.com/Lunatrius/Schematica/blob/master/src/main/java/com/github/lunatrius/schematica/world/schematic/SchematicAlpha.java
 
+	const core::Buffer<int8_t> &blockBytes = *blocks.byteArray();
+	if (width <= 0 || height <= 0 || depth <= 0 ||
+		(int64_t)blockBytes.size() < (int64_t)width * (int64_t)height * (int64_t)depth) {
+		Log::error("Not enough blocks (%i) for the size %i:%i:%i", (int)blockBytes.size(), width, height, depth);
+		return false;
+	}
+
 	const voxel::Region region(0, 0, 0, width - 1, height - 1, depth - 1);
 	voxel::RawVolume *volume = new voxel::RawVolume(region);
-	const core::Buffer<int8_t> &blockBytes = *blocks.byteArray();
 	const bool separateWater = core::getVar(cfg::VoxformatMCSeparateWater)->boolVal();
 	voxel::forEachTileWriteParallel(*volume, region, [&](voxel::ParallelTileWriter &tile) {
 		const voxel::Region &tr = tile.region();
@@ -362,7 +372,12 @@ bool loadGroupsPaletteSponge1And2(const priv::NamedBinaryTag &schematic, scenegr
 	if (blockData.valid() && blockData.type() == priv::TagType::BYTE_ARRAY) {
 		return parseBlockData(schematic, sceneGraph, palette, blockData);
 	}
-	Log::error("Could not find valid 'BlockData' tags");
+	// MCEdit and old WorldEdit versions store one legacy block id per byte
+	const priv::NamedBinaryTag &blocks = schematic.get("Blocks");
+	if (blocks.valid() && blocks.type() == priv::TagType::BYTE_ARRAY) {
+		return parseBlocks(schematic, sceneGraph, palette, blocks, -1);
+	}
+	Log::error("Could not find valid 'BlockData' or 'Blocks' tags");
 	return false;
 }
 
