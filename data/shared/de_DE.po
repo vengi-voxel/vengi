@@ -6422,3 +6422,48 @@ msgstr "Maximale Verbindungen"
 msgid "The maximum number of clients that can connect to the server"
 msgstr ""
 "Die maximale Anzahl von Clients, die sich mit dem Server verbinden können"
+
+msgid "Network unavailable"
+msgstr "Netzwerk nicht verfügbar"
+
+msgid "Join activity"
+msgstr "Aktivität beitreten"
+
+msgid "Room code"
+msgstr "Raumcode"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Host"
+msgstr "Spiel erstellen"
+
+msgid "Join"
+msgstr "Beitreten"
+
+msgid "Copy room link"
+msgstr "Raumlink kopieren"
+
+msgid "Link copied"
+msgstr "Link kopiert"
+
+msgid "listening"
+msgstr "Warte auf Mitspieler"
+
+msgid "resolving"
+msgstr "Adresse wird aufgelöst"
+
+msgid "offline"
+msgstr "Offline"
+
+msgid "connecting"
+msgstr "Verbindung wird aufgebaut"
+
+msgid "handshaking"
+msgstr "Verbindung wird ausgehandelt"
+
+msgid "connected"
+msgstr "Verbunden"
+
+msgid "reconnecting"
+msgstr "Verbindung wird wiederhergestellt"

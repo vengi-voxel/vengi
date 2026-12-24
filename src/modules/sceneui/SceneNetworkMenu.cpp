@@ -64,7 +64,7 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime, const 
 #ifdef __EMSCRIPTEN__
 	if (_port == 0 && !_address.empty() && _address[0] == '/') {
 		if (active) {
-			ImGui::TextUnformatted(_channel->connectionState());
+			ImGui::TextUnformatted(_(_channel->connectionState()));
 		} else if (ImGui::Button(_("Join activity"))) {
 			open(runtime, false, _address, 0);
 		}
@@ -93,7 +93,7 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime, const 
 		open(runtime, host, _address, (uint16_t)_port);
 	}
 	if (_channel) {
-		ImGui::TextUnformatted(_channel->connectionState());
+		ImGui::TextUnformatted(_(_channel->connectionState()));
 		if (!error().empty()) {
 			ImGui::TextUnformatted(error().c_str());
 		}

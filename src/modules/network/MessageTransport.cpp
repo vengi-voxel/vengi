@@ -5,6 +5,7 @@
 #include "Network.h"
 #include "NetworkImpl.h"
 #include "app/Async.h"
+#include "app/I18NMarkers.h"
 #include "core/TimeProvider.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
@@ -521,18 +522,18 @@ MessageChannel::Mode MessageTransport::mode() const {
 
 const char *MessageTransport::connectionState() const {
 	if (server()) {
-		return "listening";
+		return N_("listening");
 	}
 	if (_state->resolution.valid()) {
-		return "resolving";
+		return N_("resolving");
 	}
 	if (_state->peers.empty()) {
-		return "offline";
+		return N_("offline");
 	}
 	if (_state->peers[0].connecting) {
-		return "connecting";
+		return N_("connecting");
 	}
-	return _state->identity < 0 ? "handshaking" : "connected";
+	return _state->identity < 0 ? N_("handshaking") : N_("connected");
 }
 
 const char *MessageTransport::sendError() const {

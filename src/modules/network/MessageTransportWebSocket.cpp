@@ -2,6 +2,7 @@
  * @file
  */
 #include "MessageTransport.h"
+#include "app/I18NMarkers.h"
 #include "core/TimeProvider.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
@@ -356,12 +357,12 @@ MessageChannel::Mode MessageTransport::mode() const {
 
 const char *MessageTransport::connectionState() const {
 	if (!active()) {
-		return "offline";
+		return N_("offline");
 	}
 	if (_state->retryUntil) {
-		return "reconnecting";
+		return N_("reconnecting");
 	}
-	return _state->welcomed ? (server() ? "listening" : "connected") : "connecting";
+	return _state->welcomed ? (server() ? N_("listening") : N_("connected")) : N_("connecting");
 }
 
 const char *MessageTransport::sendError() const {
