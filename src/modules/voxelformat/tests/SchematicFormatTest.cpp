@@ -5,8 +5,10 @@
 #include "voxelformat/private/minecraft/SchematicFormat.h"
 #include "scenegraph/SceneGraph.h"
 #include "AbstractFormatTest.h"
+#include "io/ZipWriteStream.h"
 #include "util/VarUtil.h"
 #include "voxelformat/private/minecraft/MinecraftPaletteMap.h"
+#include "voxelformat/private/minecraft/NamedBinaryTag.h"
 #include "voxelformat/tests/TestHelper.h"
 #include "voxelutil/VolumeVisitor.h"
 
@@ -58,6 +60,54 @@ TEST_F(SchematicFormatTest, testLoadLitematicRegions) {
 TEST_F(SchematicFormatTest, testLoadVikingIsland) {
 	// https://www.planetminecraft.com/project/viking-island-4911284/
 	testLoad("viking_island.schematic");
+}
+
+// no version and no palette - only the block ids, x is running fastest, then z, then y
+static bool writeLegacySchematic(const io::ArchivePtr &archive, const core::String &filename, int blockCount) {
+	core::Buffer<int8_t> blocks;
+	blocks.resize(blockCount);
+	blocks.fill(0);
+	blocks[0] = 1; // stone at 0:0:0
+	blocks[blockCount - 1] = (int8_t)(uint8_t)155; // quartz at 1:2:3 if all 24 blocks are there
+	priv::NBTCompound compound;
+	compound.put("Width", (int16_t)2);
+	compound.put("Height", (int16_t)3);
+	compound.put("Length", (int16_t)4);
+	compound.put("Materials", priv::NamedBinaryTag("Alpha"));
+	compound.put("Blocks", priv::NamedBinaryTag(core::move(blocks)));
+	core::ScopedPtr<io::SeekableWriteStream> stream(archive->writeStream(filename));
+	if (!stream) {
+		return false;
+	}
+	io::ZipWriteStream zipStream(*stream);
+	return priv::NamedBinaryTag::write(priv::NamedBinaryTag(core::move(compound)), "Schematic", zipStream);
+}
+
+TEST_F(SchematicFormatTest, testLoadLegacySchematic) {
+	const core::String filename = "minecraft-legacy.schematic";
+	const io::ArchivePtr &archive = helper_archive();
+	ASSERT_TRUE(writeLegacySchematic(archive, filename, 2 * 3 * 4));
+
+	SchematicFormat f;
+	scenegraph::SceneGraph sceneGraph;
+	ASSERT_TRUE(f.load(filename, archive, sceneGraph, testLoadCtx));
+	const scenegraph::SceneGraphNode *node = sceneGraph.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	const voxel::RawVolume *volume = node->volume();
+	EXPECT_EQ(voxel::Region(0, 0, 0, 1, 2, 3), volume->region());
+	EXPECT_EQ(2, voxelutil::countVoxels(*volume));
+	EXPECT_EQ(1, volume->voxel(0, 0, 0).getColor());
+	EXPECT_EQ(155, volume->voxel(1, 2, 3).getColor());
+}
+
+TEST_F(SchematicFormatTest, testLoadLegacySchematicNotEnoughBlocks) {
+	const core::String filename = "minecraft-legacy-short.schematic";
+	const io::ArchivePtr &archive = helper_archive();
+	ASSERT_TRUE(writeLegacySchematic(archive, filename, 2 * 3 * 4 - 1));
+
+	SchematicFormat f;
+	scenegraph::SceneGraph sceneGraph;
+	EXPECT_FALSE(f.load(filename, archive, sceneGraph, testLoadCtx));
 }
 
 TEST_F(SchematicFormatTest, testLoadStructory) {
