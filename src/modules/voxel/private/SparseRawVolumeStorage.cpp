@@ -159,6 +159,39 @@ bool SparseRawVolumeStorage::setVoxelOverwrite(int lx, int ly, int lz, const Vox
 	return setVoxelLocked(slot, lx & ChunkMask, ly & ChunkMask, lz & ChunkMask, value, true);
 }
 
+void SparseRawVolumeStorage::setVoxelsColumn(int lx, int ly, int lz, int count, const Voxel *voxels) {
+	const int x = lx & ChunkMask;
+	const int y = ly & ChunkMask;
+	while (count > 0) {
+		ChunkSlot &slot = _slots[chunkIndexForLocal(lx, ly, lz)];
+		core::ScopedLock scoped(slot.lock);
+		const int start = lz & ChunkMask;
+		const int n = core_min(count, ChunkSide - start);
+		SparseChunk *chunk = nullptr;
+		SparseChunk::Brick *brick = nullptr;
+		bool inserted = false;
+		for (int i = 0; i < n; ++i) {
+			const int z = start + i;
+			if (voxelEqualsRaw(voxels[i], _default)) {
+				setVoxelLocked(slot, x, y, z, voxels[i], true);
+				brick = nullptr;
+				continue;
+			}
+			if (!brick || (z & BrickMask) == 0) {
+				chunk = findOrCreateChunkLocked(slot);
+				brick = chunk->findOrCreateBrick(x, y, z);
+			}
+			inserted |= chunk->setVoxelOverwrite(brick, SparseChunk::voxelIndex(x, y, z), voxels[i]);
+		}
+		if (inserted) {
+			bumpGeneration();
+		}
+		voxels += n;
+		count -= n;
+		lz += n;
+	}
+}
+
 void SparseRawVolumeStorage::setVoxelsRow(int lx, int ly, int lz, int count, const Voxel &value) {
 	if (count <= 0) {
 		return;

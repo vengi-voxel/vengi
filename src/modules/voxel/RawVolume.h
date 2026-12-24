@@ -167,6 +167,9 @@ public:
 	CORE_NO_SANITIZE_ADDRESS bool setVoxel(int64_t idx, const Voxel &voxel);
 	CORE_NO_SANITIZE_ADDRESS bool setVoxelOverwrite(int32_t x, int32_t y, int32_t z, const Voxel &voxel);
 
+	/** Replace consecutive voxels along +Z. The entire column must be in bounds. */
+	bool setVoxelsColumn(int32_t x, int32_t y, int32_t z, int32_t count, const Voxel *voxels);
+
 	/** Batch write of a single voxel value along +X starting at (x, y, z). */
 	void setVoxelsRow(int32_t x, int32_t y, int32_t z, int32_t count, const Voxel &voxel);
 

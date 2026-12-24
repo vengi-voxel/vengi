@@ -354,14 +354,14 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 	}
 	const scenegraph::SceneGraphNode &activeNode = sceneGraph.node(activeNodeId);
 
-	// Phase 1: update visibility flags sequentially (cheap, avoids thread pool overhead)
+	// Sync visible volumes before computing their transforms, including newly visible nodes.
 	core::Buffer<VisibleNode> &visibleNodes = _visibleNodesScratch;
 	{
-		core_trace_value_scoped(PrepareModelNodesVisibility, sceneGraph.size());
+		core_trace_value_scoped(PrepareModelNodesVisibility, sceneGraph.nodeSize());
 		visibleNodes.clear();
-		visibleNodes.reserve(sceneGraph.size());
+		visibleNodes.reserve(sceneGraph.nodeSize());
 		for (auto entry : sceneGraph.nodes()) {
-			const scenegraph::SceneGraphNode &node = entry->value;
+			scenegraph::SceneGraphNode &node = entry->value;
 			if (!node.isModelNode()) {
 				continue;
 			}
@@ -375,6 +375,13 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 			if (meshState->hidden(idx)) {
 				continue;
 			}
+			if (!sliceViewActiveForNode(node.uuid())) {
+				const voxel::RawVolume *previous = meshState->volume(idx);
+				_volumeRenderer.setVolume(meshState, idx, node, true);
+				if (previous != node.volume()) {
+					_volumeRenderer.scheduleRegionExtraction(meshState, idx, node.region());
+				}
+			}
 			if (meshState->volume(idx) == nullptr) {
 				continue;
 			}
@@ -382,7 +389,7 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 		}
 	}
 
-	// Phase 2: compute transforms in parallel (expensive, only for visible nodes)
+	// Compute transforms in parallel for visible nodes.
 	if (!visibleNodes.empty()) {
 		core_trace_value_scoped(PrepareModelNodesTransforms, visibleNodes.size());
 		app::for_parallel(0, (int)visibleNodes.size(), [&](int start, int end) {
@@ -392,34 +399,6 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 				applyTransform(meshState, renderContext, sceneGraph, node, vn.idx);
 			}
 		});
-	}
-
-	core_trace_scoped(PrepareModelNodesSyncVolumes);
-	for (auto entry : sceneGraph.nodes()) {
-		scenegraph::SceneGraphNode &node = entry->value;
-		if (!node.isModelNode()) {
-			continue;
-		}
-
-		const int idx = getOrAssignVolumeIdx(node);
-		if (idx < 0 || meshState->hidden(idx)) {
-			continue;
-		}
-
-		if (sliceViewActiveForNode(node.uuid())) {
-			continue;
-		}
-		const voxel::RawVolume *v = meshState->volume(idx);
-		const voxel::RawVolume *nodeVolume = sceneGraph.resolveVolume(node);
-		_volumeRenderer.setVolume(meshState, idx, node, true);
-		if (v != nodeVolume) {
-			_volumeRenderer.scheduleRegionExtraction(meshState, idx, node.region());
-			if (v == nullptr) {
-				// This is needed to setup the model matrix correctly for the first time - otherwise thumbnails wouldn't
-				// work, as they only have one render call
-				applyTransform(meshState, renderContext, sceneGraph, node, idx);
-			}
-		}
 	}
 }
 

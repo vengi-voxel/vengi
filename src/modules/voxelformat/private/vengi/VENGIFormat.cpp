@@ -523,12 +523,23 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 	const int32_t h = region.getHeightInVoxels();
 	const int32_t d = region.getDepthInVoxels();
 	const int64_t zStride = region.stride();
+	voxel::Voxel column[voxel::SparseChunk::Side];
 	for (int32_t x = 0; x < w; ++x) {
 		for (int32_t y = 0; y < h; ++y) {
 			const int64_t row = (int64_t)x + (int64_t)y * w;
+			int32_t count = 0;
+			const auto flush = [&](int32_t end) {
+				const bool ok = count == 0 ||
+								volume.setVoxelsColumn(lower.x + x, lower.y + y, lower.z + (end - count), count, column);
+				count = 0;
+				return ok;
+			};
 			for (int32_t z = 0; z < d; ++z) {
 				uint8_t air = 0;
 				if (!reader.u8(air)) {
+					return false;
+				}
+				if ((air != 0 || count == lengthof(column)) && !flush(z)) {
 					return false;
 				}
 				if (air != 0) {
@@ -559,8 +570,11 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 				if (data != nullptr) {
 					data[row + (int64_t)z * zStride].overwrite(vox);
 				} else {
-					volume.setVoxelOverwrite(lower.x + x, lower.y + y, lower.z + z, vox);
+					column[count++].overwrite(vox);
 				}
+			}
+			if (!flush(d)) {
+				return false;
 			}
 		}
 	}

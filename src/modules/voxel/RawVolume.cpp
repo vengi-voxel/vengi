@@ -1375,6 +1375,24 @@ bool RawVolume::setVoxelOverwrite(int32_t x, int32_t y, int32_t z, const Voxel &
 	return _storage->setVoxelOverwrite((int)lx, (int)ly, (int)lz, voxel);
 }
 
+bool RawVolume::setVoxelsColumn(int32_t x, int32_t y, int32_t z, int32_t count, const Voxel *voxels) {
+	if (!voxels || count <= 0 || !valid() || !_region.containsPoint(x, y, z) ||
+		(int64_t)z + count - 1 > _region.getUpperZ()) {
+		return false;
+	}
+	const math::Vec3i local = math::Vec3i(x, y, z) - _region.getLowerCorner();
+	if (_storage) {
+		_storage->setVoxelsColumn(local.x, local.y, local.z, count, voxels);
+	} else {
+		const int64_t stride = _region.stride();
+		Voxel *dst = _data + local.x + (int64_t)local.y * width() + local.z * stride;
+		for (int32_t i = 0; i < count; ++i) {
+			dst[i * stride].overwrite(voxels[i]);
+		}
+	}
+	return true;
+}
+
 void RawVolume::setVoxelsRow(int32_t x, int32_t y, int32_t z, int32_t count, const Voxel &voxel) {
 	if (count <= 0 || !valid()) {
 		return;

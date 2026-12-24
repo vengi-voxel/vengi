@@ -68,6 +68,8 @@ public:
 	/** Thread-safe voxel write with full field overwrite semantics. */
 	bool setVoxelOverwrite(int lx, int ly, int lz, const Voxel &value);
 
+	void setVoxelsColumn(int lx, int ly, int lz, int count, const Voxel *voxels);
+
 	/** Thread-safe batch row write of a single voxel value along +X. */
 	void setVoxelsRow(int lx, int ly, int lz, int count, const Voxel &value);
 
