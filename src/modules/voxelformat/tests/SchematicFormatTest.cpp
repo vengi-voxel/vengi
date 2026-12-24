@@ -7,13 +7,39 @@
 #include "AbstractFormatTest.h"
 #include "util/VarUtil.h"
 #include "voxelformat/tests/TestHelper.h"
+#include "voxelutil/VolumeVisitor.h"
 
 namespace voxelformat {
 
 class SchematicFormatTest : public AbstractFormatTest {};
 
 TEST_F(SchematicFormatTest, testLoadLitematic) {
-	testLoad("test.litematic");
+	scenegraph::SceneGraph sceneGraph;
+	testLoad(sceneGraph, "test.litematic");
+	const scenegraph::SceneGraphNode *node = sceneGraph.firstModelNode();
+	ASSERT_NE(nullptr, node);
+	EXPECT_EQ(voxel::Region(0, 0, 0, 78, 28, 69), node->region());
+	// TotalBlocks from the metadata of the file
+	EXPECT_EQ(11722, voxelutil::countVoxels(*node->volume()));
+}
+
+TEST_F(SchematicFormatTest, testLoadLitematicRegions) {
+	scenegraph::SceneGraph sceneGraph;
+	testLoad(sceneGraph, "regions.litematic", 2);
+
+	const scenegraph::SceneGraphNode *first = sceneGraph.findNodeByName("first");
+	ASSERT_NE(nullptr, first);
+	EXPECT_EQ(voxel::Region(0, 0, 0, 1, 2, 3), first->region());
+	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(0, 0, 0).getMaterial()));
+	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(1, 2, 3).getMaterial()));
+
+	// position 10:5:-1 and size -3:-2:-1
+	const scenegraph::SceneGraphNode *second = sceneGraph.findNodeByName("second");
+	ASSERT_NE(nullptr, second);
+	EXPECT_EQ(voxel::Region(8, 4, -1, 10, 5, -1), second->region());
+	EXPECT_EQ(2, voxelutil::countVoxels(*second->volume()));
+	EXPECT_FALSE(voxel::isAir(second->volume()->voxel(8, 4, -1).getMaterial()));
+	EXPECT_FALSE(voxel::isAir(second->volume()->voxel(10, 5, -1).getMaterial()));
 }
 
 TEST_F(SchematicFormatTest, testLoadVikingIsland) {
