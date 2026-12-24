@@ -5,6 +5,7 @@
 #include "voxelformat/private/minecraft/SchematicFormat.h"
 #include "scenegraph/SceneGraph.h"
 #include "AbstractFormatTest.h"
+#include "core/ScopedPtr.h"
 #include "io/ZipWriteStream.h"
 #include "util/VarUtil.h"
 #include "voxelformat/private/minecraft/MinecraftPaletteMap.h"
