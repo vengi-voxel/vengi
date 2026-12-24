@@ -1494,7 +1494,7 @@ namespace voxelformat {
 		MCENTRY("minecraft:polished_tuff_stairs", 16, 0xFF),                                                           \
 		MCENTRY("minecraft:polished_tuff_wall", 16, 0xFF),                                                             \
 		MCENTRY("minecraft:poppy", 26, 0xFF),                                                                          \
-		MCENTRY("minecraft:portal", 0, 0xFF),                                                                          \
+		MCENTRY("minecraft:portal", 211, 0xFF),                                                                        \
 		MCENTRY("minecraft:potatoes", 18, 0xFF),                                                                       \
 		MCENTRY("minecraft:potted_acacia_sapling", 59, 0xFF),                                                          \
 		MCENTRY("minecraft:potted_allium", 202, 0xFF),                                                                 \
