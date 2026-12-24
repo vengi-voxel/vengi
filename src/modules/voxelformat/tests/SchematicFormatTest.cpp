@@ -6,6 +6,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "AbstractFormatTest.h"
 #include "util/VarUtil.h"
+#include "voxelformat/private/minecraft/MinecraftPaletteMap.h"
 #include "voxelformat/tests/TestHelper.h"
 #include "voxelutil/VolumeVisitor.h"
 
@@ -27,21 +28,31 @@ TEST_F(SchematicFormatTest, testLoadLitematicRegions) {
 	scenegraph::SceneGraph sceneGraph;
 	testLoad(sceneGraph, "regions.litematic", 2);
 
+	const auto expectBlock = [](const scenegraph::SceneGraphNode *node, int x, int y, int z, const char *block) {
+		const voxel::Voxel &voxel = node->volume()->voxel(x, y, z);
+		EXPECT_FALSE(voxel::isAir(voxel.getMaterial())) << block << " is missing at " << x << ":" << y << ":" << z;
+		EXPECT_EQ(findPaletteIndex(block), (int)voxel.getColor()) << block << " at " << x << ":" << y << ":" << z;
+	};
+
 	const scenegraph::SceneGraphNode *first = sceneGraph.findNodeByName("first");
 	ASSERT_NE(nullptr, first);
 	EXPECT_EQ(voxel::Region(0, 0, 0, 1, 2, 3), first->region());
-	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(0, 0, 0).getMaterial()));
-	EXPECT_FALSE(voxel::isAir(first->volume()->voxel(1, 2, 3).getMaterial()));
-	// cave_air at 1:0:0 must not end up as a voxel
-	EXPECT_EQ(2, voxelutil::countVoxels(*first->volume()));
+	expectBlock(first, 0, 0, 0, "minecraft:stone");
+	expectBlock(first, 0, 1, 0, "minecraft:lapis_block");
+	expectBlock(first, 1, 0, 2, "minecraft:nether_portal"); // stored as the legacy minecraft:portal
+	expectBlock(first, 1, 2, 2, "minecraft:diamond_block"); // the palette index is split over two longs
+	expectBlock(first, 1, 2, 3, "minecraft:gold_block");
+	// cave_air at 1:0:0 and void_air at 0:2:1 must not end up as voxels
+	EXPECT_EQ(5, voxelutil::countVoxels(*first->volume()));
 
 	// position 10:5:-1 and size -3:-2:-1
 	const scenegraph::SceneGraphNode *second = sceneGraph.findNodeByName("second");
 	ASSERT_NE(nullptr, second);
 	EXPECT_EQ(voxel::Region(8, 4, -1, 10, 5, -1), second->region());
-	EXPECT_EQ(2, voxelutil::countVoxels(*second->volume()));
-	EXPECT_FALSE(voxel::isAir(second->volume()->voxel(8, 4, -1).getMaterial()));
-	EXPECT_FALSE(voxel::isAir(second->volume()->voxel(10, 5, -1).getMaterial()));
+	expectBlock(second, 8, 4, -1, "minecraft:stone");
+	expectBlock(second, 9, 4, -1, "minecraft:lapis_block");
+	expectBlock(second, 10, 5, -1, "minecraft:gold_block");
+	EXPECT_EQ(3, voxelutil::countVoxels(*second->volume()));
 }
 
 TEST_F(SchematicFormatTest, testLoadVikingIsland) {
