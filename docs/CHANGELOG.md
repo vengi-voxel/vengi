@@ -33,6 +33,8 @@ General:
    - Added standalone scene viewer
    - Extend the lua scripting support and scene scripting support with a lot of new bindings
    - Improved physic engine
+   - Improved minecraft `schematic` support
+   - Fixed loading of saved `png` voxel slices
 
 VoxEdit:
 
@@ -50,6 +52,7 @@ Thumbnailer:
 
    - Fixed thumbnailer on gnome running in a sandbox
    - Added `--build-mode` for brick-by-brick assembly styles
+   - Added web/emscripten version
 
 ## 0.7.1 (2026-11-29)
 
