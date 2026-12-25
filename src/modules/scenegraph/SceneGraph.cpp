@@ -753,38 +753,32 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 		return;
 	}
 	core_trace_scoped(BuildFrameTransforms);
-	if ((int)_frameWorldMatrices.size() < _nextNodeId) {
-		_frameWorldMatrices.resize(_nextNodeId);
-	}
-
-	// Single pass: copy solved keyframe worlds for static scenes. If any node has
-	// multiple keyframes, fall back to hierarchical sampling for this frameIdx.
-	bool animated = _physics.hasBodies();
-	if (!animated) {
-		core_trace_scoped(BuildFrameTransformsFromKeyFrames);
+	_frameWorldMatricesStatic = !_physics.hasBodies();
+	if (_frameWorldMatricesStatic) {
 		for (const auto &entry : _nodes) {
-			const SceneGraphNode &n = entry->value;
-			const SceneGraphKeyFrames &keys = n.keyFrames();
-			if (keys.size() > 1) {
-				animated = true;
+			const SceneGraphNode &node = entry->value;
+			if (node.keyFrames().size() > 1) {
+				_frameWorldMatricesStatic = false;
 				break;
 			}
-			const int id = n.id();
-			if (id < 0 || id >= (int)_frameWorldMatrices.size()) {
-				continue;
-			}
-			_frameWorldMatrices[id] = keys.empty() ? math::Mat4f::identity() : keys.front().transform().worldMatrix();
 		}
 	}
-	if (animated) {
-		const SceneGraphNode &root = node(0);
-		buildFrameTransforms_r(root, math::Mat4f(1.0f), frameIdx, _frameWorldMatrices.data());
-		_frameWorldMatricesStatic = false;
-	} else {
-		_frameWorldMatricesStatic = true;
-	}
-	if (_hasIK) {
-		solveIK(frameIdx, _frameWorldMatrices.data());
+	if (!_frameWorldMatricesStatic || _hasIK) {
+		if ((int)_frameWorldMatrices.size() < _nextNodeId) {
+			_frameWorldMatrices.resize(_nextNodeId);
+		}
+		if (_frameWorldMatricesStatic) {
+			for (const auto &entry : _nodes) {
+				const SceneGraphNode &node = entry->value;
+				const SceneGraphKeyFrames &keys = node.keyFrames();
+				_frameWorldMatrices[node.id()] = keys.empty() ? math::Mat4f::identity() : keys.front().transform().worldMatrix();
+			}
+		} else {
+			buildFrameTransforms_r(root(), math::Mat4f::identity(), frameIdx, _frameWorldMatrices.data());
+		}
+		if (_hasIK) {
+			solveIK(frameIdx, _frameWorldMatrices.data());
+		}
 	}
 	_frameWorldMatricesFrame = frameIdx;
 	_frameWorldMatricesReady = true;
@@ -794,6 +788,12 @@ FrameTransform SceneGraph::transformForFrame(const SceneGraphNode &node, FrameIn
 	core_trace_scoped(TransformForFrame);
 	if (_frameWorldMatricesReady && _frameWorldMatricesFrame == frameIdx) {
 		const int id = node.id();
+		if (_frameWorldMatricesStatic && !_hasIK && id >= 0 && id < _nextNodeId) {
+			const SceneGraphKeyFrames &keys = node.keyFrames();
+			FrameTransform transform;
+			transform.setWorldMatrix(keys.empty() ? math::Mat4f::identity() : keys.front().transform().worldMatrix());
+			return transform;
+		}
 		if (id >= 0 && id < (int)_frameWorldMatrices.size()) {
 			FrameTransform transform;
 			transform.setWorldMatrix(_frameWorldMatrices[id]);
@@ -1105,11 +1105,11 @@ const SceneGraphNode *SceneGraph::findNodeByUUID(const core::UUID &uuid) const {
 }
 
 SceneGraphNode *SceneGraph::parentNode(const SceneGraphNode &node) {
-	return findNodeByUUID(node.parentUUID());
+	return node.parentUUID().isValid() ? findNodeByUUID(node.parentUUID()) : nullptr;
 }
 
 const SceneGraphNode *SceneGraph::parentNode(const SceneGraphNode &node) const {
-	return findNodeByUUID(node.parentUUID());
+	return node.parentUUID().isValid() ? findNodeByUUID(node.parentUUID()) : nullptr;
 }
 
 int SceneGraph::parentId(const SceneGraphNode &node) const {
