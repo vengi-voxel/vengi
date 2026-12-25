@@ -43,8 +43,8 @@ static bool ParseLineAndDrawFileOpenItemForSourceFile(ImGuiTestEngine* e, ImGuiT
         return false;
 
     int line_no = -1;
-    sscanf(separator + 1, "%d ", &line_no);
-    if (line_no == -1)
+    int result = sscanf(separator + 1, "%d ", &line_no);
+    if (line_no == -1 || result == EOF)
         return false;
 
     Str256f buf("Open '%.*s' at line %d", (int)(path_end - path_begin), path_begin, line_no);
@@ -160,6 +160,7 @@ static void DrawTestLog(ImGuiTestEngine* e, ImGuiTest* test)
                 current_index_abs++;
             }
 
+            IM_ASSERT(line_info != NULL); // Please report if this triggers
             const char* line_start = text + line_info->LineOffset;
             const char* line_end = strchr(line_start, '\n');
             if (line_end == nullptr)

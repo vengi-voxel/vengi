@@ -702,6 +702,7 @@ ImGuiID ImGuiTestContext::GetIDByPtr(void* p, ImGuiTestRef seed_ref)
 }
 #endif
 
+// FIXME: This is where ImGuiViewportFlags_IsPlatformMonitor / ImGuiViewportFlags_IsPlatformMonitor could be used in core lib.
 ImVec2 ImGuiTestContext::GetMainMonitorWorkPos()
 {
 #ifdef IMGUI_HAS_VIEWPORT
@@ -1832,6 +1833,8 @@ static void FocusOrMakeClickableAtPos(ImGuiTestContext* ctx, ImGuiWindow* window
 
     for (int attempts = 0; attempts < 2; attempts++)
     {
+        ctx->MouseSetViewport(window); // Test for obstructions in the target viewport.
+
         // Avoid unnecessary focus
         // While this is generally desirable and much more consistent with user behavior,
         // it make test-engine behavior a little less deterministic.
@@ -3579,6 +3582,7 @@ void    ImGuiTestContext::ItemDragWithDelta(ImGuiTestRef ref_src, const ImVec2& 
     MouseDown(0);
 
     MouseMoveToPos(UiContext->IO.MousePos + pos_delta);
+    Yield(); // Allow queued operations (e.g. undocking a node) to take effect before releasing. (#9659)
     SleepStandard();
     MouseUp(0);
 }
@@ -4582,7 +4586,7 @@ void    ImGuiTestContext::UndockNode(ImGuiID dock_id)
     ItemDragWithDelta(ImGui::DockNodeGetWindowMenuButtonId(node), ImVec2(h, h) * -2);
     if (!UiContext->IO.ConfigDockingWithShift)
         KeyUp(ImGuiMod_Shift);
-    MouseUp();
+    Yield();
 }
 
 void    ImGuiTestContext::UndockWindow(const char* window_name)

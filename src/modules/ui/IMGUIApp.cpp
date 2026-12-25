@@ -478,7 +478,7 @@ app::AppState IMGUIApp::onInit() {
 		auto procAddr = [](const char *functionName, void *) -> PFN_vkVoidFunction {
 			return (PFN_vkVoidFunction)video::getVulkanInstanceProcAddr(functionName);
 		};
-		if (ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_1, procAddr, nullptr)) {
+		if (ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_1, (VkDevice)video::getVulkanDevice(), procAddr)) {
 			ImGui_ImplVulkan_InitInfo initInfo = {};
 			initInfo.ApiVersion = VK_API_VERSION_1_1;
 			initInfo.Instance = (VkInstance)video::getVulkanInstance();

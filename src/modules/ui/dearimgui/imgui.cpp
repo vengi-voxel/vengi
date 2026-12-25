@@ -403,7 +403,13 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
                           - likewise io.MousePos and GetMousePos() will use OS coordinates.
                             If you query mouse positions to interact with non-imgui coordinates you will need to offset them, e.g. subtract GetWindowViewport()->Pos.
 
-   2026/10/15 (1.93.1) - commented out legacy names/functions which were obsoleted from 1.90.7 (May 2024) to 1.91.1 (Sept 2024):
+ - 2026/12/22 (1.93.2) - commented out legacy enums/flags which were obsoleted in 1.91.4/1.91.5:
+                          - `ImGuiKey_COUNT`: was error-prone/misleading because valid keys don't start at 0 --> use ImGuiKey_NamedKey_BEGIN/ImGuiKey_NamedKey_END instead.
+                          - `ImGuiConfigFlags_NavEnableSetMousePos` --> use `io.ConfigNavMoveSetMousePos`
+                          - `ImGuiConfigFlags_NavNoCaptureKeyboard` --> use `io.ConfigNavCaptureKeyboard` (opposite value)
+                          - `ImGuiCol_NavHighlight`                 --> use `ImGuiCol_NavCursor`
+ - 2026/12/14 (1.93.2) - Backends: Vulkan: added `vkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`.
+ - 2026/10/15 (1.93.1) - commented out legacy names/functions which were obsoleted from 1.90.7 (May 2024) to 1.91.1 (Sept 2024):
                           - `ImGuiMod_Shortcut`                  --> `ImGuiMod_Ctrl` (since 1.90.7 it maps to Cmd on macOS)
                           - `ImGuiCol_TabActive`                 --> `ImGuiCol_TabSelected`
                           - `ImGuiCol_TabUnfocused`              --> `ImGuiCol_TabDimmed`
@@ -416,7 +422,7 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
                           - `io.GetClipboardTextFn`              --> `platform_io.Platform_GetClipboardTextFn`
                           - `io.SetClipboardTextFn`              --> `platform_io.Platform_SetClipboardTextFn`
                           - `io.ClipboardUserData`               --> `platform_io.Platform_ClipboardUserData`
-   2026/10/07 (1.93.0) - large cleanup/refactor of ImDrawList. many issues and inconsistencies fixed! (#9504)
+ - 2026/10/07 (1.93.0) - large cleanup/refactor of ImDrawList. many issues and inconsistencies fixed! (#9504)
                          BELOW IS A SIMPLIFIED/SHORTENED RECAP OF CHANGES. READ CHANGELOG AND LINKS ABOVE FOR MORE DETAILS!
                          useful links:
                           - ImDrawList 1.92.9 <> 1.93 Interactive Testbed: https://www.dearimgui.com/docs/drawlist_v193 (<-- you can download this locally)
@@ -3226,13 +3232,17 @@ IM_MSVC_RUNTIME_CHECKS_RESTORE
 // Helper: Parse and apply text filters e.g. 'aaa bbb -ccc'.
 ImGuiTextFilter::ImGuiTextFilter(const char* default_filter) //-V1077
 {
-    InputBuf[0] = 0;
-    _CountExclude = 0;
-    if (default_filter)
-    {
-        ImStrncpy(InputBuf, default_filter, IM_COUNTOF(InputBuf));
-        Build();
-    }
+    SetFilter(default_filter);
+}
+
+void ImGuiTextFilter::SetFilter(const char* filter)
+{
+    IM_ASSERT(filter != InputBuf);
+    if (filter)
+        ImStrncpy(InputBuf, filter, IM_COUNTOF(InputBuf));
+    else
+        InputBuf[0] = 0;
+    Build();
 }
 
 bool ImGuiTextFilter::Draw(const char* label)
@@ -3254,6 +3264,8 @@ void ImGuiTextFilter::Build()
 {
     _Items.resize(0);
     _CountExclude = 0;
+    if (InputBuf[0] == 0) // Early out is not strictly needed but makes common constructor saner to step-through.
+        return;
 
     const char* buf_e = InputBuf + ImStrlen(InputBuf);
     const char* word_e;
@@ -7781,18 +7793,18 @@ static void ImGui::RenderWindowOuterBorders(ImGuiWindow* window)
     }
 }
 
-// Draw background and borders
-// Draw and handle scrollbars
+// Draw background and borders + Draw and handle scrollbars logic
 void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar_rect, bool title_bar_is_highlight, bool handle_borders_and_resize_grips, int allow_resize_flags)
 {
     ImGuiContext& g = *GImGui;
     ImGuiStyle& style = g.Style;
     ImGuiWindowFlags flags = window->Flags;
 
-    // Ensure that Scrollbar() doesn't read last frame's SkipItems
-    IM_ASSERT(window->BeginCount == 0);
-    window->SkipItems = false;
-    window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
+    // Coarse clip when code has enforced an off screen position.
+    // - OK because outer borders are currently inside window geometry.
+    // - Will stop submitting scrollbars which is technically incorrect but I can't think of a case where it would matter. Open an issue if this is problem.
+    if (window->OuterRectClipped.Min.x >= window->OuterRectClipped.Max.x || window->OuterRectClipped.Min.y >= window->OuterRectClipped.Max.y)
+        return;
 
     // Draw window + handle manual resize
     // As we highlight the title bar when want_focus is set, multiple reappearing windows will have their title bar highlighted on their reappearing frame.
@@ -7912,10 +7924,15 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
         }
 
         // Scrollbars
+        // (ensure that Scrollbar() doesn't read last frame's SkipItems)
+        IM_ASSERT(window->BeginCount == 0);
+        window->SkipItems = false;
+        window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
         if (window->ScrollbarX)
             Scrollbar(ImGuiAxis_X);
         if (window->ScrollbarY)
             Scrollbar(ImGuiAxis_Y);
+        window->DC.NavLayerCurrent = ImGuiNavLayer_Main;
 
         // Render resize grips (after their input handling so we don't have a frame of latency)
         if (allow_resize_flags & 0xF0)
@@ -7949,7 +7966,6 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
         if (handle_borders_and_resize_grips && !window->DockNodeAsHost)
             RenderWindowOuterBorders(window);
     }
-    window->DC.NavLayerCurrent = ImGuiNavLayer_Main;
 }
 
 // When inside a dock node, this is handled in DockNodeCalcTabBarLayout() instead.
@@ -12012,16 +12028,6 @@ static void ImGui::ErrorCheckNewFrameSanityChecks()
         IM_ASSERT(g.Style.FontScaleMain == 1.0f && "Since 1.92: use style.FontScaleMain instead of g.IO.FontGlobalScale!");
 
     // Remap legacy names
-    if (g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableSetMousePos)
-    {
-        g.IO.ConfigNavMoveSetMousePos = true;
-        g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavEnableSetMousePos;
-    }
-    if (g.IO.ConfigFlags & ImGuiConfigFlags_NavNoCaptureKeyboard)
-    {
-        g.IO.ConfigNavCaptureKeyboard = false;
-        g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavNoCaptureKeyboard;
-    }
     if (g.IO.ConfigFlags & ImGuiConfigFlags_DpiEnableScaleFonts)
     {
         g.IO.ConfigDpiScaleFonts = true;
@@ -12032,6 +12038,16 @@ static void ImGui::ErrorCheckNewFrameSanityChecks()
         g.IO.ConfigDpiScaleViewports = true;
         g.IO.ConfigFlags &= ~ImGuiConfigFlags_DpiEnableScaleViewports;
     }
+    //if (g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableSetMousePos)
+    //{
+    //    g.IO.ConfigNavMoveSetMousePos = true;
+    //    g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavEnableSetMousePos;
+    //}
+    //if (g.IO.ConfigFlags & ImGuiConfigFlags_NavNoCaptureKeyboard)
+    //{
+    //    g.IO.ConfigNavCaptureKeyboard = false;
+    //    g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavNoCaptureKeyboard;
+    //}
 
     // Remap legacy clipboard handlers (OBSOLETED in 1.91.1, August 2024)
     //if (g.IO.GetClipboardTextFn != NULL && (g.PlatformIO.Platform_GetClipboardTextFn == NULL || g.PlatformIO.Platform_GetClipboardTextFn == Platform_GetClipboardTextFn_DefaultImpl))
@@ -15733,7 +15749,8 @@ static void ImGui::NavUpdateWindowingApplyFocus(ImGuiWindow* apply_focus_window)
 
         // Request OS level focus
         if (apply_focus_window->Viewport != previous_viewport && g.PlatformIO.Platform_SetWindowFocus)
-            g.PlatformIO.Platform_SetWindowFocus(apply_focus_window->Viewport);
+            if (apply_focus_window->Viewport && apply_focus_window->Viewport->PlatformWindowCreated)
+                g.PlatformIO.Platform_SetWindowFocus(apply_focus_window->Viewport);
     }
     g.NavWindowingTarget = NULL;
 }
@@ -17883,7 +17900,10 @@ void ImGui::WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_win
 
     if (window->Viewport->PlatformRequestResize)
     {
-        window->Size = window->SizeFull = window->Viewport->Size;
+        window->Size = window->Viewport->Size;
+        window->SizeFull.x = window->Viewport->Size.x;
+        if (!window->Collapsed)
+            window->SizeFull.y = window->Viewport->Size.y;
         MarkIniSettingsDirty(window);
     }
     else if (memcmp(&window->Viewport->Size, &window->Size, sizeof(window->Size)) != 0)
@@ -18991,10 +19011,29 @@ static ImVec2 FixLargeWindowsWhenUndocking(const ImVec2& size, ImGuiViewport* re
     return ImMin(size, max_size);
 }
 
+static void DockNodeDetachWindowFromHost(ImGuiDockNode* node, ImGuiWindow* window)
+{
+    window->Flags &= ~ImGuiWindowFlags_ChildWindow;
+    if (window->ParentWindow)
+        window->ParentWindow->DC.ChildWindows.find_erase(window);
+    ImGui::UpdateWindowParentAndRootLinks(window, window->Flags, NULL); // Update immediately
+
+    if (node->HostWindow && node->HostWindow->ViewportOwned)
+    {
+        // When undocking from a user interaction this will always run in NewFrame() and have not much effect.
+        // But mid-frame, if we clear viewport we need to mark window as hidden as well.
+        window->Viewport = NULL;
+        window->ViewportId = 0;
+        window->ViewportOwned = false;
+        window->Hidden = true;
+    }
+}
+
 void ImGui::DockContextProcessUndockWindow(ImGuiContext* ctx, ImGuiWindow* window, bool clear_persistent_docking_ref)
 {
     ImGuiContext& g = *ctx;
     IMGUI_DEBUG_LOG_DOCKING("[docking] DockContextProcessUndockWindow window '%s', clear_persistent_docking_ref = %d\n", window->Name, clear_persistent_docking_ref);
+    window->Size = window->SizeFull = FixLargeWindowsWhenUndocking(window->SizeFull, window->Viewport);
     if (window->DockNode)
         DockNodeRemoveWindow(window->DockNode, window, clear_persistent_docking_ref ? 0 : window->DockId);
     else
@@ -19002,7 +19041,6 @@ void ImGui::DockContextProcessUndockWindow(ImGuiContext* ctx, ImGuiWindow* windo
     window->Collapsed = false;
     window->DockIsActive = false;
     window->DockNodeIsVisible = window->DockTabIsVisible = false;
-    window->Size = window->SizeFull = FixLargeWindowsWhenUndocking(window->SizeFull, window->Viewport);
 
     MarkIniSettingsDirty();
 }
@@ -19035,15 +19073,12 @@ void ImGui::DockContextProcessUndockNode(ImGuiContext* ctx, ImGuiDockNode* node)
         node->ParentNode->AuthorityForViewport = ImGuiDataAuthority_Window; // The node that stays in place keeps the viewport, so our newly dragged out node will create a new viewport
         node->ParentNode = NULL;
     }
-    for (ImGuiWindow* window : node->Windows)
-    {
-        window->Flags &= ~ImGuiWindowFlags_ChildWindow;
-        if (window->ParentWindow)
-            window->ParentWindow->DC.ChildWindows.find_erase(window);
-        UpdateWindowParentAndRootLinks(window, window->Flags, NULL);
-    }
-    node->AuthorityForPos = node->AuthorityForSize = ImGuiDataAuthority_DockNode;
+
     node->Size = FixLargeWindowsWhenUndocking(node->Size, node->Windows[0]->Viewport);
+    for (ImGuiWindow* window : node->Windows)
+        DockNodeDetachWindowFromHost(node, window);
+    node->HostWindow = NULL; // Don't transfer the former root's viewport to the detached node. (#9659)
+    node->AuthorityForPos = node->AuthorityForSize = ImGuiDataAuthority_DockNode;
     node->WantMouseMove = true;
     MarkIniSettingsDirty();
 }
@@ -19217,20 +19252,7 @@ static void ImGui::DockNodeRemoveWindow(ImGuiDockNode* node, ImGuiWindow* window
     window->DockNode = NULL;
     window->DockIsActive = window->DockTabWantClose = false;
     window->DockId = save_dock_id;
-    window->Flags &= ~ImGuiWindowFlags_ChildWindow;
-    if (window->ParentWindow)
-        window->ParentWindow->DC.ChildWindows.find_erase(window);
-    UpdateWindowParentAndRootLinks(window, window->Flags, NULL); // Update immediately
-
-    if (node->HostWindow && node->HostWindow->ViewportOwned)
-    {
-        // When undocking from a user interaction this will always run in NewFrame() and have not much effect.
-        // But mid-frame, if we clear viewport we need to mark window as hidden as well.
-        window->Viewport = NULL;
-        window->ViewportId = 0;
-        window->ViewportOwned = false;
-        window->Hidden = true;
-    }
+    DockNodeDetachWindowFromHost(node, window);
 
     // Remove window
     bool erased = false;

@@ -2305,7 +2305,13 @@ void ImDrawList::_AddRectTinyRounding(const ImVec2& p_min, const ImVec2& p_max, 
             IM_APPEND_VTX(outer_x, outer_y, outer_uv, col);
         }
 
+#if defined(_MSC_VER) && _MSC_VER >= 1944 /*&& _MSC_VER < 1952*/ && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+        // Workaround for MSVC x64 /O2 bug (#9651 + https://developercommunity.visualstudio.com/t/11187827)
+        // Introduced in MSVC 19.44 (VS 2022 17.14). Not fixed as of MSVC 19.52 (VS 2026 18.13)
+        const int stem_idx = arc_idx + (is_rounded ? arc_point_count : 1);
+#else
         const int stem_idx = (int)_VtxCurrentIdx;
+#endif
         IM_APPEND_VTX(stem_x, stem_y, stem_uv, col);
         const int inner_idx = (int)_VtxCurrentIdx;
         IM_APPEND_VTX(inner_x, inner_y, inner_uv, col);
@@ -6096,6 +6102,8 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
         // Lazily load fallback glyph
         if (baked->FallbackGlyphIndex == -1 && baked->LoadNoFallback == 0)
             ImFontAtlasBuildSetupFontBakedFallback(baked);
+        if (only_load_advance_x)
+            *only_load_advance_x = baked->FallbackAdvanceX;
         return NULL;
     }
 
@@ -6153,7 +6161,7 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
             // Special mode but only loading glyphs metrics. Will rasterize and pack later.
             if (!loader->FontBakedLoadGlyph(atlas, src, baked, loader_user_data_p, glyph_index, NULL, only_load_advance_x))
                 continue;
-            ImFontAtlasBakedAddFontGlyphAdvancedX(atlas, baked, src, codepoint, *only_load_advance_x);
+            *only_load_advance_x = ImFontAtlasBakedAddFontGlyphAdvancedX(atlas, baked, src, codepoint, *only_load_advance_x);
             return NULL;
         }
     }
@@ -6168,6 +6176,8 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
     ImFontBaked_BuildGrowIndex(baked, codepoint + 1);
     baked->IndexAdvanceX[codepoint] = baked->FallbackAdvanceX;
     baked->IndexLookup[codepoint] = IM_FONTGLYPH_INDEX_NOT_FOUND;
+    if (only_load_advance_x)
+        *only_load_advance_x = baked->FallbackAdvanceX;
     return NULL;
 }
 
@@ -6840,7 +6850,7 @@ ImFontGlyph* ImFontAtlasBakedAddFontGlyph(ImFontAtlas* atlas, ImFontBaked* baked
 }
 
 // FIXME: Code is duplicated with code above.
-void ImFontAtlasBakedAddFontGlyphAdvancedX(ImFontAtlas* atlas, ImFontBaked* baked, ImFontConfig* src, ImWchar codepoint, float advance_x)
+float ImFontAtlasBakedAddFontGlyphAdvancedX(ImFontAtlas* atlas, ImFontBaked* baked, ImFontConfig* src, ImWchar codepoint, float advance_x)
 {
     IM_UNUSED(atlas);
     if (src != NULL)
@@ -6860,6 +6870,7 @@ void ImFontAtlasBakedAddFontGlyphAdvancedX(ImFontAtlas* atlas, ImFontBaked* bake
 
     ImFontBaked_BuildGrowIndex(baked, codepoint + 1);
     baked->IndexAdvanceX[codepoint] = advance_x;
+    return advance_x;
 }
 
 // Copy to texture, post-process and queue update for backend

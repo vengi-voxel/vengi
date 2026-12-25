@@ -833,7 +833,7 @@ void ImThreadSetCurrentThreadDescription(const char* description)
 // Turn __DATE__ "Jan 10 2019" into "2019-01-10"
 static void ImBuildParseDateFromCompilerIntoYMD(const char* in_date, char* out_buf, size_t out_buf_size)
 {
-    char month_str[5];
+    char month_str[5] = {};
     int year, month, day;
     sscanf(in_date, "%3s %d %d", month_str, &day, &year);
     const char month_names[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
@@ -1032,6 +1032,8 @@ void    ImOsConsoleSetTextColor(ImOsConsoleStream stream, ImOsConsoleTextColor c
     case ImOsConsoleStream_StandardOutput: hConsole = ::GetStdHandle(STD_OUTPUT_HANDLE); break;
     case ImOsConsoleStream_StandardError:  hConsole = ::GetStdHandle(STD_ERROR_HANDLE);  break;
     }
+    if (hConsole == NULL)
+        return;
     WORD wAttributes = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE;
     switch (color)
     {

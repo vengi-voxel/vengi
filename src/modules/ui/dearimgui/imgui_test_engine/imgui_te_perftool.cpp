@@ -201,11 +201,9 @@ static bool Button3(const char* label, int* value)
     text_bb.Max = text_bb.Min + label_size;
     ImGui::RenderTextClipped(text_bb.Min, text_bb.Max, label, nullptr, &label_size, style.ButtonTextAlign, &bb);
 
-    *value = (*value + pressed) % 3;
+    *value = (*value + (int)pressed) % 3;
     return pressed;
 }
-
-
 
 static ImGuiID GetBuildID(const ImGuiPerfToolEntry* entry)
 {
