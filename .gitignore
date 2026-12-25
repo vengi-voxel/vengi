@@ -1,5 +1,6 @@
 *.pyc
 /build*
+/tools/html/examples/
 /android-project/local.properties
 /android-project/.gradle/
 /android-project/app/build/

@@ -1,512 +1,198 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8" />
-    <title>Vengi Voxel Tools</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>vengi — Open source voxel tools and games</title>
+    <meta name="description" content="Create and animate voxel art, convert 3D files and build games with Lua. Try the free vengi tools, games and interactive scenes in your browser.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="vengi — Open source voxel tools and games">
+    <meta property="og:description" content="Explore voxel worlds built with vengi and make your own.">
+    <meta property="og:image" content="https://vengi-voxel.de/examples/station.webp">
+    <link rel="icon" type="image/png" href="favicon.png">
     <script>
-        (function () {
-            try {
-                var stored = localStorage.getItem('vengi-theme');
-                if (stored === 'bright' || stored === 'dark') {
-                    document.documentElement.setAttribute('data-theme', stored);
-                }
-            } catch (e) { }
-        })();
+        try {
+            const theme = localStorage.getItem('vengi-theme');
+            if (theme === 'bright' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        } catch {}
     </script>
-    <link rel="icon" type="image/png" href="favicon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <!-- Font -->
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
-
-    <!-- Google Font -->
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
-
-    <!-- Lucide Icons CDN -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-
-    <style type="text/css">
-        :root {
-            --focus-color: #00d1b2;
-            --focus-hover: #00ffc8;
-            --bg: #1e1e1e;
-            --bg-elevated: #2b2b2b;
-            --bg-table-head: #3c3c3c;
-            --bg-row-even: #252525;
-            --bg-row-hover: #333;
-            --text: #f0f0f0;
-            --text-heading: #fff;
-            --text-muted: #ccc;
-            --text-link: #aaa;
-            --text-footer: #666;
-            --border: #444;
-            --border-footer: #333;
-        }
-
-        @media (prefers-color-scheme: light) {
-            :root {
-            --focus-color: #008f7a;
-            --focus-hover: #006655;
-            --bg: #f4f6f8;
-            --bg-elevated: #ffffff;
-            --bg-table-head: #e8ecf0;
-            --bg-row-even: #f0f3f6;
-            --bg-row-hover: #e4e9ee;
-            --text: #1a1a1a;
-            --text-heading: #111;
-            --text-muted: #4a4a4a;
-            --text-link: #4a4a4a;
-            --text-footer: #6a6a6a;
-            --border: #d0d5db;
-            --border-footer: #d0d5db;
-            }
-        }
-
-        html[data-theme="dark"] {
-            --focus-color: #00d1b2;
-            --focus-hover: #00ffc8;
-            --bg: #1e1e1e;
-            --bg-elevated: #2b2b2b;
-            --bg-table-head: #3c3c3c;
-            --bg-row-even: #252525;
-            --bg-row-hover: #333;
-            --text: #f0f0f0;
-            --text-heading: #fff;
-            --text-muted: #ccc;
-            --text-link: #aaa;
-            --text-footer: #666;
-            --border: #444;
-            --border-footer: #333;
-        }
-
-        html[data-theme="bright"] {
-            --focus-color: #008f7a;
-            --focus-hover: #006655;
-            --bg: #f4f6f8;
-            --bg-elevated: #ffffff;
-            --bg-table-head: #e8ecf0;
-            --bg-row-even: #f0f3f6;
-            --bg-row-hover: #e4e9ee;
-            --text: #1a1a1a;
-            --text-heading: #111;
-            --text-muted: #4a4a4a;
-            --text-link: #4a4a4a;
-            --text-footer: #6a6a6a;
-            --border: #d0d5db;
-            --border-footer: #d0d5db;
-        }
-
-
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Roboto', sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            line-height: 1.6;
-            transition: background-color 180ms ease, color 180ms ease;
-        }
-
-        header {
-            background-color: var(--bg-elevated);
-            padding: 20px;
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border);
-            animation: fadeIn 0.8s ease-out;
-        }
-
-        .header-right {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .theme-toggle {
-            background: var(--bg-elevated);
-            border: 1px solid var(--border);
-            color: var(--text);
-            border-radius: 8px;
-            padding: 8px;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            margin: 8px 12px;
-            line-height: 0;
-        }
-
-        .theme-toggle:hover {
-            border-color: var(--focus-color);
-            color: var(--focus-color);
-        }
-        html[data-theme="dark"] .theme-icon-moon,
-        html[data-theme="bright"] .theme-icon-sun {
-            display: none;
-        }
-
-        html:not([data-theme]) .theme-icon-sun {
-            display: inline-flex;
-        }
-
-        html:not([data-theme]) .theme-icon-moon {
-            display: none;
-        }
-
-        @media (prefers-color-scheme: light) {
-            html:not([data-theme]) .theme-icon-sun {
-                display: none;
-            }
-
-            html:not([data-theme]) .theme-icon-moon {
-                display: inline-flex;
-            }
-        }
-
-        .logo {
-            font-size: 2rem;
-            font-weight: bold;
-        }
-
-        nav a {
-            margin: 8px 12px;
-            text-decoration: none;
-            color: var(--text-link);
-            transition: color 0.3s;
-        }
-
-        nav a:hover {
-            color: var(--focus-color);
-        }
-
-        main {
-            max-width: 1200px;
-            margin: 40px auto;
-            padding: 0 20px;
-            animation: fadeIn 1s ease-out;
-        }
-
-        h1 {
-            font-size: 2.5rem;
-            margin-bottom: 15px;
-            color: var(--text-heading);
-        }
-
-        p {
-            font-size: 1.1rem;
-            margin-bottom: 20px;
-            color: var(--text-muted);
-        }
-
-        /* Features Grid */
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 20px;
-            margin: 30px 0;
-        }
-
-        .feature-card {
-            background-color: var(--bg-elevated);
-            border-radius: 8px;
-            padding: 20px;
-            border-left: 4px solid var(--focus-color);
-            opacity: 0;
-            transform: translateY(15px);
-            animation: slideIn 1s forwards;
-        }
-
-        .feature-card:nth-child(1) {
-            animation-delay: 0.2s;
-        }
-
-        .feature-card:nth-child(2) {
-            animation-delay: 0.4s;
-        }
-
-        .feature-card:nth-child(3) {
-            animation-delay: 0.6s;
-        }
-
-        .feature-card:nth-child(4) {
-            animation-delay: 0.8s;
-        }
-
-        .feature-card h2 {
-            margin-bottom: 10px;
-            font-size: 1.4rem;
-            color: var(--focus-color);
-        }
-
-        .feature-card p {
-            color: var(--text-muted);
-            margin-bottom: 10px;
-        }
-
-        .feature-card a {
-            color: var(--focus-color);
-            text-decoration: none;
-            font-weight: bold;
-            transition: color 0.3s;
-        }
-
-        .feature-card a:hover {
-            color: var(--focus-hover);
-        }
-
-        img {
-            max-width: 100%;
-            border-radius: 8px;
-            margin: 20px 0;
-            opacity: 1;
-            /* fallback default visible */
-        }
-
-        @supports (animation: name) {
-            img {
-                opacity: 0;
-                transform: scale(0.95);
-                animation: popIn 0.8s ease-out forwards 0.7s;
-            }
-        }
-
-        /* Table Styling */
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 25px 0;
-            font-size: 0.95rem;
-            background-color: var(--bg-elevated);
-            border-radius: 6px;
-            overflow: hidden;
-            opacity: 0;
-            animation: fadeIn 0.8s ease-out 0.9s forwards;
-        }
-
-        th,
-        td {
-            padding: 12px 15px;
-            text-align: left;
-            transition: background-color 0.3s;
-        }
-
-        th {
-            background-color: var(--bg-table-head);
-            color: var(--text-heading);
-        }
-
-        tr:nth-child(even) {
-            background-color: var(--bg-row-even);
-        }
-
-        tr:hover {
-            background-color: var(--bg-row-hover);
-        }
-
-        footer {
-            text-align: center;
-            padding: 20px;
-            margin-top: 40px;
-            font-size: 0.9rem;
-            color: var(--text-footer);
-            border-top: 1px solid var(--border-footer);
-            opacity: 0;
-            animation: fadeIn 0.8s 1.1s ease-out forwards;
-        }
-
-        @media (max-width:768px) {
-            h1 {
-                font-size: 2rem;
-            }
-
-            header {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-
-            nav {
-                margin-top: 10px;
-            }
-        }
-
-        /* Animations */
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-            }
-
-            to {
-                opacity: 1;
-            }
-        }
-
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateY(15px);
-            }
-
-            to {
-                opacity: 1;
-                transform: none;
-            }
-        }
-
-        @keyframes popIn {
-            from {
-                opacity: 0;
-                transform: scale(0.95);
-            }
-
-            to {
-                opacity: 1;
-                transform: scale(1);
-            }
-        }
-    </style>
-
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Vengi Voxel Tools" />
-    <meta property="og:description" content="Voxel tools for artists and developers" />
-    <meta property="og:image" content="https://raw.githubusercontent.com/wiki/vengi-voxel/vengi/images/voxedit-07_2024.png" />
-
-    <meta name="keywords" content="voxel,voxelart,voxeleditor,magicavoxel,cubzh,qubicle,sandbox,minecraft,quake,starmade,cubeworld,goxel,aceofspades,binvox,cnc,gltf,animation" />
-    <meta name="description" content="Voxel tools for artists and developers">
+    <link rel="stylesheet" href="vengi.css">
 </head>
-
 <body>
+    <a class="skip" href="#main">Skip to content</a>
     <header>
-        <div class="logo">vengi Voxel Tools</div>
-        <div class="header-right">
-            <nav>
-                <a href="https://vengi-voxel.github.io/vengi">Documentation</a>
-                <a href="https://github.com/vengi-voxel/vengi/releases">Downloads</a>
-                <a href="https://github.com/vengi-voxel/vengi">GitHub</a>
-                <a href="https://www.youtube.com/@martingerhardy7214">Youtube</a>
-                <a href="https://mastodon.social/@mgerhardy">Mastodon</a>
-                <a href="https://vengi-voxel.de/discord">Discord</a>
+        <div class="wrap bar">
+            <a class="logo" href="./" aria-label="vengi home">
+                <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+                    <path fill="#c4ff79" d="M1 10 11 5l9 5-10 5zm19 0 10-5 9 5-10 5zM10 24l10-5 9 5-9 5z"/>
+                    <path fill="#72db8c" d="M1 10l9 5v9l-9-5zm19 0 9 5v9l-9-5zM10 24l10 5v9l-10-5z"/>
+                    <path fill="#31a286" d="M10 15l10-5v9l-10 5zm19 0 10-5v9l-10 5zm-9 14 9-5v9l-9 5z"/>
+                </svg>vengi
+            </a>
+            <nav aria-label="Main">
+                <a href="#games">Games</a><a href="#scenes">Scenes</a>
+                <a href="#tools">Tools</a><a href="#formats">Formats</a>
             </nav>
-            <button type="button" id="themeToggle" class="theme-toggle" title="Toggle bright mode" aria-label="Toggle bright mode">
-                <i data-lucide="sun" class="theme-icon-sun"></i>
-                <i data-lucide="moon" class="theme-icon-moon"></i>
+            <a class="source" href="https://github.com/vengi-voxel/vengi">GitHub <span aria-hidden="true">↗</span></a>
+            <button type="button" id="theme" aria-label="Switch color theme" title="Switch color theme">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>
+                </svg>
             </button>
         </div>
     </header>
-
-    <main>
-        <h1>Welcome to vengi</h1>
-
-        <p>A powerful set of tools for creating, editing, and managing voxel art. From advanced editing with animation
-            support to format or palette batch conversions, vengi has you covered.</p>
-
-        <p>And the best it's free and opensource and works on Linux, Mac and Windows (and in the browser).</p>
-
-        <div class="features-grid">
-            <div class="feature-card">
-                <i data-lucide="pen-tool" class="icon"></i>
-                <h2><a href="https://vengi-voxel.github.io/vengi/voxedit/Index/">VoxEdit</a></h2>
-                <p>Full-featured voxel editor with keyframe animation, multiple viewports, scripting API, and
-                    customizable UI.</p>
+    <main id="main">
+        <section class="hero" aria-label="vengi voxel tools">
+            <div class="wrap">
+                <img id="art" src="https://vengi-voxel.de/examples/temple.webp" alt="" fetchpriority="high" width="900" height="562">
+                <div class="copy">
+                    <p class="eyebrow">Open source voxel tools</p>
+                    <h1>Build worlds<br>in <em>voxels.</em></h1>
+                    <p>Model and animate voxel art, convert 3D assets in batches, and bring your scenes to life with Lua.</p>
+                    <div class="buttons">
+                        <a class="primary" href="https://github.com/vengi-voxel/vengi/releases">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>
+                            Download vengi
+                        </a>
+                        <a href="https://vengi-voxel.github.io/vengi/">Documentation</a>
+                    </div>
+                    <small>Free for Windows, Linux and macOS</small>
+                </div>
+                <div class="viewer">
+                    <a href="/scenes/vengi-scenegame.html?scene=temple.vengi" id="featured" aria-live="polite">Jungle Temple</a>
+                    <button id="prev" type="button" aria-label="Previous featured scene">←</button>
+                    <button id="next" type="button" aria-label="Next featured scene">→</button>
+                </div>
             </div>
-            <div class="feature-card">
-                <i data-lucide="terminal" class="icon"></i>
-                <h2><a href="https://vengi-voxel.github.io/vengi/voxconvert/Index/">VoxConvert</a></h2>
-                <p>Command-line converter for batch processing, format conversions, scaling, rotations, and automated
-                    tasks.</p>
-            </div>
-            <div class="feature-card">
-                <i data-lucide="image" class="icon"></i>
-                <h2><a href="https://vengi-voxel.github.io/vengi/thumbnailer/Index/">Thumbnailer</a></h2>
-                <p>Generate voxel previews directly in your file manager for easy navigation and project management.</p>
-            </div>
-            <div class="feature-card">
-                <i data-lucide="palette" class="icon"></i>
-                <h2><a href="https://vengi-voxel.github.io/vengi/palconvert/Index/">PalConvert</a></h2>
-                <p>Convert and optimize color palettes for voxel assets with advanced dithering and format
-                    compatibility.</p>
-            </div>
-        </div>
+        </section>
 
-        <img src="https://raw.githubusercontent.com/wiki/vengi-voxel/vengi/images/voxedit-07_2024.png" alt="vengi Voxel Editor Screenshot" />
+        <section class="wrap block" id="games">
+            <div class="section-title"><h2>Play in your browser</h2><span>Made with vengi</span></div>
+            <div class="games">
+                <a href="/kart/">
+                    <img src="https://vengi-voxel.de/examples/kart.webp" width="742" height="464" alt="">
+                    <h3>Kartfest</h3><p>Race up to three friends on five circuits.</p>
+                </a>
+                <a href="/minigolf/play/">
+                    <img src="https://vengi-voxel.de/examples/golf.webp" width="622" height="390" alt="">
+                    <h3>Clover Green</h3><p>Line up your putt and dodge moving obstacles.</p>
+                </a>
+                <a href="/battleorders/">
+                    <img src="https://vengi-voxel.de/examples/battleorders.png" width="1024" height="576" alt="">
+                    <h3>Battle Orders</h3><p>Command a squad in turn-based WWII missions.</p>
+                </a>
+            </div>
+        </section>
 
-        <h1>Supported Formats</h1>
-        <div id="formats"></div>
+        <section class="wrap block" id="scenes">
+            <div class="section-title"><h2>Explore the scenes</h2><a href="/scenes/vengi-scenegame.html">Open a .vengi file ↗</a></div>
+            <div class="gallery">
+                <a href="/scenes/vengi-scenegame.html?scene=temple.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/temple.webp" alt="">Jungle Temple</a>
+                <a href="/scenes/vengi-scenegame.html?scene=station.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/station.webp" alt="">Bellevue Station</a>
+                <a href="/scenes/vengi-scenegame.html?scene=arcade.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/arcade.webp" alt="">Arcade</a>
+                <a href="/scenes/vengi-scenegame.html?scene=midnight.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/midnight.webp" alt="">Midnight at the Grand Hotel</a>
+                <a href="/scenes/vengi-scenegame.html?scene=airfield.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/airfield.webp" alt="">Airfield</a>
+                <a href="/scenes/vengi-scenegame.html?scene=grandprix.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/grandprix.webp" alt="">Grand Prix</a>
+                <a href="/scenes/vengi-scenegame.html?scene=concert.vengi&amp;cl_bloom=false"><img loading="lazy" src="https://vengi-voxel.de/examples/concert.webp" alt="">Riffvolt Live</a>
+                <a href="/scenes/vengi-scenegame.html?scene=harbor.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/harbor.webp" alt="">Harbor</a>
+            </div>
+            <details>
+                <summary>More scenes</summary>
+                <div class="gallery">
+                    <a href="/scenes/vengi-scenegame.html?scene=construction.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/construction.webp" alt="">Construction Site</a>
+                    <a href="/scenes/vengi-scenegame.html?scene=christmas.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/christmas.webp" alt="">Christmas Village</a>
+                    <a href="/scenes/vengi-scenegame.html?scene=suburb.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/suburb.webp" alt="">Suburb</a>
+                    <a href="/scenes/vengi-scenegame.html?scene=pacman3d.vengi"><img loading="lazy" src="https://vengi-voxel.de/examples/pacman3d.webp" alt="">Pac-Man 3D</a>
+                </div>
+            </details>
+        </section>
+
+        <section class="wrap block" id="tools">
+            <div class="section-title"><h2>Voxel tools</h2><a href="/ve/vengi-voxedit.html">Try VoxEdit online ↗</a></div>
+            <div class="tools">
+                <a href="https://vengi-voxel.github.io/vengi/voxedit/Index/"><h3>VoxEdit</h3><p>Sculpt models, animate with keyframes and script your own tools in Lua.</p></a>
+                <a href="https://vengi-voxel.github.io/vengi/voxconvert/Index/"><h3>VoxConvert</h3><p>Convert, scale and rotate whole collections from the command line.</p></a>
+                <a href="https://vengi-voxel.github.io/vengi/thumbnailer/Index/"><h3>Thumbnailer</h3><p>Preview voxel models in your file manager.</p></a>
+                <a href="https://vengi-voxel.github.io/vengi/palconvert/Index/"><h3>PalConvert</h3><p>Convert color palettes between applications.</p></a>
+            </div>
+        </section>
+
+        <section class="wrap block" id="formats">
+            <h2>Supported formats</h2>
+            <div class="filters">
+                <input type="search" id="search" placeholder="Search names or extensions" aria-label="Search formats">
+                <select id="category" aria-label="Format type">
+                    <option value="">All formats</option><option value="voxels">Voxels and meshes</option>
+                    <option value="palettes">Palettes</option><option value="images">Images</option>
+                </select>
+                <output id="count" for="search category"></output>
+            </div>
+            <div class="scroll" tabindex="0" role="region" aria-label="Format support">
+                <table>
+                    <thead><tr><th>Format</th><th>Extensions</th><th>Type</th><th>Load</th><th>Save</th><th>Animation</th><th>MIME type</th></tr></thead>
+                    <tbody id="results"></tbody>
+                </table>
+            </div>
+            <noscript><a href="https://vengi-voxel.github.io/vengi/Formats/">See the format documentation</a></noscript>
+        </section>
     </main>
-
-    <footer>&copy; 2025 Vengi Voxel Tools. All rights reserved.</footer>
-
+    <footer class="wrap">
+        <span>© 2026 vengi</span>
+        <a href="/discord">Discord</a>
+        <a href="https://www.youtube.com/@martingerhardy7214">YouTube</a>
+        <a href="https://mastodon.social/@mgerhardy">Mastodon</a>
+        <a href="https://github.com/vengi-voxel/vengi">GitHub</a>
+    </footer>
     <script src="data.js"></script>
     <script>
-        lucide.createIcons();
-        var THEME_KEY = 'vengi-theme';
+        const byId = id => document.getElementById(id);
+        const root = document.documentElement;
+        byId('theme').onclick = () => {
+            const theme = root.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'bright' : 'dark');
+            root.dataset.theme = theme === 'bright' ? 'dark' : 'bright';
+            try { localStorage.setItem('vengi-theme', root.dataset.theme); } catch {}
+        };
 
-        function systemTheme() {
-            return window.matchMedia('(prefers-color-scheme: light)').matches ? 'bright' : 'dark';
+        const slides = document.querySelectorAll('#scenes > .gallery a');
+        let slide = 0;
+        function feature(step) {
+            slide = (slide + step + slides.length) % slides.length;
+            const source = slides[slide];
+            byId('art').src = source.querySelector('img').src;
+            byId('featured').textContent = source.textContent;
+            byId('featured').href = source.href;
         }
+        byId('prev').onclick = () => feature(-1);
+        byId('next').onclick = () => feature(1);
 
-        function applyTheme(theme) {
-            if (!theme) {
-                document.documentElement.removeAttribute('data-theme');
-                try { localStorage.removeItem(THEME_KEY); } catch (e) { }
-                return;
-            }
-            document.documentElement.setAttribute('data-theme', theme);
-            try { localStorage.setItem(THEME_KEY, theme); } catch (e) { }
-        }
-
-        function toggleTheme() {
-            var forced = document.documentElement.getAttribute('data-theme');
-            if (!forced) {
-                applyTheme(systemTheme() === 'bright' ? 'dark' : 'bright');
-            } else if (forced === 'bright') {
-                applyTheme('dark');
-            } else {
-                applyTheme(null);
-            }
-            try { lucide.createIcons(); } catch (e) { }
-        }
-
-        document.getElementById('themeToggle').addEventListener('click', function (e) {
-            e.preventDefault();
-            toggleTheme();
-        });
-
-
-        function jsonToTable(data, category, id) {
-            const table = document.createElement('table');
-            const header = table.createTHead().insertRow();
-            const headers = Object.keys(data[0]).filter(key => key !== 'magics');
-            headers.forEach(text => header.insertCell().textContent = text);
-
-            const body = table.createTBody();
-            data.forEach(item => {
-                const row = body.insertRow();
-                headers.forEach(h => row.insertCell().textContent = item[h]);
-            });
-
-            const heading = document.createElement('h2');
-            heading.textContent = category;
-
-            const container = document.getElementById(id);
-            if (container) {
-                container.appendChild(heading);
-                container.appendChild(table);
+        const search = byId('search');
+        const category = byId('category');
+        const type = {voxels: 'Voxel', images: 'Image', palettes: 'Palette'};
+        const rows = [];
+        for (const key of Object.keys(type)) {
+            for (const item of jsonData[key]) {
+                const row = byId('results').insertRow();
+                const values = [item.name, item.extensions.join(', '), item.mesh ? 'Mesh' : type[key],
+                    item.load, item.save, item.animation, item.mimetype];
+                for (const value of values) {
+                    const cell = row.insertCell();
+                    cell.textContent = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value || '—';
+                }
+                rows.push({row, key, text: values.slice(0, 3).join(' ').toLowerCase()});
             }
         }
-
-        jsonToTable(jsonData.palettes, 'Palettes', 'formats');
-        jsonToTable(jsonData.images, 'Images', 'formats');
-        jsonToTable(jsonData.voxels, 'Voxels', 'formats');
+        function filter() {
+            const query = search.value.trim().toLowerCase().replace(/^\./, '');
+            let count = 0;
+            for (const item of rows) {
+                item.row.hidden = (category.value && category.value !== item.key) || !item.text.includes(query);
+                if (!item.row.hidden) count++;
+            }
+            byId('count').textContent = count === 1 ? '1 format' : count + ' formats';
+            document.querySelector('.scroll').scrollTop = 0;
+        }
+        search.oninput = category.onchange = filter;
+        filter();
     </script>
 </body>
-
 </html>
