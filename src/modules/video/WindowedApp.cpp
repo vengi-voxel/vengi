@@ -29,6 +29,10 @@
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
+#endif
 #include "math/Vec2i.h"
 #include "math/Vec2f.h"
 
@@ -564,6 +568,13 @@ app::AppState WindowedApp::onInit() {
 
 	const bool vulkan = video::isVulkanRenderer();
 	int flags = SDL_WINDOW_RESIZABLE | (vulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL);
+#ifdef __EMSCRIPTEN__
+	// SDL otherwise exits fullscreen if the user entered it on the loading page.
+	EmscriptenFullscreenChangeEvent fullscreen;
+	if (emscripten_get_fullscreen_status(&fullscreen) == EMSCRIPTEN_RESULT_SUCCESS && fullscreen.isFullscreen) {
+		flags |= SDL_WINDOW_FULLSCREEN;
+	}
+#endif
 	if (!_showWindow) {
 		flags |= SDL_WINDOW_HIDDEN;
 	}
@@ -610,6 +621,12 @@ app::AppState WindowedApp::onInit() {
 		return app::AppState::InitFailure;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (flags & SDL_WINDOW_FULLSCREEN) {
+		// SDL missed the page's resize event while the scene was downloading.
+		EM_ASM(window.dispatchEvent(new Event("resize")));
+	}
+#endif
 	if (_fullScreenApplication && core::isAndroidPlatform()) {
 		// Fullscreen asks SDL to hide the status and navigation bars. The activity
 		// stays the full display, so the UI does not need a safe-area inset.
