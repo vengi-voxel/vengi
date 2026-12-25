@@ -99,6 +99,15 @@ protected:
 		uint8_t lod;
 		video::Face cullFace;
 	};
+	struct ShadowRange {
+		int32_t baseVertex = -1;
+		uint32_t firstIndex = 0;
+	};
+	core::Buffer<ShadowRange> _shadowRanges;
+	video::Buffer _shadowGeometry;
+	bool _shadowGeometryDirty = true;
+	void prepareShadowGeometry(const voxel::MeshStatePtr &meshState);
+
 	core::Buffer<LodDrawItem> _lodDrawScratch;
 	video::ShaderStorageBuffer _drawInstanceSSBO{video::BufferMode::Stream};
 	video::Buffer _indirectDrawBuffer;
