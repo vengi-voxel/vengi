@@ -31,26 +31,37 @@ namespace voxelformat {
 #define MaxHeightmapWidth 4096
 #define MaxHeightmapHeight 4096
 
-static int extractLayerFromFilename(const core::String &filename) {
-	core::String name = core::string::extractFilename(filename);
-	size_t sep = name.rfind('-');
+/**
+ * @brief Slices are saved as @c name-layer.png - a negative layer results in two dashes: @c name--1.png
+ */
+static size_t findLayerSeparator(const core::String &name) {
+	const size_t sep = name.rfind('-');
+	if (sep != core::String::npos && sep > 0 && name[sep - 1] == '-') {
+		return sep - 1;
+	}
+	return sep;
+}
+
+static bool extractLayerFromFilename(const core::String &filename, int &layer) {
+	const core::String name = core::string::extractFilename(filename);
+	const size_t sep = findLayerSeparator(name);
 	if (sep == core::String::npos) {
 		Log::error("Invalid image name %s", name.c_str());
-		return -1;
+		return false;
 	}
-	const int layer = name.substr(sep + 1).toInt();
-	return layer;
+	layer = name.substr(sep + 1).toInt();
+	return true;
 }
 
 static bool hasSameBasename(const core::String &originalFilename, const core::String &layerFilename) {
 	core::String o = core::string::extractFilename(originalFilename);
-	size_t n = o.rfind("-");
+	size_t n = findLayerSeparator(o);
 	if (n == core::String::npos) {
 		return false;
 	}
 	o = o.substr(0, n);
 	core::String l = core::string::extractFilename(layerFilename);
-	n = l.rfind("-");
+	n = findLayerSeparator(l);
 	if (n == core::String::npos) {
 		return false;
 	}
@@ -83,8 +94,8 @@ bool PNGFormat::importSlices(scenegraph::SceneGraph &sceneGraph, const palette::
 		if (!io::isImage(layerFilename)) {
 			continue;
 		}
-		const int layer = extractLayerFromFilename(layerFilename);
-		if (layer < 0) {
+		int layer;
+		if (!extractLayerFromFilename(layerFilename, layer)) {
 			Log::error("Failed to extract layer from filename %s", layerFilename.c_str());
 			continue;
 		}
@@ -115,15 +126,15 @@ bool PNGFormat::importSlices(scenegraph::SceneGraph &sceneGraph, const palette::
 						layerFilename.c_str(), image->width(), image->height(), imageWidth, imageHeight);
 				continue;
 			}
-			const int layer = extractLayerFromFilename(layerFilename);
-			if (layer < 0) {
+			int layer;
+			if (!extractLayerFromFilename(layerFilename, layer)) {
 				Log::error("Failed to extract layer from filename %s", layerFilename.c_str());
 				continue;
 			}
 			Log::debug("Import layer %i of image %s", layer, layerFilename.c_str());
 
 			voxel::RawVolume::Sampler sampler(volume);
-			sampler.setPosition(0, 0, layer);
+			sampler.setPosition(0, imageHeight - 1, layer);
 			for (int y = 0; y < imageHeight; ++y) {
 				voxel::RawVolume::Sampler sampler2 = sampler;
 				for (int x = 0; x < imageWidth; ++x) {
@@ -136,7 +147,7 @@ bool PNGFormat::importSlices(scenegraph::SceneGraph &sceneGraph, const palette::
 					sampler2.setVoxel(voxel::createVoxel(palette, palIdx));
 					sampler2.movePositiveX();
 				}
-				sampler.movePositiveY();
+				sampler.moveNegativeY();
 			}
 		}
 	};
@@ -248,7 +259,7 @@ bool PNGFormat::loadGroupsRGBA(const core::String &filename, const io::ArchivePt
 
 	core::String basename = core::string::extractFilename(filename);
 	const core::String &directory = core::string::extractDir(filename);
-	size_t sep = basename.rfind('-');
+	const size_t sep = findLayerSeparator(basename);
 	if (sep != core::String::npos) {
 		basename = basename.substr(0, sep);
 	}
@@ -292,7 +303,7 @@ size_t PNGFormat::loadPalette(const core::String &filename, const io::ArchivePtr
 	// if the main file doesn't exist, try to find slice images and collect all colors
 	core::String basename = core::string::extractFilename(filename);
 	const core::String &directory = core::string::extractDir(filename);
-	const size_t sep = basename.rfind('-');
+	const size_t sep = findLayerSeparator(basename);
 	if (sep != core::String::npos) {
 		basename = basename.substr(0, sep);
 	}
