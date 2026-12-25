@@ -327,7 +327,6 @@ private:
 				_renderer.scheduleRegionExtraction(_mesh, _scene.node(change->key).uuid(), change->value.volume);
 			}
 		}
-		_scene.updateTransforms();
 		const int target = _runtime.hud().cameraTarget;
 		// Scripts can move the camera node and its subject in the same tick.
 		if (!navigable || pixels != _camera.size() || previousTarget != target || _runtime.hud().cameraFollow != InvalidNodeId) {
@@ -452,6 +451,8 @@ public:
 		_target.markLocked = false;
 		_target.shadowSceneLight = true;
 		updateAmbientLight();
+		// Scene script setters update the affected subtrees as they go.
+		_scene.updateTransforms();
 		_scene.physics().setEnabled(true);
 #ifdef __EMSCRIPTEN__
 		const core::String source = getArgVal("--scene-source");
