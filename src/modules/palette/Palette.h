@@ -37,7 +37,9 @@ private:
 	PaletteView _view;
 	color::RGBA _colors[PaletteMaxColors]{};
 	core::Optional<core::Array<core::String, PaletteMaxColors>> _names;
-	Material _materials[PaletteMaxColors]{};
+	using Materials = core::Array<Material, PaletteMaxColors>;
+	inline static const Materials DefaultMaterials{};
+	core::Optional<Materials> _materials;
 	int _colorCount = 0;
 	// Include inactive slots so resizing only changes the comparison in hasAnyEmit().
 	int _firstEmit = PaletteMaxColors;
@@ -236,7 +238,7 @@ inline color::RGBA Palette::emitColor(uint8_t paletteColorIdx) const {
 }
 
 inline const Material &Palette::material(uint8_t paletteColorIdx) const {
-	return _materials[paletteColorIdx];
+	return (_materials.hasValue() ? *_materials.value() : DefaultMaterials)[paletteColorIdx];
 }
 
 } // namespace palette

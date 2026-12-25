@@ -46,7 +46,7 @@ Palette::Palette(const Palette &other)
 	  _colorCount(other._colorCount), _firstEmit(other._firstEmit) {
 	_hash._hash = other._hash._hash;
 	core_memcpy(_colors, other._colors, sizeof(_colors));
-	core_memcpy(_materials, other._materials, sizeof(_materials));
+	_materials = other._materials;
 	core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
 	_names = other._names;
 }
@@ -62,7 +62,7 @@ Palette &Palette::operator=(const Palette &other) {
 		_colorCount = other._colorCount;
 		_firstEmit = other._firstEmit;
 		core_memcpy(_colors, other._colors, sizeof(_colors));
-		core_memcpy(_materials, other._materials, sizeof(_materials));
+		_materials = other._materials;
 		core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
 		_names = other._names;
 	}
@@ -74,7 +74,7 @@ Palette::Palette(Palette &&other) noexcept
 	  _filename(core::move(other._filename)), _view(this), _colorCount(other._colorCount), _firstEmit(other._firstEmit) {
 	_hash._hash = other._hash._hash;
 	core_memcpy(_colors, other._colors, sizeof(_colors));
-	core_memcpy(_materials, other._materials, sizeof(_materials));
+	_materials = core::move(other._materials);
 	core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
 	_names = core::move(other._names);
 }
@@ -90,7 +90,7 @@ Palette &Palette::operator=(Palette &&other) noexcept {
 		_colorCount = other._colorCount;
 		_firstEmit = other._firstEmit;
 		core_memcpy(_colors, other._colors, sizeof(_colors));
-		core_memcpy(_materials, other._materials, sizeof(_materials));
+		_materials = core::move(other._materials);
 		core_memcpy(_view._uiIndices, other._view._uiIndices, sizeof(_view._uiIndices));
 		_names = core::move(other._names);
 	}
@@ -103,7 +103,7 @@ const char *Palette::getDefaultPaletteName() {
 
 bool Palette::hasMaterials() const {
 	for (int i = 0; i < _colorCount; ++i) {
-		if (_materials[i].mask != MaterialNone) {
+		if (material(i).mask != MaterialNone) {
 			return true;
 		}
 	}
@@ -130,7 +130,7 @@ uint64_t Palette::hash() const {
 	if (_hashDirty) {
 		_hashDirty = false;
 		_hash._hashColors[0] = core::hash(_colors, sizeof(_colors));
-		_hash._hashColors[1] = core::hash(_materials, sizeof(_materials));
+		_hash._hashColors[1] = core::hash(&material(0), sizeof(Material) * PaletteMaxColors);
 	}
 	return _hash._hash;
 }
@@ -146,7 +146,7 @@ void Palette::markMaterialDirty(uint8_t idx) {
 	} else if (idx == _firstEmit) {
 		do {
 			++_firstEmit;
-		} while (_firstEmit < PaletteMaxColors && !_materials[_firstEmit].has(MaterialEmit));
+		} while (_firstEmit < PaletteMaxColors && !hasEmit(_firstEmit));
 	}
 	markDirty();
 }
@@ -229,11 +229,10 @@ void Palette::copy(uint8_t fromPaletteColorIdx, uint8_t toPaletteColorIdx) {
 		return;
 	}
 	_colors[toPaletteColorIdx] = _colors[fromPaletteColorIdx];
-	_materials[toPaletteColorIdx] = _materials[fromPaletteColorIdx];
+	setMaterial(toPaletteColorIdx, material(fromPaletteColorIdx));
 	if (_names.hasValue()) {
 		(*_names.value())[toPaletteColorIdx] = (*_names.value())[fromPaletteColorIdx];
 	}
-	markMaterialDirty(toPaletteColorIdx);
 	markSave();
 }
 
@@ -243,14 +242,13 @@ bool Palette::removeColor(uint8_t paletteColorIdx) {
 			_view._uiIndices[i] = _view._uiIndices[i + 1];
 		}
 		_colors[paletteColorIdx] = color::RGBA(0, 0, 0, 0);
-		_materials[paletteColorIdx] = Material{};
+		setMaterial(paletteColorIdx, Material{});
 		if (_names.hasValue()) {
 			setColorName(paletteColorIdx, "");
 		}
 		if (paletteColorIdx == _colorCount - 1) {
 			--_colorCount;
 		}
-		markMaterialDirty(paletteColorIdx);
 		return true;
 	}
 	return false;
@@ -316,7 +314,12 @@ void Palette::setColor(uint8_t i, const color::RGBA &rgba) {
 }
 
 void Palette::setMaterial(uint8_t i, const Material &material) {
-	_materials[i] = material;
+	if (!_materials.hasValue() && core_memcmp(&material, &DefaultMaterials[i], sizeof(Material)) != 0) {
+		_materials.setValue(DefaultMaterials);
+	}
+	if (_materials.hasValue()) {
+		(*_materials.value())[i] = material;
+	}
 	markMaterialDirty(i);
 }
 
@@ -732,9 +735,7 @@ bool Palette::load(const image::ImagePtr &img) {
 		Log::warn("Palette image has invalid depth (expected: 4bpp, got %i)", img->components());
 		return false;
 	}
-	for (auto &m : _materials) {
-		m = Material();
-	}
+	_materials = core::Optional<Materials>();
 	_firstEmit = PaletteMaxColors;
 	if (img->width() * img->height() > PaletteMaxColors) {
 		return createPalette(img, *this);
@@ -1139,12 +1140,12 @@ bool Palette::createPalette(const image::ImagePtr &image, palette::Palette &pale
 }
 
 void Palette::setMaterialType(uint8_t paletteColorIdx, MaterialType type) {
-	Material &mat = _materials[paletteColorIdx];
+	Material mat = material(paletteColorIdx);
 	if (mat.type != type) {
 		mat.type = type;
 		applyMaterialTypeDefaults(mat);
 	}
-	markMaterialDirty(paletteColorIdx);
+	setMaterial(paletteColorIdx, mat);
 }
 
 bool Palette::setMaterialProperty(uint8_t paletteColorIdx, const core::String &name, float value) {
@@ -1158,7 +1159,7 @@ bool Palette::setMaterialProperty(uint8_t paletteColorIdx, const core::String &n
 }
 
 float Palette::materialProperty(uint8_t paletteColorIdx, const core::String &name) const {
-	const Material &mat = _materials[paletteColorIdx];
+	const Material &mat = material(paletteColorIdx);
 	for (uint32_t i = 0; i < MaterialProperty::MaterialMax - 1; ++i) {
 		if (MaterialPropertyNames[i] == name) {
 			return mat.value((MaterialProperty)(i + 1));
@@ -1172,12 +1173,13 @@ bool Palette::hasAlpha(uint8_t paletteColorIdx) const {
 }
 
 bool Palette::hasEmit(uint8_t paletteColorIdx) const {
-	return _materials[paletteColorIdx].has(MaterialEmit);
+	return material(paletteColorIdx).has(MaterialEmit);
 }
 
 void Palette::setMaterialValue(uint8_t paletteColorIdx, MaterialProperty property, float factor) {
-	_materials[paletteColorIdx].setValue(property, factor);
-	markMaterialDirty(paletteColorIdx);
+	Material mat = material(paletteColorIdx);
+	mat.setValue(property, factor);
+	setMaterial(paletteColorIdx, mat);
 }
 
 void Palette::setEmit(uint8_t paletteColorIdx, float factor) {
