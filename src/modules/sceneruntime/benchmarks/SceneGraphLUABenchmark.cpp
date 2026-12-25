@@ -54,6 +54,8 @@ const Binding sharedBindings[] = {
 	{"g_scenegraph.simulationEnabled()"},
 	{"g_scenegraph.physicsTriggerEvents()"},
 	{"g_scenegraph.raycast(5,6,5,5,-1,5)"},
+	{"g_scenegraph.queryAABB(0,0,0,8,4,8)"},
+	{"g_scenegraph.querySphere(5,6,5,8)"},
 	{"node:id()"},
 	{"node:name()"},
 	{"node:hide()", FreshScene},

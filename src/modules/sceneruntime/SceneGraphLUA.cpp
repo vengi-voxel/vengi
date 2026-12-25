@@ -394,6 +394,9 @@ static int luaVoxel_volumewrapper_translate(lua_State *s) {
 	const int y = (int)luaL_optinteger(s, 3, 0);
 	const int z = (int)luaL_optinteger(s, 4, 0);
 	volume->volume()->translate(math::Vec3i(x, y, z));
+	if (SceneGraph *graph = luaVoxel_scenegraph(s)) {
+		graph->invalidateFrameTransformCache(InvalidNodeId);
+	}
 	return 0;
 }
 
@@ -6363,6 +6366,47 @@ int nodeSetLocalOrientation(lua_State *s) {
 								 &SceneGraphTransform::setLocalOrientation);
 }
 
+int queryModels(lua_State *s, const math::AABB<float> &area, const math::Vec3f *center = nullptr, float radius = 0.0f) {
+	const SceneGraph &graph = bindingGraph(s);
+	const FrameIndex frame = bindingFrame(s);
+	spendSceneScriptWork(s, graph.nodeSize());
+	core::Buffer<const SceneGraphNode *> candidates;
+	graph.querySpatialNodes(candidates, frame, area);
+	lua_createtable(s, (int)candidates.size(), 0);
+	lua_Integer i = 1;
+	for (const SceneGraphNode *node : candidates) {
+		if (!node->isAnyModelNode() || !graph.visibleForFrame(*node, frame) || node->opacity() <= 0.0f) {
+			continue;
+		}
+		const math::AABB<float> box = worldBounds(toAABB(graph.resolveRegion(*node)), graph.worldMatrix(*node, frame));
+		if (center) {
+			const math::Vec3f nearest = math::min(box.maxs(), math::max(box.mins(), *center));
+			if (math::distance2(nearest, *center) > radius * radius) {
+				continue;
+			}
+		} else if (!math::intersects(box, area)) {
+			continue;
+		}
+		lua_pushinteger(s, node->id());
+		lua_rawseti(s, -2, i++);
+	}
+	return 1;
+}
+
+int queryAABB(lua_State *s) {
+	const math::Vec3f mins = checkedPoint(s, 1, "invalid box minimum");
+	const math::Vec3f maxs = checkedPoint(s, 4, "invalid box maximum");
+	luaL_argcheck(s, math::all(math::lessThanEqual(mins, maxs)), 4, "box maximum below minimum");
+	return queryModels(s, {mins, maxs});
+}
+
+int querySphere(lua_State *s) {
+	const math::Vec3f center = checkedPoint(s, 1, "invalid sphere center");
+	const double radius = luaL_checknumber(s, 4);
+	luaL_argcheck(s, radius >= 0.0 && radius <= CoordinateLimit, 4, "invalid sphere radius");
+	return queryModels(s, {center - (float)radius, center + (float)radius}, &center, (float)radius);
+}
+
 int raycast(lua_State *s) {
 	const math::Vec3f from = checkedPoint(s, 1, "ray coordinate is out of range");
 	const math::Vec3f to = checkedPoint(s, 4, "ray coordinate is out of range");
@@ -6371,24 +6415,18 @@ int raycast(lua_State *s) {
 	const FrameIndex frame = bindingFrame(s);
 	ScriptContext *ctx = activeSceneScript(s);
 	size_t remainingWork = MaxQueryWork;
-	const auto spendWork = [&]() {
-		if (ctx) {
-			return ctx->spendWork();
-		}
-		if (remainingWork == 0) {
-			return false;
-		}
-		--remainingWork;
-		return true;
-	};
+	size_t &work = ctx ? ctx->remainingWork : remainingWork;
+	if (graph.nodeSize() > work) {
+		return luaL_error(s, "Scene script query budget exceeded");
+	}
+	work -= graph.nodeSize();
+	core::Buffer<const SceneGraphNode *> candidates;
+	graph.querySpatialNodes(candidates, frame, {math::min(from, to), math::max(from, to)});
 	int hit = InvalidNodeId;
 	float fraction = 1.0f;
 	math::Vec3f normal(0.0f);
-	for (const auto *entry : graph.nodes()) {
-		if (!spendWork()) {
-			return luaL_error(s, "Scene script query budget exceeded");
-		}
-		const SceneGraphNode &node = entry->value;
+	for (const SceneGraphNode *candidate : candidates) {
+		const SceneGraphNode &node = *candidate;
 		math::Mat4f worldToModel;
 		const voxel::RawVolume *volume =
 			node.id() == ignore ? nullptr : graph.collisionVolume(node, frame, worldToModel);
@@ -6406,10 +6444,15 @@ int raycast(lua_State *s) {
 		bool exhausted = false;
 		const auto result =
 			voxelutil::raycastWithEndpoints(volume, start, end, [&](const voxel::RawVolume::Sampler &sampler) {
-				exhausted = !spendWork();
-				return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
+				if (work == 0) {
+					exhausted = true;
+					return false;
+				}
+				--work;
+				return !voxel::isBlocked(sampler.voxel().getMaterial());
 			});
 		if (exhausted) {
+			candidates.release();
 			return luaL_error(s, "Scene script query budget exceeded");
 		}
 		if (result.isInterrupted() && (result.fract < fraction ||
@@ -7408,6 +7451,36 @@ int simulationEnabled_jsonhelp(lua_State *s) {
 		"returns": [
 			{"type": "boolean", "description": "Current simulation mode."}
 		]})");
+	return 1;
+}
+
+int queryAABB_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "queryAABB",
+		"summary": "Find visible models and references whose world-space bounding boxes touch or overlap a box. Empty voxels are included.",
+		"parameters": [
+			{"name": "minX", "type": "number", "description": "Minimum X."},
+			{"name": "minY", "type": "number", "description": "Minimum Y."},
+			{"name": "minZ", "type": "number", "description": "Minimum Z."},
+			{"name": "maxX", "type": "number", "description": "Maximum X."},
+			{"name": "maxY", "type": "number", "description": "Maximum Y."},
+			{"name": "maxZ", "type": "number", "description": "Maximum Z."}
+		],
+		"returns": [{"type": "table", "description": "Array of node IDs in unspecified order."}]})");
+	return 1;
+}
+
+int querySphere_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "querySphere",
+		"summary": "Find visible models and references whose world-space bounding boxes touch or overlap a sphere. Empty voxels are included.",
+		"parameters": [
+			{"name": "x", "type": "number", "description": "Center X."},
+			{"name": "y", "type": "number", "description": "Center Y."},
+			{"name": "z", "type": "number", "description": "Center Z."},
+			{"name": "radius", "type": "number", "description": "Radius from 0 to 1048576."}
+		],
+		"returns": [{"type": "table", "description": "Array of node IDs in unspecified order."}]})");
 	return 1;
 }
 
@@ -9170,6 +9243,8 @@ void registerSceneGraphGlobals(lua_State *s) {
 		{"module", embeddedModule, embeddedModule_jsonhelp},
 		{"simulationEnabled", simulationEnabled, simulationEnabled_jsonhelp},
 		{"physicsTriggerEvents", physicsTriggerEvents, physicsTriggerEvents_jsonhelp},
+		{"queryAABB", queryAABB, queryAABB_jsonhelp},
+		{"querySphere", querySphere, querySphere_jsonhelp},
 		{"raycast", raycast, raycast_jsonhelp},
 		{"getSetting", getSetting, getSetting_jsonhelp},
 		{"setSetting", setSetting, setSetting_jsonhelp},

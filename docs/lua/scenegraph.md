@@ -27,6 +27,8 @@ Global: `g_scenegraph`
 | `new(name, regionOrType, visible, parentId)` | Create a model from a region or another node from its type name. Use addData for data and model:createReference for references in generators. |
 | `nodeIds()` | List scene nodes excluding the root and embedded data. |
 | `physicsTriggerEvents()` | Read the trigger events from the preceding physics step. The list is empty outside fixedTick. |
+| `queryAABB(minX, minY, minZ, maxX, maxY, maxZ)` | Find visible models and references whose world-space bounding boxes touch or overlap a box. Empty voxels are included. |
+| `querySphere(x, y, z, radius)` | Find visible models and references whose world-space bounding boxes touch or overlap a sphere. Empty voxels are included. |
 | `raycast(x0, y0, z0, x1, y1, z1, ignoreId)` | Find the nearest solid voxel on a world-space segment. Coordinates are bounded to +/- 1048576. A ray starting inside a solid voxel hits at fraction zero with a zero normal. |
 | `removeAnimation(name)` | Remove an animation and invalidate its keyframe handles. Removing the active animation selects the first remaining animation. Removing the last restores the default animation. Generator scripts only. |
 | `saveState(data)` | Atomically replace this scene's local save in the player write path. |
@@ -340,6 +342,46 @@ Read the trigger events from the preceding physics step. The list is empty outsi
 | Type | Description |
 | ---- | ----------- |
 | `table` | Events with type (begin or end), trigger (node ID) and body (node ID). A removed node may appear in an end event. |
+
+### queryAABB
+
+Find visible models and references whose world-space bounding boxes touch or overlap a box. Empty voxels are included.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `minX` | `number` | Minimum X. |
+| `minY` | `number` | Minimum Y. |
+| `minZ` | `number` | Minimum Z. |
+| `maxX` | `number` | Maximum X. |
+| `maxY` | `number` | Maximum Y. |
+| `maxZ` | `number` | Maximum Z. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of node IDs in unspecified order. |
+
+### querySphere
+
+Find visible models and references whose world-space bounding boxes touch or overlap a sphere. Empty voxels are included.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Center X. |
+| `y` | `number` | Center Y. |
+| `z` | `number` | Center Z. |
+| `radius` | `number` | Radius from 0 to 1048576. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | Array of node IDs in unspecified order. |
 
 ### raycast
 

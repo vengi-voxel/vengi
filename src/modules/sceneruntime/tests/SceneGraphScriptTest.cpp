@@ -1574,6 +1574,12 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			assert(math.abs(nx + 1) < 0.001 and math.abs(ny) < 0.001 and math.abs(nz) < 0.001)
 			local other, _, farX = g_scenegraph.raycast(0, 0.5, 1.5, 20, 0.5, 1.5, id)
 			assert(other and other ~= id and math.abs(farX - 16) < 0.001)
+			local box = g_scenegraph.queryAABB(15, 0, 0, 21, 4, 6)
+			assert(#box == (frame == 0 and 1 or 2))
+			assert(box[1] == other or box[2] == other)
+			assert(#g_scenegraph.queryAABB(15, 10, 0, 21, 12, 6) == 0)
+			assert(#g_scenegraph.querySphere(21, -1, 1, 1) == 0)
+			assert(g_scenegraph.querySphere(21, 0, 1, 1)[1] == other)
 			assert(g_scenegraph.raycast(0, 4, 1.5, 20, 4, 1.5) == nil)
 			g_scenegraph.get(g_scenegraph.modelIds()[1]):setProperty('hit', tostring(id))
 		end
