@@ -28,6 +28,7 @@ SceneGraphRenderer::SceneGraphRenderer(const core::TimeProviderPtr &timeProvider
 }
 
 int SceneGraphRenderer::allocateVolumeIdx(const core::UUID &uuid) {
+	_lastGraph = nullptr;
 	int idx;
 	if (!_freeVolumeIndices.empty()) {
 		idx = _freeVolumeIndices.pop();
@@ -141,6 +142,13 @@ void SceneGraphRenderer::nodeRemove(const voxel::MeshStatePtr &meshState, const 
 
 void SceneGraphRenderer::releaseMissingNodes(const voxel::MeshStatePtr &meshState,
 											 const scenegraph::SceneGraph &sceneGraph) {
+	if (_lastGraph == &sceneGraph && _lastRemovalRevision == sceneGraph.nodeRemovalRevision() &&
+		_lastRoot == sceneGraph.root().uuid()) {
+		return;
+	}
+	_lastGraph = &sceneGraph;
+	_lastRemovalRevision = sceneGraph.nodeRemovalRevision();
+	_lastRoot = sceneGraph.root().uuid();
 	core::DynamicArray<core::UUID> stale;
 	for (auto e : _uuidToVolumeIdx) {
 		if (sceneGraph.findNodeByUUID(e->key) == nullptr) {

@@ -14,6 +14,7 @@
 #include "core/Optional.h"
 #include "core/ScopedPtr.h"
 #include "core/UUID.h"
+#include "core/collection/Array.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
@@ -79,6 +80,13 @@ protected:
 	mutable core_trace_mutex(core::Lock, _spatialMutex, "SceneSpatialIndex");
 	mutable core::ScopedPtr<SceneSpatialIndex> _spatialIndex;
 	SceneGraphNodes _nodes;
+	using TypeIndex = core::Buffer<SceneGraphNode *>;
+	core::Array<TypeIndex, (size_t)SceneGraphNodeType::Max> _nodesByType;
+	static bool indexedType(SceneGraphNodeType type) {
+		return type == SceneGraphNodeType::Camera || type == SceneGraphNodeType::Light ||
+			   type == SceneGraphNodeType::Point || type == SceneGraphNodeType::Data ||
+			   type == SceneGraphNodeType::ParticleEmitter;
+	}
 	// DynamicMap keeps node addresses stable across insertions and moves.
 	core::DynamicMap<core::UUID, SceneGraphNode *, 251, core::UUIDHash> _nodesByUUID;
 	int _nextNodeId = 0;
@@ -441,6 +449,7 @@ public:
 	private:
 		int _startNodeId = -1;
 		int _endNodeId = -1;
+		size_t _typeIndex = 0;
 		SceneGraphNodeType _filter = SceneGraphNodeType::Max;
 		const SceneGraph *_sceneGraph = nullptr;
 		SceneGraphNode *_node = nullptr;
@@ -457,6 +466,23 @@ public:
 
 		void skipToMatch() {
 			_node = nullptr;
+			if (indexedType(_filter)) {
+				const TypeIndex &nodes = _sceneGraph->_nodesByType[(size_t)_filter];
+				// A visitor can remove the current node between increments.
+				while (_typeIndex > 0 && (_typeIndex > nodes.size() || nodes[_typeIndex - 1]->id() >= _startNodeId)) {
+					--_typeIndex;
+				}
+				while (_typeIndex < nodes.size()) {
+					SceneGraphNode *node = nodes[_typeIndex++];
+					if (node->id() >= _startNodeId && node->id() < _endNodeId) {
+						_startNodeId = node->id();
+						_node = node;
+						return;
+					}
+				}
+				_startNodeId = _endNodeId;
+				return;
+			}
 			const SceneGraphNodes &nodes = _sceneGraph->nodes();
 			while (_startNodeId != _endNodeId) {
 				const auto iter = nodes.find(_startNodeId);

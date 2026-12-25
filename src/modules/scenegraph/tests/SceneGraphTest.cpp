@@ -2034,15 +2034,15 @@ TEST_F(SceneGraphTest, testIteratorSkipsRemovedIds) {
 	int id2 = InvalidNodeId;
 	int id3 = InvalidNodeId;
 	{
-		SceneGraphNode node(SceneGraphNodeType::Group);
+		SceneGraphNode node(SceneGraphNodeType::Point);
 		id1 = sceneGraph.emplace(core::move(node));
 	}
 	{
-		SceneGraphNode node(SceneGraphNodeType::Group);
+		SceneGraphNode node(SceneGraphNodeType::Point);
 		id2 = sceneGraph.emplace(core::move(node));
 	}
 	{
-		SceneGraphNode node(SceneGraphNodeType::Group);
+		SceneGraphNode node(SceneGraphNodeType::Point);
 		id3 = sceneGraph.emplace(core::move(node));
 	}
 	ASSERT_EQ(1, id1);
@@ -2060,6 +2060,20 @@ TEST_F(SceneGraphTest, testIteratorSkipsRemovedIds) {
 		++count;
 	}
 	EXPECT_EQ(3, count);
+
+	SceneGraph copy = sceneGraph.snapshot();
+	SceneGraph moved(core::move(copy));
+	copy = core::move(moved);
+	auto point = copy.begin(SceneGraphNodeType::Point);
+	ASSERT_NE(copy.end(), point);
+	EXPECT_EQ(id1, (*point).id());
+	ASSERT_TRUE(copy.removeNode(id1, false));
+	++point;
+	ASSERT_NE(copy.end(), point);
+	EXPECT_EQ(id3, (*point).id());
+	EXPECT_EQ(1u, copy.size(SceneGraphNodeType::Point));
+	copy.clear();
+	EXPECT_TRUE(copy.empty(SceneGraphNodeType::Point));
 }
 
 TEST_F(SceneGraphTest, testIteratorBeginModelEmpty) {

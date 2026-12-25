@@ -581,7 +581,12 @@ TEST_F(SceneGraphRendererTest, testPrepareDropsNodesMissingFromSceneGraph) {
 	ctxB.renderMode = RenderMode::Scene;
 	_renderer.prepare(_meshState, ctxB);
 	EXPECT_EQ(-1, _renderer.getVolumeIdx(uuidA)) << "uuid volume slots from the old scene must not survive prepare";
-	EXPECT_GE(_renderer.getVolumeIdx(sceneB.firstModelNode()->uuid()), 0);
+	const core::UUID uuidB = sceneB.firstModelNode()->uuid();
+	_renderer.prepare(_meshState, ctxB);
+	EXPECT_GE(_renderer.getVolumeIdx(uuidB), 0);
+	ASSERT_TRUE(sceneB.removeNode(sceneB.firstModelNode()->id(), false));
+	_renderer.prepare(_meshState, ctxB);
+	EXPECT_EQ(-1, _renderer.getVolumeIdx(uuidB));
 }
 
 TEST_F(SceneGraphRendererTest, testClearResetsUuidMapping) {

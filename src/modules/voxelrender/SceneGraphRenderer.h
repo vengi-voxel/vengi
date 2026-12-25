@@ -57,6 +57,9 @@ protected:
 	bool _sliceVolumeDirty = false;
 	core::UUID _sliceVolumeNodeUUID;
 
+	const scenegraph::SceneGraph *_lastGraph = nullptr;
+	uint64_t _lastRemovalRevision = 0;
+	core::UUID _lastRoot;
 	/** @brief Maps stable node UUIDs to compact volume indices. */
 	core::DynamicMap<core::UUID, int, 251, core::UUIDHash> _uuidToVolumeIdx;
 	/** @brief Free-list of recycled compact volume indices */

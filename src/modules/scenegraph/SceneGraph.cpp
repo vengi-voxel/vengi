@@ -118,6 +118,7 @@ SceneGraph::~SceneGraph() {
 
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _spatialIndex(other._spatialIndex.release()), _nodes(core::move(other._nodes)),
+	  _nodesByType(core::move(other._nodesByType)),
 	  _nodesByUUID(core::move(other._nodesByUUID)), _nextNodeId(other._nextNodeId), _activeNodeId(other._activeNodeId),
 	  _animations(core::move(other._animations)), _activeAnimation(core::move(other._activeAnimation)),
 	  _cachedMaxFrame(other._cachedMaxFrame) {
@@ -139,6 +140,8 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		++_scriptRevision;
 		++other._scriptRevision;
 		_nodes = core::move(other._nodes);
+		_nodesByType = core::move(other._nodesByType);
+		++_nodeRemovalRevision;
 		_spatialIndex = other._spatialIndex.release();
 		if (_spatialIndex) {
 			_spatialIndex->markDirty();
@@ -1147,6 +1150,17 @@ void SceneGraph::insertNode(SceneGraphNode &&node) {
 	_nodes.emplace(id, core::move(node));
 	SceneGraphNode &stored = _nodes.find(id)->value;
 	_nodesByUUID.put(stored.uuid(), &stored);
+	if (indexedType(stored.type())) {
+		TypeIndex &index = _nodesByType[(size_t)stored.type()];
+		if (index.empty() || index.back()->id() < id) {
+			index.push_back(&stored);
+		} else {
+			// Snapshots can insert nodes out of id order.
+			index.insert(core::lower_bound(index.begin(), index.end(), id, [](const SceneGraphNode *n, int value) {
+				return n->id() < value;
+			}), &stored);
+		}
+	}
 }
 
 int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
@@ -1454,6 +1468,10 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	}
 	_physics.removeNode(nodeId);
 	_nodesByUUID.remove(removedUUID);
+	if (indexedType(type)) {
+		TypeIndex &index = _nodesByType[(size_t)type];
+		index.erase(core::find(index.begin(), index.end(), &iter->value));
+	}
 	_nodes.erase(iter);
 	if (_activeNodeId == nodeId) {
 		if (!empty(SceneGraphNodeType::Model)) {
@@ -1494,6 +1512,9 @@ void SceneGraph::reserve(size_t size) {
 }
 
 bool SceneGraph::empty(SceneGraphNodeType type) const {
+	if (indexedType(type)) {
+		return _nodesByType[(size_t)type].empty();
+	}
 	for (const auto &entry : _nodes) {
 		if (entry->value.type() == type) {
 			return false;
@@ -1507,6 +1528,9 @@ bool SceneGraph::isEmpty() const {
 }
 
 size_t SceneGraph::size(SceneGraphNodeType type) const {
+	if (indexedType(type)) {
+		return _nodesByType[(size_t)type].size();
+	}
 	if (type == SceneGraphNodeType::All) {
 		return _nodes.size();
 	}
@@ -1524,6 +1548,10 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
+	++_nodeRemovalRevision;
+	for (TypeIndex &index : _nodesByType) {
+		index.clear();
+	}
 	_hasIK = false;
 	++_scriptRevision;
 	_physics.reset();
