@@ -11,6 +11,7 @@ namespace voxel {
 
 struct ChunkMesh {
 	static constexpr int Meshes = 2;
+	explicit ChunkMesh(Mesh::Growth growth) : mesh{Mesh(growth), Mesh(growth)} {}
 	ChunkMesh(int vertices, int indices, bool mayGetResized = false)
 		: mesh{{vertices, indices, mayGetResized}, {vertices, indices, mayGetResized}} {
 	}

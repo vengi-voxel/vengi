@@ -200,6 +200,10 @@ bool Mesh::isEmpty() const {
 	return getNoOfVertices() == 0 || getNoOfIndices() == 0;
 }
 
+static size_t nextMeshCapacity(size_t capacity, int initial) {
+	return capacity + core_max(capacity / 2, (size_t)core_max(0, initial));
+}
+
 void Mesh::addTriangle(IndexType index0, IndexType index1, IndexType index2) {
 	// Make sure the specified indices correspond to valid vertices.
 	core_assert_msg(index0 < _vecVertices.size(), "Index points at an invalid vertex (%i/%i).", (int)index0,
@@ -210,13 +214,13 @@ void Mesh::addTriangle(IndexType index0, IndexType index1, IndexType index2) {
 					(int)_vecVertices.size());
 	if (!_mayGetResized) {
 		core_assert_msg(
-			_vecIndices.size() + 3 < _vecIndices.capacity(),
+			_vecIndices.size() + 3 <= _vecIndices.capacity(),
 			"addTriangle() call exceeds the capacity of the indices vector and will trigger a realloc (%i vs %i)",
 			(int)_vecIndices.size(), (int)_vecIndices.capacity());
 	}
 
 	if (_vecIndices.capacity() < _vecIndices.size() + 3) {
-		_vecIndices.reserve(_vecIndices.capacity() + _initialIndices);
+		_vecIndices.reserve(nextMeshCapacity(_vecIndices.capacity(), _initialIndices));
 	}
 
 	_vecIndices.push_back(index0);
@@ -230,13 +234,13 @@ IndexType Mesh::addVertex(const VoxelVertex &vertex) {
 					"Mesh has more vertices that the chosen index type allows.");
 	if (!_mayGetResized) {
 		core_assert_msg(
-			_vecVertices.size() + 1 < _vecVertices.capacity(),
+			_vecVertices.size() + 1 <= _vecVertices.capacity(),
 			"addVertex() call exceeds the capacity of the vertices vector and will trigger a realloc (%i vs %i)",
 			(int)_vecVertices.size(), (int)_vecVertices.capacity());
 	}
 
 	if (_vecVertices.capacity() < _vecVertices.size() + 1) {
-		_vecVertices.reserve(_vecVertices.capacity() + _initialVertices);
+		_vecVertices.reserve(nextMeshCapacity(_vecVertices.capacity(), _initialVertices));
 	}
 	_vecVertices.push_back(vertex);
 	return (IndexType)_vecVertices.size() - 1;
@@ -246,7 +250,7 @@ IndexType Mesh::addVertex(const VoxelVertex &vertex, const math::Vec2f &uv) {
 	IndexType idx = addVertex(vertex);
 	// keep UVs in sync
 	if (_uvs.capacity() < _uvs.size() + 1) {
-		_uvs.reserve(_uvs.capacity() + _initialVertices);
+		_uvs.reserve(nextMeshCapacity(_uvs.capacity(), _initialVertices));
 	}
 	_uvs.push_back(uv);
 	return idx;

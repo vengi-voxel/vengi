@@ -310,7 +310,7 @@ bool MeshState::runScheduledExtractions(size_t maxExtraction) {
 			const math::Vec3i &mins = extractRegion.region.getLowerCorner();
 			const int meshVertices = meshAllocSmall ? SmallAllocVertices : FullAllocVertices;
 			const int meshIndices = meshAllocSmall ? SmallAllocIndices : FullAllocIndices;
-			voxel::ChunkMesh mesh(meshVertices, meshIndices, true);
+			voxel::ChunkMesh mesh(voxel::Mesh::Growth{meshVertices, meshIndices});
 			voxel::SurfaceExtractionContext ctx = voxel::createContext(type, v, extractRegion.region, pal, mesh, mins);
 			voxel::extractSurface(ctx);
 			results[i] = {mins, idx, core::move(mesh)};

@@ -167,6 +167,13 @@ TEST_F(MeshTest, testOptimizeWithoutSimplificationKeepsIndexCount) {
 }
 
 TEST_F(MeshTest, testClearReleasesCapacity) {
+	ChunkMesh chunk(Mesh::Growth{1024, 2048});
+	EXPECT_EQ(chunk.mesh[0].getVertexVector().capacity(), 0u);
+	addColoredQuad(chunk.mesh[0], {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, 1);
+	EXPECT_GE(chunk.mesh[0].getVertexVector().capacity(), 1024u);
+	EXPECT_GE(chunk.mesh[0].getIndexVector().capacity(), 2048u);
+	EXPECT_EQ(chunk.mesh[1].getIndexVector().capacity(), 0u);
+
 	Mesh mesh(1024, 2048, true);
 	EXPECT_GE(mesh.getIndexVector().capacity(), 2048u);
 	EXPECT_GE(mesh.getVertexVector().capacity(), 1024u);
@@ -176,6 +183,12 @@ TEST_F(MeshTest, testClearReleasesCapacity) {
 	EXPECT_TRUE(mesh.isEmpty());
 	EXPECT_EQ(0u, mesh.getIndexVector().capacity());
 	EXPECT_EQ(0u, mesh.getVertexVector().capacity());
+	for (int i = 0; i < 1100; ++i) {
+		addColoredQuad(mesh, {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, 1);
+	}
+	EXPECT_EQ(4400u, mesh.getNoOfVertices());
+	EXPECT_EQ(6600u, mesh.getNoOfIndices());
+	EXPECT_EQ(4399u, mesh.getIndex(6599));
 }
 
 TEST_F(MeshTest, testAnalyzeTopology) {

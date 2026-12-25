@@ -42,6 +42,11 @@ struct MeshTopologyStats {
  */
 class Mesh {
 public:
+	struct Growth {
+		int vertices;
+		int indices;
+	};
+	explicit Mesh(Growth growth) : _mayGetResized(true), _initialVertices(growth.vertices), _initialIndices(growth.indices) {}
 	Mesh(int vertices, int indices, bool mayGetResized = false);
 	Mesh() : Mesh(128, 128, true) {}
 	Mesh(Mesh&& other) noexcept;
