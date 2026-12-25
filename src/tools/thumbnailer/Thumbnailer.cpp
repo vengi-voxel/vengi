@@ -19,6 +19,7 @@
 #include "voxel/Face.h"
 #include "voxelformat/FormatConfig.h"
 #include "voxelformat/FormatThumbnail.h"
+#include "voxelformat/VolumeFormat.h"
 #include "voxelpathtracer/PathTracerConfig.h"
 #include "voxelpathtracer/PathTracerState.h"
 #include "voxelrender/BuildView.h"
@@ -63,6 +64,12 @@ app::AppState Thumbnailer::onConstruct() {
 		.setDescription("The output image file")
 		.addFlag(ARGUMENT_FLAG_FILE | ARGUMENT_FLAG_MANDATORY);
 	registerArg("--size").setShort("-s").setDescription("Size of the thumbnail in pixels").setDefaultValue("128");
+	registerArg("--source")
+		.setDescription("Use an embedded screenshot if available (auto), extract it (embedded), or render a new image (render)")
+		.setDefaultValue("auto")
+		.addValidValue("auto")
+		.addValidValue("embedded")
+		.addValidValue("render");
 	registerArg("--turntable").setShort("-t").setDescription("Render in different angles (16 by default)").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--fallback").setShort("-f").setDescription("Create a fallback thumbnail if an error occurs").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--use-scene-camera")
@@ -256,8 +263,19 @@ app::AppState Thumbnailer::onRunning() {
 			frontFace = voxel::toFaceNames(faceStr, voxel::FaceNames::Front);
 			isometric2d = hasArg("--isometric");
 		}
-		const image::ImagePtr &image =
-			volumeThumbnail(infile, archive, ctx, frontFace, isometric2d, pathTracer, quality, samples);
+		const core::String &source = getArgVal("--source");
+		image::ImagePtr image;
+		if (source == "embedded" || (source == "auto" && !pathTracer)) {
+			voxelformat::LoadContext loadctx;
+			image = voxelformat::loadScreenshot(infile, archive, loadctx);
+		}
+		if (!image || !image->isLoaded()) {
+			if (source == "embedded") {
+				Log::error("No embedded screenshot found");
+				return app::AppState::InitFailure;
+			}
+			image = volumeThumbnail(infile, archive, ctx, frontFace, isometric2d, pathTracer, quality, samples);
+		}
 		saveImage(image);
 	}
 
@@ -295,6 +313,15 @@ int main(int argc, char *argv[]) {
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr &timeProvider = core::make_shared<core::TimeProvider>();
 	Thumbnailer app(filesystem, timeProvider);
+#ifdef __EMSCRIPTEN__
+	// Module.callMain must finish writing the output before the shell reads it.
+	app.setArgs(argc, argv);
+	while (app.state() != app::AppState::InvalidAppState) {
+		app.onFrame();
+	}
+	return 0;
+#else
 	return app.startMainLoop(argc, argv);
+#endif
 }
 #endif

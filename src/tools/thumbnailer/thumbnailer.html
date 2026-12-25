@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Thumbnailer | vengi</title>
+	<style>
+		:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101817; color: #f1f6f1; --lime: #bcf582; --line: #32423f; --muted: #afc0bb; }
+		* { box-sizing: border-box; }
+		body { width: min(1120px, 92%); margin: auto; }
+		header, footer, .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+		header { padding: 22px 0; border-bottom: 1px solid var(--line); }
+		a { color: var(--lime); text-decoration: none; }
+		a:hover { text-decoration: underline; }
+		header a:first-child { font-size: 1.8rem; letter-spacing: -.06em; font-weight: 850; color: white; }
+		h1 { margin: 30px 0 4px; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; letter-spacing: -.05em; }
+		p { margin: 0; color: var(--muted); }
+		main { display: grid; grid-template-columns: minmax(290px, 340px) minmax(0, 1fr); gap: 24px; margin: 26px 0; }
+		form, section { background: #172321; border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
+		form, fieldset, label { display: grid; gap: 14px; align-content: start; }
+		form { padding: 20px; }
+		fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+		label { font-size: .9rem; font-weight: 600; gap: 6px; min-width: 0; }
+		button, input, select, #download { font: inherit; border-radius: 7px; padding: 10px 12px; }
+		input, select { width: 100%; background: #101817; color: inherit; border: 1px solid #455b56; }
+		button, #download { color: #10251c; background: var(--lime); border: none; font-weight: 700; cursor: pointer; }
+		button:disabled { opacity: .48; cursor: default; }
+		button:enabled:hover, #download:hover { background: #d7ffac; text-decoration: none; }
+		:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+		#drop { position: relative; text-align: center; padding: 20px 10px; border: 1px dashed #75958c; border-radius: 8px; color: var(--lime); overflow-wrap: anywhere; }
+		#drop:focus-within, #drop:hover { background: #21332b; border-color: var(--lime); }
+		#file { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+		small, footer, #status { font-size: .88rem; color: var(--muted); font-weight: 400; }
+		.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+		section { display: flex; flex-direction: column; overflow: hidden; }
+		.bar { padding: 16px 20px; min-height: 72px; flex-wrap: wrap; }
+		#stage { flex: 1; display: grid; place-items: center; min-height: 340px; padding: 16px; background: radial-gradient(#25332e 1px, transparent 1px) 0 0 / 18px 18px #0e1615; }
+		#empty { text-align: center; max-width: 250px; }
+		svg { display: block; margin: 0 auto 15px; }
+		img { display: block; max-width: 100%; max-height: 66vh; object-fit: contain; }
+		pre { margin: 0; line-height: 1; font-family: monospace; color: #fff; background: #080e0c; }
+		#result { overflow-wrap: anywhere; }
+		#status.error { color: #ffb799; }
+		footer { flex-wrap: wrap; margin-bottom: 30px; }
+		[hidden] { display: none; }
+		@media (max-width: 720px) {
+			main { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+			header { padding: 10px 0; }
+			h1 { margin-top: 18px; }
+			#stage { min-height: 240px; }
+			form { padding: 14px; }
+		}
+	</style>
+	<script src="./coi-serviceworker.js"></script>
+</head>
+<body>
+	<header><a href="https://vengi-voxel.de/">vengi</a><a href="https://vengi-voxel.github.io/vengi/thumbnailer/Usage/">Documentation &#8599;</a></header>
+	<h1>Voxel thumbnailer</h1>
+	<p>Render a model or extract its original preview. Your files stay in this browser.</p>
+	<main>
+		<form id="settings">
+			<label id="drop"><strong id="filename">Choose a voxel file</strong>
+				<small>or drop it here with any companion files</small>
+				<input id="file" type="file" multiple required aria-label="Choose model and companion files">
+			</label>
+			<label id="primary" hidden>Model<select id="model"></select></label>
+			<label>Output<select id="mode">
+				<option value="render">3D screenshot</option>
+				<option value="iso">Isometric pixel art</option>
+				<option value="side">2D side view</option>
+				<option value="ascii">ASCII art</option>
+				<option value="path">GPU path tracing</option>
+				<option value="embedded">Extract embedded thumbnail</option>
+				<option value="turn">Turntable frames</option>
+				<option value="build">Build animation (GIF)</option>
+			</select></label>
+			<p data-modes="embedded" hidden>Extracts the stored image at its original size. Some formats have no embedded thumbnail.</p>
+			<label data-modes="render iso side path turn build">Size
+				<select id="size"><option>128</option><option>256</option><option selected>512</option><option>1024</option></select>
+			</label>
+			<label data-modes="iso side ascii" hidden>Face<select id="face">
+				<option>Front</option><option>Left</option><option>Right</option><option>Back</option>
+				<option value="Up">Top</option><option value="Down">Bottom</option>
+			</select></label>
+			<label data-modes="ascii" hidden>Columns<input id="columns" type="number" min="24" max="200" value="80"></label>
+			<label data-modes="render path">Camera<select id="camera">
+				<option value="Free">Automatic</option><option value="scene">Scene camera</option><option value="custom">Custom angles</option>
+				<option>Front</option><option>Left</option><option>Right</option><option>Back</option><option>Top</option><option>Bottom</option>
+			</select></label>
+			<fieldset id="angles" class="pair" hidden>
+				<label>Pitch (deg)<input id="pitch" type="number" min="-90" max="90" value="25"></label>
+				<label>Yaw (deg)<input id="yaw" type="number" min="-360" max="360" value="45"></label>
+			</fieldset>
+			<fieldset data-modes="render path turn" class="pair">
+				<label>Sun elevation<input id="sun" type="number" min="-90" max="90" value="45"></label>
+				<label>Sun azimuth<input id="azimuth" type="number" min="-360" max="360" value="135"></label>
+			</fieldset>
+			<fieldset data-modes="path" class="pair" hidden>
+				<label>Quality<select id="quality"><option>preview</option><option>default</option><option>high</option></select></label>
+				<label>Samples<input id="samples" type="number" min="1" max="128" value="8"></label>
+			</fieldset>
+			<label data-modes="turn" hidden>Frames<select id="frames"><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
+			<fieldset data-modes="build" class="pair" hidden>
+				<label>Style<select id="style"><option>fall</option><option>circle</option><option>spiral</option><option>chaos</option><option>rise</option><option>grow</option><option>vortex</option></select></label>
+				<label>Seconds<input id="seconds" type="number" value="3" min="1" max="30"></label>
+			</fieldset>
+			<button id="run" disabled>Render PNG</button>
+			<div id="status" role="status">Loading thumbnailer...</div>
+		</form>
+		<section aria-label="Preview">
+			<div class="bar"><strong>Preview</strong><a id="download" hidden>Download</a></div>
+			<div id="stage">
+				<div id="empty">
+					<svg width="104" height="106" viewBox="0 0 104 106" aria-hidden="true">
+						<defs><g id="cube"><path fill="#bcf582" d="M0 13 24 0 48 13 24 26Z"/><path fill="#7cb567" d="M0 13 24 26V54L0 41Z"/><path fill="#477c60" d="M48 13 24 26V54L48 41Z"/></g></defs>
+						<use href="#cube" x="1" y="34"/><use href="#cube" x="55" y="34"/><use href="#cube" x="28" y="49"/><use href="#cube" x="28" y="2"/>
+					</svg>
+					<p>Choose a model to create your first preview.</p>
+				</div>
+				<img id="preview" alt="Rendered voxel model" hidden>
+				<pre id="text" hidden></pre>
+			</div>
+			<div class="bar"><span id="result">No output yet</span><label id="scrub" hidden>Frame<input type="range" min="0" value="0" id="frame"></label></div>
+		</section>
+	</main>
+	<footer><span>vengi &middot; WebAssembly + WebGL 2</span><a href="https://vengi-voxel.github.io/vengi/Formats/">Supported file formats &#8599;</a></footer>
+	<canvas id="canvas" hidden></canvas>
+	<script>
+	const el = id => document.getElementById(id);
+	const value = id => el(id).value;
+	let ready = false;
+	let frames = [];
+	let outputName = '';
+	let lastError = '';
+	function statusLine(message, error = false) {
+		el('status').textContent = message;
+		el('status').classList.toggle('error', error);
+	}
+	var Module = {
+		canvas: el('canvas'), noInitialRun: true,
+		onRuntimeInitialized() {
+			ready = true;
+			update();
+		},
+		printErr(line) { console.error(line); lastError = line; },
+		onAbort() { ready = false; el('run').disabled = true; statusLine('Renderer stopped. Reload this page to try again.', true); }
+	};
+	function clearOutput() {
+		for (const url of frames) URL.revokeObjectURL(url);
+		frames = [];
+		el('download').removeAttribute('href');
+		el('preview').removeAttribute('src');
+		el('text').textContent = '';
+		el('download').hidden = el('preview').hidden = el('text').hidden = el('scrub').hidden = true;
+		el('empty').hidden = false;
+		el('result').textContent = 'No output yet';
+	}
+	function update() {
+		const mode = value('mode');
+		for (const group of document.querySelectorAll('[data-modes]')) {
+			group.hidden = !group.dataset.modes.split(' ').includes(mode);
+		}
+		el('angles').hidden = !['render', 'path'].includes(mode) || value('camera') !== 'custom';
+		for (const input of document.querySelectorAll('input[type=number]')) {
+			input.disabled = !!input.closest('[hidden]');
+			input.required = true;
+		}
+		el('run').textContent = ({ascii: 'Create ASCII art', embedded: 'Extract PNG', build: 'Render GIF', turn: 'Render frames'})[mode] || 'Render PNG';
+		el('run').disabled = !ready || !el('file').files.length;
+		if (ready) statusLine(!el('file').files.length ? 'Select a model to start.' :
+			['path','turn','build'].includes(mode) ? 'Large renders may take a while and pause this tab.' : 'Ready');
+	}
+	el('file').onchange = () => {
+		const files = Array.from(el('file').files);
+		el('model').replaceChildren(...files.map(file => new Option(file.name)));
+		el('primary').hidden = files.length < 2;
+		el('filename').textContent = files.length > 1 ? files.length + ' files selected' : files[0]?.name || 'Choose a voxel file';
+	};
+	el('settings').onchange = () => { clearOutput(); update(); };
+	function args(mode) {
+		const options = ['--input', '/input/' + value('model'), '--output', mode === 'build' ? '/out.gif' : '/out.png'];
+		if (mode === 'embedded') return options.concat('--source', 'embedded');
+		options.push('--source', 'render', '--size', mode === 'ascii' ? '512' : value('size'));
+		if (mode === 'build') return options.concat('--build', '--build-mode', value('style'), '--build-seconds', value('seconds'));
+		if (['side','iso','ascii'].includes(mode)) {
+			options.push('--image', value('face'));
+			if (mode === 'iso') options.push('--isometric');
+			return options;
+		}
+		options.push('--sunelevation', value('sun'), '--sunazimuth', value('azimuth'));
+		if (mode === 'turn') return options.concat('--turntable', value('frames'));
+		if (value('camera') === 'scene') options.push('--use-scene-camera');
+		else if (value('camera') === 'custom') options.push('--angles', value('pitch') + ':' + value('yaw') + ':0');
+		else options.push('--camera-mode', value('camera'));
+		if (mode === 'path') options.push('--pathtracer', '--quality', value('quality'), '--samples', value('samples'));
+		return options;
+	}
+	async function ascii(blob) {
+		const bitmap = await createImageBitmap(blob);
+		const canvas = document.createElement('canvas');
+		canvas.width = Number(value('columns'));
+		canvas.height = Math.max(1, Math.round(canvas.width * bitmap.height / bitmap.width * 0.55));
+		const ctx = canvas.getContext('2d');
+		ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+		bitmap.close();
+		const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+		const ramp = ' .:-=+*#%@';
+		let text = '';
+		for (let i = 0; i < data.length; i += 4) {
+			const y = 0.2126 * data[i] + 0.7152 * data[i+1] + 0.0722 * data[i+2];
+			text += ramp[Math.round(y * (ramp.length - 1) / 255)];
+			if ((i / 4 + 1) % canvas.width === 0) text += '\n';
+		}
+		el('text').textContent = text;
+		return new Blob([text], {type:'text/plain'});
+	}
+	function fitText() {
+		el('text').style.fontSize = Math.min(20, (el('stage').clientWidth - 36) / (Number(value('columns')) * .61)) + 'px';
+	}
+	function showFrame() {
+		const index = Number(value('frame'));
+		const text = value('mode') === 'ascii';
+		el('empty').hidden = true;
+		el('text').hidden = !text;
+		el('preview').hidden = text;
+		el('download').hidden = false;
+		el('download').href = frames[index];
+		const ext = text ? 'txt' : value('mode') === 'build' ? 'gif' : 'png';
+		el('download').download = outputName + (frames.length > 1 ? '-' + (index + 1) : '') + '.' + ext;
+		el('download').textContent = 'Download ' + ext.toUpperCase();
+		if (text) {
+			fitText();
+			el('result').textContent = value('columns') + ' columns';
+		} else {
+			el('preview').src = frames[index];
+		}
+	}
+	el('preview').onload = () => {
+		const img = el('preview');
+		el('result').textContent = img.naturalWidth + ' x ' + img.naturalHeight + ' px' +
+			(frames.length > 1 ? ' / Frame ' + (Number(value('frame')) + 1) + ' of ' + frames.length : '');
+	};
+	el('frame').oninput = showFrame;
+	window.addEventListener('resize', fitText);
+	el('settings').onsubmit = async event => {
+		event.preventDefault();
+		if (el('run').disabled) return;
+		clearOutput();
+		const mode = value('mode');
+		const fs = Module.FS;
+		lastError = '';
+		el('settings').inert = true;
+		statusLine('Processing ' + value('model') + '...');
+		const paths = mode === 'turn' ? Array.from({length:Number(value('frames'))}, (_,i) => '/out_' + i + '.png') :
+			[mode === 'build' ? '/out.gif' : '/out.png'];
+		try {
+			fs.mkdir('/input');
+			for (const file of el('file').files) {
+				if (/[/\\]/.test(file.name) || file.name === '.' || file.name === '..') throw Error('Invalid filename');
+				fs.writeFile('/input/' + file.name, new Uint8Array(await file.arrayBuffer()));
+			}
+			await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			Module.callMain(args(mode));
+			outputName = value('model').replace(/\.[^.]+$/, '') + '-' + mode;
+			for (const path of paths) {
+				if (!fs.analyzePath(path).exists || !fs.stat(path).size) {
+					throw Error(mode === 'embedded' ? 'No embedded thumbnail found. Try a 3D screenshot instead.' :
+						lastError || 'Could not render this file. Check its format and any companion files.');
+				}
+				const blob = new Blob([fs.readFile(path)], {type:mode === 'build' ? 'image/gif' : 'image/png'});
+				frames.push(URL.createObjectURL(mode === 'ascii' ? await ascii(blob) : blob));
+			}
+			el('frame').max = frames.length - 1;
+			el('frame').value = 0;
+			el('scrub').hidden = frames.length < 2;
+			showFrame();
+			statusLine('Ready to download');
+			if (matchMedia('(max-width:720px)').matches) el('stage').scrollIntoView({block:'center'});
+		} catch (error) {
+			clearOutput();
+			statusLine(ready ? error.message : 'Renderer stopped. Reload this page to try again.', true);
+		} finally {
+			el('settings').inert = false;
+			for (const path of paths) if (fs.analyzePath(path).exists) fs.unlink(path);
+			for (const name of fs.readdir('/input')) if (name !== '.' && name !== '..') fs.unlink('/input/' + name);
+			fs.rmdir('/input');
+		}
+	};
+	</script>
+	<template id="runtime">{{{ SCRIPT }}}</template>
+	<script>
+	if (@VENGI_PTHREAD_POOL_SIZE@ === 0 || window.crossOriginIsolated) {
+		document.body.append(el('runtime').content.cloneNode(true));
+	} else {
+		statusLine('Preparing browser for WebAssembly. Allow service workers if loading stalls.');
+	}
+	</script>
+</body>
+</html>

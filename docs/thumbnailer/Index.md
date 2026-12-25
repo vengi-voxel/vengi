@@ -2,7 +2,18 @@
 
 ![image](https://raw.githubusercontent.com/wiki/vengi-voxel/vengi/images/thumbnailer.jpg)
 
-This application needs an opengl context. It is a command line tool running headless (meaning you don't see a window popping up).
+The command line tool uses an OpenGL context and runs without a visible window.
+
+## In your browser
+
+[Open Thumbnailer](https://vengi-voxel.github.io/vengi/html5/thumbnailer/) in a WebGL 2 browser.
+Select a model and any companion files together, choose the output and render a preview. Files stay in the browser.
+Download a screenshot, an isometric or side view, ASCII text, a path-traced image or a build animation.
+For a turntable, move the frame slider to select the PNG to download.
+
+Choose **Extract embedded thumbnail** to retrieve the stored preview at its original size. The other modes
+generate a fresh image, even for files that already include a preview. Large animations and high sample counts
+can temporarily pause the browser tab.
 
 ## Linux Filemanagers
 

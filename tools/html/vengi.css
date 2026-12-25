@@ -80,7 +80,6 @@ h2 { font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1.15; letter-spacing:
 .section-title a, summary { color: var(--accent); font-weight: 620; font-size: .94rem; }
 .section-title a:hover, summary:hover { text-decoration: underline; }
 .games, .gallery, .tools { display: grid; gap: 24px; }
-.games { grid-template-columns: repeat(3, 1fr); }
 .games img, .gallery img {
     width: 100%; aspect-ratio: 1.75; height: auto; object-fit: cover; border-radius: 10px; display: block;
     margin-bottom: 13px; background: var(--panel);
@@ -89,7 +88,7 @@ h2 { font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1.15; letter-spacing:
 h3 { font-size: 1.34rem; line-height: 1.3; letter-spacing: -.03em; margin-bottom: 5px; }
 h3::after, .gallery a::after { content: "↗"; color: var(--accent); float: right; }
 .games p, .tools p, footer, #count { color: var(--muted); font-size: .94rem; }
-.gallery, .tools { grid-template-columns: repeat(4, 1fr); }
+.games, .gallery, .tools { grid-template-columns: repeat(4, 1fr); }
 .gallery a { font-weight: 650; font-size: .98rem; }
 .gallery img { margin-bottom: 9px; }
 summary { width: fit-content; margin: 26px auto 0; padding: 10px 24px; border: 1px solid var(--line); border-radius: 7px; }
@@ -112,7 +111,7 @@ footer span { margin-right: auto; }
 @media (max-width: 960px) {
     .copy { width: 51%; }
     .buttons a { padding: 12px; }
-    .gallery, .tools { grid-template-columns: repeat(2, 1fr); }
+    .games, .gallery, .tools { grid-template-columns: repeat(2, 1fr); }
     .games, .gallery, .tools { gap: 20px 16px; }
     .games p { font-size: .88rem; }
     .viewer { bottom: 14px; }

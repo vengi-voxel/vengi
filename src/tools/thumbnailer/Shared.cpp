@@ -164,14 +164,6 @@ bool pathTracerTurntable(const scenegraph::SceneGraph &sceneGraph, const core::S
 image::ImagePtr volumeThumbnail(const core::String &fileName, const io::ArchivePtr &archive,
 								voxelformat::ThumbnailContext &ctx, voxel::FaceNames image2dFace, bool isometric2d,
 								bool pathTracer, voxelpathtracer::PathTracerQuality quality, int samples) {
-	if (!pathTracer) {
-		voxelformat::LoadContext loadctx;
-		image::ImagePtr image = voxelformat::loadScreenshot(fileName, archive, loadctx);
-		if (image && image->isLoaded()) {
-			return image;
-		}
-	}
-
 	scenegraph::SceneGraph sceneGraph;
 	io::FileDescription fileDesc;
 	fileDesc.set(fileName);

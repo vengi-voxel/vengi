@@ -31,6 +31,7 @@ vengi-thumbnailer --help
 * `--quality <default|preview|high>`: Pathtracer quality (default: `default`). Only used with `--pathtracer`
 * `--samples <n>`: Override the pathtracer sample count from `--quality`. Only used with `--pathtracer`
 * `--size <size>`: Size of the thumbnail or build video in pixels (default: 128; 512 when `--build` is used without `--size`)
+* `--source <mode>` selects the source for a single image. The default `auto` uses an embedded thumbnail when available unless path tracing is enabled. Use `render` to always generate a new image or `embedded` to extract the stored image at its original size and fail if it is missing.
 * `--sunazimuth <azimuth>`: Set the sun azimuth (default: 135)
 * `--sunelevation <elevation>`: Set the sun elevation (default: 45)
 * `--turntable`: Render in different angles (16 by default)
