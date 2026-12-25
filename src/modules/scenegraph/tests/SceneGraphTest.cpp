@@ -405,6 +405,15 @@ TEST_F(SceneGraphTest, testNodeByUUID) {
 	EXPECT_EQ(modelId, sceneGraph.node(modelUUID).id());
 	EXPECT_EQ("by-uuid", sceneGraph.node(modelUUID).name());
 	EXPECT_EQ(0, sceneGraph.node(core::UUID()).id());
+
+	SceneGraph copy = sceneGraph.snapshot();
+	EXPECT_EQ(&copy.node(modelId), copy.findNodeByUUID(modelUUID));
+	SceneGraph moved(core::move(copy));
+	EXPECT_EQ(&moved.node(modelId), moved.findNodeByUUID(modelUUID));
+	copy = core::move(moved);
+	EXPECT_EQ(&copy.node(modelId), copy.findNodeByUUID(modelUUID));
+	ASSERT_TRUE(copy.removeNode(modelId, true));
+	EXPECT_EQ(nullptr, copy.findNodeByUUID(modelUUID));
 }
 
 TEST_F(SceneGraphTest, testForeachGroupVisitorSignatures) {

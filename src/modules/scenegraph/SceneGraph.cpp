@@ -112,12 +112,12 @@ SceneGraph::~SceneGraph() {
 		entry->value.release();
 	}
 	_nodes.clear();
-	_uuidToNodeId.clear();
+	_nodesByUUID.clear();
 	_listeners.clear();
 }
 
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
-	: _nodes(core::move(other._nodes)), _uuidToNodeId(core::move(other._uuidToNodeId)), _nextNodeId(other._nextNodeId),
+	: _nodes(core::move(other._nodes)), _nodesByUUID(core::move(other._nodesByUUID)), _nextNodeId(other._nextNodeId),
 	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
 	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
 	++other._scriptRevision;
@@ -135,7 +135,7 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		++_scriptRevision;
 		++other._scriptRevision;
 		_nodes = core::move(other._nodes);
-		_uuidToNodeId = core::move(other._uuidToNodeId);
+		_nodesByUUID = core::move(other._nodesByUUID);
 		_nextNodeId = other._nextNodeId;
 		other._nextNodeId = 0;
 		_activeNodeId = other._activeNodeId;
@@ -160,7 +160,7 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 SceneGraph SceneGraph::snapshot() const {
 	SceneGraph result;
 	result._nodes.clear();
-	result._uuidToNodeId.clear();
+	result._nodesByUUID.clear();
 	result._animations = _animations;
 	result._activeAnimation = _activeAnimation;
 	result._activeNodeId = _activeNodeId;
@@ -174,8 +174,7 @@ SceneGraph SceneGraph::snapshot() const {
 		node._children = source._children;
 		node._ikConstraint = source._ikConstraint;
 		node.setAnimation(_activeAnimation);
-		result._uuidToNodeId.put(node.uuid(), node.id());
-		result._nodes.emplace(node.id(), core::move(node));
+		result.insertNode(core::move(node));
 	}
 	result.updateTransforms();
 	return result;
@@ -435,12 +434,12 @@ SceneGraphNode &SceneGraph::node(int nodeId) const {
 }
 
 SceneGraphNode &SceneGraph::node(const core::UUID &nodeUUID) const {
-	const SceneGraphNode *n = findNodeByUUID(nodeUUID);
-	if (n == nullptr) {
+	SceneGraphNode *n = nullptr;
+	if (!_nodesByUUID.get(nodeUUID, n)) {
 		Log::error("No node for uuid %s found in the scene graph - returning root node", nodeUUID.str().c_str());
 		return _nodes.find(0)->value;
 	}
-	return node(n->id());
+	return *n;
 }
 
 bool SceneGraph::hasNode(int nodeId) const {
@@ -773,7 +772,8 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 		core_trace_scoped(BuildFrameTransformsFromKeyFrames);
 		for (const auto &entry : _nodes) {
 			const SceneGraphNode &n = entry->value;
-			if (n.keyFrames().size() > 1) {
+			const SceneGraphKeyFrames &keys = n.keyFrames();
+			if (keys.size() > 1) {
 				animated = true;
 				break;
 			}
@@ -781,12 +781,7 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 			if (id < 0 || id >= (int)_frameWorldMatrices.size()) {
 				continue;
 			}
-			if (n.keyFrames().empty()) {
-				_frameWorldMatrices[id] = math::Mat4f::identity();
-				continue;
-			}
-			const SceneGraphKeyFrame *kf = n.keyFrame(0);
-			_frameWorldMatrices[id] = kf != nullptr ? kf->transform().worldMatrix() : math::Mat4f::identity();
+			_frameWorldMatrices[id] = keys.empty() ? math::Mat4f::identity() : keys.front().transform().worldMatrix();
 		}
 	}
 	if (animated) {
@@ -1093,33 +1088,15 @@ SceneGraphNode *SceneGraph::findNodeByName(const core::String &name) {
 }
 
 SceneGraphNode *SceneGraph::findNodeByUUID(const core::UUID &uuid) {
-	if (!uuid.isValid()) {
-		return nullptr;
-	}
-	auto iter = _uuidToNodeId.find(uuid);
-	if (iter == _uuidToNodeId.end()) {
-		return nullptr;
-	}
-	auto nodeIter = _nodes.find(iter->value);
-	if (nodeIter == _nodes.end()) {
-		return nullptr;
-	}
-	return &nodeIter->value;
+	SceneGraphNode *node = nullptr;
+	_nodesByUUID.get(uuid, node);
+	return node;
 }
 
 const SceneGraphNode *SceneGraph::findNodeByUUID(const core::UUID &uuid) const {
-	if (!uuid.isValid()) {
-		return nullptr;
-	}
-	auto iter = _uuidToNodeId.find(uuid);
-	if (iter == _uuidToNodeId.end()) {
-		return nullptr;
-	}
-	auto nodeIter = _nodes.find(iter->value);
-	if (nodeIter == _nodes.end()) {
-		return nullptr;
-	}
-	return &nodeIter->value;
+	SceneGraphNode *node = nullptr;
+	_nodesByUUID.get(uuid, node);
+	return node;
 }
 
 SceneGraphNode *SceneGraph::parentNode(const SceneGraphNode &node) {
@@ -1166,9 +1143,16 @@ void SceneGraph::setRootUUID(const core::UUID &uuid) {
 	}
 	iter->value._uuid = uuid;
 	if (oldUUID.isValid()) {
-		_uuidToNodeId.remove(oldUUID);
+		_nodesByUUID.remove(oldUUID);
 	}
-	_uuidToNodeId.put(uuid, 0);
+	_nodesByUUID.put(uuid, &iter->value);
+}
+
+void SceneGraph::insertNode(SceneGraphNode &&node) {
+	const int id = node.id();
+	_nodes.emplace(id, core::move(node));
+	SceneGraphNode &stored = _nodes.find(id)->value;
+	_nodesByUUID.put(stored.uuid(), &stored);
 }
 
 int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
@@ -1238,9 +1222,7 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 	if (parent == 0 && affectsSceneScript(node)) {
 		++_scriptRevision;
 	}
-	const core::UUID nodeUUID = node.uuid();
-	_nodes.emplace(nodeId, core::forward<SceneGraphNode>(node));
-	_uuidToNodeId.put(nodeUUID, nodeId);
+	insertNode(core::move(node));
 	if (type == SceneGraphNodeType::Model) {
 		_regionDirty = true;
 	}
@@ -1477,7 +1459,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 		listener->onNodeRemove(nodeId);
 	}
 	_physics.removeNode(nodeId);
-	_uuidToNodeId.remove(removedUUID);
+	_nodesByUUID.remove(removedUUID);
 	_nodes.erase(iter);
 	if (_activeNodeId == nodeId) {
 		if (!empty(SceneGraphNodeType::Model)) {
@@ -1556,7 +1538,7 @@ void SceneGraph::clear() {
 		entry->value.release();
 	}
 	_nodes.clear();
-	_uuidToNodeId.clear();
+	_nodesByUUID.clear();
 	_animations.clear();
 	addAnimation(DEFAULT_ANIMATION);
 	setAnimation(DEFAULT_ANIMATION);
@@ -1566,9 +1548,7 @@ void SceneGraph::clear() {
 	node.setName("root");
 	node.setId(0);
 	node.setParent(core::UUID());
-	const core::UUID rootUUID = node.uuid();
-	_nodes.emplace(0, core::move(node));
-	_uuidToNodeId.put(rootUUID, 0);
+	insertNode(core::move(node));
 	_region = voxel::Region::InvalidRegion;
 }
 

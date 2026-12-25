@@ -75,8 +75,8 @@ enum class NodeMoveFlag : uint8_t {
 class SceneGraph : public core::DirtyState {
 protected:
 	SceneGraphNodes _nodes;
-	/** O(1) identity lookup; dense @c _nodes keys remain the runtime handles. */
-	core::DynamicMap<core::UUID, int, 251, core::UUIDHash> _uuidToNodeId;
+	// DynamicMap keeps node addresses stable across insertions and moves.
+	core::DynamicMap<core::UUID, SceneGraphNode *, 251, core::UUIDHash> _nodesByUUID;
 	int _nextNodeId = 0;
 	int _activeNodeId = InvalidNodeId;
 	SceneGraphAnimationIds _animations;
@@ -102,6 +102,7 @@ protected:
 	uint64_t _nodeRemovalRevision = 0;
 	uint64_t _scriptRevision = 0;
 
+	void insertNode(SceneGraphNode &&node);
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	const voxel::RawVolume *solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const;
 	friend class IKSolver;
