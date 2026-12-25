@@ -467,6 +467,12 @@ static core::VarPtr clua_checkedvar(lua_State *s) {
 	return var;
 }
 
+static int clua_varexists(lua_State *s) {
+	const core::VarPtr var = core::findVar(luaL_checkstring(s, 1));
+	lua_pushboolean(s, var && !var->isSecret());
+	return 1;
+}
+
 static int clua_vargetstr(lua_State *s) {
 	const core::VarPtr v = clua_checkedvar(s);
 	lua_pushstring(s, v->strVal().c_str());
@@ -527,6 +533,19 @@ static int clua_var_create_jsonhelp(lua_State *s) {
 			{"name": "secret", "type": "boolean", "description": "If true, the cvar value is hidden (optional)."}
 		],
 		"returns": []})");
+	return 1;
+}
+
+static int clua_var_exists_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "exists",
+		"summary": "Check for a registered, non-secret cvar.",
+		"parameters": [
+			{"name": "name", "type": "string", "description": "The cvar name."}
+		],
+		"returns": [
+			{"type": "boolean", "description": "True for a registered, non-secret cvar."}
+		]})");
 	return 1;
 }
 
@@ -633,6 +652,7 @@ static int clua_var_setfloat_jsonhelp(lua_State *s) {
 void clua_varregister(lua_State *s, bool restricted) {
 	static const clua_Reg funcs[] = {
 		{"create", clua_varcreate, clua_var_create_jsonhelp},
+		{"exists", clua_varexists, clua_var_exists_jsonhelp},
 		{"str", clua_vargetstr, clua_var_str_jsonhelp},
 		{"bool", clua_vargetbool, clua_var_bool_jsonhelp},
 		{"int", clua_vargetint, clua_var_int_jsonhelp},
