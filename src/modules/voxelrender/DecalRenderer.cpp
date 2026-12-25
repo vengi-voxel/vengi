@@ -35,13 +35,8 @@ bool DecalRenderer::init() {
 
 void DecalRenderer::render(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame,
 						   const video::Camera &camera, const video::FrameBuffer &target) {
-	struct Projection {
-		math::Mat4f transform;
-		video::TexturePtr texture;
-		float opacity;
-	};
-	core::DynamicArray<Projection> decals;
-	core::DynamicArray<Entry> active;
+	_decals.clear();
+	core::DynamicArray<Entry> &active = _activeImages;
 	for (auto i = graph.begin(scenegraph::SceneGraphNodeType::Point); i != graph.end(); ++i) {
 		const scenegraph::SceneGraphNode &point = *i;
 		const core::String name = point.property("decal.image");
@@ -85,14 +80,17 @@ void DecalRenderer::render(const scenegraph::SceneGraph &graph, scenegraph::Fram
 			entry = &active.back();
 		}
 		if (entry->texture) {
-			decals.push_back({matrix, entry->texture, point.opacity()});
+			_decals.push_back({matrix, entry->texture, point.opacity()});
 		}
-		if (decals.size() == MaxDecals || active.size() == MaxDecals) {
+		if (_decals.size() == MaxDecals || active.size() == MaxDecals) {
 			break;
 		}
 	}
+	_images.clear();
+	core::DynamicArray<Entry> spare = core::move(_images);
 	_images = core::move(active);
-	if (decals.empty() || !init()) {
+	active = core::move(spare);
+	if (_decals.empty() || !init()) {
 		return;
 	}
 	const math::Vec2i size = target.dimension();
@@ -120,7 +118,7 @@ void DecalRenderer::render(const scenegraph::SceneGraph &graph, scenegraph::Fram
 	const video::FrameBufferAttachment attachments[] = {video::FrameBufferAttachment::Color0,
 														video::FrameBufferAttachment::Color1};
 	video::drawBuffers(1, attachments);
-	for (const Projection &decal : decals) {
+	for (const Projection &decal : _decals) {
 		alignas(16) shader::DecalData::VertData vert{};
 		alignas(16) shader::DecalData::FragData frag{};
 		vert.projector = camera.viewProjectionMatrix() * decal.transform;
@@ -141,7 +139,9 @@ void DecalRenderer::render(const scenegraph::SceneGraph &graph, scenegraph::Fram
 }
 
 void DecalRenderer::shutdown() {
-	_images.clear();
+	_images.release();
+	_activeImages.release();
+	_decals.release();
 	_depth.shutdown();
 	_quad.shutdown();
 	_data.shutdown();

@@ -25,6 +25,13 @@ private:
 		scenegraph::SceneGraphNodeBlobData blob;
 		video::TexturePtr texture;
 	};
+	struct Projection {
+		math::Mat4f transform;
+		video::TexturePtr texture;
+		float opacity;
+	};
+	core::DynamicArray<Projection> _decals;
+	core::DynamicArray<Entry> _activeImages;
 	core::DynamicArray<Entry> _images;
 	shader::DecalShader _shader;
 	shader::DecalData _data;
