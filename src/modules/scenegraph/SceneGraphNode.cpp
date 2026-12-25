@@ -313,6 +313,7 @@ bool SceneGraphNode::validate() const {
 }
 
 bool SceneGraphNode::setPivot(const math::Vec3f &pivot) {
+	invalidateBounds();
 	core_assert_msg(!math::isnan(pivot.x), "x is nan");
 	core_assert_msg(!math::isnan(pivot.y), "y is nan");
 	core_assert_msg(!math::isnan(pivot.z), "z is nan");
@@ -382,6 +383,7 @@ void SceneGraphNode::setRotation(const math::Quatf &rotation, bool world) {
 }
 
 void SceneGraphNode::release() {
+	invalidateBounds();
 	if (_flags & VolumeOwned) {
 		delete _volume;
 		releaseOwnership();
@@ -474,16 +476,17 @@ bool SceneGraphNode::setReference(const SceneGraphNode &modelNode, bool forceCha
 			return false;
 		}
 	}
-	_referenceUUID = modelNode.uuid();
+	setReferenceUUID(modelNode.uuid());
 	return true;
 }
 
 void SceneGraphNode::setReferenceUUID(const core::UUID &uuid) {
+	invalidateBounds();
 	_referenceUUID = uuid;
 }
 
 void SceneGraphNode::clearReference() {
-	_referenceUUID = core::UUID();
+	setReferenceUUID(core::UUID());
 }
 
 bool SceneGraphNode::unreferenceModelNode(const SceneGraphNode &node) {
@@ -605,6 +608,7 @@ SceneGraphNode::PhysicsSettings::PhysicsSettings()
 }
 
 void SceneGraphNode::setProperties(const SceneGraphNodeProperties &properties) {
+	invalidateBounds();
 	_properties = properties;
 	_physics = PhysicsSettings();
 	for (const auto *entry : _properties) {
@@ -701,10 +705,12 @@ void SceneGraphNode::updatePhysicsProperty(const core::String &key, const core::
 	}
 	const PhysicsSettings defaults;
 	if (key == PropPhysicsBodyType) {
+		invalidateBounds();
 		_physics.type = (PhysicsBodyType)physicsEnum(value, PhysicsBodyTypeNames);
 	} else if (key == PropPhysicsColliderShape) {
 		_physics.shape = (PhysicsColliderShape)physicsEnum(value, PhysicsColliderShapeNames);
 	} else if (key == PropPhysicsColliderBounds) {
+		invalidateBounds();
 		_physics.hasBounds = parseColliderBounds(value, _physics.bounds);
 	} else if (key == PropPhysicsMass) {
 		_physics.mass = physicsProperty(value, KinematicBody::MinMass, KinematicBody::MaxMass, defaults.mass);

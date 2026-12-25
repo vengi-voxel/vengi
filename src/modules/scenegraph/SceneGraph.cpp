@@ -3,48 +3,48 @@
  */
 
 #include "SceneGraph.h"
-#include "core/TraceScoped.h"
+#include "SceneSpatialIndex.h"
 #include "SceneUtil.h"
-#include "app/Async.h"
 #include "core/Algorithm.h"
 #include "core/Common.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/StandardLib.h"
+#include "core/TraceScoped.h"
+#include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "core/concurrent/Lock.h"
 #include "io/FormatDescription.h"
+#include "math/Mat4Ops.h"
+#include "math/Mat4f.h"
+#include "math/OBB.h"
+#include "math/QuatOps.h"
+#include "math/Vec3f.h"
+#include "math/Vec3i.h"
 #include "palette/NormalPalette.h"
 #include "palette/Palette.h"
 #include "palette/PaletteLookup.h"
+#include "scenegraph/CollisionNode.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/IKSolver.h"
 #include "scenegraph/Physics.h"
-#include "scenegraph/CollisionNode.h"
 #include "scenegraph/SceneGraphAnimation.h"
 #include "scenegraph/SceneGraphKeyFrame.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "scenegraph/SceneGraphNodeCamera.h"
 #include "scenegraph/SceneGraphNodeData.h"
-#include "math/OBB.h"
-#include "math/QuatOps.h"
 #include "scenegraph/SceneGraphUtil.h"
 #include "voxel/MaterialColor.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxel/SparseVolume.h"
-#include <SDL3/SDL_stdinc.h>
 #include "voxel/Voxel.h"
 #include "voxel/external/stb_rect_pack.h"
 #include "voxelutil/VolumeMerger.h"
 #include "voxelutil/VolumeRotator.h"
 #include "voxelutil/VolumeVisitor.h"
 #include "voxelutil/VoxelUtil.h"
-#include "core/collection/Buffer.h"
-#include "math/Mat4f.h"
-#include "math/Vec3i.h"
-#include "math/Vec3f.h"
-#include "math/Mat4Ops.h"
+#include <SDL3/SDL_stdinc.h>
 
 namespace scenegraph {
 
@@ -117,11 +117,15 @@ SceneGraph::~SceneGraph() {
 }
 
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
-	: _nodes(core::move(other._nodes)), _nodesByUUID(core::move(other._nodesByUUID)), _nextNodeId(other._nextNodeId),
-	  _activeNodeId(other._activeNodeId), _animations(core::move(other._animations)),
-	  _activeAnimation(core::move(other._activeAnimation)), _cachedMaxFrame(other._cachedMaxFrame) {
+	: _spatialIndex(other._spatialIndex.release()), _nodes(core::move(other._nodes)),
+	  _nodesByUUID(core::move(other._nodesByUUID)), _nextNodeId(other._nextNodeId), _activeNodeId(other._activeNodeId),
+	  _animations(core::move(other._animations)), _activeAnimation(core::move(other._activeAnimation)),
+	  _cachedMaxFrame(other._cachedMaxFrame) {
 	++other._scriptRevision;
 	other._physics.reset();
+	if (_spatialIndex) {
+		_spatialIndex->markDirty();
+	}
 	other._nextNodeId = 0;
 	other._activeNodeId = InvalidNodeId;
 	_dirty = other.dirty();
@@ -135,6 +139,10 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		++_scriptRevision;
 		++other._scriptRevision;
 		_nodes = core::move(other._nodes);
+		_spatialIndex = other._spatialIndex.release();
+		if (_spatialIndex) {
+			_spatialIndex->markDirty();
+		}
 		_nodesByUUID = core::move(other._nodesByUUID);
 		_nextNodeId = other._nextNodeId;
 		other._nextNodeId = 0;
@@ -597,12 +605,24 @@ const voxel::RawVolume *SceneGraph::collisionVolume(const SceneGraphNode &node, 
 	return volume && inverseCollisionTransform(worldMatrix(node, frame), worldToModel) ? volume : nullptr;
 }
 
-// TODO: PERF: sweeping (sweep plane algorithm)
+SceneSpatialIndex &SceneGraph::spatialIndex() const {
+	if (!_spatialIndex) {
+		_spatialIndex = new SceneSpatialIndex();
+		_spatialIndex->markDirty();
+	}
+	return *_spatialIndex;
+}
+
+void SceneGraph::querySpatialNodes(core::Buffer<const SceneGraphNode *> &out, FrameIndex frame,
+								   const math::AABB<float> &area) const {
+	core::ScopedLock scoped(_spatialMutex);
+	spatialIndex().query(*this, out, frame, area);
+}
+
 void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, const math::AABB<float> &aabb) const {
 	core_trace_scoped(GetCollisionNodes);
-	const voxel::Region &regionAABB = toRegion(aabb);
-
 	if (frameIdx == InvalidFrame) {
+		const voxel::Region &regionAABB = toRegion(aabb);
 		out.reserve(nodes().size());
 		for (const auto &e : nodes()) {
 			const scenegraph::SceneGraphNode &node = e->second;
@@ -622,56 +642,14 @@ void SceneGraph::getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, con
 		return;
 	}
 
-	core::DynamicArray<const scenegraph::SceneGraphNode *> cnodes;
-	cnodes.reserve(nodes().size());
-	for (const auto &e : nodes()) {
-		const scenegraph::SceneGraphNode &node = e->second;
-		if (node.visible() && node.isGroupNode() && node.physicsBodyType() == PhysicsBodyType::Static) {
-			cnodes.push_back(&node);
-			continue;
-		}
-		if (!node.visible() || !node.isAnyModelNode() || node.physicsBodyType() == PhysicsBodyType::Trigger) {
-			continue;
-		}
-		const voxel::RawVolume *volume = resolveVolume(node);
-		if (!volume) {
-			continue;
-		}
-		cnodes.push_back(&node);
-	}
-
-	const math::Vec3f &queryMins = aabb.mins();
-	const math::Vec3f &queryMaxs = aabb.maxs();
-
-	out.resize(cnodes.size());
-	app::for_parallel(0, (int)cnodes.size(), [&](int begin, int end) {
-		for (int i = begin; i < end; ++i) {
-			const scenegraph::SceneGraphNode &node = *cnodes[i];
-			const voxel::RawVolume *volume = node.isGroupNode() ? nullptr : resolveVolume(node);
-			math::Mat4f worldMat = node.isGroupNode() ? transformForFrame(node, frameIdx).worldMatrix() : worldMatrix(node, frameIdx, true);
-			const voxel::RawVolume *collider = node.physicsBodyType() == PhysicsBodyType::Static
-				? colliderVolume(node, volume, worldMat) : volume;
-			if (!collider) {
-				continue;
-			}
-			math::Vec3f transformedMins;
-			math::Vec3f transformedMaxs;
-			(collider == volume ? volume->region() : voxel::Region(0, 1)).transformArvo(worldMat, transformedMins, transformedMaxs);
-			if (transformedMaxs.x < queryMins.x || transformedMins.x > queryMaxs.x ||
-				transformedMaxs.y < queryMins.y || transformedMins.y > queryMaxs.y ||
-				transformedMaxs.z < queryMins.z || transformedMins.z > queryMaxs.z) {
-				continue;
-			}
-
-			math::Mat4f worldToModel;
-			if (inverseCollisionTransform(worldMat, worldToModel)) {
-				out[i] = CollisionNode(collider, worldToModel);
-			}
-		}
-	});
+	core::ScopedLock scoped(_spatialMutex);
+	spatialIndex().collisions(*this, out, frameIdx, aabb);
 }
 
 void SceneGraph::invalidateFrameTransformCache(int nodeId) {
+	if (_spatialIndex) {
+		_spatialIndex->invalidate(*this, _hasIK ? InvalidNodeId : nodeId);
+	}
 	_frameWorldMatricesReady = false;
 	_frameWorldMatricesStatic = false;
 	if (nodeId == InvalidNodeId || !hasNode(nodeId)) {
@@ -912,6 +890,9 @@ void SceneGraph::updateTransforms(bool updateChildren) {
 	_hasIK = hasIKConstraints();
 	clearCache |= hadIK || _hasIK;
 	if (clearCache) {
+		if (_spatialIndex) {
+			_spatialIndex->markDirty();
+		}
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
 		core::ScopedLock scoped(_mutex);
@@ -929,12 +910,22 @@ void SceneGraph::updateNodeTransforms(const int *nodeIds, size_t count, bool upd
 		}
 		clearCache |= updateTransforms_r(iter->value, updateChildren);
 	}
+	const bool hadIK = _hasIK;
 	if (runIK) {
 		clearCache |= _hasIK;
 		_hasIK = hasIKConstraints();
 		clearCache |= _hasIK;
 	}
 	if (clearCache) {
+		if (_spatialIndex) {
+			if (hadIK || _hasIK) {
+				_spatialIndex->markDirty();
+			} else {
+				for (size_t i = 0; i < count; ++i) {
+					_spatialIndex->invalidate(*this, nodeIds[i]);
+				}
+			}
+		}
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
 		core::ScopedLock scoped(_mutex);
@@ -1149,6 +1140,9 @@ void SceneGraph::setRootUUID(const core::UUID &uuid) {
 }
 
 void SceneGraph::insertNode(SceneGraphNode &&node) {
+	if (_spatialIndex) {
+		_spatialIndex->markDirty();
+	}
 	const int id = node.id();
 	_nodes.emplace(id, core::move(node));
 	SceneGraphNode &stored = _nodes.find(id)->value;
@@ -1920,6 +1914,9 @@ SceneGraph::MergeResult SceneGraph::merge(bool skipHidden) const {
 }
 
 void SceneGraph::align(int padding) {
+	if (_spatialIndex) {
+		_spatialIndex->markDirty();
+	}
 	core::Buffer<stbrp_rect> stbRects;
 	int width = 0;
 	int depth = 0;

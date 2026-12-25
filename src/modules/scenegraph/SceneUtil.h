@@ -28,6 +28,7 @@ bool inverseCollisionTransform(const math::Mat4f &modelToWorld, math::Mat4f &wor
 
 math::OBBF toOBB(bool sceneMode, const voxel::Region &region, const math::Vec3f &normalizedPivot,
 					   const scenegraph::FrameTransform &transform);
+math::AABB<float> worldBounds(const math::AABB<float> &local, const math::Mat4f &matrix);
 math::AABB<float> toAABB(const voxel::Region &region);
 math::AABB<float> toAABB(const math::OBBF &obb);
 voxel::Region toRegion(const math::AABB<float> &aabb);

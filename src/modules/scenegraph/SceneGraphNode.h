@@ -4,23 +4,24 @@
 
 #pragma once
 
+#include "color/RGBA.h"
+#include "core/DirtyState.h"
 #include "core/Optional.h"
 #include "core/SharedPtr.h"
-#include "color/RGBA.h"
 #include "core/String.h"
 #include "core/UUID.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
-#include "scenegraph/SceneGraphAnimation.h"
-#include "scenegraph/SceneGraphKeyFrame.h"
-#include "scenegraph/SceneGraphNodeType.h"
-#include "scenegraph/SceneGraphNodeBlob.h"
-#include "scenegraph/SceneGraphNodeProperties.h"
-#include "scenegraph/IKConstraint.h"
-#include "voxel/Region.h"
 #include "math/AABB.h"
 #include "math/Quatf.h"
 #include "math/Vec3f.h"
+#include "scenegraph/IKConstraint.h"
+#include "scenegraph/SceneGraphAnimation.h"
+#include "scenegraph/SceneGraphKeyFrame.h"
+#include "scenegraph/SceneGraphNodeBlob.h"
+#include "scenegraph/SceneGraphNodeProperties.h"
+#include "scenegraph/SceneGraphNodeType.h"
+#include "voxel/Region.h"
 
 namespace voxel {
 class RawVolume;
@@ -51,6 +52,14 @@ using SceneGraphNodeChildren = const core::Buffer<core::UUID, 32>;
  */
 class SceneGraphNode {
 	friend class SceneGraph;
+	friend class SceneSpatialIndex;
+	mutable core::DirtyState *_spatialIndex = nullptr;
+	void invalidateBounds() {
+		if (_spatialIndex) {
+			_spatialIndex->markDirty();
+		}
+	}
+
 public:
 	SceneGraphNode(SceneGraphNodeType type, const core::UUID &uuid = core::UUID());
 	SceneGraphNode(SceneGraphNode &&move) noexcept;

@@ -76,14 +76,6 @@ const voxel::RawVolume *staticVolume(const SceneGraph &graph, const SceneGraphNo
 	return colliderVolume(node, volume, modelToWorld);
 }
 
-math::AABB<float> worldBounds(const math::AABB<float> &local, const math::Mat4f &matrix) {
-	const math::Vec3f center(matrix * math::Vec4f(local.getCenter(), 1.0f));
-	const math::Vec3f half = local.getWidth() * 0.5f;
-	const math::Mat3f linear(matrix);
-	const math::Vec3f worldHalf = math::abs(linear[0]) * half.x + math::abs(linear[1]) * half.y + math::abs(linear[2]) * half.z;
-	return {center - worldHalf, center + worldHalf};
-}
-
 bool fitBody(const SceneGraphNode &node, const FrameTransform &transform, const voxel::Region &region,
 			 const math::AABB<float> &solidBounds, KinematicBody &body) {
 	body.shape = node.physicsColliderShape();

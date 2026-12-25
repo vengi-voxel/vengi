@@ -70,6 +70,15 @@ math::AABB<float> toAABB(const math::OBBF &obb) {
 	return {mins, maxs};
 }
 
+math::AABB<float> worldBounds(const math::AABB<float> &local, const math::Mat4f &matrix) {
+	const math::Vec3f center(matrix * math::Vec4f(local.getCenter(), 1.0f));
+	const math::Vec3f half = local.getWidth() * 0.5f;
+	const math::Mat3f linear(matrix);
+	const math::Vec3f worldHalf =
+		math::abs(linear[0]) * half.x + math::abs(linear[1]) * half.y + math::abs(linear[2]) * half.z;
+	return {center - worldHalf, center + worldHalf};
+}
+
 math::AABB<float> toAABB(const voxel::Region &region) {
 	if (region.isValid()) {
 		return math::AABB<float>(math::floor(region.getLowerCornerf()),

@@ -408,10 +408,17 @@ TEST_F(SceneGraphTest, testNodeByUUID) {
 
 	SceneGraph copy = sceneGraph.snapshot();
 	EXPECT_EQ(&copy.node(modelId), copy.findNodeByUUID(modelUUID));
+	core::Buffer<const SceneGraphNode *> matches;
+	const math::AABB<float> area = toAABB(volume.region());
+	copy.querySpatialNodes(matches, 0, area);
+	ASSERT_EQ(1u, matches.size());
 	SceneGraph moved(core::move(copy));
 	EXPECT_EQ(&moved.node(modelId), moved.findNodeByUUID(modelUUID));
 	copy = core::move(moved);
 	EXPECT_EQ(&copy.node(modelId), copy.findNodeByUUID(modelUUID));
+	copy.querySpatialNodes(matches, 0, area);
+	ASSERT_EQ(1u, matches.size());
+	EXPECT_EQ(&copy.node(modelId), matches.front());
 	ASSERT_TRUE(copy.removeNode(modelId, true));
 	EXPECT_EQ(nullptr, copy.findNodeByUUID(modelUUID));
 }
@@ -1709,7 +1716,7 @@ TEST_F(SceneGraphTest, testGetCollisionNodesWithTranslation) {
 
 TEST_F(SceneGraphTest, testGetCollisionNodesWithParentGroupTransform) {
 	SceneGraph sceneGraph;
-	int groupId;
+	int groupId, modelId;
 	{
 		SceneGraphNode groupNode(SceneGraphNodeType::Group);
 		groupNode.setName("group");
@@ -1730,7 +1737,7 @@ TEST_F(SceneGraphTest, testGetCollisionNodesWithParentGroupTransform) {
 				modelNode.volume()->setVoxel(x, 1, z, solidVoxel);
 			}
 		}
-		const int modelId = sceneGraph.emplace(core::move(modelNode), groupId);
+		modelId = sceneGraph.emplace(core::move(modelNode), groupId);
 		ASSERT_NE(InvalidNodeId, modelId);
 	}
 	sceneGraph.updateTransforms();
@@ -1764,6 +1771,17 @@ TEST_F(SceneGraphTest, testGetCollisionNodesWithParentGroupTransform) {
 		}
 	}
 	EXPECT_EQ(0, validAtOrigin) << "Model node should NOT be found at origin when parent group is translated";
+	sceneGraph.node(groupId).setTranslation(math::Vec3f(0.0f));
+	sceneGraph.updateNodeTransforms(&groupId, 1, true, false);
+	core::Buffer<const SceneGraphNode *> hits;
+	sceneGraph.querySpatialNodes(hits, 0, originAABB);
+	ASSERT_EQ(1u, hits.size());
+	EXPECT_EQ(modelId, hits[0]->id());
+	sceneGraph.querySpatialNodes(hits, 0, queryAABB);
+	EXPECT_TRUE(hits.empty());
+	ASSERT_TRUE(sceneGraph.removeNode(modelId, true));
+	sceneGraph.querySpatialNodes(hits, 0, originAABB);
+	EXPECT_TRUE(hits.empty());
 }
 
 TEST_F(SceneGraphTest, testGetCollisionNodesGroupAndChildBothTransformed) {

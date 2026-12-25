@@ -11,18 +11,19 @@
 #include "SceneGraphNode.h"
 #include "core/Common.h"
 #include "core/DirtyState.h"
+#include "core/Optional.h"
+#include "core/ScopedPtr.h"
 #include "core/UUID.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
-#include "core/Optional.h"
 #include "math/AABB.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/FrameTransformCache.h"
-#include "scenegraph/ScenePhysics.h"
 #include "scenegraph/SceneGraphListener.h"
+#include "scenegraph/ScenePhysics.h"
 
 #include <type_traits>
 #include "math/Mat4f.h"
@@ -48,6 +49,7 @@ namespace scenegraph {
 struct CollisionNode;
 using CollisionNodes = core::DynamicArray<CollisionNode>;
 
+class SceneSpatialIndex;
 class SceneGraphNodeCamera;
 class SceneGraphNodeData;
 using SceneGraphAnimationIds = core::DynamicArray<core::String>;
@@ -74,6 +76,8 @@ enum class NodeMoveFlag : uint8_t {
  */
 class SceneGraph : public core::DirtyState {
 protected:
+	mutable core_trace_mutex(core::Lock, _spatialMutex, "SceneSpatialIndex");
+	mutable core::ScopedPtr<SceneSpatialIndex> _spatialIndex;
 	SceneGraphNodes _nodes;
 	// DynamicMap keeps node addresses stable across insertions and moves.
 	core::DynamicMap<core::UUID, SceneGraphNode *, 251, core::UUIDHash> _nodesByUUID;
@@ -102,6 +106,7 @@ protected:
 	uint64_t _nodeRemovalRevision = 0;
 	uint64_t _scriptRevision = 0;
 
+	SceneSpatialIndex &spatialIndex() const;
 	void insertNode(SceneGraphNode &&node);
 	bool updateTransforms_r(SceneGraphNode &node, bool updateChildren = true);
 	const voxel::RawVolume *solidQueryVolume(const SceneGraphNode &node, FrameIndex frame) const;
@@ -154,6 +159,10 @@ public:
 		return _nodes;
 	}
 
+	/** World-space broad phase for model volumes and custom colliders. Callers filter visibility and collision flags.
+	 */
+	void querySpatialNodes(core::Buffer<const SceneGraphNode *> &out, FrameIndex frame,
+						   const math::AABB<float> &area) const;
 	void getCollisionNodes(CollisionNodes &out, FrameIndex frameIdx, const math::AABB<float> &aabb) const;
 
 	void fixErrors();

@@ -9,6 +9,7 @@ set(SRCS
 	JsonExporter.h JsonExporter.cpp
 	Physics.h Physics.cpp
 	SceneGraph.h SceneGraph.cpp
+	SceneSpatialIndex.h SceneSpatialIndex.cpp
 	ScenePhysics.h ScenePhysics.cpp
 	SceneGraphImage.h SceneGraphImage.cpp
 	SceneGraphBodyPart.h SceneGraphBodyPart.cpp
