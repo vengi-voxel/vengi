@@ -9489,7 +9489,7 @@ void SceneGraphScript::reset() {
 }
 
 void SceneGraphScript::beginUpdate() {
-	_changes.clear();
+	_changes.reset();
 	_events.clear();
 	_editVoxels = 0;
 }

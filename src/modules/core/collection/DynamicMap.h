@@ -362,6 +362,30 @@ public:
 		return iterator();
 	}
 
+	/** Destroy entries but keep the node storage for the next update. */
+	void reset() {
+		if (_size == 0) {
+			return;
+		}
+		const bool single = _blocks.size() == 1;
+		for (KeyValue *&head : _buckets) {
+			while (head) {
+				KeyValue *entry = head;
+				head = entry->next;
+				if (single) {
+					entry->~KeyValue();
+				} else {
+					freeNode(entry);
+				}
+			}
+		}
+		if (single) {
+			_freeList.clear();
+			_blocks.back()->_used = 0;
+		}
+		_size = 0;
+	}
+
 	void clear() {
 		for (size_t i = 0; i < BUCKETSIZE; ++i) {
 			KeyValue *entry = _buckets[i];

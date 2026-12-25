@@ -48,6 +48,22 @@ TEST(DynamicMapTest, testCollision) {
 }
 
 TEST(DynamicMapTest, testClear) {
+	core::DynamicMap<int, int> reusable;
+	reusable.reserve(1);
+	reusable.put(1, 1);
+	const void *first = *reusable.find(1);
+	reusable.reset();
+	reusable.put(2, 2);
+	EXPECT_EQ(first, *reusable.find(2));
+	reusable.put(3, 3);
+	reusable.remove(2);
+	reusable.reset();
+	EXPECT_TRUE(reusable.empty());
+	reusable.put(4, 4);
+	reusable.put(5, 5);
+	EXPECT_EQ(4, reusable.find(4)->value);
+	EXPECT_EQ(5, reusable.find(5)->value);
+
 	core::DynamicMap<int64_t, int64_t, 11, std::hash<int64_t>> map;
 	for (int64_t i = 0; i < 16; ++i) {
 		map.put(i, i);

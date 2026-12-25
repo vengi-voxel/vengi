@@ -657,7 +657,7 @@ void SceneGraph::invalidateFrameTransformCache(int nodeId) {
 	_frameWorldMatricesStatic = false;
 	if (nodeId == InvalidNodeId || !hasNode(nodeId)) {
 		core::ScopedLock scoped(_mutex);
-		_frameTransformCache.clear();
+		_frameTransformCache.reset();
 		return;
 	}
 
@@ -681,7 +681,7 @@ void SceneGraph::invalidateFrameTransformCache(int nodeId) {
 		}
 	} else {
 		core::ScopedLock scoped(_mutex);
-		_frameTransformCache.clear();
+		_frameTransformCache.reset();
 	}
 }
 
@@ -899,7 +899,7 @@ void SceneGraph::updateTransforms(bool updateChildren) {
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
 		core::ScopedLock scoped(_mutex);
-		_frameTransformCache.clear();
+		_frameTransformCache.reset();
 	}
 }
 
@@ -932,7 +932,7 @@ void SceneGraph::updateNodeTransforms(const int *nodeIds, size_t count, bool upd
 		_frameWorldMatricesReady = false;
 		_frameWorldMatricesStatic = false;
 		core::ScopedLock scoped(_mutex);
-		_frameTransformCache.clear();
+		_frameTransformCache.reset();
 	}
 }
 
