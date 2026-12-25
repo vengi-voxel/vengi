@@ -695,6 +695,9 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(clientDebugShadow);
 	const core::VarDef clientShadowMapSize(cfg::ClientShadowMapSize, 1024, N_("Shadow map size"), _("The size of the shadow map"));
 	core::Var::registerVar(clientShadowMapSize);
+	const core::VarDef shadowCascades(cfg::ClientShadowCascades, 4, 2, 4, N_("Shadow cascades"),
+									  _("Number of depth ranges used for directional shadows"));
+	core::Var::registerVar(shadowCascades);
 	const core::VarDef clientDebugShadowMapCascade(cfg::ClientDebugShadowMapCascade, false, N_("Debug cascades"), _("Activate cascade shadow map debug rendering"));
 	core::Var::registerVar(clientDebugShadowMapCascade);
 	const core::VarDef clientGamma(cfg::ClientGamma, 1.0f, 0.1f, 4.0f, N_("Gamma"), _("Gamma correction"));

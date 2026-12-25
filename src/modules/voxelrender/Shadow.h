@@ -54,6 +54,7 @@ private:
 	Distances _distances;
 	video::FrameBuffer _depthBuffer;
 	ShadowParameters _parameters;
+	int _activeCascades = 0;
 
 public:
 	Shadow() {

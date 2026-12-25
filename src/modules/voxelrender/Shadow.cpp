@@ -48,6 +48,7 @@ bool Shadow::init(const ShadowParameters& parameters) {
 	}
 
 	_parameters = parameters;
+	_activeCascades = parameters.maxDepthBuffers;
 	const math::Vec3f sunPos(25.0f, 100.0f, 25.0f);
 	setPosition(sunPos, math::Vec3f(0.0f), math::up());
 	return true;
@@ -126,11 +127,13 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 					const math::Vec3f &receiverMaxs, const core::Buffer<math::AABB<float>> &offscreenLightBounds) {
 	core_trace_scoped(ShadowCalculate);
 
+	const int cascades = core::getVar(cfg::ClientShadowCascades)->intVal();
+	_activeCascades = math::clamp(cascades, 1, _parameters.maxDepthBuffers);
+	for (int i = active ? _activeCascades : 0; i < (int)_cascades.size(); ++i) {
+		_cascades[i] = math::Mat4f(1.0f);
+		_distances[i] = camera.farPlane();
+	}
 	if (!active) {
-		for (int i = 0; i < _parameters.maxDepthBuffers; ++i) {
-			_cascades[i] = math::Mat4f(1.0f);
-			_distances[i] = camera.farPlane();
-		}
 		return;
 	}
 
@@ -151,8 +154,8 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 	}
 
 	float sliceNear = near;
-	for (int i = 0; i < _parameters.maxDepthBuffers; ++i) {
-		const float fraction = (float)(i + 1) / (float)_parameters.maxDepthBuffers;
+	for (int i = 0; i < _activeCascades; ++i) {
+		const float fraction = (float)(i + 1) / (float)_activeCascades;
 		float sliceFar = math::mix(near, far, fraction);
 		if (!camera.isOrthographic()) {
 			const float logarithmic = near * math::pow(far / near, fraction);
@@ -179,7 +182,7 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 			lightMaxs.z = receivers.getUpperZ();
 		}
 		_cascades[i] = lightOrtho(_lightView, lightMins, lightMaxs, dim, camera.farPlane(), offscreenLightBounds);
-		_distances[i] = sliceFar;
+		_distances[i] = i == _activeCascades - 1 ? camera.farPlane() : sliceFar;
 		sliceNear = sliceFar;
 	}
 }
@@ -204,7 +207,7 @@ void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer) {
 
 	video::colorMask(false, false, false, false);
 	_depthBuffer.bind(false);
-	for (int i = 0; i < _parameters.maxDepthBuffers; ++i) {
+	for (int i = 0; i < _activeCascades; ++i) {
 		core_trace_value_scoped(ShadowCascade, i);
 		_depthBuffer.bindTextureAttachment(video::FrameBufferAttachment::Depth, i, clearDepthBuffer);
 		if (!renderCallback(i, _cascades[i])) {
