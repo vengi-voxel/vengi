@@ -5623,7 +5623,7 @@ struct ScriptContext {
 	const size_t maxChangedNodes =
 		(size_t)math::clamp(core::getVar(cfg::SceneScriptMaxChangedNodes)->intVal(), 1, 65536);
 	size_t remainingWork = MaxQueryWork;
-	core::DynamicStringMap<int, 127> rootData;
+	bool queriedRootData = false;
 #ifdef TRACY_ENABLE
 	int traceDepth = 0;
 #endif
@@ -5743,7 +5743,7 @@ void prepareSceneScriptNodeCreation(lua_State *s, int parentId, const voxel::Reg
 
 void recordSceneScriptNodeCreation(lua_State *s, int nodeId) {
 	if (ScriptContext *ctx = activeSceneScript(s)) {
-		ctx->rootData.clear();
+		ctx->queriedRootData = false;
 		changesFor(s, nodeId).added = true;
 	}
 }
@@ -6978,22 +6978,12 @@ const SceneGraphNodeData *namedData(lua_State *s, const char *name, bool *ambigu
 	if (!ctx) {
 		return graph.rootDataNode(name, ambiguous);
 	}
-	if (ctx->rootData.empty()) {
+	if (!ctx->queriedRootData) {
 		spendSceneScriptWork(s, graph.root().children().size());
-		for (const core::UUID &id : graph.root().children()) {
-			const SceneGraphNodeData *data = toDataNode(graph.findNodeByUUID(id));
-			if (data) {
-				ctx->rootData.put(data->name(), ctx->rootData.hasKey(data->name()) ? InvalidNodeId : data->id());
-			}
-		}
+		ctx->queriedRootData = true;
 	}
 	spendSceneScriptWork(s, 1);
-	int id = InvalidNodeId;
-	const bool found = ctx->rootData.get(name, id);
-	if (ambiguous) {
-		*ambiguous = found && id == InvalidNodeId;
-	}
-	return id == InvalidNodeId ? nullptr : toDataNode(&graph.node(id));
+	return graph.rootDataNode(name, ambiguous);
 }
 
 int registerCatalog(lua_State *s) {

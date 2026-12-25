@@ -116,6 +116,13 @@ SceneGraph::~SceneGraph() {
 	_listeners.clear();
 }
 
+void SceneGraph::rebindDataNodes() {
+	_rootDataDirty = true;
+	for (SceneGraphNode *node : _nodesByType[(size_t)SceneGraphNodeType::Data]) {
+		node->_rootDataDirty = &_rootDataDirty;
+	}
+}
+
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _spatialIndex(other._spatialIndex.release()), _nodes(core::move(other._nodes)),
 	  _nodesByType(core::move(other._nodesByType)),
@@ -124,6 +131,8 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	  _cachedMaxFrame(other._cachedMaxFrame) {
 	++other._scriptRevision;
 	other._physics.reset();
+	other._rootDataDirty = true;
+	rebindDataNodes();
 	if (_spatialIndex) {
 		_spatialIndex->markDirty();
 	}
@@ -141,6 +150,8 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		++other._scriptRevision;
 		_nodes = core::move(other._nodes);
 		_nodesByType = core::move(other._nodesByType);
+		other._rootDataDirty = true;
+		rebindDataNodes();
 		++_nodeRemovalRevision;
 		_spatialIndex = other._spatialIndex.release();
 		if (_spatialIndex) {
@@ -1135,6 +1146,7 @@ void SceneGraph::setRootUUID(const core::UUID &uuid) {
 	if (oldUUID == uuid) {
 		return;
 	}
+	_rootDataDirty = true;
 	iter->value._uuid = uuid;
 	if (oldUUID.isValid()) {
 		_nodesByUUID.remove(oldUUID);
@@ -1150,6 +1162,10 @@ void SceneGraph::insertNode(SceneGraphNode &&node) {
 	_nodes.emplace(id, core::move(node));
 	SceneGraphNode &stored = _nodes.find(id)->value;
 	_nodesByUUID.put(stored.uuid(), &stored);
+	if (stored.isDataNode()) {
+		stored._rootDataDirty = &_rootDataDirty;
+		_rootDataDirty = true;
+	}
 	if (indexedType(stored.type())) {
 		TypeIndex &index = _nodesByType[(size_t)stored.type()];
 		if (index.empty() || index.back()->id() < id) {
@@ -1468,6 +1484,9 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 	}
 	_physics.removeNode(nodeId);
 	_nodesByUUID.remove(removedUUID);
+	if (type == SceneGraphNodeType::Data) {
+		_rootDataDirty = true;
+	}
 	if (indexedType(type)) {
 		TypeIndex &index = _nodesByType[(size_t)type];
 		index.erase(core::find(index.begin(), index.end(), &iter->value));
@@ -1548,6 +1567,8 @@ size_t SceneGraph::size(SceneGraphNodeType type) const {
 }
 
 void SceneGraph::clear() {
+	_rootData.clear();
+	_rootDataDirty = true;
 	++_nodeRemovalRevision;
 	for (TypeIndex &index : _nodesByType) {
 		index.clear();
@@ -1575,25 +1596,23 @@ void SceneGraph::clear() {
 }
 
 const SceneGraphNodeData *SceneGraph::rootDataNode(const core::String &name, bool *ambiguous) const {
-	if (ambiguous) {
-		*ambiguous = false;
-	}
-	if (!hasNode(0)) {
-		return nullptr;
+	core::ScopedLock scoped(_mutex);
+	if (_rootDataDirty) {
+		_rootData.reset();
+		if (hasNode(0)) {
+			const core::UUID &rootId = root().uuid();
+			for (const SceneGraphNode *node : _nodesByType[(size_t)SceneGraphNodeType::Data]) {
+				if (node->parentUUID() == rootId) {
+					_rootData.put(node->name(), _rootData.hasKey(node->name()) ? nullptr : toDataNode(node));
+				}
+			}
+		}
+		_rootDataDirty = false;
 	}
 	const SceneGraphNodeData *data = nullptr;
-	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNodeData *node = toDataNode(findNodeByUUID(uuid));
-		if (!node || node->name() != name) {
-			continue;
-		}
-		if (data) {
-			if (ambiguous) {
-				*ambiguous = true;
-			}
-			return nullptr;
-		}
-		data = node;
+	const bool found = _rootData.get(name, data);
+	if (ambiguous) {
+		*ambiguous = found && data == nullptr;
 	}
 	return data;
 }
@@ -1606,9 +1625,10 @@ const SceneGraphNodeData *SceneGraph::scriptNode(bool *ambiguous) const {
 		return nullptr;
 	}
 	const SceneGraphNodeData *script = nullptr;
-	for (const core::UUID &uuid : root().children()) {
-		const SceneGraphNodeData *child = toDataNode(findNodeByUUID(uuid));
-		if (child && child->isSceneScript()) {
+	const core::UUID &rootId = root().uuid();
+	for (const SceneGraphNode *node : _nodesByType[(size_t)SceneGraphNodeType::Data]) {
+		const SceneGraphNodeData *child = toDataNode(node);
+		if (child && child->parentUUID() == rootId && child->isSceneScript()) {
 			if (script != nullptr) {
 				if (ambiguous) {
 					*ambiguous = true;

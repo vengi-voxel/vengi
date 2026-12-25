@@ -18,6 +18,7 @@
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMap.h"
+#include "core/collection/DynamicStringMap.h"
 #include "core/collection/DynamicParallelMap.h"
 #include "core/concurrent/Lock.h"
 #include "math/AABB.h"
@@ -107,11 +108,14 @@ protected:
 	mutable core::Buffer<math::Mat4f> _frameWorldMatrices;
 	mutable FrameIndex _frameWorldMatricesFrame = InvalidFrame;
 	mutable bool _frameWorldMatricesReady = false;
-	/** True when the table was filled from single-keyframe world matrices (no sampling). */
+	/** Use solved single-keyframe world matrices directly. */
 	mutable bool _frameWorldMatricesStatic = false;
 	friend class ScenePhysics;
 	ScenePhysics _physics{*this};
 	uint64_t _nodeRemovalRevision = 0;
+	mutable core::DynamicStringMap<const SceneGraphNodeData *, 127, 32> _rootData;
+	mutable bool _rootDataDirty = true;
+	void rebindDataNodes();
 	uint64_t _scriptRevision = 0;
 
 	SceneSpatialIndex &spatialIndex() const;

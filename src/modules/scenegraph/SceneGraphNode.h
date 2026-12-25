@@ -90,6 +90,7 @@ protected:
 	/** Target Model UUID when @c type is ModelReference (stable across undo/re-add). */
 	core::UUID _referenceUUID;
 	core::String _name;
+	bool *_rootDataDirty = nullptr;
 	voxel::RawVolume *_volume = nullptr;
 	SceneGraphKeyFramesMap _keyFramesMap;
 	SceneGraphKeyFrames *_keyFrames = nullptr;
@@ -452,6 +453,9 @@ inline const core::UUID &SceneGraphNode::parentUUID() const {
 }
 
 inline void SceneGraphNode::setParent(const core::UUID &uuid) {
+	if (_rootDataDirty && _parent != uuid) {
+		*_rootDataDirty = true;
+	}
 	_parent = uuid;
 }
 
@@ -486,6 +490,9 @@ inline const core::UUID &SceneGraphNode::uuid() const {
 }
 
 inline void SceneGraphNode::setName(const core::String &name) {
+	if (_rootDataDirty && _name != name) {
+		*_rootDataDirty = true;
+	}
 	_name = name;
 }
 
