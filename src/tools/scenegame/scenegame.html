@@ -16,7 +16,6 @@
 		}
 		#rotate button { border: 0; padding: 16px 24px; font: inherit; background: #ffbf5b; color: #10191c; }
 	</style>
-	<script src="./coi-serviceworker.js"></script>
 </head>
 <body>
 	@SCENE_LOADER@
@@ -151,13 +150,6 @@
 		};
 		Module.canvas.addEventListener("contextmenu", event => event.preventDefault());
 	</script>
-	<template id="player-script">{{{ SCRIPT }}}</template>
-	<script>
-		if (window.crossOriginIsolated) {
-			document.body.append(document.getElementById("player-script").content.cloneNode(true));
-		} else {
-			statusLine.textContent = "Preparing browser for WebAssembly...";
-		}
-	</script>
+	@EMSCRIPTEN_RUNTIME@
 </body>
 </html>

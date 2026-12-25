@@ -1,0 +1,11 @@
+<script src="./coi-serviceworker.js"></script>
+<template id="runtime">{{{ SCRIPT }}}</template>
+<script>
+	if (window.crossOriginIsolated) {
+		document.body.append(document.getElementById('runtime').content.cloneNode(true));
+	} else {
+		document.querySelector('[role="status"]').textContent = window.isSecureContext && navigator.serviceWorker
+			? 'Preparing browser for WebAssembly. Allow service workers if loading stalls.'
+			: 'This build requires HTTPS or localhost and service workers.';
+	}
+</script>

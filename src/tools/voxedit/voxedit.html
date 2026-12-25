@@ -5,7 +5,6 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <link rel="icon" type="image/png" href="favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no"/>
-    <title>@NAME@</title>
 
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Vengi Voxel Tools" />
@@ -19,6 +18,15 @@
       body {
         margin: 0;
         background-color: black
+      }
+
+      #status {
+        position: absolute;
+        z-index: 1;
+        inset: 45% 1rem auto;
+        text-align: center;
+        font: 16px system-ui, sans-serif;
+        color: white;
       }
 
       .emscripten {
@@ -41,24 +49,30 @@
         -ms-interpolation-mode: nearest-neighbor;
       }
     </style>
-    <script src="./coi-serviceworker.js"></script>
   </head>
   <body>
     <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()"></canvas>
 
-    <script type='text/javascript'>
+    <div id="status" role="status">Loading VoxEdit...</div>
+    <script>
+      const statusLine = document.getElementById('status');
+      const canvas = document.getElementById('canvas');
+      function showError(message) {
+        statusLine.hidden = false;
+        statusLine.textContent = message;
+      }
+      canvas.addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        showError('WebGL context lost. Reload the page to restart VoxEdit.');
+      });
       var Module = {
-        preRun: [],
+        canvas,
+        onRuntimeInitialized() { statusLine.hidden = true; },
+        onAbort() { showError('VoxEdit failed to start. Reload the page to try again.'); },
         print: (...args) => console.log('[stdout]: ' + args.join(' ')),
-        printErr: (...args) => console.log('[stderr]: ' + args.join(' ')),
-        canvas: (function() {
-            var canvas = document.getElementById('canvas');
-            canvas.addEventListener("webglcontextlost", function(e) { alert('FIXME: WebGL context lost, please reload the page'); e.preventDefault(); }, false);
-            return canvas;
-        })()
+        printErr: (...args) => console.log('[stderr]: ' + args.join(' '))
       };
-      window.onerror = (event) => console.log('[onerror]: ' + event.message);
     </script>
-    {{{ SCRIPT }}}
+    @EMSCRIPTEN_RUNTIME@
   </body>
 </html>

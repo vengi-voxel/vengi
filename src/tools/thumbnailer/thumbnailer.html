@@ -51,7 +51,6 @@
 			form { padding: 14px; }
 		}
 	</style>
-	<script src="./coi-serviceworker.js"></script>
 </head>
 <body>
 	<header><a href="https://vengi-voxel.de/">vengi</a><a href="https://vengi-voxel.github.io/vengi/thumbnailer/Usage/">Documentation &#8599;</a></header>
@@ -287,13 +286,6 @@
 		}
 	};
 	</script>
-	<template id="runtime">{{{ SCRIPT }}}</template>
-	<script>
-	if (@VENGI_PTHREAD_POOL_SIZE@ === 0 || window.crossOriginIsolated) {
-		document.body.append(el('runtime').content.cloneNode(true));
-	} else {
-		statusLine('Preparing browser for WebAssembly. Allow service workers if loading stalls.');
-	}
-	</script>
+	@EMSCRIPTEN_RUNTIME@
 </body>
 </html>

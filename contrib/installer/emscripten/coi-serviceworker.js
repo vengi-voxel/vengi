@@ -60,8 +60,10 @@ if (typeof window === 'undefined') {
 
 } else {
     (() => {
-        const reloadedBySelf = window.sessionStorage.getItem("coiReloadedBySelf");
-        window.sessionStorage.removeItem("coiReloadedBySelf");
+        const reloadKey = "coiReloadedBySelf:" + document.currentScript.src;
+        const failureKey = "coiCoepHasFailed:" + document.currentScript.src;
+        const reloadedBySelf = window.sessionStorage.getItem(reloadKey);
+        window.sessionStorage.removeItem(reloadKey);
         const coepDegrading = (reloadedBySelf == "coepdegrade");
 
         // You can customize the behavior of this script through a global `coi` variable.
@@ -81,9 +83,9 @@ if (typeof window === 'undefined') {
 
         // Record the failure if the page is served by serviceWorker.
         if (controlling && !window.crossOriginIsolated) {
-            window.sessionStorage.setItem("coiCoepHasFailed", "true");
+            window.sessionStorage.setItem(failureKey, "true");
         }
-        const coepHasFailed = window.sessionStorage.getItem("coiCoepHasFailed");
+        const coepHasFailed = window.sessionStorage.getItem(failureKey);
 
         if (controlling) {
             // Reload only on the first failure.
@@ -98,7 +100,7 @@ if (typeof window === 'undefined') {
             });
             if (reloadToDegrade) {
                 !coi.quiet && console.log("Reloading page to degrade COEP.");
-                window.sessionStorage.setItem("coiReloadedBySelf", "coepdegrade");
+                window.sessionStorage.setItem(reloadKey, "coepdegrade");
                 coi.doReload("coepdegrade");
             }
 
@@ -128,7 +130,7 @@ if (typeof window === 'undefined') {
 
                 const reload = () => {
                     !coi.quiet && console.log("Reloading page to make use of COOP/COEP Service Worker.");
-                    window.sessionStorage.setItem("coiReloadedBySelf", "ready");
+                    window.sessionStorage.setItem(reloadKey, "ready");
                     coi.doReload();
                 };
                 // A worker still installing cannot add isolation headers to the reload.
