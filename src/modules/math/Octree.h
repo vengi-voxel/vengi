@@ -6,9 +6,7 @@
 
 #include <vector>
 #include "core/TraceScoped.h"
-#include <list>
 #include <algorithm>
-#include <iterator>
 #include "AABB.h"
 #include "Frustum.h"
 #include "math/Vec3f.h"
@@ -23,7 +21,7 @@ extern math::AABB<int> computeAABB(const Frustum& area, const math::Vec3f& gridS
 template<class NODE, typename TYPE = int>
 class Octree {
 public:
-	typedef typename std::list<NODE> Contents;
+	using Contents = std::vector<NODE>;
 
 	class OctreeNode;
 	struct IOctreeListener {
@@ -113,6 +111,18 @@ public:
 			}
 		}
 
+		// split() numbers the upper halves with bits X=4, Y=2 and Z=1.
+		int childIndex(const AABB<TYPE>& area) const {
+			const typename Vec3Of<TYPE>::Type& center = _aabb.getCenter();
+			if ((area.getLowerX() < center.x && area.getUpperX() > center.x) ||
+				(area.getLowerY() < center.y && area.getUpperY() > center.y) ||
+				(area.getLowerZ() < center.z && area.getUpperZ() > center.z)) {
+				return -1;
+			}
+			return (area.getUpperX() > center.x ? 4 : 0) | (area.getUpperY() > center.y ? 2 : 0) |
+				   (area.getUpperZ() > center.z ? 1 : 0);
+		}
+
 		void createNodes() {
 			core_trace_scoped(OctreeNodeCreateNodes);
 			if (_depth >= _maxDepth) {
@@ -180,8 +190,7 @@ public:
 				node.getAllContents(results);
 			}
 
-			// faster for list - but slower for vector
-			std::copy(_contents.begin(), _contents.end(), std::back_inserter(results));
+			results.insert(results.end(), _contents.begin(), _contents.end());
 		}
 
 		bool remove(const NODE& item) {
@@ -190,11 +199,11 @@ public:
 			if (!aabb().containsAABB(area)) {
 				return false;
 			}
-			for (typename Octree<NODE, TYPE>::OctreeNode& node : _nodes) {
-				if (!node.remove(item)) {
-					continue;
+			if (!_nodes.empty()) {
+				const int child = childIndex(area);
+				if (child >= 0) {
+					return _nodes[child].remove(item);
 				}
-				return true;
 			}
 
 			typename Contents::iterator i = std::find(_contents.begin(), _contents.end(), item);
@@ -212,15 +221,14 @@ public:
 				return false;
 			}
 
-			if (_nodes.empty()) {
-				createNodes();
-			}
-
-			for (typename Octree<NODE, TYPE>::OctreeNode& node : _nodes) {
-				if (!node.insert(item)) {
-					continue;
+			const int child = childIndex(area);
+			if (child >= 0 && _depth < _maxDepth) {
+				if (_nodes.empty()) {
+					createNodes();
 				}
-				return true;
+				if (!_nodes.empty()) {
+					return _nodes[child].insert(item);
+				}
 			}
 
 			_contents.push_back(item);
@@ -253,13 +261,12 @@ public:
 				}
 
 				const AABB<TYPE>& aabb = node.aabb();
-				if (queryArea.containsAABB(aabb)) {
-					node.getAllContents(results);
-					// the whole node content is part of the query
+				if (!intersects(aabb, queryArea)) {
 					continue;
 				}
-
-				if (intersects(aabb, queryArea)) {
+				if (queryArea.containsAABB(aabb)) {
+					node.getAllContents(results);
+				} else {
 					node.query(queryArea, results);
 				}
 			}

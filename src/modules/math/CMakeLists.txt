@@ -86,6 +86,7 @@ gtest_suite_end(tests-${LIB})
 if (USE_BENCHMARKS)
 	set(BENCHMARK_SRCS
 		benchmarks/OBBBenchmark.cpp
+		benchmarks/OctreeBenchmark.cpp
 		benchmarks/TriBenchmark.cpp
 		benchmarks/TriangleAABBBenchmark.cpp
 	)
