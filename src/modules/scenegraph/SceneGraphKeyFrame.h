@@ -74,6 +74,6 @@ public:
 	}
 };
 using SceneGraphKeyFrames = core::Buffer<SceneGraphKeyFrame, 4>;
-using SceneGraphKeyFramesMap = core::DynamicStringMap<SceneGraphKeyFrames>;
+using SceneGraphKeyFramesMap = core::DynamicStringMap<SceneGraphKeyFrames, 11, 2>;
 
 }; // namespace scenegraph
