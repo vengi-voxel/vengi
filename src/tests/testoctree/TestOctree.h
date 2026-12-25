@@ -5,6 +5,8 @@
 #pragma once
 
 #include "testcore/TestApp.h"
+#include "core/String.h"
+#include "core/collection/DynamicArray.h"
 #include "math/Octree.h"
 #include "math/Random.h"
 #include "video/ShapeBuilder.h"
@@ -42,12 +44,15 @@ private:
 	bool _dirty = false;
 	bool _renderItems = true;
 	bool _renderAABBs = true;
-	int _nodes = 0;
 	int32_t _aabbMeshes = -1;
 	int32_t _itemMeshes = -1;
 	int32_t _queryMeshes = -1;
 
-	std::vector<math::AABB<int> > _itemVector;
+	struct Item {
+		math::AABB<int> bounds;
+		core::String label;
+	};
+	core::DynamicArray<Item> _items;
 	int _itemIndex = -1;
 	Tree::Contents _results;
 

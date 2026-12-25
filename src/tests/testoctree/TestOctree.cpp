@@ -87,14 +87,15 @@ void TestOctree::handleDirtyState() {
 	}
 	_dirty = false;
 
-	_nodes = 0;
 	_itemIndex = -1;
-	_itemVector.clear();
+	_items.clear();
 	_octree.visit([&] (const Node& node) {
-		++_nodes;
 		const math::AABB<int>& aabb = node.aabb();
 		const int depth = node.depth();
-		_itemVector.push_back(aabb);
+		const math::Vec3i& mins = aabb.mins();
+		const math::Vec3i& maxs = aabb.maxs();
+		_items.push_back({aabb, core::String::format("mins(%i:%i:%i) maxs(%i:%i:%i)", mins.x, mins.y, mins.z,
+													maxs.x, maxs.y, maxs.z)});
 		Log::info("aabb for depth %i: %i:%i:%i",
 				depth, aabb.getWidth().x, aabb.getWidth().y, aabb.getWidth().z);
 	});
@@ -171,43 +172,22 @@ void TestOctree::onRenderUI() {
 	const math::Vec3i& maxs = _octree.aabb().maxs();
 	ImGui::Text("Tree size: mins(%i:%i:%i) maxs(%i:%i:%i)",
 			mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z);
-	ImGui::BulletText("Nodes: %i", _nodes);
+	ImGui::BulletText("Nodes: %i", (int)_items.size());
 	ImGui::BulletText("Elements: %i", _octree.count());
 	ImGui::Separator();
 	ImGui::BulletText("Results: %i", (int)_results.size());
-	ImGui::PushItemWidth(400);
 
-	typedef struct _VectorGetter {
-		struct AABBInfo {
-			math::AABB<int> aabb;
-			core::String info;
-		};
-		std::vector<AABBInfo> _itemVector;
-		_VectorGetter(const std::vector<math::AABB<int> >& itemVector) {
-			for (const auto& aabb : itemVector) {
-				const math::Vec3i& mins = aabb.mins();
-				const math::Vec3i& maxs = aabb.maxs();
-				_itemVector.emplace_back(AABBInfo{aabb,
-						core::String::format("mins(%i:%i:%i) maxs(%i:%i:%i)",
-						mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z)});
-			}
-		}
-		static const char* resolve(void* pmds, int idx) {
-			const _VectorGetter& mds = *((const _VectorGetter*) pmds);
-			if (idx < 0 || idx > (int)mds._itemVector.size()) {
-				return nullptr;
-			}
-			return mds._itemVector[idx].info.c_str();
-		}
-	} VectorGetter;
-	VectorGetter mds(_itemVector);
+	const auto label = [](void* data, int idx) -> const char* {
+		const core::DynamicArray<Item>& items = ((const TestOctree*)data)->_items;
+		return idx >= 0 && idx < (int)items.size() ? items[idx].label.c_str() : nullptr;
+	};
 	ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.5f);
-	const int numEntries = (int)_itemVector.size();
-	ImGui::Combo("Nodes", &_itemIndex, &VectorGetter::resolve, &mds,
+	const int numEntries = (int)_items.size();
+	ImGui::Combo("Nodes", &_itemIndex, label, this,
 			numEntries, math::clamp(numEntries, 0, 25));
 	ImGui::PopItemWidth();
 	if (_itemIndex != -1) {
-		const math::AABB<int>& selected = _itemVector[_itemIndex];
+		const math::AABB<int>& selected = _items[_itemIndex].bounds;
 		_queryMins = selected.mins();
 		_queryMaxs = selected.maxs();
 	}
