@@ -139,6 +139,15 @@ TEST_F(OctreeTest, testQuery) {
 	}
 }
 
+TEST_F(OctreeTest, testQueryTouchesSplitPlane) {
+	Octree<oc::Item> octree({0, 0, 0, 16, 16, 16}, 1);
+	ASSERT_TRUE(octree.insert({{6, 1, 1, 8, 2, 2}, 1}));
+	ASSERT_TRUE(octree.insert({{8, 1, 1, 10, 2, 2}, 2}));
+	Octree<oc::Item>::Contents contents;
+	octree.query({7, 1, 1, 8, 2, 2}, contents);
+	EXPECT_EQ(2u, contents.size());
+}
+
 TEST_F(OctreeTest, testOctreeVisitOrthoFrustum) {
 	const math::Vec3f mins(0.0f);
 	const math::Vec3f maxs(128.0f);

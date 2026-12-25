@@ -737,7 +737,7 @@ inline void AABB<TYPE>::shrink(const typename Vec3Of<TYPE>::Type& v3dAmount) {
 }
 
 /**
- * This function only returns true if the AABBs are really intersecting and not simply touching.
+ * Touching faces, edges and corners count as intersections.
  */
 template<typename TYPE>
 inline bool intersects(const AABB<TYPE>& a, const AABB<TYPE>& b) {

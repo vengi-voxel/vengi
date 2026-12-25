@@ -253,12 +253,6 @@ public:
 				}
 
 				const AABB<TYPE>& aabb = node.aabb();
-				if (aabb.containsAABB(queryArea)) {
-					node.query(queryArea, results);
-					// the queried area is completely part of the node - so no other node can be involved
-					break;
-				}
-
 				if (queryArea.containsAABB(aabb)) {
 					node.getAllContents(results);
 					// the whole node content is part of the query
@@ -271,7 +265,7 @@ public:
 			}
 		}
 
-		void query(const Frustum& queryArea, const AABB<TYPE>& queryAreaAABB, Contents& results) const {
+		void query(const Frustum& queryArea, Contents& results) const {
 			core_trace_scoped(OctreeNodeQueryFrustum);
 			for (const NODE& item : _contents) {
 				const auto& itemAABB = aabb(item);
@@ -286,16 +280,10 @@ public:
 				}
 
 				const AABB<TYPE>& aabb = node.aabb();
-				if (aabb.containsAABB(queryAreaAABB)) {
-					node.query(queryArea, queryAreaAABB, results);
-					// the queried area is completely part of the node - so no other node can be involved
-					break;
-				}
-
 				const FrustumResult result = queryArea.test(aabb.mins(), aabb.maxs());
 				if (FrustumResult::Intersect == result) {
 					// some children might be visible - but other nodes might also still contribute
-					node.query(queryArea, queryAreaAABB, results);
+					node.query(queryArea, results);
 				} else if (FrustumResult::Inside == result) {
 					// the whole node content is part of the query
 					node.getAllContents(results);
@@ -375,8 +363,7 @@ public:
 
 	inline void query(const Frustum& area, Contents& results) const {
 		core_trace_scoped(OctreeQuery);
-		const AABB<float>& areaAABB = area.aabb();
-		_root.query(area, AABB<TYPE>(areaAABB.mins(), areaAABB.maxs()), results);
+		_root.query(area, results);
 	}
 
 	/**
