@@ -408,7 +408,14 @@ TEST_F(VENGIFormatTest, testSparseAirRuns) {
 	VENGIFormat format;
 	palette::Palette pal;
 	pal.magicaVoxel();
-	voxel::RawVolume original(voxel::Region(-1, 0, -128, 1, 2, 140));
+	voxel::RawVolume original(voxel::Region(-1, 0, -128, 9, 8, 140));
+	for (int x = 1; x <= 9; ++x) {
+		for (int y = 0; y <= 8; ++y) {
+			for (int z = 0; z < 9; ++z) {
+				original.setVoxel(x, y, z, voxel::createVoxel(pal, 5, 3, 0u, 42u));
+			}
+		}
+	}
 	ASSERT_TRUE(original.isSparse());
 	for (int z = -125; z <= 140; ++z) {
 		original.setVoxel(0, 1, z, voxel::createVoxel(pal, (uint8_t)(z + 126), 3, 0u, 42u));

@@ -3,6 +3,7 @@
  */
 
 #include "VENGIFormat.h"
+#include "voxel/VolumeTileDispatch.h"
 #include "app/ForParallel.h"
 #include "core/ArrayLength.h"
 #include "core/FourCC.h"
@@ -523,6 +524,19 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 	const int32_t h = region.getHeightInVoxels();
 	const int32_t d = region.getDepthInVoxels();
 	const int64_t zStride = region.stride();
+	// Buffer one brick-wide X slab. Keep the streaming path for very large cross sections.
+	constexpr int side = voxel::SparseChunk::BrickSide;
+	const int tilesZ = (d - 1) / side + 1;
+	const int64_t slab = (int64_t)((h - 1) / side + 1) * tilesZ;
+	const bool tiled = volume.isSparseAirDefault() && slab <= 4096;
+	core::Buffer<int> slots;
+	core::DynamicArray<voxel::ParallelTileWriter> tiles;
+	core::DynamicArray<voxel::RawVolume::PreparedTileBrick> prepared;
+	if (tiled) {
+		slots.resize((size_t)slab);
+		tiles.reserve((size_t)slab);
+		prepared.reserve((size_t)slab);
+	}
 	voxel::Voxel column[voxel::SparseChunk::Side];
 	for (int32_t x = 0; x < w; ++x) {
 		for (int32_t y = 0; y < h; ++y) {
@@ -569,6 +583,14 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 				const voxel::Voxel vox = voxel::createVoxel(palette, color, normalIndex, 0u, bone);
 				if (data != nullptr) {
 					data[row + (int64_t)z * zStride].overwrite(vox);
+				} else if (tiled) {
+					int &slot = slots[(y / side) * tilesZ + z / side];
+					if (slot == 0) {
+						const math::Vec3i local(x / side * side, y / side * side, z / side * side);
+						tiles.emplace_back(region, &volume, lower, local, volume.sparseDefaultVoxel());
+						slot = (int)tiles.size();
+					}
+					tiles[slot - 1].setVoxelOverwrite(lower.x + x, lower.y + y, lower.z + z, vox);
 				} else {
 					column[count++].overwrite(vox);
 				}
@@ -576,6 +598,16 @@ static bool loadVoxels(Reader &reader, voxel::RawVolume &volume, const palette::
 			if (!flush(d)) {
 				return false;
 			}
+		}
+		if (tiled && ((x + 1) % side == 0 || x + 1 == w) && !tiles.empty()) {
+			for (const voxel::ParallelTileWriter &tile : tiles) {
+				if (tile.modified()) {
+					prepared.push_back(tile.finalizeSparse());
+				}
+			}
+			volume.adoptPreparedSparseBricks(prepared);
+			tiles.clear();
+			core_memset(slots.data(), 0, slots.size() * sizeof(int));
 		}
 	}
 	return true;
