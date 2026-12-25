@@ -1596,6 +1596,11 @@ TEST_F(SceneGraphScriptTest, testRaycastUsesCurrentWorldTransformsAndModelRefere
 			local hit = assert(volume:trace(5, 0.5, 0.5, -1, 0.5, 0.5))
 			assert(hit.x == 2 and hit.y == 0 and hit.z == 0)
 			assert(volume:trace(5, 1.5, 0.5, -1, 1.5, 0.5) == nil)
+			assert(volume:visibilityMask(5, 0.5, 0.5, 4, 0.5, 0.5, -1, 0.5, 0.5, 5, 2, 0.5) == 5)
+			assert(volume:visibilityMask(2.5, 0.5, 0.5, 5, 0.5, 0.5) == 0)
+			local targets = {}
+			for i = 1, 63 * 3 do targets[i] = 5 end
+			assert(volume:visibilityMask(5, 5, 5, table.unpack(targets)) == math.maxinteger)
 		end
 	)"));
 	runtime.setScriptEnabled(sceneGraph, true);
@@ -1676,6 +1681,17 @@ TEST_F(SceneGraphScriptTest, testRaycastBoundsInputAndWork) {
 	runtime.setScriptEnabled(sceneGraph, true);
 	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
 	EXPECT_TRUE(runtime.error().contains("ray coordinate is out of range"));
+
+	ASSERT_TRUE(sceneGraph.setScript(R"(
+		function tick()
+			local targets = {}
+			for i = 1, 64 * 3 do targets[i] = 0 end
+			g_scenegraph.getByName("model"):volume():visibilityMask(0, 0, 0, table.unpack(targets))
+		end
+	)"));
+	runtime.setScriptEnabled(sceneGraph, true);
+	EXPECT_FALSE(runtime.tick(sceneGraph, 0.016, 0.016, 0));
+	EXPECT_TRUE(runtime.error().contains("mask capacity"));
 
 	ASSERT_TRUE(sceneGraph.setScript(R"(
 		function tick()

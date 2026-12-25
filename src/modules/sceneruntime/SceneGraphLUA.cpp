@@ -6669,28 +6669,56 @@ math::Vec3i position(lua_State *s) {
 			checkedInt(s, 4, INT_MIN, INT_MAX)};
 }
 
+bool traceVolume(lua_State *s, const voxel::RawVolume *volume, const math::Vec3f &from, const math::Vec3f &to,
+				 math::Vec3i *hit) {
+	ScriptContext &ctx = context(s);
+	bool exhausted = false;
+	const voxelutil::RaycastResult result =
+		voxelutil::raycastWithEndpoints(volume, from, to, [&](const voxel::RawVolume::Sampler &sampler) {
+			exhausted = !ctx.spendWork();
+			const bool blocked = voxel::isBlocked(sampler.voxel().getMaterial());
+			if (blocked && hit) {
+				*hit = sampler.position();
+			}
+			return !exhausted && !blocked;
+		});
+	if (exhausted) {
+		luaL_error(s, "Scene script query budget exceeded");
+	}
+	return result.isInterrupted();
+}
+
 int volumeTrace(lua_State *s) {
 	const voxel::RawVolume *volume = getModelNode(s, luaVoxel_metascenescriptvolume()).volume();
 	const math::Vec3f from = checkedPoint(s, 2, "ray coordinate is out of range");
 	const math::Vec3f to = checkedPoint(s, 5, "ray coordinate is out of range");
 	spendSceneScriptWork(s, 1);
-	ScriptContext &ctx = context(s);
 	math::Vec3i hit(0);
-	bool exhausted = false;
-	const voxelutil::RaycastResult result = voxelutil::raycastWithEndpoints(
-		volume, from, to, [&](const voxel::RawVolume::Sampler &sampler) {
-			exhausted = !ctx.spendWork();
-			hit = sampler.position();
-			return !exhausted && !voxel::isBlocked(sampler.voxel().getMaterial());
-		});
-	if (exhausted) {
-		return luaL_error(s, "Scene script query budget exceeded");
-	}
-	if (result.isCompleted()) {
+	if (!traceVolume(s, volume, from, to, &hit)) {
 		lua_pushnil(s);
 		return 1;
 	}
 	return clua_pushvec(s, hit);
+}
+
+int volumeVisibilityMask(lua_State *s) {
+	const voxel::RawVolume *volume = getModelNode(s, luaVoxel_metascenescriptvolume()).volume();
+	const math::Vec3f from = checkedPoint(s, 2, "ray coordinate is out of range");
+	const int coords = lua_gettop(s) - 4;
+	constexpr int maxTargets = sizeof(lua_Integer) * 8 - 1;
+	luaL_argcheck(s, coords > 0 && coords % 3 == 0 && coords <= maxTargets * 3, 5,
+				  "expected target XYZ triples within mask capacity");
+	const int count = coords / 3;
+	spendSceneScriptWork(s, count);
+	lua_Integer visible = 0;
+	for (int i = 0; i < count; ++i) {
+		const math::Vec3f to = checkedPoint(s, 5 + i * 3, "ray coordinate is out of range");
+		if (!traceVolume(s, volume, from, to, nullptr)) {
+			visible |= (lua_Integer)1 << i;
+		}
+	}
+	lua_pushinteger(s, visible);
+	return 1;
 }
 
 math::Vec3i walkCell(lua_State *s, int arg) {
@@ -7846,6 +7874,20 @@ int volumeTrace_jsonhelp(lua_State *s) {
 			{"name": "z1", "type": "number", "description": "End Z."}
 		],
 		"returns": [{"type": "ivec3", "description": "First blocked cell, or nil."}]})");
+	return 1;
+}
+
+int volumeVisibilityMask_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "visibilityMask",
+		"summary": "Trace from one model-space point to multiple targets against this volume, even when hidden. Each ray costs the same query work as trace.",
+		"parameters": [
+			{"name": "x", "type": "number", "description": "Start X."},
+			{"name": "y", "type": "number", "description": "Start Y."},
+			{"name": "z", "type": "number", "description": "Start Z."},
+			{"name": "...", "type": "number", "description": "One or more target X, Y, Z triples. Up to 63 targets with 64-bit Lua integers."}
+		],
+		"returns": [{"type": "integer", "description": "One bit per unobstructed ray. Bit 0 represents the first target."}]})");
 	return 1;
 }
 
@@ -9292,6 +9334,7 @@ void registerEnvironment(lua_State *s) {
 	static const clua_Reg volumeFuncs[] = {
 		{"voxel", volumeVoxel, volumeVoxel_jsonhelp},
 		{"trace", volumeTrace, volumeTrace_jsonhelp},
+		{"visibilityMask", volumeVisibilityMask, volumeVisibilityMask_jsonhelp},
 		{"walkPath", volumeWalkPath, volumeWalkPath_jsonhelp},
 		{"setVoxel", setVolumeVoxel, setVolumeVoxel_jsonhelp},
 		{nullptr, nullptr, nullptr},

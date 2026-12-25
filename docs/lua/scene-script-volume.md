@@ -6,6 +6,7 @@
 | ------ | ----------- |
 | `setVoxel(x, y, z, color, normal)` | Write one voxel. |
 | `trace(x0, y0, z0, x1, y1, z1)` | Trace a model-space segment against this volume, even when hidden. |
+| `visibilityMask(x, y, z, ...)` | Trace from one model-space point to multiple targets against this volume, even when hidden. Each ray costs the same query work as trace. |
 | `voxel(x, y, z)` | Read one voxel. |
 | `walkPath(start, goal, height, radius, occupied, budget, stepCost, queryLimit)` | Find a supported eight-direction A* path in model space. Diagonals require both adjacent footprints to be clear on the same level. Single-cell walkers can climb one voxel on straight steps. |
 
@@ -51,6 +52,25 @@ Trace a model-space segment against this volume, even when hidden.
 | Type | Description |
 | ---- | ----------- |
 | [`ivec3`](vector.md) | First blocked cell, or nil. |
+
+### visibilityMask
+
+Trace from one model-space point to multiple targets against this volume, even when hidden. Each ray costs the same query work as trace.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `x` | `number` | Start X. |
+| `y` | `number` | Start Y. |
+| `z` | `number` | Start Z. |
+| `...` | `number` | One or more target X, Y, Z triples. Up to 63 targets with 64-bit Lua integers. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `integer` | One bit per unobstructed ray. Bit 0 represents the first target. |
 
 ### voxel
 
