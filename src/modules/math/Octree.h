@@ -4,9 +4,9 @@
 
 #pragma once
 
-#include <vector>
+#include "core/Algorithm.h"
 #include "core/TraceScoped.h"
-#include <algorithm>
+#include "core/collection/DynamicArray.h"
 #include "AABB.h"
 #include "Frustum.h"
 #include "math/Vec3f.h"
@@ -21,7 +21,7 @@ extern math::AABB<int> computeAABB(const Frustum& area, const math::Vec3f& gridS
 template<class NODE, typename TYPE = int>
 class Octree {
 public:
-	using Contents = std::vector<NODE>;
+	using Contents = core::DynamicArray<NODE, 8>;
 
 	class OctreeNode;
 	struct IOctreeListener {
@@ -100,7 +100,7 @@ public:
 		const Octree* _octree;
 		const AABB<TYPE> _aabb;
 		Contents _contents;
-		std::vector<OctreeNode> _nodes;
+		core::DynamicArray<OctreeNode, 8> _nodes;
 
 		template<class FUNC>
 		inline void visit(FUNC&& func) const {
@@ -140,7 +140,7 @@ public:
 			split(aabbRef, subareas);
 			_nodes.reserve(8);
 			for (size_t i = 0u; i < 8; ++i) {
-				_nodes.emplace_back(OctreeNode(subareas[i], _maxDepth, _depth + 1, _octree));
+				_nodes.emplace_back(subareas[i], _maxDepth, _depth + 1, _octree);
 				if (_octree->_listener != nullptr) {
 					_octree->_listener->onNodeCreated(*this, _nodes.back());
 				}
@@ -190,7 +190,7 @@ public:
 				node.getAllContents(results);
 			}
 
-			results.insert(results.end(), _contents.begin(), _contents.end());
+			results.append(_contents);
 		}
 
 		bool remove(const NODE& item) {
@@ -206,12 +206,7 @@ public:
 				}
 			}
 
-			typename Contents::iterator i = std::find(_contents.begin(), _contents.end(), item);
-			if (i == _contents.end()) {
-				return false;
-			}
-			_contents.erase(i);
-			return true;
+			return _contents.erase(core::find(_contents.begin(), _contents.end(), item));
 		}
 
 		bool insert(const NODE& item) {
@@ -414,7 +409,6 @@ public:
 		_dirty = true;
 		_root._contents.clear();
 		_root._nodes.clear();
-		_root._nodes.reserve(4);
 	}
 
 	inline void markAsClean() {
@@ -427,7 +421,6 @@ public:
 
 	inline void getContents(Contents& results) const {
 		results.clear();
-		//results.reserve(count());
 		_root.getAllContents(results);
 	}
 
