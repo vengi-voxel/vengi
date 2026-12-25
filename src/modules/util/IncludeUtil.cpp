@@ -14,6 +14,7 @@ core::Pair<core::String, bool> handleIncludes(const core::String &filename, cons
 											  const core::List<core::String> &includeDirs,
 											  core::List<core::String> *includedFiles) {
 	core::String src;
+	src.reserve(buffer.size());
 	const core::String include = "#include";
 	int index = 0;
 	int line = 1;
