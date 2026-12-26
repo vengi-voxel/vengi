@@ -170,8 +170,8 @@ bool TeardownFormat::loadGroups(const core::String &filename, const io::ArchiveP
 		return false;
 	}
 	_version2_0 = version[0] == 2 && version[1] == 0;
-	if (version[0] > 2 || version[1] > 1 || (version[1] == 1 && version[2] > 0)) {
-		Log::warn("Teardown bin version %u.%u.%u is newer than 2.1.0; parsing may fail", version[0], version[1],
+	if (version[0] > 2 || version[1] > 3 || (version[1] == 3 && version[2] > 0)) {
+		Log::warn("Teardown bin version %u.%u.%u is newer than 2.3.0; parsing may fail", version[0], version[1],
 				  version[2]);
 	}
 
@@ -578,6 +578,10 @@ bool TeardownFormat::loadGroups(const core::String &filename, const io::ArchiveP
 
 	uint32_t registryCount;
 	wrap(s.readUInt32(registryCount))
+	// Teardown 2.3.0 prefixes the registry count with 0xffffffff.
+	if (registryCount == UINT32_MAX) {
+		wrap(s.readUInt32(registryCount))
+	}
 	for (uint32_t i = 0; i < registryCount; ++i) {
 		core::String key;
 		wrapBool(s.readString(TDStringLength, key, true))
