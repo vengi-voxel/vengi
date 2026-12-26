@@ -44,6 +44,7 @@ protected:
 		Max
 	};
 
+	bool _version2_0 = false;
 	core::DynamicArray<palette::Palette> palettes;
 
 	bool readEntity(scenegraph::SceneGraph &sceneGraph, io::ReadStream &s, int parent, int &nodeId);

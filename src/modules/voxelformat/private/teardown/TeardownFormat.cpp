@@ -164,15 +164,13 @@ bool TeardownFormat::loadGroups(const core::String &filename, const io::ArchiveP
 		wrap(s.readUInt8(version[i]))
 	}
 
-	const int tdbinVersion = (int)version[0] * 100 + (int)version[1] * 10 + (int)version[2];
-	Log::debug("Teardown bin version: %u.%u.%u (%i)", version[0], version[1], version[2], tdbinVersion);
-	constexpr int MinVersion = 210; // 2.1.0
-	if (tdbinVersion < MinVersion) {
-		Log::error("Teardown bin version %u.%u.%u is too old (need >= 2.1.0). Delete stale .tdbin caches and re-export.",
-				   version[0], version[1], version[2]);
+	Log::debug("Teardown bin version: %u.%u.%u", version[0], version[1], version[2]);
+	if (version[0] < 2) {
+		Log::error("Teardown bin version %u.%u.%u is too old (need >= 2.0.0)", version[0], version[1], version[2]);
 		return false;
 	}
-	if (tdbinVersion > MinVersion) {
+	_version2_0 = version[0] == 2 && version[1] == 0;
+	if (version[0] > 2 || version[1] > 1 || (version[1] == 1 && version[2] > 0)) {
 		Log::warn("Teardown bin version %u.%u.%u is newer than 2.1.0; parsing may fail", version[0], version[1],
 				  version[2]);
 	}
@@ -318,15 +316,9 @@ bool TeardownFormat::loadGroups(const core::String &filename, const io::ArchiveP
 		int animator2;
 		wrap(s.readInt32(animator2))
 
-		// 2.1.0: unk6[2], unk7, unk8[4] before tools_info
-		uint8_t unk6[2];
-		wrap(s.readUInt8(unk6[0]))
-		wrap(s.readUInt8(unk6[1]))
-		float unk7;
-		wrap(s.readFloat(unk7))
-		uint8_t unk8[4];
-		for (int j = 0; j < 4; ++j) {
-			wrap(s.readUInt8(unk8[j]))
+		if (!_version2_0) {
+			uint8_t extra[10];
+			wrapBool(s.read(extra, sizeof(extra)) == (int)sizeof(extra))
 		}
 
 		for (uint32_t j = 0; j < 17; ++j) {
@@ -825,32 +817,7 @@ bool TeardownFormat::readLocation(io::ReadStream &s) {
 	return true;
 }
 
-bool TeardownFormat::readWater(io::ReadStream &s) {
-	uint16_t flags;
-	wrap(s.readUInt16(flags))
-	math::Vec3f pos;
-	math::Quatf rot;
-	wrapBool(readTransform(s, pos, rot))
-	float depth;
-	wrap(s.readFloat(depth))
-	float wave;
-	wrap(s.readFloat(wave))
-	float ripple;
-	wrap(s.readFloat(ripple))
-	float motion;
-	wrap(s.readFloat(motion))
-	float foam;
-	wrap(s.readFloat(foam))
-	math::Vec4f color;
-	wrapBool(io::readColor(s, color))
-
-	float ringheight;
-	wrap(s.readFloat(ringheight))
-	math::Vec4f pbr;
-	wrapBool(io::readVec4(s, pbr))
-	float drag;
-	wrap(s.readFloat(drag))
-
+static bool readWaterEffects(io::ReadStream &s) {
 	uint32_t foamColorEmitMode;
 	wrap(s.readUInt32(foamColorEmitMode))
 	core::String foamTexture;
@@ -901,6 +868,42 @@ bool TeardownFormat::readWater(io::ReadStream &s) {
 	wrapBool(s.readString(TDStringLength, doFloat, true))
 	core::String underwater;
 	wrapBool(s.readString(TDStringLength, underwater, true))
+
+	return true;
+}
+
+bool TeardownFormat::readWater(io::ReadStream &s) {
+	uint16_t flags;
+	wrap(s.readUInt16(flags))
+	math::Vec3f pos;
+	math::Quatf rot;
+	wrapBool(readTransform(s, pos, rot))
+	float depth;
+	wrap(s.readFloat(depth))
+	float wave;
+	wrap(s.readFloat(wave))
+	float ripple;
+	wrap(s.readFloat(ripple))
+	float motion;
+	wrap(s.readFloat(motion))
+	float foam;
+	wrap(s.readFloat(foam))
+	math::Vec4f color;
+	wrapBool(io::readColor(s, color))
+
+	float ringheight;
+	wrap(s.readFloat(ringheight))
+	math::Vec4f pbr;
+	wrapBool(io::readVec4(s, pbr))
+	float drag;
+	wrap(s.readFloat(drag))
+
+	if (_version2_0) {
+		uint8_t effects[1 + 25 * sizeof(float) + 1];
+		wrapBool(s.read(effects, sizeof(effects)) == (int)sizeof(effects))
+	} else {
+		wrapBool(readWaterEffects(s))
+	}
 
 	float visibility;
 	wrap(s.readFloat(visibility))
@@ -1452,8 +1455,10 @@ bool TeardownFormat::readAnimator(io::ReadStream &s) {
 
 	wrap(s.readUInt32(entries))
 	for (uint32_t i = 0; i < entries; ++i) {
-		core::String str;
-		wrapBool(s.readString(TDStringLength, str, true))
+		if (!_version2_0) {
+			core::String str;
+			wrapBool(s.readString(TDStringLength, str, true))
+		}
 		uint8_t tmp[72];
 		if (s.read(tmp, sizeof(tmp)) != (int)sizeof(tmp)) {
 			return false;
