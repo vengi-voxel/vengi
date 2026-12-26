@@ -291,6 +291,16 @@ TEST_F(MeshStateTest, testSingleChunkVolume) {
 	// Upper faces at 14 are not on a mesh-chunk boundary (boundary is 15), so
 	// only chunk [0,15] should be scheduled.
 	EXPECT_EQ(1, meshState.pendingExtractions());
+	meshState.extractAllPending();
+	meshState.hide(0, true);
+	meshState.hide(0, false);
+	EXPECT_EQ(0, meshState.pendingExtractions());
+
+	meshState.hide(0, true);
+	meshState.scheduleRegionExtraction(0, v.region());
+	meshState.extractAllPending();
+	meshState.hide(0, false);
+	EXPECT_EQ(1, meshState.pendingExtractions());
 
 	(void)meshState.shutdown();
 }

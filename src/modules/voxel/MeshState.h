@@ -50,6 +50,7 @@ private:
 		core::Optional<palette::Palette> _palette;
 		core::Optional<palette::NormalPalette> _normalPalette;
 		bool _hidden = false;
+		bool _extractOnShow = false;
 		bool _gray = false;
 		bool _locked = false;
 		float _opacity = 1.0f;

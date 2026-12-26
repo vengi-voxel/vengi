@@ -261,9 +261,14 @@ bool MeshState::runScheduledExtractions(size_t maxExtraction) {
 		maxExtraction = lengthof(regions);
 	}
 	for (size_t i = 0; i < maxExtraction && i < n; ++i) {
-		if (!_extractRegions.pop(regions[i])) {
+		ExtractRegion &region = regions[i];
+		if (!_extractRegions.pop(region)) {
 			maxExtraction = i;
 			break;
+		}
+		if (region.idx >= 0 && _volumeData[region.idx]._hidden) {
+			_volumeData[region.idx]._extractOnShow = true;
+			region.idx = -1;
 		}
 	}
 	ExtractionResult results[lengthof(regions)] {};
@@ -282,9 +287,6 @@ bool MeshState::runScheduledExtractions(size_t maxExtraction) {
 				continue;
 			}
 			if (_volumeData[idx]._generation != extractRegion.generation) {
-				continue;
-			}
-			if (_volumeData[idx]._hidden) {
 				continue;
 			}
 			const voxel::Region finalRegion = extractRegion.region;
@@ -345,6 +347,7 @@ bool MeshState::update() {
 
 		for (int i : _activeIndices) {
 			if (hidden(i)) {
+				_volumeData[i]._extractOnShow = true;
 				continue;
 			}
 			if (voxel::RawVolume *v = volume(i)) {
@@ -475,6 +478,7 @@ voxel::RawVolume *MeshState::setVolume(int idx, voxel::RawVolume *v, palette::Pa
 	}
 	VolumeData &state = _volumeData[idx];
 	state._rawVolume = v;
+	state._extractOnShow = v != nullptr && state._hidden;
 	++state._generation;
 	if (v != nullptr) {
 		// An unchanged model matrix can reuse its bounds only after the new volume is accounted for.
@@ -552,12 +556,12 @@ void MeshState::hide(int idx, bool hide) {
 		return;
 	}
 	ensureSize(idx);
-	const bool wasHidden = _volumeData[idx]._hidden;
-	_volumeData[idx]._hidden = hide;
-	if (wasHidden && !hide) {
-		const voxel::RawVolume *v = volume(idx);
-		if (v != nullptr) {
-			scheduleRegionExtraction(idx, v->region());
+	VolumeData &state = _volumeData[idx];
+	state._hidden = hide;
+	if (!hide && state._extractOnShow) {
+		state._extractOnShow = false;
+		if (state._rawVolume != nullptr) {
+			scheduleRegionExtraction(idx, state._rawVolume->region());
 		}
 	}
 }
