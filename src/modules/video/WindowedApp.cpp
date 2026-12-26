@@ -734,8 +734,14 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(renderCullNodes);
 	const core::VarDef renderLod(cfg::RenderLod, true, N_("Level of detail"), _("Use screen-space voxel level of detail for distant or scaled models"));
 	core::Var::registerVar(renderLod);
-	core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, N_("Voxel ray casting"),
-									   _("Trace solid cubic volumes directly from voxel data")));
+	const core::VarDef raycast(cfg::RenderRaycast, false, N_("Voxel ray casting"),
+							   _("Trace solid cubic volumes directly from voxel data"),
+							   core::isWebPlatform() ? core::CV_NOPERSIST : core::CV_NONE);
+	const core::VarPtr &rays = core::Var::registerVar(raycast);
+	// A browser crash must not pin the next launch to the same WebGL renderer.
+	if (core::isWebPlatform() && !(rays->getFlags() & (core::CV_FROMENV | core::CV_FROMCOMMANDLINE))) {
+		rays->reset();
+	}
 	const core::VarDef clientBloom(cfg::ClientBloom, true, N_("Bloom"), _("Activate bloom post processing"));
 	core::Var::registerVar(clientBloom);
 	// Must stay in sync with render::BloomRenderer::passes() / DOWNSAMPLE_PASSES (allocated FBO count).

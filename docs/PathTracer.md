@@ -19,6 +19,12 @@ The regular scene viewport and the game player use this option. The
 **Render** viewport continues to use the progressive path tracer above.
 Use `-set r_raycast false` to select the default mesh renderer.
 
+In the web player, ray casting lasts until the page reloads. A new page
+starts with meshes even if an older browser profile saved ray casting.
+A URL with `r_raycast=true` explicitly enables it on load. To recover from a
+failed launch, remove that parameter or set `r_raycast=false` in the URL.
+This leaves saved games intact.
+
 In VoxEdit, choose **Lit** or **Shadows** to see scene lights. To preview
 the game lighting and run the scene script, use Game View or launch
 `vengi-voxedit -set r_renderer vulkan -set r_raycast true --play battleorders.vengi`.
