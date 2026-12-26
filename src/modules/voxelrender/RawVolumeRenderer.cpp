@@ -344,10 +344,10 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	{
 		using Vert = shader::VoxelData::VertData;
 		using Push = DrawInstanceData;
+		static_assert(offsetof(Vert, gray) - offsetof(Vert, model) == offsetof(Push, gray));
+		static_assert(offsetof(Vert, locked) - offsetof(Vert, model) == offsetof(Push, locked));
 		const video::UniformPushOverlayField fields[] = {
-			{(uint32_t)offsetof(Vert, model), (uint32_t)sizeof(math::Mat4f), (uint32_t)offsetof(Push, model)},
-			{(uint32_t)offsetof(Vert, gray), (uint32_t)sizeof(int32_t), (uint32_t)offsetof(Push, gray)},
-			{(uint32_t)offsetof(Vert, locked), (uint32_t)sizeof(int32_t), (uint32_t)offsetof(Push, locked)},
+			{(uint32_t)offsetof(Vert, model), (uint32_t)offsetof(Push, opacity), (uint32_t)offsetof(Push, model)},
 			{(uint32_t)offsetof(Vert, opacity), (uint32_t)sizeof(float), (uint32_t)offsetof(Push, opacity)},
 		};
 		const uint32_t pcSize = (uint32_t)sizeof(Push);

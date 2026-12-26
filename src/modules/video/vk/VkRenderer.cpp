@@ -175,16 +175,9 @@ struct VkState : public RendererState {
 		bool hostVisiblePreferred = false;
 		// CPU-written draw streams use the frame ring as their only GPU storage.
 		bool drawStream = false;
-		// Partial update tracking. When only push-overlay fields change, the
-		// uniform ring can reuse the previous snapshot (see setUniformBufferPushOverlay).
-		bool partialDirty = false;
-		size_t partialOffset = 0u;
-		size_t partialSize = 0u;
 		uint64_t stableRingGeneration = 0u;
 		VkBuffer stableRingBuffer = VK_NULL_HANDLE;
 		VkDeviceSize stableRingOffset = 0u;
-		uint8_t *stableData = nullptr;
-		size_t stableDataSize = 0u;
 		static const uint32_t MAX_PUSH_OVERLAY_FIELDS = 8u;
 		UniformPushOverlayField pushOverlayFields[MAX_PUSH_OVERLAY_FIELDS] = {};
 		uint32_t pushOverlayFieldCount = 0u;
@@ -1479,77 +1472,35 @@ static bool snapshotRawToRing(VkState &s, const void *data, size_t size, VkDevic
 	return false;
 }
 
-// When a buffer has a push-constant overlay (setUniformBufferPushOverlay), and
-// only those UBO regions differ from the last ring snapshot, reuse the previous
-// ring slot and let the draw path push the overlay fields instead of memcpy'ing
-// the whole UBO (GL only uploads the dynamic tail for large vert blocks).
-static bool bufferDataMatchesStableExceptPushOverlay(const VkState::BufferHandle &bh) {
-	if (bh.stableData == nullptr || bh.stableDataSize != bh.size || bh.data == nullptr) {
-		return false;
-	}
-	if (bh.pushOverlayFieldCount == 0u) {
-		return core_memcmp(bh.data, bh.stableData, bh.size) == 0;
-	}
-	size_t pos = 0u;
-	for (uint32_t i = 0; i < bh.pushOverlayFieldCount; ++i) {
-		const UniformPushOverlayField &f = bh.pushOverlayFields[i];
-		if ((size_t)f.uboOffset > bh.size || (size_t)f.uboOffset + (size_t)f.size > bh.size) {
+// Only the written range outside the push constants can invalidate the ring snapshot.
+static bool matchesOutsidePushOverlay(const VkState::BufferHandle &bh, size_t offset, const uint8_t *data, size_t size) {
+	const size_t end = offset + size;
+	size_t pos = offset;
+	for (uint32_t i = 0; i < bh.pushOverlayFieldCount && pos < end; ++i) {
+		const UniformPushOverlayField &field = bh.pushOverlayFields[i];
+		const size_t start = field.uboOffset;
+		if (start >= end) {
+			break;
+		}
+		if (field.size > bh.size - start) {
 			return false;
 		}
-		if (f.uboOffset < pos) {
-			return false; // fields must be sorted by uboOffset
-		}
-		if (f.uboOffset > pos) {
-			if (core_memcmp(bh.data + pos, bh.stableData + pos, (size_t)f.uboOffset - pos) != 0) {
-				return false;
-			}
-		}
-		pos = (size_t)f.uboOffset + (size_t)f.size;
-	}
-	if (pos < bh.size) {
-		if (core_memcmp(bh.data + pos, bh.stableData + pos, bh.size - pos) != 0) {
+		if (start > pos && core_memcmp(bh.data + pos, data + (pos - offset), start - pos) != 0) {
 			return false;
 		}
+		pos = core_max(pos, start + field.size);
 	}
-	return true;
-}
-
-static bool storeStableUniformSnapshot(VkState::BufferHandle &bh) {
-	if (bh.data == nullptr || bh.size == 0u) {
-		return false;
-	}
-	if (bh.stableData == nullptr || bh.stableDataSize != bh.size) {
-		if (bh.stableData != nullptr) {
-			core_free(bh.stableData);
-			bh.stableData = nullptr;
-			bh.stableDataSize = 0u;
-		}
-		bh.stableData = (uint8_t *)core_malloc(bh.size);
-		if (bh.stableData == nullptr) {
-			return false;
-		}
-		bh.stableDataSize = bh.size;
-	}
-	core_memcpy(bh.stableData, bh.data, bh.size);
-	return true;
+	return pos >= end || core_memcmp(bh.data + pos, data + (pos - offset), end - pos) == 0;
 }
 
 static bool snapshotBufferToRing(VkState &s, VkState::BufferHandle &bh, VkDeviceSize alignment,
 								 VkBuffer &outBuffer, VkDeviceSize &outOffset) {
-	const bool current = bh.stableRingBuffer != VK_NULL_HANDLE && bh.stableRingGeneration == s.uniformRingGeneration;
-	if (current && bh.partialDirty && bh.pushOverlayFieldCount > 0u && bufferDataMatchesStableExceptPushOverlay(bh)) {
-		bh.partialDirty = false;
-	}
-	if (!current || bh.partialDirty) {
+	if (bh.stableRingBuffer == VK_NULL_HANDLE || bh.stableRingGeneration != s.uniformRingGeneration) {
 		if (!snapshotRawToRing(s, bh.data, bh.size, alignment, bh.stableRingBuffer, bh.stableRingOffset)) {
 			return false;
 		}
 		bh.stableRingGeneration = s.uniformRingGeneration;
-		if (bh.pushOverlayFieldCount > 0u) {
-			(void)storeStableUniformSnapshot(bh);
-		}
 	}
-	bh.partialDirty = false;
 	outBuffer = bh.stableRingBuffer;
 	outOffset = bh.stableRingOffset;
 	return true;
@@ -2427,7 +2378,6 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	}
 	for (_priv::VkState::BufferHandle &h : s.buffers.entries) {
 		core_free(h.data);
-		core_free(h.stableData);
 	}
 	s.shaders.entries.release();
 	s.programs.entries.release();
@@ -4706,7 +4656,6 @@ void _priv::VkRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 		if (h != nullptr) {
 			_priv::destroyBufferAlloc(s, *h);
 			core_free(h->data);
-			core_free(h->stableData);
 			s.buffers.remove(*h);
 		}
 		id = InvalidId;
@@ -5301,13 +5250,7 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 		}
 		h->data = (uint8_t *)core_malloc(size);
 		h->size = size;
-		if (h->stableData != nullptr) {
-			core_free(h->stableData);
-			h->stableData = nullptr;
-			h->stableDataSize = 0u;
-		}
 	}
-	h->partialDirty = false;
 	h->stableRingBuffer = VK_NULL_HANDLE;
 	if (data != nullptr && h->data != nullptr) {
 		core_memcpy(h->data, data, size);
@@ -5342,9 +5285,14 @@ void _priv::VkRenderer::bufferSubData(Id handle, BufferType type, intptr_t offse
 		statsUploadScopeEnd();
 		return;
 	}
-	if (offset < 0 || (size_t)offset + size > h->size) {
+	if (offset < 0 || (size_t)offset > h->size || size > h->size - (size_t)offset) {
 		statsUploadScopeEnd();
 		return;
+	}
+	if (h->stableRingBuffer != VK_NULL_HANDLE &&
+		(h->pushOverlayFieldCount == 0u || h->stableRingGeneration != s.uniformRingGeneration || h->data == nullptr ||
+		 !_priv::matchesOutsidePushOverlay(*h, (size_t)offset, (const uint8_t *)data, size))) {
+		h->stableRingBuffer = VK_NULL_HANDLE;
 	}
 	if (h->data != nullptr) {
 		core_memcpy(h->data + offset, data, size);
@@ -5356,9 +5304,6 @@ void _priv::VkRenderer::bufferSubData(Id handle, BufferType type, intptr_t offse
 			return;
 		}
 	}
-	h->partialDirty = true;
-	h->partialOffset = (size_t)offset;
-	h->partialSize = size;
 	statsBufferUpdate(size);
 	statsUploadScopeEnd();
 }
@@ -5414,6 +5359,7 @@ bool _priv::VkRenderer::copyBufferSubData(Id readBuffer, intptr_t readOffset, Id
 		statsUploadScopeEnd();
 		return false;
 	}
+	dst->stableRingBuffer = VK_NULL_HANDLE;
 	// Host fallback: both buffers are persistently mapped (works without an active frame).
 	if (src->mapped != nullptr && dst->mapped != nullptr) {
 		core_memcpy((uint8_t *)dst->mapped + writeOffset, (const uint8_t *)src->mapped + readOffset, size);
