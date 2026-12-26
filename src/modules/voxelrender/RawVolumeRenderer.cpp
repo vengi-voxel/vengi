@@ -471,11 +471,13 @@ CORE_NO_SANITIZE_ADDRESS bool RawVolumeRenderer::updateBufferForVolume(const vox
 	}
 	ensureRenderState(idx);
 	core_trace_scoped(RawVolumeRendererUpdate);
-	if (type == voxel::MeshType_Opaque) {
-		_shadowGeometryDirty = true;
-	}
-
 	const int bufferIndex = meshState->resolveIdx(idx);
+	if (type == voxel::MeshType_Opaque) {
+		if ((size_t)bufferIndex < _shadowRanges.size()) {
+			_shadowRanges[bufferIndex] = {};
+		}
+		++_shadowUpdates;
+	}
 	size_t vertCount = 0u;
 	size_t normalsCount = 0u;
 	size_t indCount = 0u;
@@ -1268,12 +1270,16 @@ void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState) {
 }
 
 void RawVolumeRenderer::prepareShadowGeometry(const voxel::MeshStatePtr &meshState) {
-	if (!_useMultiDraw || !video::hasFeature(video::Feature::InstancedArrays) ||
-		(!_shadowGeometryDirty && _shadowRanges.size() == _state.size())) {
+	if (!_useMultiDraw || !video::hasFeature(video::Feature::InstancedArrays)) {
+		return;
+	}
+	// A single changed caster can draw from its own buffer without copying the whole batch.
+	const size_t updates = _shadowUpdates;
+	_shadowUpdates = 0u;
+	if (_shadowRanges.size() == _state.size() && (updates == 0u || (updates == 1u && _shadowGeometry.attributes() > 0))) {
 		return;
 	}
 	core_trace_scoped(PrepareShadowGeometry);
-	_shadowGeometryDirty = false;
 	_shadowRanges.clear();
 	_shadowRanges.resize(_state.size());
 	// Keep large terrain meshes in their own buffers and bound duplicate GPU storage.
@@ -1947,8 +1953,8 @@ void RawVolumeRenderer::deleteMeshes(int idx) {
 
 void RawVolumeRenderer::deleteMesh(int idx, voxel::MeshType meshType) {
 	core_trace_scoped(DeleteMesh);
-	if (meshType == voxel::MeshType_Opaque) {
-		_shadowGeometryDirty = true;
+	if (meshType == voxel::MeshType_Opaque && (size_t)idx < _shadowRanges.size()) {
+		_shadowRanges[idx] = {};
 	}
 	RenderState &state = _state[idx];
 	if (state._vertexBufferIndex[meshType] == -1) {
@@ -1978,7 +1984,7 @@ void RawVolumeRenderer::deleteMesh(int idx, voxel::MeshType meshType) {
 void RawVolumeRenderer::shutdownStateBuffers() {
 	_shadowGeometry.shutdown();
 	_shadowRanges.release();
-	_shadowGeometryDirty = true;
+	_shadowUpdates = 0u;
 	for (int idx = 0; idx < (int)_state.size(); ++idx) {
 		RenderState &state = _state[idx];
 		for (int i = 0; i < voxel::MeshType_Max; ++i) {

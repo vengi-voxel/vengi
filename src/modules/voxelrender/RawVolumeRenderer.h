@@ -105,7 +105,7 @@ protected:
 	};
 	core::Buffer<ShadowRange> _shadowRanges;
 	video::Buffer _shadowGeometry;
-	bool _shadowGeometryDirty = true;
+	size_t _shadowUpdates = 0u;
 	void prepareShadowGeometry(const voxel::MeshStatePtr &meshState);
 
 	core::Buffer<LodDrawItem> _lodDrawScratch;
