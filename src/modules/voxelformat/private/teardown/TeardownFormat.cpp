@@ -673,6 +673,9 @@ bool TeardownFormat::readVoxels(scenegraph::SceneGraphNode &node, io::ReadStream
 		}
 		voxel::RawVolume *v = new voxel::RawVolume(region);
 		node.setVolume(v);
+		if (!v->valid()) {
+			return false;
+		}
 		uint32_t encoded;
 		wrap(s.readUInt32(encoded))
 		// Run-length encoding: pairs of (run_length, palette_index)
