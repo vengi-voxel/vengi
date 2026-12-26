@@ -124,6 +124,7 @@ app::AppState TestApp::onInit() {
 	}
 	if (hasArg("--render-stats")) {
 		_renderStats = getArgVal("--render-stats", "true") != "false";
+		video::enableUploadTiming(_renderStats);
 		Log::info("Render stats logging enabled");
 	}
 

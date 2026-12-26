@@ -3,7 +3,9 @@
  */
 
 #include "RenderStats.h"
+#include "core/ConfigVar.h"
 #include "core/Log.h"
+#include "core/Var.h"
 #include "core/TimeProvider.h"
 #include <inttypes.h>
 
@@ -17,6 +19,8 @@ uint64_t s_frameStartTicks = 0u;
 uint64_t s_uploadScopeStartTicks = 0u;
 uint64_t s_uploadScopeDepth = 0u;
 bool s_frameOpen = false;
+bool s_uploadTiming = false;
+bool s_timeUploads = false;
 double s_displayCpuRenderMs = 0.0;
 double s_displayCpuUploadMs = 0.0;
 double s_uploadThisFrameMs = 0.0;
@@ -57,7 +61,12 @@ const RenderStats &renderStatsTotals() {
 	return s_totals;
 }
 
+void enableUploadTiming(bool enabled) {
+	s_uploadTiming = enabled;
+}
+
 void beginFrameStats() {
+	s_timeUploads = s_uploadTiming || core::getVar(cfg::CoreLogLevel)->intVal() == (int)Log::Level::Trace;
 	s_frame = RenderStats {};
 	s_frame.frameNumber = s_totals.frameNumber + 1u;
 	// Show previous frame's CPU timings in UI until endFrameStats() overwrites
@@ -162,7 +171,7 @@ void statsDeferredDestroy(uint32_t count) {
 }
 
 void statsUploadScopeBegin() {
-	if (s_uploadScopeDepth++ == 0u) {
+	if (s_timeUploads && s_uploadScopeDepth++ == 0u) {
 		s_uploadScopeStartTicks = core::TimeProvider::highResTime();
 	}
 }

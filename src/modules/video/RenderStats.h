@@ -52,6 +52,8 @@ void statsBlit();
 void statsStateChangeSkipped();
 void statsDeferredDestroy(uint32_t count = 1u);
 
+// Per-upload timing is opt-in. Trace logging also enables it.
+void enableUploadTiming(bool enabled);
 void statsUploadScopeBegin();
 void statsUploadScopeEnd();
 
