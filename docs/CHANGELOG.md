@@ -35,6 +35,7 @@ General:
    - Improved physic engine
    - Improved minecraft `schematic` support
    - Fixed loading of saved `png` voxel slices
+   - Restore support for older Teardown levels and support version 2.3.0
 
 VoxEdit:
 
