@@ -111,6 +111,7 @@ SceneGraph::~SceneGraph() {
 	for (const auto &entry : _nodes) {
 		entry->value.release();
 	}
+	_hierarchy.clear();
 	_nodes.clear();
 	_nodesByUUID.clear();
 	_listeners.clear();
@@ -130,6 +131,7 @@ SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	  _animations(core::move(other._animations)), _activeAnimation(core::move(other._activeAnimation)),
 	  _cachedMaxFrame(other._cachedMaxFrame) {
 	++other._scriptRevision;
+	other._hierarchy.clear();
 	other._physics.reset();
 	other._rootDataDirty = true;
 	rebindDataNodes();
@@ -148,6 +150,8 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 		other._physics.reset();
 		++_scriptRevision;
 		++other._scriptRevision;
+		_hierarchy.clear();
+		other._hierarchy.clear();
 		_nodes = core::move(other._nodes);
 		_nodesByType = core::move(other._nodesByType);
 		other._rootDataDirty = true;
@@ -743,6 +747,21 @@ void SceneGraph::buildFrameTransforms_r(const SceneGraphNode &node, const math::
 	}
 }
 
+const core::Buffer<HierarchyEntry> &SceneGraph::hierarchy() const {
+	if (_hierarchy.empty() && !_nodes.empty()) {
+		_hierarchy.reserve(_nodes.size());
+		_hierarchy.push_back({&root(), -1});
+		for (size_t i = 0; i < _hierarchy.size(); ++i) {
+			for (const core::UUID &id : _hierarchy[i].node->children()) {
+				if (const SceneGraphNode *child = findNodeByUUID(id)) {
+					_hierarchy.push_back({child, (int)i});
+				}
+			}
+		}
+	}
+	return _hierarchy;
+}
+
 void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 	if (_frameWorldMatricesReady && _frameWorldMatricesFrame == frameIdx) {
 		return;
@@ -774,7 +793,12 @@ void SceneGraph::buildFrameTransforms(FrameIndex frameIdx) const {
 				_frameWorldMatrices[node.id()] = keys.empty() ? math::Mat4f::identity() : keys.front().transform().worldMatrix();
 			}
 		} else {
-			buildFrameTransforms_r(root(), math::Mat4f::identity(), frameIdx, _frameWorldMatrices.data());
+			const core::Buffer<HierarchyEntry> &order = hierarchy();
+			for (const HierarchyEntry &entry : order) {
+				const math::Mat4f &parent = entry.parentIndex < 0 ? math::Mat4f::identity()
+					: _frameWorldMatrices[order[entry.parentIndex].node->id()];
+				_frameWorldMatrices[entry.node->id()] = composeFrameTransform(*entry.node, parent, frameIdx).worldMatrix();
+			}
 		}
 		if (_hasIK) {
 			solveIK(frameIdx, _frameWorldMatrices.data());
@@ -1147,6 +1171,7 @@ void SceneGraph::setRootUUID(const core::UUID &uuid) {
 		return;
 	}
 	_rootDataDirty = true;
+	_hierarchy.clear();
 	iter->value._uuid = uuid;
 	if (oldUUID.isValid()) {
 		_nodesByUUID.remove(oldUUID);
@@ -1159,6 +1184,7 @@ void SceneGraph::insertNode(SceneGraphNode &&node) {
 		_spatialIndex->markDirty();
 	}
 	const int id = node.id();
+	_hierarchy.clear();
 	_nodes.emplace(id, core::move(node));
 	SceneGraphNode &stored = _nodes.find(id)->value;
 	_nodesByUUID.put(stored.uuid(), &stored);
@@ -1328,6 +1354,7 @@ bool SceneGraph::changeParent(int nodeId, int newParentId, NodeMoveFlag flag) {
 	if ((oldParent->id() == 0 || newParentId == 0) && affectsSceneScript(n)) {
 		++_scriptRevision;
 	}
+	_hierarchy.clear();
 	n.setParent(newParent.uuid());
 	if (flag == NodeMoveFlag::UpdateTransform) {
 		for (const core::String &animation : animations()) {
@@ -1491,6 +1518,7 @@ bool SceneGraph::removeNode(int nodeId, bool recursive) {
 		TypeIndex &index = _nodesByType[(size_t)type];
 		index.erase(core::find(index.begin(), index.end(), &iter->value));
 	}
+	_hierarchy.clear();
 	_nodes.erase(iter);
 	if (_activeNodeId == nodeId) {
 		if (!empty(SceneGraphNodeType::Model)) {
@@ -1580,6 +1608,7 @@ void SceneGraph::clear() {
 	for (const auto &entry : _nodes) {
 		entry->value.release();
 	}
+	_hierarchy.clear();
 	_nodes.clear();
 	_nodesByUUID.clear();
 	_animations.clear();

@@ -624,6 +624,14 @@ TEST_F(SceneGraphRendererTest, testGrayGroupInGameView) {
 	ctx.gameView = true;
 	_renderer.prepare(_meshState, ctx);
 	EXPECT_TRUE(_meshState->grayed(idx));
+	ASSERT_TRUE(graph.changeParent(id, 0));
+	_renderer.prepare(_meshState, ctx);
+	EXPECT_FALSE(_meshState->grayed(idx));
+	ASSERT_TRUE(graph.changeParent(id, group));
+	graph.node(group).keyFrame(0).visibility = scenegraph::KeyFrameVisibility::Hidden;
+	_renderer.prepare(_meshState, ctx);
+	EXPECT_TRUE(_meshState->hidden(idx));
+	graph.node(group).keyFrame(0).visibility = scenegraph::KeyFrameVisibility::Inherit;
 	graph.node(group).setProperty("render_gray", "false");
 	_renderer.prepare(_meshState, ctx);
 	EXPECT_FALSE(_meshState->grayed(idx));

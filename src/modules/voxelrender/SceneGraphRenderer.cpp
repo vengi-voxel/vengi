@@ -102,6 +102,8 @@ void SceneGraphRenderer::shutdown() {
 	_volumeRenderer.shutdown();
 	_cameraRenderer.shutdown();
 	_visibleNodesScratch.release();
+	_inherited.release();
+	_references.release();
 }
 
 void SceneGraphRenderer::clear(const voxel::MeshStatePtr &meshState) {
@@ -248,39 +250,17 @@ void SceneGraphRenderer::handleSliceView(const voxel::MeshStatePtr &meshState, s
 
 void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext,
 										 const scenegraph::SceneGraphNode &activeNode,
-										 const scenegraph::SceneGraphNode &node, int idx) const {
-	core_trace_scoped(UpdateNodeState);
-	bool hideNode = false;
+										 const scenegraph::SceneGraphNode &node, int idx,
+										 const InheritedState &state, bool explicitlyVisible) const {
+	bool hideNode;
 	if (renderContext.hideInactive) {
-		if (activeNode.isGroupNode() || activeNode.isRootNode()) {
-			if (node.parentUUID() != activeNode.uuid()) {
-				hideNode = true;
-			}
-		} else {
-			hideNode = node.id() != activeNode.id();
-		}
+		hideNode = activeNode.isGroupNode() || activeNode.isRootNode() ? node.parentUUID() != activeNode.uuid()
+																	: node.id() != activeNode.id();
 	} else {
-		hideNode = renderContext.isSceneMode() ? !renderContext.sceneGraph->visibleForFrame(node, renderContext.frame)
-												: !node.visible();
+		hideNode = state.hidden || (!explicitlyVisible && !node.visible());
 	}
 	meshState->hide(idx, hideNode);
-
-	bool gray = renderContext.grayInactive && node.id() != activeNode.id();
-	if (renderContext.gameView && !hideNode && !gray) {
-		static const core::String renderGray("render_gray");
-		for (const scenegraph::SceneGraphNode *n = &node; n; n = renderContext.sceneGraph->parentNode(*n)) {
-			const scenegraph::SceneGraphNodeProperties &props = n->properties();
-			if (props.empty()) {
-				continue;
-			}
-			const auto i = props.find(renderGray);
-			if (i != props.end() && i->value == "true") {
-				gray = true;
-				break;
-			}
-		}
-	}
-	meshState->gray(idx, gray);
+	meshState->gray(idx, (renderContext.grayInactive && node.id() != activeNode.id()) || (!hideNode && state.gray));
 	if (renderContext.markLocked) {
 		meshState->setLocked(idx, node.locked());
 	} else {
@@ -296,13 +276,8 @@ void SceneGraphRenderer::prepareReferenceNodes(const voxel::MeshStatePtr &meshSt
 		return;
 	}
 	const scenegraph::SceneGraph &sceneGraph = *renderContext.sceneGraph;
-	const int activeNodeId = sceneGraph.activeNode();
-	const scenegraph::SceneGraphNode &activeNode = sceneGraph.node(activeNodeId);
-	for (auto entry : sceneGraph.nodes()) {
-		const scenegraph::SceneGraphNode &node = entry->second;
-		if (!node.isReferenceNode()) {
-			continue;
-		}
+	for (const VisibleNode &ref : _references) {
+		const scenegraph::SceneGraphNode &node = sceneGraph.node(ref.nodeId);
 		const scenegraph::SceneGraphNode *referencedNode = sceneGraph.findNodeByUUID(node.referenceUUID());
 		if (referencedNode == nullptr || !referencedNode->isModelNode()) {
 			Log::error("Skip ModelReference node %i ('%s'): invalid reference %s", node.id(), node.name().c_str(),
@@ -310,12 +285,8 @@ void SceneGraphRenderer::prepareReferenceNodes(const voxel::MeshStatePtr &meshSt
 			continue;
 		}
 
-		const int idx = getOrAssignVolumeIdx(node);
+		const int idx = ref.idx;
 		_volumeRenderer.ensureRenderState(idx);
-		updateNodeState(meshState, renderContext, activeNode, node, idx);
-		if (meshState->hidden(idx)) {
-			continue;
-		}
 		const int referencedIdx = getVolumeIdx(*referencedNode);
 		meshState->setReference(idx, referencedIdx);
 		prepareMeshStateTransform(meshState, sceneGraph, renderContext.frame, node, idx);
@@ -377,24 +348,44 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 		core_trace_value_scoped(PrepareModelNodesVisibility, sceneGraph.nodeSize());
 		visibleNodes.clear();
 		visibleNodes.reserve(sceneGraph.nodeSize());
-		for (auto entry : sceneGraph.nodes()) {
-			scenegraph::SceneGraphNode &node = entry->value;
-			if (!node.isModelNode()) {
+		_references.clear();
+		const core::Buffer<scenegraph::HierarchyEntry> &order = sceneGraph.hierarchy();
+		_inherited.resize(order.size());
+		static const core::String renderGray("render_gray");
+		const bool scene = renderContext.isSceneMode();
+		for (size_t i = 0; i < order.size(); ++i) {
+			const scenegraph::HierarchyEntry &entry = order[i];
+			const scenegraph::SceneGraphNode &node = *entry.node;
+			InheritedState &state = _inherited[i];
+			state = entry.parentIndex < 0 ? InheritedState{} : _inherited[entry.parentIndex];
+			// Only explicit keyframe hiding propagates to descendants.
+			using Visibility = scenegraph::KeyFrameVisibility;
+			const Visibility key = scene ? node.visibilityForFrame(renderContext.frame) : Visibility::Inherit;
+			state.hidden |= key == Visibility::Hidden;
+			if (renderContext.gameView && !state.gray && !node.properties().empty()) {
+				const auto prop = node.properties().find(renderGray);
+				state.gray = prop != node.properties().end() && prop->value == "true";
+			}
+			const bool reference = scene && node.isReferenceNode();
+			if (!reference && !node.isModelNode()) {
 				continue;
 			}
-			const int nodeId = entry->key;
+			const int nodeId = node.id();
 			const int idx = getOrAssignVolumeIdx(node);
 			if (idx < 0) {
 				continue;
 			}
-			updateNodeState(meshState, renderContext, activeNode, node, idx);
-
+			updateNodeState(meshState, renderContext, activeNode, node, idx, state, key == Visibility::Visible);
 			if (meshState->hidden(idx)) {
+				continue;
+			}
+			if (reference) {
+				_references.push_back({nodeId, idx});
 				continue;
 			}
 			if (!sliceViewActiveForNode(node.uuid())) {
 				const voxel::RawVolume *previous = meshState->volume(idx);
-				_volumeRenderer.setVolume(meshState, idx, node, true);
+				_volumeRenderer.setVolume(meshState, idx, sceneGraph.node(nodeId), true);
 				if (previous != node.volume()) {
 					_volumeRenderer.scheduleRegionExtraction(meshState, idx, node.region());
 				}

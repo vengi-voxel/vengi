@@ -62,6 +62,11 @@ struct AnimationEvent {
 using AnimationEvents = core::DynamicArray<AnimationEvent>;
 using SceneGraphNodes = core::DynamicParallelMap<int, SceneGraphNode, 251>;
 
+struct HierarchyEntry {
+	const SceneGraphNode *node;
+	int parentIndex;
+};
+
 enum class NodeMoveFlag : uint8_t {
 	None = 0,
 	UpdateTransform = 1,
@@ -81,6 +86,7 @@ protected:
 	mutable core_trace_mutex(core::Lock, _spatialMutex, "SceneSpatialIndex");
 	mutable core::ScopedPtr<SceneSpatialIndex> _spatialIndex;
 	SceneGraphNodes _nodes;
+	mutable core::Buffer<HierarchyEntry> _hierarchy;
 	using TypeIndex = core::Buffer<SceneGraphNode *>;
 	core::Array<TypeIndex, (size_t)SceneGraphNodeType::Max> _nodesByType;
 	static bool indexedType(SceneGraphNodeType type) {
@@ -246,6 +252,8 @@ public:
 	 * @c transformForFrame usage so lookups are lock-free.
 	 */
 	void buildFrameTransforms(FrameIndex frameIdx) const;
+	/** Parent-first order for frame preparation. Invalidated by structural edits. */
+	const core::Buffer<HierarchyEntry> &hierarchy() const;
 
 	void invalidateFrameTransformCache(int nodeId);
 

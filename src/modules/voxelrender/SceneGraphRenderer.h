@@ -34,9 +34,14 @@ protected:
 	void handleSliceView(const voxel::MeshStatePtr &meshState, scenegraph::SceneGraphNode &node);
 	bool sliceViewActiveForNode(const core::UUID &uuid) const;
 	bool sliceViewActive() const;
+	struct InheritedState {
+		bool hidden;
+		bool gray;
+	};
+	core::Buffer<InheritedState> _inherited;
 	void updateNodeState(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext,
 						 const scenegraph::SceneGraphNode &activeNode, const scenegraph::SceneGraphNode &node,
-						 int idx) const;
+						 int idx, const InheritedState &state, bool explicitlyVisible) const;
 	void applyTransform(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext,
 						const scenegraph::SceneGraph &sceneGraph, const scenegraph::SceneGraphNode &node, int idx);
 	void prepareModelNodes(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext);
@@ -48,6 +53,7 @@ protected:
 		int idx;
 	};
 	core::Buffer<VisibleNode> _visibleNodesScratch;
+	core::Buffer<VisibleNode> _references;
 
 	void prepare(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext);
 	void releaseMissingNodes(const voxel::MeshStatePtr &meshState, const scenegraph::SceneGraph &sceneGraph);
