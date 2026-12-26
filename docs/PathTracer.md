@@ -6,8 +6,12 @@ The [thumbnailer](thumbnailer/Usage.md) can also render pathtraced previews with
 
 ## Real-time voxel ray casting
 
-Use `-set r_raycast true` at startup to draw solid cubic views directly from
-voxel data. For example, run
+Toggle **Voxel ray casting** in VoxEdit's **Options > Rendering** or change
+`r_raycast` while the scene is running. Solid cubic views trace voxel data
+directly. Wireframe, points and smooth surfaces use meshes. Switching back
+rebuilds the meshes from the current voxels and can pause large scenes.
+
+To start with ray casting enabled, run
 `vengi-scenegame -set r_raycast true --scene battleorders.vengi` or
 `vengi-voxedit -set r_renderer vulkan -set r_raycast true`.
 The regular scene viewport and the game player use this option. The

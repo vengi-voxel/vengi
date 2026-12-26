@@ -36,6 +36,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setRenderAxis(true);
 	registerArg("--decal").setDescription("Project a translucent color pattern onto the sphere").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--toggle-raycast").setDescription("Switch voxel renderers at frames 3 and 8").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-lod").setDescription("Check shadows on a thin patterned floor").addFlag(ARGUMENT_FLAG_BOOL);
@@ -254,6 +255,10 @@ app::AppState TestSceneGraphRenderer::onInit() {
 }
 
 void TestSceneGraphRenderer::doRender() {
+	if (hasArg("--toggle-raycast") && (_frameCounter == 3 || _frameCounter == 8)) {
+		const core::VarPtr &raycast = core::getVar(cfg::RenderRaycast);
+		raycast->setVal(!raycast->boolVal());
+	}
 	video::ScopedState scopedDepth(video::State::DepthTest, true);
 	video::ScopedState scopedCull(video::State::CullFace, true);
 	video::ScopedState scopedDepthMask(video::State::DepthMask, true);

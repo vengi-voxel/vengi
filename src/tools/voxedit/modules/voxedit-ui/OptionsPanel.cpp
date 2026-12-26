@@ -73,6 +73,7 @@ bool OptionsPanel::categoryHasMatch(OptionCategory category) const {
 	case OptionCategory::Rendering:
 		return matchesVarFilter(cfg::RenderOutline) || matchesVarFilter(cfg::RenderSelectionTint) ||
 			   matchesVarFilter(cfg::RenderNormals) || matchesVarFilter(cfg::RenderCheckerBoard) ||
+			   matchesVarFilter(cfg::RenderRaycast) ||
 			   matchesVarFilter(cfg::VoxEditShadingMode) || matchesVarFilter(cfg::ClientBloom) ||
 			   matchesVarFilter(cfg::ClientBloomPasses) ||
 			   matchesVarFilter(cfg::RenderToneMapping);
@@ -289,6 +290,9 @@ void OptionsPanel::renderRendering() {
 	}
 	if (matchesVarFilter(cfg::RenderCheckerBoard)) {
 		ImGui::IconCheckboxVar(ICON_LC_BRICK_WALL, cfg::RenderCheckerBoard);
+	}
+	if (matchesVarFilter(cfg::RenderRaycast)) {
+		ImGui::IconCheckboxVar(ICON_LC_SCAN, cfg::RenderRaycast);
 	}
 	ImGui::EndDisabled();
 

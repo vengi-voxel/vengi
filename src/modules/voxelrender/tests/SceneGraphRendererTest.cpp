@@ -156,7 +156,7 @@ TEST_F(IncrementalRaycastTest, testSkipBlocksAndSlotReuse) {
 		_renderer.render(_meshState, context, camera, false, true);
 		bytes = video::renderStats().bufferBytesUploaded - before;
 		context.endFrame();
-		EXPECT_TRUE(_renderer.raycasting());
+		EXPECT_EQ(core::getVar(cfg::RenderRaycast)->boolVal(), _renderer.raycasting());
 		const image::ImagePtr img = context.frameBuffer.image("live");
 		EXPECT_TRUE(img);
 		return img ? img->colorAt(32, 32) : color::RGBA();
@@ -192,6 +192,16 @@ TEST_F(IncrementalRaycastTest, testSkipBlocksAndSlotReuse) {
 	EXPECT_EQ(0, draw().g);
 	edit(-3, red);
 	EXPECT_GT(draw().r, 200);
+	for (int i = 0; i < 2; ++i) {
+		edit(-3, green);
+		core::getVar(cfg::RenderRaycast)->setVal(false);
+		EXPECT_GT(draw().g, 200);
+		EXPECT_GT(_renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque), 0u);
+		edit(-3, red);
+		core::getVar(cfg::RenderRaycast)->setVal(true);
+		EXPECT_GT(draw().r, 200);
+		EXPECT_EQ(0u, _renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque));
+	}
 	EXPECT_EQ(0, _meshState->pendingExtractions());
 	context.shutdown();
 }

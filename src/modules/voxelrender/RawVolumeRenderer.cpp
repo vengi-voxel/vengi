@@ -214,6 +214,26 @@ bool RawVolumeRenderer::init(bool normals, int maxShadowMapSize) {
 	return true;
 }
 
+void RawVolumeRenderer::setRaycast(bool enabled) {
+	// Each renderer observes the shared setting independently, even after a device limit fallback.
+	if (_raycastRequested == enabled) {
+		return;
+	}
+	_raycastRequested = enabled;
+	if (enabled) {
+		_rays = new RaycastRenderer();
+		if (_rays->init()) {
+			Log::info("Voxel ray casting enabled for cubic volumes");
+			return;
+		}
+		Log::warn("Ray casting unavailable, using mesh rendering");
+	}
+	if (_rays) {
+		_rays->shutdown();
+		_rays = nullptr;
+	}
+}
+
 bool RawVolumeRenderer::initRenderer(bool normals) {
 	_shadowMap = core::getVar(cfg::ClientShadowMap);
 	_localShadows = core::getVar(cfg::ClientLocalShadows);
@@ -282,18 +302,9 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	alignas(16) shader::ShadowmapData::BlockData var{};
 	_shadowMapUniformBlock.create(var);
 
-	const core::VarPtr raycast = core::findVar(cfg::RenderRaycast);
-	if (raycast && raycast->boolVal()) {
-		_rays = new RaycastRenderer();
-		if (!_rays->init()) {
-			Log::warn("Ray casting unavailable, using mesh rendering");
-			_rays->shutdown();
-			_rays = nullptr;
-		} else {
-			_useRaycast = !normals;
-			Log::info("Voxel ray casting enabled for cubic volumes");
-		}
-	}
+	_raycast = core::findVar(cfg::RenderRaycast);
+	setRaycast(_raycast && _raycast->boolVal());
+	_useRaycast = _rays && !normals;
 	if (!initStateBuffers(normals)) {
 		Log::error("Failed to initialize the state buffers");
 		return false;
@@ -1897,10 +1908,11 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	const core::Buffer<int> &activeForRender = meshState->activeIndices();
 	const bool useOit = renderContext.hasOit();
-	if (_rays) {
+	setRaycast(_raycast && _raycast->boolVal());
+	if (_rays || _useRaycast) {
 		// Wireframe, points and smooth surfaces display the actual extracted topology.
 		const bool wasRaycast = _useRaycast;
-		_useRaycast = !meshState->hasNormals() && camera.polygonMode() == video::PolygonMode::Solid;
+		_useRaycast = _rays && !meshState->hasNormals() && camera.polygonMode() == video::PolygonMode::Solid;
 		if (_useRaycast && !_rays->prepare(*meshState.get(), renderContext.frameBuffer.dimension())) {
 			Log::warn("Voxel textures exceed device limits, switching to mesh rendering");
 			_rays->shutdown();
@@ -1912,7 +1924,10 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_normalsPaletteHash = 0;
 			resetStateBuffers(meshState->hasNormals());
 		}
-		if (wasRaycast && !_useRaycast) {
+		if (!wasRaycast && _useRaycast) {
+			meshState->clearPendingExtractions();
+			meshState->clearMeshes();
+		} else if (wasRaycast && !_useRaycast) {
 			// Consume a mesh mode change before draining all scheduled work.
 			if (!meshState->update()) {
 				for (int idx : activeForRender) {
@@ -2257,7 +2272,11 @@ void RawVolumeRenderer::shutdownStateBuffers() {
 			state._lodIndexCount[s] = 0u;
 		}
 		state._lodBuiltMask = 0u;
-		state._normalPreviewBufferIndex = -1;
+		if (state._normalPreviewBufferIndex != -1) {
+			_shapeRenderer.deleteMesh(state._normalPreviewBufferIndex);
+			state._normalPreviewBufferIndex = -1;
+			state._dirtyNormals = true;
+		}
 	}
 }
 
@@ -2267,11 +2286,8 @@ bool RawVolumeRenderer::resetStateBuffers(bool normals) {
 }
 
 void RawVolumeRenderer::shutdown() {
-	if (_rays) {
-		_rays->shutdown();
-		_rays = nullptr;
-		_useRaycast = false;
-	}
+	setRaycast(false);
+	_useRaycast = false;
 	_voxelShader.shutdown();
 	_voxelNormShader.shutdown();
 	_voxelOitShader.shutdown();

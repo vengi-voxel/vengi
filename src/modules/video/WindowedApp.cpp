@@ -735,7 +735,7 @@ app::AppState WindowedApp::onConstruct() {
 	const core::VarDef renderLod(cfg::RenderLod, true, N_("Level of detail"), _("Use screen-space voxel level of detail for distant or scaled models"));
 	core::Var::registerVar(renderLod);
 	core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, N_("Voxel ray casting"),
-									   _("Trace cubic voxel volumes directly at startup"), core::CV_READONLY));
+									   _("Trace solid cubic volumes directly from voxel data")));
 	const core::VarDef clientBloom(cfg::ClientBloom, true, N_("Bloom"), _("Activate bloom post processing"));
 	core::Var::registerVar(clientBloom);
 	// Must stay in sync with render::BloomRenderer::passes() / DOWNSAMPLE_PASSES (allocated FBO count).

@@ -179,6 +179,15 @@ void OptionsPanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		ctx->Yield();
 		IM_CHECK_EQ(checkerBoard->boolVal(), checkerBefore);
 
+		const core::VarPtr &raycast = core::getVar(cfg::RenderRaycast);
+		const bool raycastBefore = raycast->boolVal();
+		ctx->ItemClick("Voxel ray casting");
+		ctx->Yield();
+		IM_CHECK_EQ(raycast->boolVal(), !raycastBefore);
+		ctx->ItemClick("Voxel ray casting");
+		ctx->Yield();
+		IM_CHECK_EQ(raycast->boolVal(), raycastBefore);
+
 		// Toggle bloom
 		const bool bloomBefore = bloom->boolVal();
 		ctx->ItemClick("Bloom");

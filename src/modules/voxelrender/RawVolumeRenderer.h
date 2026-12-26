@@ -59,6 +59,8 @@ protected:
 	core::DynamicArray<RenderState> _state;
 	bool _hasNormals = false;
 	core::ScopedPtr<RaycastRenderer> _rays;
+	core::VarPtr _raycast;
+	bool _raycastRequested = false;
 	bool _useRaycast = false;
 	void drawRays(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
 				  const math::Mat4f &projection, RaycastRenderer::Pass pass);
@@ -182,6 +184,7 @@ protected:
 	bool initStateBuffers(bool normals);
 	void initStateBuffer(int idx);
 	void shutdownStateBuffers();
+	void setRaycast(bool enabled);
 	bool resetStateBuffers(bool normals);
 	bool updateIndexBufferForVolume(const voxel::MeshStatePtr &meshState, int idx, voxel::MeshType type, size_t indCount);
 	/**

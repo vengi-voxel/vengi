@@ -46,6 +46,7 @@ void MenuBar::viewportOptions(SceneManager &sceneMgr) {
 		ImGui::IconCheckboxVar(ICON_LC_BOX, cfg::RenderNormals);
 	}
 	ImGui::IconCheckboxVar(ICON_LC_BRICK_WALL, cfg::RenderCheckerBoard);
+	ImGui::IconCheckboxVar(ICON_LC_SCAN, cfg::RenderRaycast);
 	ImGui::EndDisabled();
 	int currentShadingMode = core::getVar(cfg::VoxEditShadingMode)->intVal();
 	const char* currentLabel = (currentShadingMode >= 0 && currentShadingMode < (int)lengthof(ShadingModeLabels)) ?
