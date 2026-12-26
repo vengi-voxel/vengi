@@ -342,6 +342,10 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			if (!image) {
 				break;
 			}
+			const ImTextureID textureId = ImGui::toImTextureID(image->handle());
+			if (textureId == ImTextureID_Invalid) {
+				break;
+			}
 			const float ratio = a.z * (float)image->height() / (a.w * (float)image->width());
 			const float u = 0.5f * math::max(0.0f, 1.0f - ratio);
 			const float v = 0.5f * math::max(0.0f, 1.0f - 1.0f / ratio);
@@ -353,7 +357,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			if (overlay) {
 				draw->PushClipRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, true);
 			}
-			draw->AddImage(image->handle(), {pos.x + x, pos.y + y}, {pos.x + a.z - x, pos.y + a.w - y}, uv,
+			draw->AddImage(textureId, {pos.x + x, pos.y + y}, {pos.x + a.z - x, pos.y + a.w - y}, uv,
 						   {1.0f - uv.x, 1.0f - uv.y}, IM_COL32(255, 255, 255, cmd.style));
 			if (overlay) {
 				draw->PopClipRect();
