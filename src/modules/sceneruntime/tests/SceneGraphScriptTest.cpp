@@ -865,6 +865,7 @@ TEST_F(SceneGraphScriptTest, testPhysicsTriggerEvents) {
 	trigger.setTranslation(math::Vec3f(1.5f, 0.0f, 0.0f));
 	const int triggerId = graph.emplace(core::move(trigger));
 	ASSERT_NE(InvalidNodeId, triggerId);
+	graph.updateTransforms();
 	CollisionNodes clipping;
 	graph.getCollisionNodes(clipping, 0, math::AABB<float>(math::Vec3f(-1.0f), math::Vec3f(4.0f)));
 	EXPECT_TRUE(clipping.empty());
