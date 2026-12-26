@@ -7,6 +7,7 @@
 #include "core/collection/Buffer.h"
 #include "video/Camera.h"
 #include "math/Vec4f.h"
+#include <string.h>
 
 namespace particle {
 
@@ -24,12 +25,12 @@ void prepare(const core::DynamicArray<Particle> &particles, const video::Camera 
 
 	struct SortKey {
 		size_t index;
-		float depth;
-		Blend blend;
+		uint32_t order;
 	};
 
 	core::Buffer<SortKey> keys;
-	keys.reserve(size);
+	constexpr size_t RadixThreshold = 256;
+	keys.reserve(size >= RadixThreshold ? 2 * size : size);
 	for (size_t index = 0; index < particles.size(); ++index) {
 		if (keys.size() == MaxParticleBatchSize) {
 			break;
@@ -42,19 +43,41 @@ void prepare(const core::DynamicArray<Particle> &particles, const video::Camera 
 		if (depth < camera.nearPlane() || depth > camera.farPlane()) {
 			continue;
 		}
-		keys.push_back({index, depth, p.blend});
+		uint32_t order = UINT32_MAX;
+		if (p.blend != Blend::Additive) {
+			// Descending IEEE 754 depth, with both signed zeros sharing a key.
+			uint32_t bits = 0;
+			static_assert(sizeof(bits) == sizeof(depth));
+			memcpy(&bits, &depth, sizeof(bits));
+			order = depth == 0.0f ? 0x7fffffffu : (bits >> 31u ? bits : bits ^ 0x7fffffffu);
+		}
+		keys.push_back({index, order});
 	}
-	// Cache camera depth once. A unique tie breaker also prevents the generic
-	// quicksort's quadratic equal-key case for coplanar clouds and additive batches.
-	core::sort(keys.begin(), keys.end(), [](const SortKey &a, const SortKey &b) {
-		if ((a.blend == Blend::Additive) != (b.blend == Blend::Additive)) {
-			return b.blend == Blend::Additive;
+	if (keys.size() < RadixThreshold) {
+		core::sort(keys.begin(), keys.end(), [](const SortKey &a, const SortKey &b) {
+			return a.order == b.order ? a.index < b.index : a.order < b.order;
+		});
+	} else {
+		// Four stable passes preserve input order for equal depths and additive particles.
+		SortKey *src = keys.data();
+		SortKey *dst = src + keys.size();
+		for (uint32_t shift = 0; shift < 32; shift += 8) {
+			uint32_t offsets[256] = {};
+			for (size_t i = 0; i < keys.size(); ++i) {
+				++offsets[(src[i].order >> shift) & 255u];
+			}
+			uint32_t base = 0;
+			for (uint32_t &offset : offsets) {
+				const uint32_t count = offset;
+				offset = base;
+				base += count;
+			}
+			for (size_t i = 0; i < keys.size(); ++i) {
+				dst[offsets[(src[i].order >> shift) & 255u]++] = src[i];
+			}
+			core::exchange(src, dst);
 		}
-		if (a.blend != Blend::Additive && a.depth != b.depth) {
-			return a.depth > b.depth;
-		}
-		return a.index < b.index;
-	});
+	}
 	for (const SortKey &key : keys) {
 		batch.push_back(particles[key.index]);
 	}

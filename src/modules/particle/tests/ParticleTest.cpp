@@ -110,6 +110,17 @@ TEST_F(ParticleTest, CoplanarCloudsKeepStableOrderAndRespectTheParticleLimit) {
 		EXPECT_EQ((float)(2 * i), batch[i].seed);
 		EXPECT_EQ((float)(2 * i + 1), batch[i + 4096].seed);
 	}
+
+	camera.setMode(video::CameraMode::Orthogonal);
+	camera.setOrthoDepth(100.0f);
+	camera.update(0);
+	input[0].position.z = 15.0f;
+	input[2].position.z = 10.0f;
+	prepare(input, camera, batch);
+	ASSERT_EQ(8192u, batch.size());
+	EXPECT_EQ(4.0f, batch.front().seed);
+	EXPECT_EQ(2.0f, batch[4094].seed);
+	EXPECT_EQ(0.0f, batch[4095].seed);
 }
 
 TEST_P(ParticleShaderTest, Compiles) {
