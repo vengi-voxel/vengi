@@ -5830,22 +5830,22 @@ static uint64_t hashPipelineKey(const VkState::VaoHandle *vao, VkPrimitiveTopolo
 	mix((uint64_t)topology);
 	mix(hasDepth ? 1u : 0u);
 	mix((uint64_t)colorCount);
-	mix(rs.pendingStates[core::enumVal(State::CullFace)] ? 1u : 0u);
 	mix((uint64_t)core::enumVal(rs.pendingCullFace));
-	mix(rs.pendingStates[core::enumVal(State::Blend)] ? 1u : 0u);
 	mix((uint64_t)core::enumVal(rs.pendingBlendSrcRGB));
 	mix((uint64_t)core::enumVal(rs.pendingBlendDestRGB));
 	mix((uint64_t)core::enumVal(rs.pendingBlendSrcAlpha));
 	mix((uint64_t)core::enumVal(rs.pendingBlendDestAlpha));
 	mix((uint64_t)core::enumVal(rs.pendingBlendEquation));
-	mix(rs.pendingStates[core::enumVal(State::DepthTest)] ? 1u : 0u);
-	mix(rs.pendingStates[core::enumVal(State::DepthMask)] ? 1u : 0u);
 	mix((uint64_t)core::enumVal(rs.pendingDepthFunc));
-	mix(rs.pendingStates[core::enumVal(State::PolygonOffsetFill)] ? 1u : 0u);
-	mix(rs.pendingColorMask[0] ? 1u : 0u);
-	mix(rs.pendingColorMask[1] ? 1u : 0u);
-	mix(rs.pendingColorMask[2] ? 1u : 0u);
-	mix(rs.pendingColorMask[3] ? 1u : 0u);
+	mix(((uint32_t)rs.pendingStates[core::enumVal(State::CullFace)] << 0u) |
+		((uint32_t)rs.pendingStates[core::enumVal(State::Blend)] << 1u) |
+		((uint32_t)rs.pendingStates[core::enumVal(State::DepthTest)] << 2u) |
+		((uint32_t)rs.pendingStates[core::enumVal(State::DepthMask)] << 3u) |
+		((uint32_t)rs.pendingStates[core::enumVal(State::PolygonOffsetFill)] << 4u) |
+		((uint32_t)rs.pendingColorMask[0] << 5u) |
+		((uint32_t)rs.pendingColorMask[1] << 6u) |
+		((uint32_t)rs.pendingColorMask[2] << 7u) |
+		((uint32_t)rs.pendingColorMask[3] << 8u));
 	mix((uint64_t)vkstate().drawBufferMask);
 	mix((uint64_t)vkstate().currentSamples);
 	uint32_t biasX = 0u;
@@ -6344,35 +6344,25 @@ static VkCommandBuffer prepareDrawState(VkState &s, VkPrimitiveTopology topology
 	const Id vaoId = rendererState().vertexArrayHandle;
 	if (vao != nullptr && vao->attributeCount > 0u && s.boundVaoId != vaoId) {
 		VkBuffer vertexBuffers[16];
-		VkDeviceSize offsets[16];
-		int seenBufferIndex[16];
-		for (int i = 0; i < 16; ++i) {
-			seenBufferIndex[i] = -1;
-		}
+		VkDeviceSize offsets[16] = {};
+		uint32_t seen = 0u;
 		uint32_t bindingCount = 0u;
-		for (uint32_t i = 0; i < vao->attributeCount && bindingCount < 16u; ++i) {
-			const Attribute &a = vao->attributes[i];
-			bool seen = false;
-			for (uint32_t b = 0; b < bindingCount; ++b) {
-				if (seenBufferIndex[b] == a.bufferIndex) {
-					seen = true;
-					break;
-				}
+		for (uint32_t i = 0; i < vao->attributeCount; ++i) {
+			const int idx = vao->attributes[i].bufferIndex;
+			if ((uint32_t)idx >= lengthof(vao->arrayBuffers)) {
+				return VK_NULL_HANDLE;
 			}
-			if (seen) {
+			const uint32_t bit = 1u << idx;
+			if ((seen & bit) != 0u) {
 				continue;
 			}
-			seenBufferIndex[bindingCount] = a.bufferIndex;
-			Id arrId = InvalidId;
-			if (a.bufferIndex >= 0 && a.bufferIndex < 16) {
-				arrId = vao->arrayBuffers[a.bufferIndex];
-			}
+			seen |= bit;
+			const Id arrId = vao->arrayBuffers[idx];
 			VkState::BufferHandle *bh = s.buffers.find(arrId);
 			if (bh == nullptr || bh->buffer == VK_NULL_HANDLE) {
 				return VK_NULL_HANDLE;
 			}
 			vertexBuffers[bindingCount] = bh->buffer;
-			offsets[bindingCount] = 0;
 			++bindingCount;
 		}
 		if (bindingCount > 0u) {
