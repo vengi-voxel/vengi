@@ -138,10 +138,11 @@
 					loadScene(bytes, name, source);
 				}).catch(chooseFile);
 			}],
-			postRun: [function () {
+			onSceneReady: function (success) {
+				if (!success) return Module.onAbort("Could not load scene.");
 				loader.hidden = true;
 				Module.canvas.focus();
-			}],
+			},
 			onAbort: function (message) {
 				loader.hidden = false;
 				document.getElementById("track").hidden = true;

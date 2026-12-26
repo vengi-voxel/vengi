@@ -7,6 +7,7 @@
 #include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/Path.h"
+#include "core/Platform.h"
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
 #include "core/concurrent/Concurrency.h"
@@ -37,6 +38,16 @@
 #include "voxelformat/VolumeFormat.h"
 #include "voxelrender/RenderContext.h"
 #include "voxelrender/SceneGraphRenderer.h"
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+
+EM_JS(void, sceneStartupFinished, (int success), {
+	if (Module["onSceneReady"]) {
+		Module["onSceneReady"](success);
+	}
+});
+#endif
 
 #undef SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
@@ -70,6 +81,7 @@ private:
 	sceneui::SceneTouch _touch;
 	math::Vec4f _gameCanvas{0.0f};
 	bool _rendererReady = false;
+	bool _webStartup = core::isWebPlatform();
 	core::String _sceneName;
 	double _nextMetric = 0.0;
 	sceneui::MetricsSettings _metrics;
@@ -343,7 +355,7 @@ private:
 		_target.beginFrame();
 		_renderer.update(_mesh);
 		// Without workers, incremental mesh extraction can leave the scene incomplete for hundreds of frames.
-		const bool waitPending = threads() == 0 && (firstCameraFrame || _mesh->pendingExtractions() > 0);
+		const bool waitPending = _webStartup || (threads() == 0 && (firstCameraFrame || _mesh->pendingExtractions() > 0));
 		_renderer.render(_mesh, _target, _camera, true, waitPending);
 		_target.resolveMultisampling();
 		_target.renderDecals(_camera);
@@ -365,6 +377,12 @@ private:
 		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
 						&_metrics, &_leaderboard);
 		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
+#ifdef __EMSCRIPTEN__
+		if (_webStartup) {
+			_webStartup = false;
+			sceneStartupFinished(true);
+		}
+#endif
 		return true;
 	}
 
@@ -542,6 +560,11 @@ public:
 	}
 
 	app::AppState onCleanup() override {
+#ifdef __EMSCRIPTEN__
+		if (_webStartup) {
+			sceneStartupFinished(false);
+		}
+#endif
 		_fog.shutdown();
 		_thumbnails.clear();
 		_networkMenu.reset(_runtime);
