@@ -20,6 +20,8 @@ For a night scene, lower **Ambient intensity** in **Scene settings** and dim the
 
 Point and spot lights get weaker with distance. **Range** sets a cutoff, and zero removes the cutoff. The spot's inner cone is fully lit and the outer cone marks the edge of its falloff. Choose a filmic or Reinhard tone mapper to retain detail in bright areas. **None** clips values above the display range.
 
+With `cl_shadowmap` enabled, the real-time renderer can cast shadows from one directional light and up to eight point or spot lights. Set `cl_localshadows` to choose the local light limit (default 4). Zero keeps directional shadows only. Local lights need a **Range** above 0.1. Place the light outside the solid voxels of its fixture. When more lights qualify, brighter lights near the camera target take priority.
+
 ## Particle Editor
 
 Use **File -> New particle** or **File -> Load preset** to add an emitter to the scene, or select an existing emitter in the Scene Graph. The preview stays empty until an emitter is created or selected, and changes apply to the emitter as you edit using the scene's global undo/redo history. **File -> Save** saves the scene to disk.

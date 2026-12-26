@@ -19,6 +19,7 @@ constexpr const char *ClientRenderUI = "cl_renderui";
 constexpr const char *ClientWindowDisplay = "cl_display";
 constexpr const char *ClientWindowHighDPI = "cl_highdpi";
 constexpr const char *ClientGamma = "cl_gamma";
+constexpr const char *ClientLocalShadows = "cl_localshadows";
 constexpr const char *ClientShadowMap = "cl_shadowmap";
 constexpr const char *ClientBloom = "cl_bloom";
 constexpr const char *ClientBloomPasses = "cl_bloom_passes";

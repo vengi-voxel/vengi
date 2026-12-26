@@ -194,6 +194,11 @@ bool Shadow::bind(video::TextureUnit unit) {
 }
 
 void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer, const funcRender &needsUpdate) {
+	renderLayers(_depthBuffer, &_cascades[0], _activeCascades, renderCallback, clearDepthBuffer, needsUpdate);
+}
+
+void Shadow::renderLayers(video::FrameBuffer &buffer, const math::Mat4f *projections, int count,
+						  const funcRender &renderCallback, bool clearDepthBuffer, const funcRender &needsUpdate) {
 	core_trace_scoped(ShadowPass);
 	video_trace_scoped(ShadowRender);
 	const bool oldBlend = video::disable(video::State::Blend);
@@ -206,18 +211,24 @@ void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer, con
 	video::polygonOffset(math::Vec2f(1.0f, 2.0f));
 
 	video::colorMask(false, false, false, false);
-	_depthBuffer.bind(false);
-	for (int i = 0; i < _activeCascades; ++i) {
+	bool bound = false;
+	for (int i = 0; i < count; ++i) {
 		core_trace_value_scoped(ShadowCascade, i);
-		if (needsUpdate && !needsUpdate(i, _cascades[i])) {
+		if (needsUpdate && !needsUpdate(i, projections[i])) {
 			continue;
 		}
-		_depthBuffer.bindTextureAttachment(video::FrameBufferAttachment::Depth, i, clearDepthBuffer);
-		if (!renderCallback(i, _cascades[i])) {
+		if (!bound) {
+			buffer.bind(false);
+			bound = true;
+		}
+		buffer.bindTextureAttachment(video::FrameBufferAttachment::Depth, i, clearDepthBuffer);
+		if (!renderCallback(i, projections[i])) {
 			break;
 		}
 	}
-	_depthBuffer.unbind();
+	if (bound) {
+		buffer.unbind();
+	}
 	video::colorMask(true, true, true, true);
 
 	// Restore polygon offset state

@@ -20,6 +20,7 @@ layout(std140, binding = 1) uniform u_frag {
 	vec4 u_sceneLightData[96];
 	int u_sceneLightCount;
 	int u_sceneShadowLight;
+	uint u_localShadowMask;
 };
 
 #include "_scenelights.glsl"
@@ -199,6 +200,39 @@ vec3 cubicWorldNormal(vec3 pos) {
 }
 #endif
 
+layout(binding = 6) uniform sampler2DArrayShadow u_localshadowtex;
+
+// Match the six right-handed camera views in renderLocalShadows.
+float localVisibility(int slot, vec3 delta, float range, vec3 normal) {
+	vec3 d = delta + normal * (max(max(abs(delta.x), abs(delta.y)), abs(delta.z)) * 0.006);
+	vec3 a = abs(d);
+	float face;
+	vec2 uv;
+	float depth;
+	if (a.x >= max(a.y, a.z)) {
+		face = d.x > 0.0 ? 0.0 : 1.0;
+		uv = vec2(sign(d.x) * d.z, d.y);
+		depth = a.x;
+	} else if (a.y >= a.z) {
+		face = d.y > 0.0 ? 2.0 : 3.0;
+		uv = vec2(sign(d.y) * d.x, d.z);
+		depth = a.y;
+	} else {
+		face = d.z > 0.0 ? 4.0 : 5.0;
+		uv = vec2(-sign(d.z) * d.x, d.y);
+		depth = a.z;
+	}
+	if (depth <= 0.1) {
+		return 1.0;
+	}
+#ifdef CLIPORIGINUPPERLEFT
+	uv.y = -uv.y;
+#endif
+	float ref = range * (1.0 - 0.1 / depth) / (range - 0.1);
+	vec4 samplePos = vec4(uv * (0.5 / depth) + 0.5, float(slot * 6) + face, ref - 0.000002);
+	return textureGrad(u_localshadowtex, samplePos, vec2(0.0), vec2(0.0));
+}
+
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
 vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	vec3 n = normalize(normal);
@@ -227,12 +261,20 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 		return shaded;
 	}
 	vec3 irradiance = vec3(0.0);
+	int slot = 0;
 	for (int i = 0; i < u_sceneLightCount; ++i) {
 		vec3 lightDir;
 		float distanceToLight;
 		vec3 incoming = sampleSceneLight(i, v_lightspacepos, lightDir, distanceToLight);
 		float lightVisibility = i == u_sceneShadowLight ? visibility : 1.0;
-		irradiance += incoming * (lightVisibility * max(dot(n, lightDir), 0.0));
+		float cosine = max(dot(n, lightDir), 0.0);
+		if ((u_localShadowMask & (1u << uint(i))) != 0u) {
+			if (cosine > 0.0 && any(greaterThan(incoming, vec3(0.0)))) {
+				lightVisibility = localVisibility(slot, -lightDir * distanceToLight, u_sceneLightData[i * 3].w, n);
+			}
+			++slot;
+		}
+		irradiance += incoming * (lightVisibility * cosine);
 	}
 	// The path tracer's diffuse BRDF uses linear albedo divided by pi.
 	const float invPi = 0.31830988618;

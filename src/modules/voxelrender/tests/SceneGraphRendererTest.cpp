@@ -292,7 +292,7 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	scenegraph::SceneGraphNodeLight sun;
 	sun.setLightType(scenegraph::LightType::Directional);
 	sun.transform().setLocalOrientation(math::rotation({0, 0, 1}, sunDirectionFromAngle({45, 0, 0})));
-	scene.emplace(core::move(sun));
+	const int sunId = scene.emplace(core::move(sun));
 	RenderContext context;
 	context.shadowSceneLight = true;
 	ASSERT_TRUE(context.init({128, 128}));
@@ -342,7 +342,25 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	// The lower corner is beyond the far plane, but part of the voxel is inside.
 	render(42, camera.eye() + camera.forward() * (camera.farPlane() + 0.25f), true);
 	EXPECT_TRUE(_renderer.isVisible(_meshState, scene.node(outlier).uuid()));
+
+	scene.node(sunId).setVisible(false);
+	scenegraph::SceneGraphNodeLight lamp;
+	lamp.setLightType(scenegraph::LightType::Point);
+	lamp.setRange(32.0f);
+	lamp.setIntensity(600.0f);
+	lamp.transform().setLocalTranslation({10, 10, 0});
+	const int lampId = scene.emplace(core::move(lamp));
+	util::ScopedVarChange local(cfg::ClientLocalShadows, 1);
+	const image::ImagePtr blocked = render(5, {0, -100, 0});
+	scene.node(lampId).transform().setLocalTranslation({-10, 10, 0});
+	const image::ImagePtr moved = render(5, {0, -100, 0});
+	scene.node(lampId).transform().setLocalTranslation({10, 10, 0});
+	core::getVar(cfg::ClientLocalShadows)->setVal(0);
+	const image::ImagePtr unblocked = render(5, {0, -100, 0});
 	context.shutdown();
+	ASSERT_TRUE(blocked && moved && unblocked);
+	EXPECT_GT(moved->colorAt(64, 64).r, blocked->colorAt(64, 64).r + 20);
+	EXPECT_NEAR(moved->colorAt(64, 64).r, unblocked->colorAt(64, 64).r, 3);
 	ASSERT_TRUE(lit && shadow && below && culled);
 	EXPECT_GT(lit->colorAt(64, 64).r, shadow->colorAt(64, 64).r + 20);
 	const size_t bytes = (size_t)shadow->width() * shadow->height() * shadow->components();

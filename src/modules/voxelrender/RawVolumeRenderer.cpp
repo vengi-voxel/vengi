@@ -42,6 +42,7 @@
 #include "voxelutil/VolumeVisitor.h"
 #include "RenderUtil.h"
 #include "math/Mat4f.h"
+#include "math/Mat4Ops.h"
 #include "math/Vec4f.h"
 #include "math/Vec3i.h"
 #include "math/Vec3f.h"
@@ -212,6 +213,7 @@ bool RawVolumeRenderer::init(bool normals, int maxShadowMapSize) {
 
 bool RawVolumeRenderer::initRenderer(bool normals) {
 	_shadowMap = core::getVar(cfg::ClientShadowMap);
+	_localShadows = core::getVar(cfg::ClientLocalShadows);
 	_cullNodes = core::getVar(cfg::RenderCullNodes);
 	_lod = core::getVar(cfg::RenderLod);
 	_selectionTint = core::getVar(cfg::RenderSelectionTint);
@@ -328,6 +330,7 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	_voxelShaderFragData.ambientcolor = math::Vec3f(1.0f, 1.0f, 1.0f);
 	_voxelShaderFragData.gamma = _gamma->floatVal();
 	_voxelShaderFragData.sceneLightCount = 0;
+	_voxelShaderFragData.localShadowMask = 0;
 	_voxelShaderFragData.sceneShadowLight = -1;
 	for (math::Vec4f &lightData : _voxelShaderFragData.sceneLightData) {
 		lightData = math::Vec4f(0.0f);
@@ -1379,12 +1382,44 @@ void RawVolumeRenderer::prepareSharedGeometry(const voxel::MeshStatePtr &meshSta
 	}
 }
 
+void RawVolumeRenderer::renderLocalShadows(const voxel::MeshStatePtr &meshState, const Shadow::funcRender &draw) {
+	if (_localDepth.handle() == video::InvalidId) {
+		if (!_localDepth.init(video::defaultDepthBufferConfig(math::Vec2i(256), LocalLayers))) {
+			_localDepth.shutdown();
+			_voxelShaderFragData.localShadowMask = 0;
+			return;
+		}
+	}
+	static const math::Vec3f axes[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+	math::Mat4f projections[LocalLayers];
+	int layers = 0;
+	for (int i = 0; i < _voxelShaderFragData.sceneLightCount; ++i) {
+		if (!(_voxelShaderFragData.localShadowMask & (1u << i))) {
+			continue;
+		}
+		const math::Vec4f &light = _voxelShaderFragData.sceneLightData[i * 3];
+		const math::Vec3f pos(light);
+		const float fov = math::radians(90.0f);
+		const math::Mat4f projection = video::clipDepthZeroToOne()
+			? math::perspectiveFovRH_ZO(fov, 1.0f, 1.0f, 0.1f, light.w)
+			: math::perspectiveFovRH_NO(fov, 1.0f, 1.0f, 0.1f, light.w);
+		for (const math::Vec3f &axis : axes) {
+			const math::Vec3f up = axis.y == 0 ? math::Vec3f(0, 1, 0) : math::Vec3f(0, 0, 1);
+			projections[layers++] = projection * math::lookAt(pos, pos + axis, up);
+		}
+	}
+	const auto prepare = [this, &meshState](int layer, const math::Mat4f &projection) {
+		return prepareShadowLayer(meshState, SunLayers + layer, projection);
+	};
+	Shadow::renderLayers(_localDepth, projections, layers, draw, true, prepare);
+}
+
 bool RawVolumeRenderer::prepareShadowLayer(const voxel::MeshStatePtr &meshState, int layer,
 										   const math::Mat4f &lightViewProjection) {
 	core_trace_scoped(PrepareShadowLayer);
 	math::Frustum frustum;
 	frustum.updatePlanes(math::Mat4f::identity(), lightViewProjection, video::clipDepthZeroToOne());
-	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
+	const bool useLod = layer < SunLayers && !_hasNormals && (!_lod || _lod->boolVal());
 	const math::Vec2i shadowDim = _shadow.dimension();
 	const math::Vec3f row0(lightViewProjection[0][0], lightViewProjection[1][0], lightViewProjection[2][0]);
 	const math::Vec3f row1(lightViewProjection[0][1], lightViewProjection[1][1], lightViewProjection[2][1]);
@@ -1780,6 +1815,12 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights && renderContext.sceneGraph != nullptr
 		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData), &camera.frustum())
 		: 0;
+	const bool sceneShadows = shadow && renderContext.shadowSceneLight && _shadowMap->boolVal() &&
+							  _renderFrames[_submitFrameIdx].anyVisible;
+	_voxelShaderFragData.localShadowMask = sceneShadows
+		? localShadowMask(lightData, _voxelShaderFragData.sceneLightCount, camera.target(),
+						  core_min(_localShadows->intVal(), LocalLayers / 6))
+		: 0;
 	_voxelShaderFragData.sceneShadowLight = -1;
 	if (shadow && renderContext.shadowSceneLight) {
 		for (int i = 0; i < _voxelShaderFragData.sceneLightCount; ++i) {
@@ -1798,7 +1839,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	_offscreenLightBounds.clear();
 	prepareSharedGeometry(meshState);
 	const bool renderShadows = _shadowMap->boolVal() && shadow && _renderFrames[_submitFrameIdx].anyVisible;
-	if (renderShadows) {
+	if (renderShadows || _voxelShaderFragData.localShadowMask) {
 		const bool cullNodes = _cullNodes->boolVal();
 		math::Vec3f receiverMins(1.0e8f);
 		math::Vec3f receiverMaxs(-1.0e8f);
@@ -1821,13 +1862,13 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				}
 				if (_state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
 					_shadowCasterScratch.push_back(idx);
-					if (!receiver) {
+					if (renderShadows && !receiver) {
 						_offscreenLightBounds.push_back(_shadow.lightSpaceBounds(mins, maxs));
 					}
 				}
 			}
 		}
-		_shadow.update(camera, true, receiverMins, receiverMaxs, _offscreenLightBounds);
+		_shadow.update(camera, renderShadows, receiverMins, receiverMaxs, _offscreenLightBounds);
 	} else {
 		_shadow.update(camera, false);
 	}
@@ -1843,7 +1884,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 		video::ScopedState scopedScissor(video::State::Scissor, false);
 		video::ScopedState scopedBlend(video::State::Blend, false);
 		video::ScopedState scopedDepthMask(video::State::DepthMask);
-		if (renderShadows) {
+		if (renderShadows || _voxelShaderFragData.localShadowMask) {
 			video::ScopedShader scoped(_shadowMapShader);
 			// Filtering a sorted list preserves mesh/cull-face runs in every cascade.
 			{
@@ -1864,7 +1905,12 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				renderShadowVolumes(meshState, projection);
 				return true;
 			};
-			_shadow.render(renderLayer, true, prepareLayer);
+			if (renderShadows) {
+				_shadow.render(renderLayer, true, prepareLayer);
+			}
+			if (_voxelShaderFragData.localShadowMask) {
+				renderLocalShadows(meshState, renderLayer);
+			}
 		}
 
 		{
@@ -1889,7 +1935,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderFragData.renderoutline = _renderOutline->intVal();
 			_voxelShaderFragData.shadowmap = renderShadows ? 1 : 0;
 			core_assert_always(_voxelData.update(_voxelShaderFragData));
-			renderContext.lighting = {&_voxelData.getFragUniformBuffer(), &_shadow.depthBuffer()};
+			renderContext.lighting = {&_voxelData.getFragUniformBuffer(), &_shadow.depthBuffer(),
+									  _voxelShaderFragData.localShadowMask ? &_localDepth : &_shadow.depthBuffer()};
 		}
 		if (!frame.anyVisible) {
 			return;
@@ -1906,6 +1953,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			}
 			// Vulkan initializes all depth array layers at creation. The shader only samples them with shadows enabled.
 			core_assert_always(_shadow.bind(video::TextureUnit::Two));
+			core_assert_always(video::bindTexture(video::TextureUnit::Six, *renderContext.lighting.localShadowMap,
+												 video::FrameBufferAttachment::Depth));
 		}
 
 		const video::PolygonMode mode = camera.polygonMode();
@@ -2069,6 +2118,7 @@ void RawVolumeRenderer::shutdown() {
 	_voxelData.shutdown();
 	_shadowMapUniformBlock.shutdown();
 	_shadow.shutdown();
+	_localDepth.shutdown();
 	shutdownStateBuffers();
 	_oitVbo.shutdown();
 	_oitBufferIndex = -1;

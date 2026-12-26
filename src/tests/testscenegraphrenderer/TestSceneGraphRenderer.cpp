@@ -210,8 +210,8 @@ app::AppState TestSceneGraphRenderer::onInit() {
 	camera().update(0.0);
 	if (hasArg("--game-lights")) {
 		_renderContext.gameView = true;
+		_renderContext.shadowSceneLight = true;
 		if (shadowLod || hasArg("--shadow-close")) {
-			_renderContext.shadowSceneLight = true;
 			_renderer.setAmbientColor({0.5f, 0.6f, 0.7f});
 			scenegraph::SceneGraphNodeLight sun;
 			sun.setLightType(scenegraph::LightType::Directional);

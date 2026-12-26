@@ -45,6 +45,7 @@ protected:
 		const core::VarDef clientShadowMapSize(cfg::ClientShadowMapSize, 128, "", "");
 		core::Var::registerVar(clientShadowMapSize);
 		core::Var::registerVar(core::VarDef(cfg::ClientShadowCascades, 4, 2, 4, "", ""));
+		core::Var::registerVar(core::VarDef(cfg::ClientLocalShadows, 4, 0, 8, "", ""));
 		const core::VarDef renderCheckerBoard(cfg::RenderCheckerBoard, false, "", "");
 		core::Var::registerVar(renderCheckerBoard);
 		const core::VarDef clientDebugShadow(cfg::ClientDebugShadow, false, "", "");

@@ -679,6 +679,9 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(clientWindowHighDPI);
 	const core::VarDef clientShadowMap(cfg::ClientShadowMap, true, N_("Shadow map"), _("Activate shadow map"));
 	core::Var::registerVar(clientShadowMap);
+	const core::VarDef localShadows(cfg::ClientLocalShadows, 4, 0, 8, N_("Local shadows"),
+									_("Maximum number of point and spot lights casting shadows"));
+	core::Var::registerVar(localShadows);
 	const core::VarDef renderCheckerBoard(cfg::RenderCheckerBoard, false, N_("Checkerboard"), _("Activate checkerboard rendering"));
 	core::Var::registerVar(renderCheckerBoard);
 	const core::VarDef renderCullNodes(cfg::RenderCullNodes, true, N_("Cull nodes"), _("Activate culling for scene nodes"));

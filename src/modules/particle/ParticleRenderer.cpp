@@ -270,6 +270,8 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 	_shader.setFrag(lighting.uniforms ? *lighting.uniforms : _uniforms.getFragUniformBuffer());
 	video::bindTexture(_shader.getBoundShadowmaptexTexUnit(), lighting.shadowMap ? *lighting.shadowMap : _emptyShadowMap,
 					   video::FrameBufferAttachment::Depth);
+	video::bindTexture(_shader.getBoundLocalshadowtexTexUnit(), lighting.localShadowMap ? *lighting.localShadowMap : _emptyShadowMap,
+					   video::FrameBufferAttachment::Depth);
 	video::bindTexture(_shader.getBoundSpriteTexUnit(), _whiteTexture);
 	if (softIntersections) {
 		video::bindTexture(_shader.getBoundDepthTexUnit(), _depth, video::FrameBufferAttachment::Depth);

@@ -31,6 +31,7 @@ enum class RenderMode : uint8_t {
 struct SceneLighting {
 	const video::UniformBuffer *uniforms = nullptr;
 	const video::FrameBuffer *shadowMap = nullptr;
+	const video::FrameBuffer *localShadowMap = nullptr;
 };
 
 struct RenderContext : public core::NonCopyable {

@@ -22,6 +22,9 @@ namespace voxelrender {
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
 					size_t capacity, const math::Frustum *frustum = nullptr);
 
+/** Select nearby finite lights from packSceneLights, preserving stable layer order. */
+uint32_t localShadowMask(const math::Vec4f *lights, int count, const math::Vec3f &target, int limit);
+
 /**
  * @see voxelformat::toCameraNode()
  */

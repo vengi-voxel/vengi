@@ -60,6 +60,32 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 	return count;
 }
 
+uint32_t localShadowMask(const math::Vec4f *lights, int count, const math::Vec3f &target, int limit) {
+	uint32_t mask = 0;
+	for (int slot = 0; slot < limit; ++slot) {
+		float best = 0.0f;
+		uint32_t selected = 0;
+		for (int i = 0; i < count && i < 32; ++i) {
+			const math::Vec4f &light = lights[i * 3];
+			if (light.w <= 0.1f || (mask & (1u << i))) {
+				continue;
+			}
+			const math::Vec3f delta = math::Vec3f(light) - target;
+			const math::Vec3f intensity(lights[i * 3 + 2]);
+			const float score = (intensity.x + intensity.y + intensity.z) / (1.0f + math::dot(delta, delta));
+			if (score > best) {
+				best = score;
+				selected = 1u << i;
+			}
+		}
+		if (!selected) {
+			break;
+		}
+		mask |= selected;
+	}
+	return mask;
+}
+
 scenegraph::SceneGraphNodeCamera toCameraNode(const video::Camera &camera) {
 	scenegraph::SceneGraphNodeCamera cameraNode;
 	const scenegraph::KeyFrameIndex keyFrameIdx = 0;

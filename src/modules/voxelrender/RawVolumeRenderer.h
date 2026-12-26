@@ -120,7 +120,12 @@ protected:
 		core::Buffer<ShadowCaster> casters;
 		bool valid = false;
 	};
-	core::Array<ShadowLayer, shader::VoxelShaderConstants::getMaxDepthBuffers()> _shadowLayers;
+	static constexpr int SunLayers = shader::VoxelShaderConstants::getMaxDepthBuffers();
+	static constexpr int LocalLayers = 8 * 6;
+	core::Array<ShadowLayer, SunLayers + LocalLayers> _shadowLayers;
+	video::FrameBuffer _localDepth;
+	core::VarPtr _localShadows;
+	void renderLocalShadows(const voxel::MeshStatePtr &meshState, const Shadow::funcRender &draw);
 	core::Buffer<LodDrawItem> _lodDrawScratch;
 	video::ShaderStorageBuffer _drawInstanceSSBO{video::BufferMode::Stream};
 	video::Buffer _indirectDrawBuffer;
