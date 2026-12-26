@@ -6,7 +6,8 @@ The [thumbnailer](thumbnailer/Usage.md) can also render pathtraced previews with
 
 ## Real-time voxel ray casting
 
-Toggle **Voxel ray casting** in VoxEdit's **Options > Rendering** or change
+Toggle **Voxel ray casting** in the Scene Player's **Options** menu,
+in VoxEdit's **Options > Rendering** or change
 `r_raycast` while the scene is running. Solid cubic views trace voxel data
 directly. Wireframe, points and smooth surfaces use meshes. Switching back
 rebuilds the meshes from the current voxels and can pause large scenes.
@@ -21,6 +22,27 @@ Use `-set r_raycast false` to select the default mesh renderer.
 In VoxEdit, choose **Lit** or **Shadows** to see scene lights. To preview
 the game lighting and run the scene script, use Game View or launch
 `vengi-voxedit -set r_renderer vulkan -set r_raycast true --play battleorders.vengi`.
+
+### Scene Player quality
+
+**Options > Quality** sets `cl_quality` in the standalone player. Games with
+their own menus can expose the same setting. **Auto** starts at High and
+samples the scene every two seconds. It targets 60 FPS or a lower
+`core_maxfps` cap. Below 75% of the target it drops one level. At 95%
+or more it waits at least ten seconds before trying a higher level.
+Choosing **High**, **Medium** or **Low** stops automatic changes.
+
+| Preset | 3D resolution | Shadow cascades | Local shadows | Bloom passes | MSAA |
+| --- | --- | --- | --- | --- | --- |
+| High | 100% | 4 | 4 | 3 | 4x if supported |
+| Medium | 100% | 3 | 1 | 1 | Off |
+| Low | 75% per axis | Off | Off | Off | Off |
+
+The UI stays at full resolution. Explicit command-line and environment
+overrides for these variables take priority. Quality never changes
+`r_raycast`. VoxEdit does not adjust quality automatically.
+
+### Vulkan recovery
 
 If Vulkan reports device loss during rendering, VoxEdit and SceneGame
 recreate the graphics context and upload the current scene again. A failed

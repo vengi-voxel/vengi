@@ -4,6 +4,7 @@
 
 #include "app/I18N.h"
 #include "color/ColorUtil.h"
+#include "core/Algorithm.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
 #include "core/Path.h"
@@ -25,6 +26,7 @@
 #include "sceneui/Leaderboard.h"
 #include "sceneui/SceneAIView.h"
 #include "sceneui/SceneNetworkMenu.h"
+#include "sceneui/SceneQuality.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneFog.h"
 #include "sceneui/SceneThumbnails.h"
@@ -62,6 +64,8 @@ private:
 	scenegraph::SceneGraph _scene;
 	scenegraph::SceneRuntime _runtime;
 	sceneui::SceneNetworkMenu _networkMenu;
+	sceneui::SceneQuality _quality;
+	core::VarPtr _qualityMode;
 	sceneui::SceneAIView _aiView;
 	core::ScopedPtr<network::MessageTransport> _aiClient;
 	bool _showAI = false;
@@ -293,9 +297,56 @@ private:
 		}
 	}
 
+	void updateQuality() {
+		const bool visible = !(SDL_GetWindowFlags(_window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
+		if (!_quality.update(_qualityMode->strVal(), deltaFrameSeconds(), _framesPerSecondsCap->floatVal(), visible)) {
+			return;
+		}
+		const bool high = _quality.level() == sceneui::SceneQuality::High;
+		const bool low = _quality.level() == sceneui::SceneQuality::Low;
+		const auto set = [](const char *name, int value) {
+			const core::VarPtr &var = core::getVar(name);
+			if (!(var->getFlags() & (core::CV_FROMCOMMANDLINE | core::CV_FROMENV))) {
+				var->setVal(value);
+			}
+		};
+		set(cfg::ClientShadowMap, !low);
+		set(cfg::ClientShadowCascades, high ? 4 : low ? 2 : 3);
+		set(cfg::ClientLocalShadows, high ? 4 : low ? 0 : 1);
+		set(cfg::ClientBloom, !low);
+		set(cfg::ClientBloomPasses, high ? 3 : 1);
+		set(cfg::ClientMultiSampleSamples, high ? 4 : 0);
+		Log::info("Scene quality %s (%s)", high ? "high" : low ? "low" : "medium", _qualityMode->strVal().c_str());
+	}
+
+	void graphicsMenu() {
+		ui::ScopedStyle style;
+		style.setWindowPadding({8, 6});
+		if (!ImGui::BeginMenu(_("Options"))) {
+			return;
+		}
+		if (ImGui::BeginMenu(_("Quality"))) {
+			const char *labels[] = {_("Auto"), _("High"), _("Medium"), _("Low")};
+			const core::DynamicArray<core::String> &modes = _qualityMode->validValues();
+			for (int i = 0; i < lengthof(labels); ++i) {
+				if (ImGui::MenuItem(labels[i], nullptr, _qualityMode->strVal() == modes[i])) {
+					_qualityMode->setVal(modes[i]);
+				}
+			}
+			ImGui::EndMenu();
+		}
+		const core::VarPtr &raycast = core::getVar(cfg::RenderRaycast);
+		if (ImGui::MenuItem(_("Voxel ray casting"), nullptr, raycast->boolVal())) {
+			raycast->toggleBool();
+		}
+		ImGui::EndMenu();
+	}
+
 	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
 		_runtime.input().uiSize = {canvas.z, canvas.w};
-		const math::Vec2f scale = math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
+		updateQuality();
+		const float resolution = _quality.level() == sceneui::SceneQuality::Low ? 0.75f : 1.0f;
+		const math::Vec2f scale = resolution * math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
 		const auto pixelSize = [&scale](const math::Vec4f &view) {
 			return math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(view.z, view.w) * scale));
 		};
@@ -329,7 +380,7 @@ private:
 		const math::Vec4f view = sceneui::gameViewport(_runtime, canvas);
 		_gameCanvas = view;
 		const math::Vec2i pixels = pixelSize(view);
-		if (_target.frameBuffer.dimension() != pixels && !_target.resize(pixels)) {
+		if (!_target.resize(pixels)) {
 			return false;
 		}
 		for (const auto *change : _runtime.changes()) {
@@ -440,6 +491,13 @@ public:
 
 	app::AppState onConstruct() override {
 		const app::AppState state = Super::onConstruct();
+		const core::VarDef quality("cl_quality", "auto", {"auto", "high", "medium", "low"}, N_("Quality"),
+								   _("Choose a preset or adapt to the scene frame rate"));
+		_qualityMode = core::Var::registerVar(quality);
+		const core::DynamicArray<core::String> &modes = _qualityMode->validValues();
+		if (core::find(modes.begin(), modes.end(), _qualityMode->strVal()) == modes.end()) {
+			_qualityMode->reset();
+		}
 		registerArg("--ai-view").setDescription("Show the behaviour tree inspector (F8)").addFlag(ARGUMENT_FLAG_BOOL);
 		registerArg("--scene")
 			.setDescription("VENGI scene to run, including its embedded Lua script")
@@ -562,10 +620,11 @@ public:
 		style.setWindowBorderSize(0.0f);
 		const ImGuiWindowFlags flags =
 			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-			(network::isNetworkSupported() && !_runtime.hud().customGameMenu ? ImGuiWindowFlags_MenuBar : 0);
+			(!_runtime.hud().customGameMenu ? ImGuiWindowFlags_MenuBar : 0);
 		if (ImGui::Begin(WindowName, nullptr, flags)) {
 			if (ImGui::BeginMenuBar()) {
 				_networkMenu.render(_runtime);
+				graphicsMenu();
 				ImGui::MenuItem(_("Behaviour tree"), "F8", &_showAI);
 				ImGui::EndMenuBar();
 			}
