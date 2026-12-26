@@ -243,8 +243,8 @@ bool Buffer::update(int32_t idx, const void* data, size_t size, bool orphaning) 
 			}
 		}
 	}
-	if (size > 0 && core::isWebPlatform()) {
-		// WebGL has no native buffer mapping. Upload directly instead of using
+	if (size > 0 && (core::isWebPlatform() || (!orphaning && isVulkanRenderer()))) {
+		// Vulkan stages device-local uploads internally. WebGL has no native buffer mapping.
 		// Emscripten's temporary mapping emulation and unsupported map flags.
 		if (orphaning || oldSize < size || _modes[idx] == BufferMode::Static) {
 			video::bufferData(id, type, _modes[idx], data, size, orphaning);

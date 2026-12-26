@@ -261,7 +261,7 @@ TEST_F(RendererStreamingTest, CompletionFencesCanBeQueriedAndReleased) {
 }
 
 TEST_F(RendererStreamingTest, QueuedUploadsPreserveEveryFrameAcrossRingReuseAndOrphaning) {
-	if (!uploadRingEnabled())
+	if (!uploadRingEnabled() && !isVulkanRenderer())
 		GTEST_SKIP() << "Persistent upload ring unavailable";
 	constexpr int frames = 12, words = 65536;
 	alignas(16) uint32_t payload[words];

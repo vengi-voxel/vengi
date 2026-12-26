@@ -23,7 +23,6 @@
 #include "math/Scalar.h"
 #include "video/Renderer.h"
 #include "video/RenderStats.h"
-#include "video/UploadRing.h"
 #include "video/RenderBuffer.h"
 #include "video/ShaderTypes.h"
 #include "video/Texture.h"
@@ -1362,8 +1361,11 @@ struct StagingBuffer : core::NonCopyable {
 	}
 
 	void releaseAfterFrame() {
-		reserveForAppend(state.pendingBufferDestroys);
-		state.pendingBufferDestroys.push_back({buffer, memory, mapped, {}});
+		// Only the command buffer recording this upload can reference its staging allocation.
+		core_assert(state.frameAcquired);
+		core::DynamicArray<VkState::PendingBufferDestroy> &pending = state.orphanedBuffers[state.currentFrame];
+		reserveForAppend(pending);
+		pending.push_back({buffer, memory, mapped, {}});
 		buffer = VK_NULL_HANDLE;
 		memory = VK_NULL_HANDLE;
 		mapped = nullptr;
@@ -1408,7 +1410,7 @@ static bool addUniformRingChunk(VkState &s, VkState::UniformRingFrame &ring, VkD
 	VkState::UniformRingChunk chunk;
 	chunk.capacity = core_max(VkState::UNIFORM_RING_CHUNK_SIZE, minSize);
 	const VkBufferUsageFlags usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-									 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+									 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	if (!createMappedBuffer(s, chunk.capacity, usage, chunk.buffer, chunk.memory, chunk.mapped,
 							VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
 		return false;
@@ -2333,7 +2335,6 @@ static void discardRecordedFrames(_priv::VkState &s) {
 
 void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	_priv::VkState &s = vkstate();
-	uploadRingShutdown();
 
 	if (s.device != VK_NULL_HANDLE) {
 		discardRecordedFrames(s);
@@ -3069,7 +3070,6 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		renderState().limits[core::enumVal(Limit::MaxComputeWorkGroupInvocations)] = (int)props.limits.maxComputeWorkGroupInvocations;
 	}
 
-	uploadRingInit();
 	return true;
 }
 
@@ -3964,6 +3964,16 @@ static bool uploadBufferRegion(VkState &s, VkState::BufferHandle &h, size_t offs
 	if (h.mapped != nullptr) {
 		core_memcpy((uint8_t *)h.mapped + offset, data, size);
 		return true;
+	}
+	// Reuse spare space in the first frame chunk for small uploads without growing the uniform ring.
+	const VkState::UniformRingFrame &ring = s.uniformRings[s.currentFrame];
+	if (s.frameAcquired && ring.currentChunk == 0u && !ring.chunks.empty() &&
+		size <= ring.chunks[0].capacity - ring.chunks[0].offset) {
+		VkBuffer src;
+		VkDeviceSize srcOffset;
+		if (snapshotRawToRing(s, data, size, 4u, src, srcOffset)) {
+			return copyBufferRegion(s, src, h.buffer, {srcOffset, offset, size}, true);
+		}
 	}
 	StagingBuffer staging(s);
 	if (!staging.init(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) {
