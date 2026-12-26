@@ -88,49 +88,39 @@ bool decompose(const Mat4f &model, Vec3f &scale, Quatf &orientation, Vec3f &tran
 	if (epsilonEqual(local[3][3], 0.0f, epsilonf)) {
 		return false;
 	}
-	for (int i = 0; i < 4; ++i) {
-		for (int j = 0; j < 4; ++j) {
-			local[i][j] /= local[3][3];
+	if (local[3][3] != 1.0f) {
+		const float w = local[3][3];
+		for (int i = 0; i < 4; ++i) {
+			local[i] /= w;
 		}
 	}
-	Mat4f perspectiveMatrix = local;
-	for (int i = 0; i < 3; ++i) {
-		perspectiveMatrix[i][3] = 0.0f;
-	}
-	perspectiveMatrix[3][3] = 1.0f;
-	if (epsilonEqual(determinant(perspectiveMatrix), 0.0f, epsilonf)) {
+	Vec3f row[3] = {Vec3f(local[0]), Vec3f(local[1]), Vec3f(local[2])};
+	if (epsilonEqual(dot(row[0], cross(row[1], row[2])), 0.0f, epsilonf)) {
 		return false;
 	}
 	if (epsilonNotEqual(local[0][3], 0.0f, epsilonf) || epsilonNotEqual(local[1][3], 0.0f, epsilonf) ||
 		epsilonNotEqual(local[2][3], 0.0f, epsilonf)) {
 		const Vec4f rightHandSide(local[0][3], local[1][3], local[2][3], local[3][3]);
-		perspective = transpose(inverse(perspectiveMatrix)) * rightHandSide;
 		local[0][3] = local[1][3] = local[2][3] = 0.0f;
 		local[3][3] = 1.0f;
+		perspective = transpose(inverse(local)) * rightHandSide;
 	} else {
 		perspective = Vec4f(0.0f, 0.0f, 0.0f, 1.0f);
 	}
 	translation = Vec3f(local[3]);
-	local[3] = Vec4f(0.0f, 0.0f, 0.0f, local[3].w);
-	Vec3f row[3];
-	for (int i = 0; i < 3; ++i) {
-		for (int j = 0; j < 3; ++j) {
-			row[i][j] = local[i][j];
-		}
-	}
 	scale.x = length(row[0]);
-	row[0] = row[0] * (1.0f / length(row[0]));
+	row[0] = row[0] * (1.0f / scale.x);
 	skew.z = dot(row[0], row[1]);
 	row[1] = row[1] - row[0] * skew.z;
 	scale.y = length(row[1]);
-	row[1] = row[1] * (1.0f / length(row[1]));
+	row[1] = row[1] * (1.0f / scale.y);
 	skew.z /= scale.y;
 	skew.y = dot(row[0], row[2]);
 	row[2] = row[2] - row[0] * skew.y;
 	skew.x = dot(row[1], row[2]);
 	row[2] = row[2] - row[1] * skew.x;
 	scale.z = length(row[2]);
-	row[2] = row[2] * (1.0f / length(row[2]));
+	row[2] = row[2] * (1.0f / scale.z);
 	skew.y /= scale.z;
 	skew.x /= scale.z;
 	const Vec3f pdum3 = cross(row[1], row[2]);

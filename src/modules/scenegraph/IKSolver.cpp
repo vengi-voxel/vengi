@@ -85,6 +85,9 @@ static math::Vec3f clampSwing(const math::Vec3f &input, const IKConstraint &cons
 }
 
 math::Quatf IKSolver::clampOrientation(const math::Quatf &orientation, const IKConstraint &constraint) {
+	if (!constraint.hinge && constraint.swingLimits.empty() && constraint.rollMax - constraint.rollMin >= math::twoPi) {
+		return math::normalize(orientation);
+	}
 	const math::Quatf axis = constraint.axisRotation();
 	const math::Quatf basis = constraint.rest * axis;
 	const math::Quatf localOrientation = math::conjugate(basis) * orientation * axis;
@@ -99,7 +102,8 @@ math::Quatf IKSolver::clampOrientation(const math::Quatf &orientation, const IKC
 	if (constraint.rollMax - constraint.rollMin < math::twoPi) {
 		const float middle = (constraint.rollMax + constraint.rollMin) * 0.5f;
 		const float delta = 2.0f * math::atan(twist.y, twist.w) - middle;
-		const float angle = middle + math::atan(math::sin(delta), math::cos(delta));
+		const float wrapped = math::abs(delta) < math::pi ? delta : math::atan(math::sin(delta), math::cos(delta));
+		const float angle = middle + wrapped;
 		twist = math::angleAxis(math::clamp(angle, constraint.rollMin, constraint.rollMax), yAxis);
 	}
 
