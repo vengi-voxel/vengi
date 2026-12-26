@@ -22,8 +22,8 @@ namespace voxelrender {
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
 					size_t capacity, const math::Frustum *frustum = nullptr);
 
-/** Select nearby finite lights from packSceneLights, preserving stable layer order. */
-uint32_t localShadowMask(const math::Vec4f *lights, int count, const math::Vec3f &target, int limit);
+/** Prioritize visible light sources, then fill spare slots with lights reaching into the frustum. */
+uint32_t localShadowMask(const math::Vec4f *lights, int count, const video::Camera &camera, int limit);
 
 /**
  * @see voxelformat::toCameraNode()

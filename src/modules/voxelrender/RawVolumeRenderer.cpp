@@ -1818,7 +1818,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	const bool sceneShadows = shadow && renderContext.shadowSceneLight && _shadowMap->boolVal() &&
 							  _renderFrames[_submitFrameIdx].anyVisible;
 	_voxelShaderFragData.localShadowMask = sceneShadows
-		? localShadowMask(lightData, _voxelShaderFragData.sceneLightCount, camera.target(),
+		? localShadowMask(lightData, _voxelShaderFragData.sceneLightCount, camera,
 						  core_min(_localShadows->intVal(), LocalLayers / 6))
 		: 0;
 	_voxelShaderFragData.sceneShadowLight = -1;

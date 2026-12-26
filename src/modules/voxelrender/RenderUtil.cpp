@@ -19,9 +19,23 @@ namespace voxelrender {
 
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
 					size_t capacity, const math::Frustum *frustum) {
-	size_t considered = 0;
+	const int maxLights = (int)(capacity / 3);
 	int count = 0;
+	int fallback = maxLights;
 	for (auto iter = graph.begin(scenegraph::SceneGraphNodeType::Light); iter != graph.end(); ++iter) {
+		if (count == maxLights) {
+			// Only replace off-screen sources whose light reaches into the view.
+			while (frustum && fallback > 0) {
+				const math::Vec4f &previous = data[(fallback - 1) * 3];
+				if (previous.w >= 0.0f && !frustum->isVisible(math::Vec3f(previous))) {
+					break;
+				}
+				--fallback;
+			}
+			if (!frustum || fallback == 0) {
+				break;
+			}
+		}
 		const auto &light = scenegraph::toLightNode(*iter);
 		const float intensity = light.intensity();
 		const color::RGBA lightColor = light.lightColor();
@@ -38,50 +52,65 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 			(type != scenegraph::LightType::Point && (!math::isfinite(lengthSquared) || lengthSquared <= 0.0f))) {
 			continue;
 		}
-		if (considered == capacity / 3) {
-			break;
-		}
-		// Apply the shader capacity before culling so camera motion cannot change light priority.
-		++considered;
 		const bool directional = type == scenegraph::LightType::Directional;
 		const float range = directional ? -1.0f : light.range();
 		if (frustum && range > 0.0f && !frustum->isVisible(position, range)) {
 			continue;
 		}
+		if (count == maxLights && !directional && !frustum->isVisible(position)) {
+			continue;
+		}
+		const int slot = count < maxLights ? count++ : --fallback;
 		const math::Vec3f direction = type == scenegraph::LightType::Point ? math::Vec3f(0.0f) : math::normalize(forward);
 		const float angle = math::radians(light.coneAngle() * 0.5f);
 		const math::Vec3f radiance = color::srgbToLinear(math::Vec3f(color::fromRGBA(lightColor))) * intensity;
-		data[count * 3] = math::Vec4f(position, range);
-		data[count * 3 + 1] = math::Vec4f(direction, type == scenegraph::LightType::Spot ? math::max(0.0f, math::cos(angle)) : -1.0f);
+		data[slot * 3] = math::Vec4f(position, range);
+		data[slot * 3 + 1] = math::Vec4f(direction, type == scenegraph::LightType::Spot ? math::max(0.0f, math::cos(angle)) : -1.0f);
 		const float innerCos = directional ? math::cos(math::radians(light.angularRadius())) : math::cos(math::radians(light.innerConeAngle() * 0.5f));
-		data[count * 3 + 2] = math::Vec4f(radiance, innerCos);
-		++count;
+		data[slot * 3 + 2] = math::Vec4f(radiance, innerCos);
 	}
 	return count;
 }
 
-uint32_t localShadowMask(const math::Vec4f *lights, int count, const math::Vec3f &target, int limit) {
+uint32_t localShadowMask(const math::Vec4f *lights, int count, const video::Camera &camera, int limit) {
+	if (limit <= 0) {
+		return 0;
+	}
+	float scores[32] = {};
+	count = math::min(count, (int)lengthof(scores));
+	uint32_t visible = 0;
+	for (int i = 0; i < count; ++i) {
+		const math::Vec4f &light = lights[i * 3];
+		if (light.w <= 0.1f) {
+			continue;
+		}
+		const math::Vec3f position(light);
+		const math::Vec3f delta = position - camera.target();
+		const math::Vec3f intensity(lights[i * 3 + 2]);
+		scores[i] = (intensity.x + intensity.y + intensity.z) / (1.0f + math::dot(delta, delta));
+		if (camera.frustum().isVisible(position)) {
+			visible |= 1u << i;
+		}
+	}
 	uint32_t mask = 0;
 	for (int slot = 0; slot < limit; ++slot) {
 		float best = 0.0f;
 		uint32_t selected = 0;
-		for (int i = 0; i < count && i < 32; ++i) {
-			const math::Vec4f &light = lights[i * 3];
-			if (light.w <= 0.1f || (mask & (1u << i))) {
+		for (int i = 0; i < count; ++i) {
+			const uint32_t bit = 1u << i;
+			if ((mask & bit) || (visible && !(visible & bit))) {
 				continue;
 			}
-			const math::Vec3f delta = math::Vec3f(light) - target;
-			const math::Vec3f intensity(lights[i * 3 + 2]);
-			const float score = (intensity.x + intensity.y + intensity.z) / (1.0f + math::dot(delta, delta));
-			if (score > best) {
-				best = score;
-				selected = 1u << i;
+			if (scores[i] > best) {
+				best = scores[i];
+				selected = bit;
 			}
 		}
 		if (!selected) {
 			break;
 		}
 		mask |= selected;
+		visible &= ~selected;
 	}
 	return mask;
 }

@@ -23,11 +23,11 @@ TEST_F(RenderUtilTest, testCullFiniteSceneLights) {
 	camera.lookAt({0, 0, 0});
 	camera.update(0.0);
 	scenegraph::SceneGraph graph;
-	const auto addLight = [&](scenegraph::LightType type, float range) {
+	const auto addLight = [&](scenegraph::LightType type, float range, float z = 15.0f) {
 		scenegraph::SceneGraphNodeLight light;
 		light.setLightType(type);
 		light.setRange(range);
-		light.transform().setLocalTranslation({0, 0, 15});
+		light.transform().setLocalTranslation({0, 0, z});
 		EXPECT_NE(InvalidNodeId, graph.emplace(core::move(light)));
 	};
 	addLight(scenegraph::LightType::Point, 1.0f);
@@ -38,10 +38,19 @@ TEST_F(RenderUtilTest, testCullFiniteSceneLights) {
 	graph.updateTransforms();
 	math::Vec4f data[15];
 	EXPECT_EQ(5, packSceneLights(graph, 0, data, lengthof(data)));
-	ASSERT_EQ(3, packSceneLights(graph, 0, data, lengthof(data), &camera.frustum()));
+	ASSERT_EQ(3, packSceneLights(graph, 0, data, 9, &camera.frustum()));
 	EXPECT_FLOAT_EQ(20.0f, data[0].w);
 	EXPECT_FLOAT_EQ(0.0f, data[3].w);
 	EXPECT_FLOAT_EQ(-1.0f, data[6].w);
+	addLight(scenegraph::LightType::Spot, 25.0f, -30.0f);
+	graph.updateTransforms();
+	ASSERT_EQ(4, packSceneLights(graph, 0, data, lengthof(data), &camera.frustum()));
+	EXPECT_EQ(1u << 3, localShadowMask(data, 4, camera, 1));
+	EXPECT_EQ(1u | (1u << 3), localShadowMask(data, 4, camera, 2));
+	EXPECT_EQ(0u, localShadowMask(data, 4, camera, 0));
+	ASSERT_EQ(2, packSceneLights(graph, 0, data, 6, &camera.frustum()));
+	EXPECT_FLOAT_EQ(25.0f, data[0].w);
+	EXPECT_FLOAT_EQ(-1.0f, data[3].w);
 }
 
 TEST_F(RenderUtilTest, testConfigureCameraFarPlane) {
