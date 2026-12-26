@@ -6,6 +6,7 @@
 
 #include "core/String.h"
 #include "TextureConfig.h"
+#include "math/Vec3i.h"
 #include "io/IOResource.h"
 #include "core/SharedPtr.h"
 
@@ -17,6 +18,11 @@ typedef core::SharedPtr<Image> ImagePtr;
 }
 
 namespace video {
+
+struct TextureRegion3D {
+	math::Vec3i offset;
+	math::Vec3i size;
+};
 
 /**
  * @ingroup Video
@@ -62,6 +68,9 @@ public:
 	 * @note The returned buffer should get freed with @c core_free()
 	 */
 	uint8_t* data();
+
+	/** Update disjoint R32U boxes from consecutive, tightly packed words in XYZ order. */
+	bool uploadRegions(const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length);
 
 	/**
 	 * @sa unbind()

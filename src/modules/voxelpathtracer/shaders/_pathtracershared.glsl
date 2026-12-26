@@ -1,4 +1,3 @@
-#pragma constant BrickSize 8
 #pragma constant MaxBounces 12
 #pragma constant MaxSamplesThisPass 16
 #pragma constant MaxSteps 8192

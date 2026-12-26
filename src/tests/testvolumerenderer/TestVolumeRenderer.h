@@ -23,6 +23,7 @@ private:
 	scenegraph::SceneGraph _sceneGraph;
 	bool _ownsVolumes = true;
 	render::ShapeRenderer _previewShapes;
+	int _editFrame = 0;
 	int32_t _previewMesh = -1;
 
 	void doRender() override;

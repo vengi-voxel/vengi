@@ -8,7 +8,7 @@
 namespace voxelrender {
 
 uint32_t RenderState::indices(voxel::MeshType type) const {
-	return _vertexBuffer[type].elements(_indexBufferIndex[type], 1, sizeof(voxel::IndexType));
+	return _indexBufferIndex[type] < 0 ? 0u : _vertexBuffer[type].elements(_indexBufferIndex[type], 1, sizeof(voxel::IndexType));
 }
 
 uint32_t RenderState::lodIndices(int lod) const {

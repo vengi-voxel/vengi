@@ -5781,6 +5781,7 @@ void recordSceneScriptAlignment(lua_State *s) {
 			if (node.isModelNode()) {
 				SceneScriptNodeChanges &changes = changesFor(s, node.id());
 				changes.volume.accumulate(node.region());
+				changes.wholeVolume = true;
 				changes.transform = true;
 			}
 		}
@@ -6933,6 +6934,21 @@ int setVolumeVoxel(lua_State *s) {
 	if (changed) {
 		ctx.editVoxels += region.voxels() - previous;
 		changes.volume = region;
+		// Preserve the bounds for script limits and mesh extraction, but report sparse writes separately.
+		if (!changes.wholeVolume) {
+			constexpr int width = SceneScriptNodeChanges::TileSize;
+			const math::Vec3i lower = volume.region().getLowerCorner();
+			const math::Vec3i tile = (pos - lower) / width;
+			const math::Vec3i dims = (volume.region().getDimensionsInVoxels() + (width - 1)) / width;
+			const size_t index = ((size_t)tile.z * dims.y + tile.y) * dims.x + tile.x;
+			if (!changes.pendingTiles.bits()) {
+				changes.pendingTiles = core::DynamicBitSet((size_t)dims.x * dims.y * dims.z);
+			}
+			if (!changes.pendingTiles[index]) {
+				changes.pendingTiles.set(index, true);
+				changes.editedTiles.push_back(lower + tile * width);
+			}
+		}
 	}
 	lua_pushboolean(s, changed);
 	return 1;

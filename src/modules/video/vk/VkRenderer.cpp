@@ -516,6 +516,21 @@ static const char *vkResultStr(VkResult result) {
 	}
 }
 
+// A lost logical device cannot submit again. In particular, its fences no longer
+// prove that a frame slot can be recycled.
+static bool checkQueueResult(VkState &s, VkResult result, const char *op) {
+	if (result == VK_SUCCESS) {
+		return true;
+	}
+	if (!s.deviceLost) {
+		Log::error("%s failed: %s", op, vkResultStr(result));
+	}
+	if (result == VK_ERROR_DEVICE_LOST) {
+		s.deviceLost = true;
+	}
+	return false;
+}
+
 static VkFormat textureFormatToVk(TextureFormat fmt) {
 	const int idx = core::enumVal(fmt);
 	if (idx < 0 || idx >= (int)core::enumVal(TextureFormat::Max)) {
@@ -1368,15 +1383,11 @@ struct StagingBuffer : core::NonCopyable {
 // The utility pool is separate from the per-frame pools and has only this command buffer.
 template<class Record>
 static bool submitImmediate(VkState &s, Record &&record) {
-	if (s.commandBuffer == VK_NULL_HANDLE || s.graphicsQueue == VK_NULL_HANDLE) {
+	if (s.deviceLost || s.commandBuffer == VK_NULL_HANDLE || s.graphicsQueue == VK_NULL_HANDLE) {
 		return false;
 	}
-	auto check = [](VkResult result, const char *op) {
-		if (result != VK_SUCCESS) {
-			Log::error("%s failed: %s", op, vkResultStr(result));
-			return false;
-		}
-		return true;
+	const auto check = [&s](VkResult result, const char *op) {
+		return checkQueueResult(s, result, op);
 	};
 	VkCommandBufferBeginInfo begin{};
 	begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -2421,6 +2432,7 @@ static VkSampleCountFlags imageSampleCounts(VkPhysicalDevice device, VkFormat fo
 
 bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFactor) {
 	_priv::VkState &s = vkstate();
+	s.deviceLost = false;
 	s.windowWidth = windowWidth;
 	s.windowHeight = windowHeight;
 	s.scaleFactor = scaleFactor;
@@ -2941,6 +2953,7 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		VkPhysicalDeviceFeatures devFeatures;
 		vkGetPhysicalDeviceFeatures(s.physicalDevice, &devFeatures);
 
+		renderState().features[core::enumVal(Feature::SampleRateShading)] = devFeatures.sampleRateShading;
 		// Vulkan 1.0 mandatory features
 		renderState().features[core::enumVal(Feature::TextureFloat)] = true;
 		renderState().features[core::enumVal(Feature::TextureHalfFloat)] = true;
@@ -3049,7 +3062,7 @@ static bool recreateSwapchain(VkState &s) {
 // Record-time: acquire the next swapchain image and start the main render pass so that
 // subsequent draw calls (including ImGui) record into a valid, in-progress command buffer.
 static bool beginVulkanFrame(VkState &s) {
-	if (s.device == VK_NULL_HANDLE || s.swapchain == VK_NULL_HANDLE) {
+	if (s.deviceLost || s.device == VK_NULL_HANDLE || s.swapchain == VK_NULL_HANDLE) {
 		return false;
 	}
 	if (s.frameAcquired) {
@@ -3061,7 +3074,9 @@ static bool beginVulkanFrame(VkState &s) {
 
 	// Wait for the previous submission using this frame slot to finish (CPU-GPU sync).
 	VkFence inFlight = s.inFlightFences[s.currentFrame];
-	vkWaitForFences(s.device, 1, &inFlight, VK_TRUE, UINT64_MAX);
+	if (!checkQueueResult(s, vkWaitForFences(s.device, 1, &inFlight, VK_TRUE, UINT64_MAX), "vkWaitForFences")) {
+		return false;
+	}
 	s.frameCompletedEpoch[s.currentFrame] = s.frameSubmitEpoch[s.currentFrame];
 
 	VkResult ar = vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.imageAvailableSemaphores[s.currentFrame],
@@ -3072,7 +3087,7 @@ static bool beginVulkanFrame(VkState &s) {
 		return false;
 	}
 	if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) {
-		Log::error("vkAcquireNextImageKHR failed: %s", vkResultStr(ar));
+		checkQueueResult(s, ar, "vkAcquireNextImageKHR");
 		return false;
 	}
 
@@ -3088,7 +3103,9 @@ static bool beginVulkanFrame(VkState &s) {
 
 	// Only reset the fence after we've successfully acquired, otherwise we'd deadlock
 	// the next wait on a frame we never submitted.
-	vkResetFences(s.device, 1, &inFlight);
+	if (s.deviceLost || !checkQueueResult(s, vkResetFences(s.device, 1, &inFlight), "vkResetFences")) {
+		return false;
+	}
 	s.inFlightFencePending[s.currentFrame] = false;
 
 	if (s.frameCommandPools[s.currentFrame] != VK_NULL_HANDLE) {
@@ -3167,7 +3184,7 @@ static bool beginFboRenderPass(VkState &s, VkState::FramebufferHandle &fb,
 
 void _priv::VkRenderer::syncPendingState() {
 	_priv::VkState &s = vkstate();
-	if (s.device == VK_NULL_HANDLE || s.swapchain == VK_NULL_HANDLE) {
+	if (s.deviceLost || s.device == VK_NULL_HANDLE || s.swapchain == VK_NULL_HANDLE) {
 		return;
 	}
 
@@ -3222,8 +3239,7 @@ static bool submitFrame(VkState &s) {
 	submit.pSignalSemaphores = &s.renderFinishedSemaphores[s.currentImageIndex];
 
 	VkResult sr = vkQueueSubmit(s.graphicsQueue, 1, &submit, s.inFlightFences[s.currentFrame]);
-	if (sr != VK_SUCCESS) {
-		Log::error("vkQueueSubmit failed: %s", vkResultStr(sr));
+	if (!checkQueueResult(s, sr, "vkQueueSubmit")) {
 		s.frameAcquired = false;
 		return false;
 	}
@@ -3244,8 +3260,8 @@ static void presentFrame(VkState &s) {
 	VkResult pr = vkQueuePresentKHR(s.presentQueue, &present);
 	if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) {
 		recreateSwapchain(s);
-	} else if (pr != VK_SUCCESS) {
-		Log::error("vkQueuePresentKHR failed: %s", vkResultStr(pr));
+	} else {
+		checkQueueResult(s, pr, "vkQueuePresentKHR");
 	}
 
 	s.currentFrame = (s.currentFrame + 1u) % MAX_FRAMES_IN_FLIGHT;
@@ -3256,7 +3272,7 @@ static void presentFrame(VkState &s) {
 
 void _priv::VkRenderer::endFrame(SDL_Window *window) {
 	VkState &s = vkstate();
-	if (s.frameAcquired && finishRenderPass(s) && submitFrame(s)) {
+	if (!s.deviceLost && s.frameAcquired && finishRenderPass(s) && submitFrame(s)) {
 		presentFrame(s);
 	}
 }
@@ -3957,7 +3973,10 @@ static void waitAllInFlightFrames(VkState &s) {
 		if (s.frameAcquired && i == s.currentFrame) {
 			continue;
 		}
-		vkWaitForFences(s.device, 1, &s.inFlightFences[i], VK_TRUE, UINT64_MAX);
+		if (s.deviceLost || !checkQueueResult(s, vkWaitForFences(s.device, 1, &s.inFlightFences[i], VK_TRUE, UINT64_MAX),
+											 "vkWaitForFences")) {
+			return;
+		}
 		s.frameCompletedEpoch[i] = s.frameSubmitEpoch[i];
 		s.inFlightFencePending[i] = false;
 	}
@@ -4551,8 +4570,7 @@ bool _priv::VkRenderer::readFramebuffer(int x, int y, int w, int h, uint8_t **pi
 		return false;
 	}
 	const VkResult result = vkWaitForFences(s.device, 1, &s.inFlightFences[s.currentFrame], VK_TRUE, UINT64_MAX);
-	if (result != VK_SUCCESS) {
-		Log::error("readFramebuffer: vkWaitForFences failed: %s", _priv::vkResultStr(result));
+	if (!_priv::checkQueueResult(s, result, "readFramebuffer: vkWaitForFences")) {
 		s.frameAcquired = false;
 		return false;
 	}
@@ -5545,6 +5563,58 @@ static VkSamplerAddressMode textureWrapToVk(TextureWrap w) {
 	default:
 		return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	}
+}
+
+bool _priv::VkRenderer::uploadTextureRegions(Id texture, const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length) {
+	_priv::VkState &s = vkstate();
+	_priv::VkState::TextureHandle *h = s.textures.find(texture);
+	if (!h || h->image == VK_NULL_HANDLE || h->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+		h->type != TextureType::Texture3D || h->format != TextureFormat::R32U) {
+		return false;
+	}
+	const size_t bytes = length * sizeof(uint32_t);
+	VkBuffer buffer;
+	VkDeviceSize offset = 0;
+	_priv::StagingBuffer staging(s);
+	if (!s.frameAcquired || bytes > _priv::VkState::UNIFORM_RING_CHUNK_SIZE ||
+		!_priv::snapshotRawToRing(s, words, bytes, 4u, buffer, offset)) {
+		if (!staging.init(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) {
+			return false;
+		}
+		core_memcpy(staging.mapped, words, bytes);
+		buffer = staging.buffer;
+	}
+	core::Buffer<VkBufferImageCopy> copies(count);
+	for (uint32_t i = 0; i < count; ++i) {
+		const math::Vec3i &p = regions[i].offset;
+		const math::Vec3i &size = regions[i].size;
+		VkBufferImageCopy &copy = copies[i];
+		copy = {};
+		copy.bufferOffset = offset;
+		copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+		copy.imageOffset = {p.x, p.y, p.z};
+		copy.imageExtent = {(uint32_t)size.x, (uint32_t)size.y, (uint32_t)size.z};
+		offset += (VkDeviceSize)size.x * size.y * size.z * sizeof(uint32_t);
+	}
+	const auto record = [&](VkCommandBuffer cmd) {
+		cmdImageBarrier(cmd, h->image, h->layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
+						VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+		vkCmdCopyBufferToImage(cmd, buffer, h->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, count, copies.data());
+		cmdImageBarrier(cmd, h->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, h->layout, VK_ACCESS_TRANSFER_WRITE_BIT,
+						VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+						VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+	};
+	if (!s.frameAcquired) {
+		return _priv::submitImmediate(s, record);
+	}
+	_priv::endFboRenderPassIfActive(s);
+	_priv::endMainRenderPassIfActive(s);
+	record(s.frameCommandBuffers[s.currentFrame]);
+	if (staging.buffer != VK_NULL_HANDLE) {
+		staging.releaseAfterFrame();
+	}
+	return true;
 }
 
 void _priv::VkRenderer::uploadTexture(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg) {

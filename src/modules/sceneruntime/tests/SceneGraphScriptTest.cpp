@@ -509,6 +509,31 @@ TEST_F(SceneGraphScriptTest, testTickModifiesVolumeAndReportsDirtyRegions) {
 	EXPECT_TRUE(runtime.changes().empty());
 }
 
+TEST_F(SceneGraphScriptTest, testDistantVoxelWritesPreserveSeparateTiles) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(-17, 0, 0, 17, 1, 1));
+	const int id = graph.emplace(core::move(node));
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick(dt, now, frame)
+			local v = g_scenegraph.get(g_scenegraph.modelIds()[1]):volume()
+			assert(v:setVoxel(-17, 0, 0, 1))
+			assert(v:setVoxel(-10, 0, 0, 1))
+			assert(v:setVoxel(17, 0, 0, 1))
+			assert(v:setVoxel(-15, 0, 0, 1))
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016, 0.016, 0));
+	SceneScriptNodeChanges changes;
+	ASSERT_TRUE(runtime.changes().get(id, changes));
+	EXPECT_EQ(voxel::Region(-17, 0, 0, 17, 0, 0), changes.volume);
+	ASSERT_EQ(2u, changes.editedTiles.size());
+	EXPECT_EQ(math::Vec3i(-17, 0, 0), changes.editedTiles[0]);
+	EXPECT_EQ(math::Vec3i(15, 0, 0), changes.editedTiles[1]);
+}
+
 TEST_F(SceneGraphScriptTest, testTickDisabledDoesNotRun) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;

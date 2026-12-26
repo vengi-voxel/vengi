@@ -216,7 +216,7 @@ public:
 	[[nodiscard]] voxel::RawVolume *volume(int idx);
 	[[nodiscard]] const voxel::RawVolume *volume(int idx) const;
 
-	void hide(int idx, bool hide);
+	void hide(int idx, bool hide, bool extractOnShow = true);
 	bool hidden(int idx) const;
 	void gray(int idx, bool gray);
 	bool grayed(int idx) const;

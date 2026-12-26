@@ -30,6 +30,7 @@ class Texture;
 typedef core::SharedPtr<Texture> TexturePtr;
 
 class TextureConfig;
+struct TextureRegion3D;
 
 /**
  * @brief Perform global setup required before a renderer backend is initialized.
@@ -538,6 +539,7 @@ void setupTexture(Id texture, const TextureConfig &config);
  * @param cfg TextureConfig describing the texture format and type.
  */
 void uploadTexture(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg);
+bool uploadTextureRegions(Id texture, const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length);
 
 /**
  * @brief Draw indexed geometry from the currently bound VAO/IBO.

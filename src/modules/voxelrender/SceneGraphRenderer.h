@@ -96,6 +96,7 @@ public:
 	 */
 	bool isVisible(const voxel::MeshStatePtr &meshState, const core::UUID &uuid, bool hideEmpty = true) const;
 
+	bool raycasting() const { return _volumeRenderer.raycasting(); }
 	void scheduleRegionExtraction(const voxel::MeshStatePtr &meshState, const core::UUID &uuid,
 								  const voxel::Region &region);
 	/**

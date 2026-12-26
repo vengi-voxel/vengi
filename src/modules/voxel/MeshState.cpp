@@ -551,7 +551,7 @@ bool MeshState::hidden(int idx) const {
 	return _volumeData[idx]._hidden;
 }
 
-void MeshState::hide(int idx, bool hide) {
+void MeshState::hide(int idx, bool hide, bool extractOnShow) {
 	if (idx < 0) {
 		return;
 	}
@@ -560,7 +560,7 @@ void MeshState::hide(int idx, bool hide) {
 	state._hidden = hide;
 	if (!hide && state._extractOnShow) {
 		state._extractOnShow = false;
-		if (state._rawVolume != nullptr) {
+		if (extractOnShow && state._rawVolume != nullptr) {
 			scheduleRegionExtraction(idx, state._rawVolume->region());
 		}
 	}

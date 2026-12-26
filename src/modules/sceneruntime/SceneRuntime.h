@@ -7,6 +7,8 @@
 #include "SceneScriptInput.h"
 #include "core/ScopedPtr.h"
 #include "core/SharedPtr.h"
+#include "core/collection/Buffer.h"
+#include "core/collection/DynamicBitSet.h"
 #include "network/MessageChannel.h"
 
 namespace cfg {
@@ -19,6 +21,10 @@ struct SceneScriptHud;
 class SceneGraphScript;
 
 struct SceneScriptNodeChanges {
+	static constexpr int TileSize = 8;
+	core::Buffer<math::Vec3i> editedTiles;
+	core::DynamicBitSet pendingTiles;
+	bool wholeVolume = false;
 	voxel::Region volume = voxel::Region::InvalidRegion;
 	bool palette = false;
 	bool properties = false;

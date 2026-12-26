@@ -127,40 +127,6 @@ math::Vec2u cameraSobolPoint(uint32_t sampleIndex) {
 	return point;
 }
 
-void buildEmptySpaceHierarchy(uint8_t *coarse, const math::Vec3i &size) {
-	for (int level = 1; level <= 3; ++level) {
-		const int width = 1 << level;
-		for (int z = 0; z < size.z; z += width) {
-			for (int y = 0; y < size.y; y += width) {
-				for (int x = 0; x < size.x; x += width) {
-					const math::Vec3i end = math::min(math::Vec3i(x, y, z) + width, size);
-					bool occupied = false;
-					for (int cz = z; cz < end.z && !occupied; ++cz) {
-						for (int cy = y; cy < end.y && !occupied; ++cy) {
-							for (int cx = x; cx < end.x; ++cx) {
-								if (coarse[((size_t)cz * size.y + cy) * size.x + cx] == 255u) {
-									occupied = true;
-									break;
-								}
-							}
-						}
-					}
-					if (occupied) {
-						continue;
-					}
-					for (int cz = z; cz < end.z; ++cz) {
-						for (int cy = y; cy < end.y; ++cy) {
-							for (int cx = x; cx < end.x; ++cx) {
-								coarse[((size_t)cz * size.y + cy) * size.x + cx] = (uint8_t)level;
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
 // Walker's alias method with Vose's table construction, weighted by emitter luminance.
 // https://pbr-book.org/4ed/Sampling_Algorithms/The_Alias_Method
 float buildEmitterAliasTable(GpuEmitLight *lights, int count) {

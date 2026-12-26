@@ -22,7 +22,7 @@ namespace voxelpathtracer {
 
 static constexpr int MaxEmitLights = 4096;
 /** @brief Indirection entries below this are empty-skip levels; brick ids are stored as id + BrickIdBias. */
-static constexpr uint32_t BrickIdBias = 4u;
+using voxelrender::BrickIdBias;
 
 int pathTracerBrickSize();
 int pathTracerVoxelsPerBrick();

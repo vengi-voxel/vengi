@@ -35,6 +35,7 @@ struct RendererState {
 	Id programHandle = InvalidId;
 	Id pendingProgramHandle = InvalidId;
 	bool needValidation = false;
+	bool deviceLost = false;
 	Id vertexArrayHandle = InvalidId;
 	math::Vec2f polygonOffset {0.0f};
 	math::Vec2f pendingPolygonOffset {0.0f};

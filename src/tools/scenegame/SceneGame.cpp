@@ -319,6 +319,7 @@ private:
 			collectMouse(previous);
 		}
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
+			Log::error("Scene tick failed: %s", _runtime.error().c_str());
 			return false;
 		}
 		if (_runtime.hud().leaveGame) {
@@ -336,7 +337,16 @@ private:
 				updateAmbientLight();
 			}
 			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
-				_renderer.scheduleRegionExtraction(_mesh, _scene.node(change->key).uuid(), change->value.volume);
+				const scenegraph::SceneScriptNodeChanges &edits = change->value;
+				const core::UUID &uuid = _scene.node(change->key).uuid();
+				if (_renderer.raycasting() && !edits.wholeVolume && !edits.editedTiles.empty()) {
+					for (const math::Vec3i &start : edits.editedTiles) {
+						const voxel::Region tile(start, start + (scenegraph::SceneScriptNodeChanges::TileSize - 1));
+						_renderer.scheduleRegionExtraction(_mesh, uuid, tile);
+					}
+				} else {
+					_renderer.scheduleRegionExtraction(_mesh, uuid, edits.volume);
+				}
 			}
 		}
 		const int target = _runtime.hud().cameraTarget;

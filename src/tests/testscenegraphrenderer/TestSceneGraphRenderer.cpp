@@ -200,10 +200,12 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		camera().setTargetDistance(100.0f);
 		if (shadowLod) {
 			camera().setWorldPosition({80.0f, 105.0f, 200.0f});
-			camera().lookAt({80.0f, 0.0f, 80.0f});
+			camera().setTarget({80.0f, 0.0f, 80.0f});
+			camera().lookAt(camera().target());
 		} else {
 			camera().setWorldPosition({65.0f, 6.0f, 65.0f});
-			camera().lookAt({85.0f, 1.0f, 85.0f});
+			camera().setTarget({85.0f, 1.0f, 85.0f});
+			camera().lookAt(camera().target());
 		}
 		_renderer.setSunAngle({35.0f, 90.3f, 0.0f});
 	}
@@ -218,7 +220,15 @@ app::AppState TestSceneGraphRenderer::onInit() {
 			const math::Vec3f direction = voxelrender::sunDirectionFromAngle({50.0f, 52.0f, 0.0f});
 			sun.transform().setLocalOrientation(math::rotation({0, 0, 1}, direction));
 			sun.setIntensity(1.35f);
+			sun.setAngularRadius(0.85f);
 			_sceneGraph.emplace(core::move(sun));
+			// A glowing strip casts colored light onto the adjacent floor.
+			scenegraph::SceneGraphNode strip(scenegraph::SceneGraphNodeType::Model);
+			strip.createVolume(voxel::Region(79, 0, 74, 88, 2, 74));
+			strip.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+			strip.palette().setColor(1, color::RGBA(255, 62, 18));
+			strip.palette().setEmit(1);
+			_sceneGraph.emplace(core::move(strip));
 		}
 		for (int i = 0; i < 4; ++i) {
 			scenegraph::SceneGraphNodeLight light;
@@ -249,7 +259,7 @@ void TestSceneGraphRenderer::doRender() {
 	video::ScopedState scopedDepthMask(video::State::DepthMask, true);
 	video::ScopedState scopedBlend(video::State::Blend, true);
 
-	if (!hasArg("--decal")) {
+	if (!hasArg("--decal") && !hasArg("--game-lights")) {
 		_renderer.render(_meshState, _renderContext, camera(), true, true);
 		return;
 	}
@@ -259,7 +269,8 @@ void TestSceneGraphRenderer::doRender() {
 	_renderer.render(_meshState, _renderContext, camera(), true, true);
 	_renderContext.resolveMultisampling();
 	_renderContext.renderDecals(camera());
-	_renderContext.frameBuffer.unbind();
+	_renderContext.beginOverlays();
+	_renderContext.endFrame();
 	video::blitFramebuffer(_renderContext.displayFrameBuffer().handle(), video::InvalidId, video::ClearFlag::Color, size.x, size.y);
 }
 

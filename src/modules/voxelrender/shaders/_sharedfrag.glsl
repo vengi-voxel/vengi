@@ -1,34 +1,16 @@
-
-layout(std140, binding = 1) uniform u_frag {
-	mediump vec3 u_lightdir;
-	lowp vec3 u_diffusecolor;
-	lowp vec3 u_ambientcolor;
-	vec2 u_depthsize;
-	vec4 u_distances;
-	mat4 u_cascades[4];
-	vec4 u_selectiontint;
-	uint u_timemillis;
-	float u_gamma;
-	int u_checkerboard;
-	int u_debugshadow;
-	int u_debugcascade;
-	int u_tonemapping;
-	int u_renderoutline;
-	int u_shadowmap;
-	vec4 u_camerapos;
-	vec4 u_cameradir; // xyz = forward, w = orthographic projection
-	vec4 u_sceneLightData[96];
-	int u_sceneLightCount;
-	int u_sceneShadowLight;
-	uint u_localShadowMask;
-};
-
+#include "_lighting.glsl"
 #include "_scenelights.glsl"
 #include "_tonemapping.glsl"
 
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_glow;
 
+#ifdef RAYCAST
+vec3 v_lightspacepos;
+vec3 cubicWorldNormal(vec3 pos) {
+	return rayNormal;
+}
+#else
 in vec3 v_lightspacepos;
 #ifdef CUBICSHADOWRECEIVER
 flat in vec3 v_nm0;
@@ -36,7 +18,7 @@ flat in vec3 v_nm1;
 flat in vec3 v_nm2;
 vec3 cubicWorldNormal(vec3 pos);
 #endif
-#pragma constant MaxDepthBuffers 4
+#endif
 
 layout(binding = 2) uniform sampler2DArrayShadow u_shadowmaptex;
 
@@ -50,7 +32,7 @@ float sampleShadow(in int cascade, in vec3 uv, in vec2 sampleUV, in vec2 depthGr
 }
 
 float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
-#ifdef CUBICSHADOWRECEIVER
+#if defined(CUBICSHADOWRECEIVER) || defined(RAYCAST)
 	// World-position derivatives lose precision on close, oblique cube faces.
 	vec3 receiverNormal = cubicWorldNormal(v_pos);
 #else
@@ -92,33 +74,25 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	float s01 = sampleShadow(cascade, uv, base + vec2(0.0, texel.y), depthGradient);
 	float s11 = sampleShadow(cascade, uv, base + texel, depthGradient);
 	float visibility = mix(mix(s00, s10, fraction.x), mix(s01, s11, fraction.x), fraction.y);
+#ifdef RAYCAST
+	if (u_sceneShadowLight >= 0 && u_debugshadow == 0 && u_debugcascade == 0) {
+		float cosine = u_sceneLightData[u_sceneShadowLight * 3 + 2].w;
+		float radius = min(2.5, 120.0 * sqrt(max(0.0, 1.0 - cosine * cosine)));
+		if (radius > 0.5) {
+			// Compare at texel centers to keep the receiver-plane correction valid.
+			float sum = 0.0;
+			vec2 dir = vec2(radius, 0.0);
+			for (int i = 0; i < 8; ++i) {
+				vec2 sampleUV = (floor(uv.xy * size + dir) + 0.5) * texel;
+				sum += sampleShadow(cascade, uv, sampleUV, depthGradient);
+				dir = mat2(0.707107, 0.707107, -0.707107, 0.707107) * dir;
+			}
+			visibility = (4.0 * visibility + sum) / 12.0;
+		}
+	}
+#endif
 	// A non-finite depth comparison must not suppress unrelated lighting.
 	return visibility >= 0.0 && visibility <= 1.0 ? visibility : 1.0;
-}
-
-vec3 calculateShadowUVZ(in vec4 lightspacepos, in int cascade) {
-	vec4 lightp = u_cascades[cascade] * lightspacepos;
-	/* we manually have to do the perspective divide as there is no
-	 * version of textureProj that can take a sampler2DArrayShadow
-	 * Also bring the ndc into the range [0-1] because the depth map
-	 * is in that range */
-	vec3 ndc = lightp.xyz / lightp.w;
-#ifdef CLIPDEPTHZ0TO1
-	vec3 uv = vec3(ndc.xy * 0.5 + 0.5, ndc.z);
-#else
-	vec3 uv = ndc * 0.5 + 0.5;
-#endif
-#ifdef CLIPORIGINUPPERLEFT
-	// Upper-left clip origin stores NDC +Y at texel row 0; flip so UV matches the map.
-	uv.y = 1.0 - uv.y;
-#endif
-	return uv;
-}
-
-int shadowCascade(vec3 position) {
-	float viewz = dot(position - u_camerapos.xyz, u_cameradir.xyz);
-	int cascade = int(dot(vec4(greaterThan(vec4(viewz), u_distances)), vec4(1)));
-	return clamp(cascade, 0, MaxDepthBuffers - 1);
 }
 
 vec3 shadow(in vec4 lightspacepos, vec3 color, in vec3 diffuse, in vec3 ambient) {
@@ -309,16 +283,19 @@ vec3 checkerBoardColor(in vec3 normal, in vec3 pos, in vec3 color) {
  * Color0: accum = sum(rgb * a * w, a * w)
  * Color1.r: sum(log(1 - a)) so revealage = exp(Color1.r) = product(1 - a)
  */
-void writeOIT(vec4 color) {
+void oitContribution(vec4 color, float z, out vec4 accum, out vec4 reveal) {
 	float a = clamp(color.a, 0.0, 1.0);
 	if (a < 1.0e-4) {
 		discard;
 	}
 	a = min(a, 0.999);
-	float z = gl_FragCoord.z;
 	float w = clamp(pow(min(1.0, a * 10.0) + 0.01, 3.0) * 1.0e8 * pow(max(1.0 - z, 1.0e-4), 3.0), 1.0e-2, 3.0e3);
-	o_color = vec4(color.rgb * a, a) * w;
-	o_glow = vec4(log(1.0 - a), 0.0, 0.0, 0.0);
+	accum = vec4(color.rgb * a, a) * w;
+	reveal = vec4(log(1.0 - a), 0.0, 0.0, 0.0);
+}
+
+void writeOIT(vec4 color) {
+	oitContribution(color, gl_FragCoord.z, o_color, o_glow);
 }
 
 vec4 darken(vec4 color) {
@@ -333,12 +310,19 @@ vec4 brighten(vec4 color) {
 // Works on greedy-merged quads because pos is still voxel coordinates.
 // pulse: 0.0 = no edges, 1.0 = full edges (selection pulse uses values in between).
 vec4 outline(vec3 pos, vec4 color, vec3 normal, float pulse) {
+#ifdef RAYCAST
+	vec3 faceN = localFace;
+	vec3 width = pixelWidth;
+#else
 	vec3 faceN = abs(cross(dFdx(pos), dFdy(pos)));
 	if (dot(faceN, faceN) < 1.0e-12) {
 		faceN = abs(normal);
 	}
+	vec3 width = fwidth(pos);
+#endif
 	vec2 f = (faceN.x > faceN.y && faceN.x > faceN.z) ? pos.yz : ((faceN.y > faceN.z) ? pos.xz : pos.xy);
-	vec2 d = max(fwidth(f), vec2(1.0e-5));
+	vec2 d = (faceN.x > faceN.y && faceN.x > faceN.z) ? width.yz : ((faceN.y > faceN.z) ? width.xz : width.xy);
+	d = max(d, vec2(1.0e-5));
 	vec2 g = abs(fract(f - 0.5) - 0.5) / d;
 	float line = 1.0 - min(min(g.x, g.y), 1.0);
 	float strength = clamp(line * pulse, 0.0, 1.0);

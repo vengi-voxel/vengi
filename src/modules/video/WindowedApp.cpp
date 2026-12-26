@@ -123,6 +123,10 @@ bool WindowedApp::handleSDLEvent(SDL_Event &event) {
 app::AppState WindowedApp::onRunning() {
 	video_trace_scoped(Frame);
 	core_trace_scoped(WindowedAppOnRunning);
+	if (video::rendererState().deviceLost) {
+		_exitCode = 1;
+		return app::AppState::Cleanup;
+	}
 	if (isPressed(util::button::CUSTOM_SDLK_MOUSE_WHEEL_UP)) {
 		handleKeyRelease(util::button::CUSTOM_SDLK_MOUSE_WHEEL_UP, 0);
 	}
@@ -170,6 +174,10 @@ app::AppState WindowedApp::onRunning() {
 
 	core_trace_scoped(WindowedAppStartFrame);
 	video::startFrame(_window, _rendererContext);
+	if (video::rendererState().deviceLost) {
+		_exitCode = 1;
+		return app::AppState::Cleanup;
+	}
 
 	return app::AppState::Running;
 }
@@ -688,6 +696,8 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(renderCullNodes);
 	const core::VarDef renderLod(cfg::RenderLod, true, N_("Level of detail"), _("Use screen-space voxel level of detail for distant or scaled models"));
 	core::Var::registerVar(renderLod);
+	core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, N_("Voxel ray casting"),
+									   _("Trace cubic voxel volumes directly at startup"), core::CV_READONLY));
 	const core::VarDef clientBloom(cfg::ClientBloom, true, N_("Bloom"), _("Activate bloom post processing"));
 	core::Var::registerVar(clientBloom);
 	// Must stay in sync with render::BloomRenderer::passes() / DOWNSAMPLE_PASSES (allocated FBO count).

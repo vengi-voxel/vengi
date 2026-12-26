@@ -259,7 +259,7 @@ void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, c
 	} else {
 		hideNode = state.hidden || (!explicitlyVisible && !node.visible());
 	}
-	meshState->hide(idx, hideNode);
+	meshState->hide(idx, hideNode, !_volumeRenderer.raycasting());
 	meshState->gray(idx, (renderContext.grayInactive && node.id() != activeNode.id()) || (!hideNode && state.gray));
 	if (renderContext.markLocked) {
 		meshState->setLocked(idx, node.locked());
@@ -376,7 +376,8 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 				continue;
 			}
 			updateNodeState(meshState, renderContext, activeNode, node, idx, state, key == Visibility::Visible);
-			if (meshState->hidden(idx)) {
+			// Visible references can still use a hidden model's voxel data.
+			if (meshState->hidden(idx) && !_volumeRenderer.raycasting()) {
 				continue;
 			}
 			if (reference) {
@@ -390,7 +391,7 @@ void SceneGraphRenderer::prepareModelNodes(const voxel::MeshStatePtr &meshState,
 					_volumeRenderer.scheduleRegionExtraction(meshState, idx, node.region());
 				}
 			}
-			if (meshState->volume(idx) == nullptr) {
+			if (meshState->hidden(idx) || meshState->volume(idx) == nullptr) {
 				continue;
 			}
 			visibleNodes.push_back({nodeId, idx});
@@ -428,7 +429,7 @@ void SceneGraphRenderer::render(const voxel::MeshStatePtr &meshState, RenderCont
 								bool waitPending) {
 	core_trace_scoped(SceneGraphRenderer);
 	prepare(meshState, renderContext);
-	if (waitPending) {
+	if (waitPending && !_volumeRenderer.raycasting()) {
 		core_trace_scoped(SceneGraphRendererWaitPending);
 		meshState->extractAllPending();
 		_volumeRenderer.update(meshState, true);

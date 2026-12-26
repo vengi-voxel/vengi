@@ -7,6 +7,8 @@
 #include "app/App.h"
 #include "render/ShapeRenderer.h"
 #include "voxel/MeshState.h"
+#include "RaycastRenderer.h"
+#include "core/ScopedPtr.h"
 #include "ShadowmapData.h"
 #include "ShadowmapShader.h"
 #include "VoxelShader.h"
@@ -56,6 +58,11 @@ class RawVolumeRenderer : public core::NonCopyable {
 protected:
 	core::DynamicArray<RenderState> _state;
 	bool _hasNormals = false;
+	core::ScopedPtr<RaycastRenderer> _rays;
+	bool _useRaycast = false;
+	void drawRays(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
+				  const math::Mat4f &projection, RaycastRenderer::Pass pass);
+	void drawOitMeshes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &volumes);
 
 	uint64_t _paletteHash = 0;
 	uint32_t _normalsPaletteHash = 0;
@@ -210,6 +217,7 @@ public:
 
 	void render(const voxel::MeshStatePtr &meshState, RenderContext &renderContext, const video::Camera &camera,
 				bool shadow);
+	bool raycasting() const { return _useRaycast; }
 	void ensureRenderState(int idx);
 	void ensureSize(int idx);
 	void clear(const voxel::MeshStatePtr &meshState);

@@ -1,5 +1,7 @@
 set(LIB voxelrender)
 set(SRCS
+	BrickGrid.h
+	WorldGrid.h WorldGrid.cpp
 	BuildView.h BuildView.cpp
 	BuildViewRenderer.h BuildViewRenderer.cpp
 	CameraMovement.h CameraMovement.cpp
@@ -7,6 +9,7 @@ set(SRCS
 	SceneGraphRenderer.cpp SceneGraphRenderer.h
 	Shadow.h Shadow.cpp
 	RawVolumeRenderer.cpp RawVolumeRenderer.h
+	RaycastRenderer.cpp RaycastRenderer.h
 	RenderContext.cpp RenderContext.h
 	RenderFrame.h
 	RenderState.cpp RenderState.h
@@ -15,6 +18,10 @@ set(SRCS
 	ImageGenerator.h ImageGenerator.cpp
 )
 set(SHADERS
+	raycast
+	raycastshadow
+	raylight
+	raybounce
 	decal
 	buildview
 	voxel
@@ -25,6 +32,16 @@ set(SHADERS
 	shadowmap
 )
 set(SRCS_SHADERS
+	shaders/_lighting.glsl
+	shaders/_raydepth.glsl
+	shaders/_world.glsl
+	shaders/_brick.glsl
+	shaders/_traverse.glsl
+	shaders/_raybounds.glsl
+	shaders/_rayvolume.glsl
+	shaders/_voxelcolor.glsl
+	shaders/_voxelmaterial.glsl
+	shaders/_palette.glsl
 	shaders/_shared.glsl
 	shaders/_sharedvert.glsl
 	shaders/_sharedfrag.glsl

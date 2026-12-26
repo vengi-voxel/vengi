@@ -3,6 +3,7 @@
  */
 
 #include "voxelrender/SceneGraphRenderer.h"
+#include "voxelrender/WorldGrid.h"
 #include "color/RGBA.h"
 #include "core/ConfigVar.h"
 #include "core/Platform.h"
@@ -20,10 +21,12 @@
 #include "scenegraph/SceneGraphUtil.h"
 #include "util/VarUtil.h"
 #include "video/Camera.h"
+#include "video/Texture.h"
 #include "video/tests/AbstractGLTest.h"
 #include "voxel/MeshState.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
+#include "voxelrender/BrickGrid.h"
 #include "voxelrender/ImageGenerator.h"
 #include "voxelrender/RenderContext.h"
 #include "voxelrender/RenderUtil.h"
@@ -35,6 +38,19 @@
 #include "math/Vec2i.h"
 
 namespace voxelrender {
+
+TEST(BrickGridTest, testPartialBlocksAndAtlasLayers) {
+	EXPECT_EQ(math::Vec3i(1), brickAtlasDimensions(0, 4));
+	EXPECT_EQ(math::Vec3i(4, 4, 2), brickAtlasDimensions(17, 4));
+	uint32_t cells[13] = {BrickIdBias, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+	buildEmptySpaceHierarchy(cells, {13, 1, 1});
+	EXPECT_EQ(BrickIdBias, cells[0]);
+	EXPECT_EQ(0u, cells[1]);
+	EXPECT_EQ(1u, cells[2]);
+	EXPECT_EQ(2u, cells[7]);
+	EXPECT_EQ(3u, cells[8]);
+	EXPECT_EQ(3u, cells[12]);
+}
 
 class TestableSceneGraphRenderer : public SceneGraphRenderer {
 public:
@@ -51,6 +67,8 @@ protected:
 	SceneGraphRendererTest() : _renderer(core::make_shared<core::TimeProvider>()) {
 	}
 
+	virtual bool useRaycast() const { return false; }
+
 	void SetUp() override {
 		Super::SetUp();
 		if (IsSkipped()) {
@@ -58,11 +76,13 @@ protected:
 		}
 		video::ShaderVarState state;
 		setShaderVars(state);
+		core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, "", ""))->setVal(useRaycast());
 		_meshState = core::make_shared<voxel::MeshState>();
 		_meshState->construct();
 		ASSERT_TRUE(_meshState->init());
 		_renderer.construct();
 		ASSERT_TRUE(_renderer.init(false));
+		ASSERT_EQ(useRaycast(), _renderer.raycasting());
 	}
 
 	void TearDown() override {
@@ -78,7 +98,298 @@ private:
 	using Super = video::AbstractGLTest;
 };
 
-TEST_F(SceneGraphRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
+class ForwardRendererTest : public SceneGraphRendererTest, public ::testing::WithParamInterface<bool> {
+	bool useRaycast() const override { return GetParam(); }
+};
+
+INSTANTIATE_TEST_SUITE_P(Forward, ForwardRendererTest, ::testing::Bool());
+
+class IncrementalRaycastTest : public SceneGraphRendererTest {
+	bool useRaycast() const override { return true; }
+};
+
+TEST_F(IncrementalRaycastTest, testTextureBoxesCheckExtentAndPayload) {
+	video::TextureConfig cfg;
+	cfg.type(video::TextureType::Texture3D).format(video::TextureFormat::R32U).layers(3);
+	cfg.filter(video::TextureFilter::Nearest);
+	video::Texture texture(cfg, 2, 2);
+	const uint32_t data[12] = {};
+	texture.upload((const uint8_t *)data, 3);
+	const video::TextureRegion3D boxes[] = {{{0, 0, 0}, {2, 2, 2}}, {{1, 1, 2}, {1, 1, 1}}};
+	EXPECT_FALSE(texture.uploadRegions(boxes, 2, data, 8));
+	EXPECT_FALSE(texture.uploadRegions(boxes, 2, data, 10));
+	const video::TextureRegion3D outside{{0, 0, 2}, {1, 1, 2}};
+	EXPECT_FALSE(texture.uploadRegions(&outside, 1, data, 2));
+	const uint64_t before = video::renderStats().bufferBytesUploaded;
+	EXPECT_TRUE(texture.uploadRegions(boxes, 2, data, 9));
+	EXPECT_EQ(36u, video::renderStats().bufferBytesUploaded - before);
+}
+
+TEST_F(IncrementalRaycastTest, testSkipBlocksAndSlotReuse) {
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-4, -4, -75, 4, 4, 55));
+	model.palette().setColor(1, color::RGBA(255, 0, 0));
+	model.palette().setColor(2, color::RGBA(0, 255, 0));
+	const voxel::Voxel red = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	const voxel::Voxel green = voxel::createVoxel(voxel::VoxelType::Generic, 2);
+	model.volume()->setVoxel(0, 0, -70, red);
+	model.volume()->setVoxel(0, 0, -60, green);
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setFarPlane(200);
+	camera.setWorldPosition({0.5f, 0.5f, 65});
+	camera.lookAt({0.5f, 0.5f, 0});
+	camera.update(0);
+	uint64_t bytes = 0;
+	const auto draw = [&]() {
+		context.beginFrame();
+		const uint64_t before = video::renderStats().bufferBytesUploaded;
+		_renderer.render(_meshState, context, camera, false, true);
+		bytes = video::renderStats().bufferBytesUploaded - before;
+		context.endFrame();
+		EXPECT_TRUE(_renderer.raycasting());
+		const image::ImagePtr img = context.frameBuffer.image("live");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	const auto edit = [&](int z, voxel::Voxel v) {
+		scene.node(id).volume()->setVoxel(0, 0, z, v);
+		_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), voxel::Region(0, 0, z, 0, 0, z));
+	};
+	EXPECT_GT(draw().g, 200);
+	EXPECT_GT(draw().g, 200);
+	const uint64_t unchanged = bytes;
+	edit(-60, red);
+	edit(-60, green);
+	edit(-60, red);
+	EXPECT_GT(draw().r, 200);
+	EXPECT_EQ(unchanged + 2048, bytes);
+	edit(-60, voxel::Voxel());
+	EXPECT_GT(draw().r, 200);
+	// The ray enters the previously empty 64-voxel block well before the inserted voxel.
+	edit(-3, green);
+	EXPECT_GT(draw().g, 200);
+	EXPECT_EQ(unchanged + 2048 + 2 * 2 * 8 * 4, bytes);
+	edit(-70, green);
+	edit(-3, red);
+	EXPECT_GT(draw().r, 200);
+	EXPECT_EQ(unchanged + 4096, bytes);
+	edit(54, green);
+	EXPECT_GT(draw().g, 200);
+	edit(54, voxel::Voxel());
+	edit(-3, voxel::Voxel());
+	EXPECT_GT(draw().g, 200);
+	edit(-70, voxel::Voxel());
+	EXPECT_EQ(0, draw().g);
+	edit(-3, red);
+	EXPECT_GT(draw().r, 200);
+	EXPECT_EQ(0, _meshState->pendingExtractions());
+	context.shutdown();
+}
+
+TEST_F(IncrementalRaycastTest, testIndirectLightAcrossFrames) {
+	_renderer.setAmbientColor(math::Vec3f(0.6f));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode receiver(scenegraph::SceneGraphNodeType::Model);
+	receiver.createVolume(voxel::Region(-6, -6, -1, 6, 6, -1));
+	receiver.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	receiver.palette().setColor(1, color::RGBA(150, 150, 150));
+	scene.emplace(core::move(receiver));
+	scenegraph::SceneGraphNode emitter(scenegraph::SceneGraphNodeType::Model);
+	emitter.createVolume(voxel::Region(2, -8, 1, 2, 8, 8));
+	emitter.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	emitter.palette().setColor(1, color::RGBA(255, 0, 0));
+	emitter.palette().setEmit(1);
+	const int id = scene.emplace(core::move(emitter));
+	scenegraph::SceneGraphNodeLight light;
+	light.setLightType(scenegraph::LightType::Point);
+	light.setIntensity(0.1f);
+	scene.emplace(core::move(light));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.gameView = true;
+	context.shadowSceneLight = true;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setWorldPosition({0, 0, 4});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		const image::ImagePtr img = context.frameBuffer.image("indirect");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	for (int i = 0; i < 8; ++i) {
+		draw();
+	}
+	const color::RGBA lit = draw();
+	EXPECT_GT(lit.r, lit.g + 4);
+	scene.node(id).setVisible(false);
+	const color::RGBA dark = draw();
+	EXPECT_NEAR(dark.r, dark.g, 1);
+	EXPECT_LT(dark.r, lit.r);
+	context.shutdown();
+}
+
+TEST_F(IncrementalRaycastTest, testMovingFireLightAndLocalShadow) {
+	_renderer.setAmbientColor(math::Vec3f(0.1f));
+	scenegraph::SceneGraph scene;
+	const auto box = [&](const voxel::Region &region) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(region);
+		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.palette().setColor(1, color::RGBA(155, 155, 155));
+		return scene.emplace(core::move(node));
+	};
+	box(voxel::Region(-6, -6, -1, 6, 6, -1));
+	const int wall = box(voxel::Region(1, -2, 2, 3, 2, 2));
+	scenegraph::SceneGraphNodeLight light;
+	light.setLightType(scenegraph::LightType::Point);
+	light.setLightColor(color::RGBA(255, 154, 61));
+	light.setRange(10.0f);
+	light.setIntensity(80.0f);
+	light.transform().setLocalTranslation({4, 0, 4});
+	const int lamp = scene.emplace(core::move(light));
+	RenderContext context;
+	ASSERT_TRUE(context.init({129, 97}));
+	context.sceneGraph = &scene;
+	context.gameView = true;
+	context.shadowSceneLight = true;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({129, 97});
+	camera.setWorldPosition({0, 0, 6});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		const image::ImagePtr img = context.frameBuffer.image("fire");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(64, 48) : color::RGBA();
+	};
+	const color::RGBA shaded = draw();
+	scene.node(lamp).transform().setLocalTranslation({-4, 0, 4});
+	const color::RGBA lit = draw();
+	EXPECT_GT(lit.r, shaded.r + 20);
+	EXPECT_GT(lit.r, lit.b + 20);
+	scene.node(lamp).transform().setLocalTranslation({4, 0, 4});
+	scene.node(wall).setVisible(false);
+	EXPECT_GT(draw().r, shaded.r + 20);
+	scene.node(lamp).setVisible(false);
+	EXPECT_LT(draw().r, lit.r - 20);
+	context.shutdown();
+}
+
+TEST_F(IncrementalRaycastTest, testWorldGridWrapAndPalette) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-63, 0, 0, -63, 0, 0));
+	model.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	model.palette().setColor(1, color::RGBA(255, 0, 0));
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	WorldGrid grid;
+	const auto update = [&](float x) {
+		_renderer.prepare(_meshState, context);
+		const uint64_t before = video::renderStats().bufferBytesUploaded;
+		EXPECT_TRUE(grid.update(*_meshState.get(), {x, 0, 0}));
+		return video::renderStats().bufferBytesUploaded - before;
+	};
+	EXPECT_GT(update(0), 0u);
+	EXPECT_EQ(update(7), 0u);
+	EXPECT_EQ(update(8), 2048u);
+	EXPECT_EQ(update(0), 2048u);
+	scene.node(id).palette().setColor(1, color::RGBA(0, 255, 0));
+	EXPECT_EQ(update(0), 2048u);
+	EXPECT_EQ(update(0), 0u);
+	grid.shutdown();
+	context.shutdown();
+}
+
+TEST_F(IncrementalRaycastTest, testReflectionTracksEditedWall) {
+	_renderer.setAmbientColor(math::Vec3f(1));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode water(scenegraph::SceneGraphNodeType::Model);
+	water.createVolume(voxel::Region(-4, -1, -3, 4, -1, 3));
+	water.volume()->fill(voxel::createVoxel(voxel::VoxelType::Transparent, 1));
+	water.palette().setColor(1, color::RGBA(0, 0, 128, 105));
+	scene.emplace(core::move(water));
+	scenegraph::SceneGraphNode wall(scenegraph::SceneGraphNodeType::Model);
+	wall.createVolume(voxel::Region(-4, 0, -5, 4, 5, -5));
+	wall.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	wall.palette().setColor(1, color::RGBA(255, 0, 0));
+	wall.palette().setColor(2, color::RGBA(0, 255, 0));
+	const int id = scene.emplace(core::move(wall));
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.setAngularRadius(0.85f);
+	scene.emplace(core::move(sun));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({129, 129}));
+	context.sceneGraph = &scene;
+	context.gameView = true;
+	context.shadowSceneLight = true;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({129, 129});
+	camera.setWorldPosition({0, 4, 8});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		const image::ImagePtr img = context.frameBuffer.image("reflection");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(64, 64) : color::RGBA();
+	};
+	const color::RGBA before = draw();
+	EXPECT_GT(before.r, before.g + 5);
+	scene.node(id).volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 2));
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), scene.node(id).region());
+	const color::RGBA after = draw();
+	EXPECT_GT(after.g, after.r + 5);
+
+	// The wall now lies entirely above the camera frustum but still crosses the reflected ray.
+	scene.node(id).transform().setLocalTranslation({0, 6, -8});
+	scene.updateTransforms();
+	const color::RGBA distant = draw();
+	EXPECT_GT(distant.g, distant.r + 5);
+	scene.node(id).volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), scene.node(id).region());
+	const color::RGBA edited = draw();
+	EXPECT_GT(edited.r, edited.g + 5);
+	scene.node(id).transform().setLocalTranslation({20, 6, -8});
+	scene.updateTransforms();
+	const color::RGBA moved = draw();
+	EXPECT_LT(moved.r, edited.r);
+	context.shutdown();
+}
+
+TEST_P(ForwardRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
 	model.createVolume(voxel::Region(-4, -4, 0, 4, 4, 0));
@@ -134,7 +445,7 @@ TEST_F(SceneGraphRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
 	EXPECT_EQ(hidden->colorAt(15, 32), painted->colorAt(15, 32));
 }
 
-TEST_F(SceneGraphRendererTest, testGameDepthPrepassMatchesSinglePass) {
+TEST_P(ForwardRendererTest, testGameDepthPrepassMatchesSinglePass) {
 	scenegraph::SceneGraph scene;
 	palette::Palette palette;
 	palette.setColor(1, color::RGBA(220, 40, 40));
@@ -186,7 +497,7 @@ TEST_F(SceneGraphRendererTest, testGameDepthPrepassMatchesSinglePass) {
 	}
 }
 
-TEST_F(SceneGraphRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesIncludingMirrors) {
+TEST_P(ForwardRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesIncludingMirrors) {
 	core::getVar(cfg::ClientShadowMap)->setVal(true);
 	core::getVar(cfg::ClientDebugShadow)->setVal(false);
 	core::getVar(cfg::ClientDebugShadowMapCascade)->setVal(false);
@@ -271,7 +582,7 @@ TEST_F(SceneGraphRendererTest, testInstancedReferenceShadowsMatchUniqueMeshesInc
 	EXPECT_GT(visible, 1000);
 }
 
-TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFittingDistantVoxels) {
+TEST_P(ForwardRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFittingDistantVoxels) {
 	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
 	_renderer.setAmbientColor({0.5f, 0.6f, 0.7f});
 	palette::Palette palette;
@@ -368,7 +679,7 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	EXPECT_EQ(0, core_memcmp(shadow->data(), culled->data(), bytes));
 }
 
-TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWorldPosition) {
+TEST_P(ForwardRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWorldPosition) {
 	core::getVar(cfg::VoxelMeshMode)->setVal((int)voxel::SurfaceExtractionType::Binary);
 	core::getVar(cfg::ClientShadowMap)->setVal(false);
 	_renderer.setAmbientColor(math::Vec3f(1));
@@ -401,7 +712,7 @@ TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWor
 		_renderer.render(_meshState, context, camera, false, true);
 		context.endFrame();
 	}
-	EXPECT_GT(_renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque), 0u);
+	EXPECT_EQ(!GetParam(), _renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque) > 0u);
 	auto image = context.frameBuffer.image("large terrain");
 	ASSERT_TRUE(image);
 	EXPECT_GT(image->colorAt(64, 64).g, 60);
@@ -419,7 +730,7 @@ TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWor
 	context.shutdown();
 }
 
-TEST_F(SceneGraphRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEnabled) {
+TEST_P(ForwardRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEnabled) {
 	for (int samples : {0, 4}) {
 		util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, samples);
 		RenderContext context;
@@ -636,7 +947,7 @@ TEST_F(SceneGraphRendererTest, testClearResetsUuidMapping) {
 	EXPECT_EQ(0, _renderer.nextVolumeIdx());
 }
 
-TEST_F(SceneGraphRendererTest, testGrayGroupInGameView) {
+TEST_P(ForwardRendererTest, testGrayGroupInGameView) {
 	scenegraph::SceneGraph graph;
 	const int group = graph.emplace(scenegraph::SceneGraphNode(scenegraph::SceneGraphNodeType::Group));
 	ASSERT_NE(InvalidNodeId, group);
@@ -669,7 +980,7 @@ TEST_F(SceneGraphRendererTest, testGrayGroupInGameView) {
 	EXPECT_FALSE(_meshState->grayed(idx));
 }
 
-TEST_F(SceneGraphRendererTest, testModelReferenceLinksToTargetMeshSlot) {
+TEST_P(ForwardRendererTest, testModelReferenceLinksToTargetMeshSlot) {
 	scenegraph::SceneGraph sceneGraph;
 	int modelId = InvalidNodeId;
 	{
@@ -703,7 +1014,7 @@ TEST_F(SceneGraphRendererTest, testModelReferenceLinksToTargetMeshSlot) {
 	EXPECT_EQ(math::Vec3f(1.0f), _meshState->maxs(refIdx) - _meshState->mins(refIdx));
 }
 
-TEST_F(SceneGraphRendererTest, testRenderTransparentWeightedOIT) {
+TEST_P(ForwardRendererTest, testRenderTransparentWeightedOIT) {
 	scenegraph::SceneGraph sceneGraph;
 	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
 	model.setName("model");
@@ -751,19 +1062,180 @@ TEST_F(SceneGraphRendererTest, testRenderTransparentWeightedOIT) {
 		renderContext.beginFrame();
 		const uint64_t before = video::renderStats().blits;
 		_renderer.render(_meshState, renderContext, camera, false, true);
-		EXPECT_EQ(before + 1, video::renderStats().blits);
+		EXPECT_EQ(before + 1 + GetParam(), video::renderStats().blits);
 		// The second opaque draw requires new depth for transparency.
 		_renderer.render(_meshState, renderContext, camera, false, true);
-		EXPECT_EQ(before + 2, video::renderStats().blits);
+		EXPECT_EQ(before + 2 + 2 * GetParam(), video::renderStats().blits);
 		renderContext.resolveMultisampling();
-		EXPECT_EQ(before + 4, video::renderStats().blits);
+		EXPECT_EQ(before + 4 + 2 * GetParam(), video::renderStats().blits);
 		renderContext.beginOverlays();
 		renderContext.endFrame();
 	}
 	renderContext.shutdown();
 }
 
-TEST_F(SceneGraphRendererTest, testBloomThenOverlays) {
+TEST_P(ForwardRendererTest, testGlassLayersStopAtOpaqueDepthAndRefreshAfterEdit) {
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode panes(scenegraph::SceneGraphNodeType::Model);
+	panes.createVolume(voxel::Region(-4, -4, -20, 4, 4, 20));
+	panes.palette().setColor(1, color::RGBA(255, 0, 0, 128));
+	panes.palette().setColor(2, color::RGBA(0, 255, 0, 128));
+	panes.palette().setColor(3, color::RGBA(0, 0, 255, 128));
+	for (int i = 0; i < 3; ++i) {
+		panes.volume()->setVoxel(0, 0, 4 - 4 * i, voxel::createVoxel(voxel::VoxelType::Transparent, i + 1));
+	}
+	const int id = scene.emplace(core::move(panes));
+	scenegraph::SceneGraphNode wall(scenegraph::SceneGraphNodeType::Model);
+	wall.createVolume(voxel::Region(-2, -2, -2, 2, 2, -2));
+	wall.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	wall.palette().setColor(1, color::RGBA(0, 0, 0));
+	scene.emplace(core::move(wall));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setWorldPosition({0.5f, 0.5f, 10});
+	camera.lookAt({0.5f, 0.5f, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_EQ(GetParam(), _renderer.raycasting());
+		const image::ImagePtr image = context.frameBuffer.image("layers");
+		EXPECT_TRUE(image);
+		return image ? image->colorAt(32, 32) : color::RGBA();
+	};
+	const color::RGBA oit = draw();
+	EXPECT_GT(oit.r, 10);
+	EXPECT_GT(oit.g, 10);
+	EXPECT_EQ(0, oit.b);
+	context.oitFrameBuffer.shutdown();
+	const color::RGBA sorted = draw();
+	EXPECT_GT(sorted.r, 10);
+	EXPECT_GT(sorted.g, 10);
+	EXPECT_EQ(0, sorted.b);
+	scene.node(id).volume()->setVoxel(0, 0, 4, voxel::Voxel());
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), voxel::Region(0, 0, 4, 0, 0, 4));
+	const color::RGBA edited = draw();
+	EXPECT_EQ(0, edited.r);
+	EXPECT_NEAR(128, edited.g, 1);
+	EXPECT_EQ(0, edited.b);
+	if (GetParam()) {
+		EXPECT_EQ(0, _meshState->pendingExtractions());
+		EXPECT_EQ(0, _meshState->pendingMeshes());
+		EXPECT_EQ(0u, _renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Transparency));
+	}
+	context.shutdown();
+}
+
+TEST_P(ForwardRendererTest, testSceneSpanningNearPlaneAndWireframeToggle) {
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-80, -80, -8, 80, 80, 8));
+	model.palette().setColor(1, color::RGBA(45, 200, 80));
+	model.palette().setColor(2, color::RGBA(255, 0, 0));
+	for (int y = -8; y <= 8; ++y) {
+		for (int x = -8; x <= 8; ++x) {
+			model.volume()->setVoxel(x, y, -2, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+			// The camera sits inside a second slab, looking through its back face.
+			for (int z = 2; z <= 5; ++z) {
+				model.volume()->setVoxel(x, y, z, voxel::createVoxel(voxel::VoxelType::Generic, 2));
+			}
+		}
+	}
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setWorldPosition({0, 0, 4});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const video::PolygonMode modes[] = {video::PolygonMode::Solid, video::PolygonMode::WireFrame,
+										video::PolygonMode::Solid, video::PolygonMode::Points, video::PolygonMode::Solid};
+	for (video::PolygonMode mode : modes) {
+		const bool solid = mode == video::PolygonMode::Solid;
+		camera.setPolygonMode(mode);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_EQ(GetParam() && solid, _renderer.raycasting());
+		if (!solid) {
+			EXPECT_GT(_renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque), 0u);
+			continue;
+		}
+		const image::ImagePtr image = context.frameBuffer.image("near plane");
+		ASSERT_TRUE(image);
+		for (int y : {4, 60}) {
+			for (int x : {4, 60}) {
+				EXPECT_GT(image->colorAt(x, y).g, 100);
+			}
+		}
+	}
+	context.shutdown();
+}
+
+TEST_P(ForwardRendererTest, testOrthographicNormalPaletteOpacityAndLockTint) {
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-4, -4, 0, 4, 4, 0));
+	model.palette().setColor(0, color::RGBA(220, 40, 35));
+	model.normalPalette().setNormal(0, math::Vec3f(0, 1, 0));
+	model.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 0, NORMAL_PALETTE_OFFSET));
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setMode(video::CameraMode::Orthogonal);
+	camera.setWorldPosition({0, 0, 12});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	video::clearColor({0, 0, 0, 1});
+	const auto draw = [&]() {
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		const image::ImagePtr image = context.frameBuffer.image("palette");
+		EXPECT_TRUE(image);
+		return image ? image->colorAt(32, 32) : color::RGBA();
+	};
+	EXPECT_NEAR(220, draw().r, 1);
+	{
+		util::ScopedVarChange showNormals(cfg::RenderNormals, true);
+		const color::RGBA normal = draw();
+		EXPECT_GT(normal.g, 250);
+		EXPECT_NEAR(128, normal.r, 2);
+	}
+	scene.node(id).setLocked(true);
+	EXPECT_NEAR(132, draw().r, 1);
+	scene.node(id).setLocked(false);
+	scene.node(id).setOpacity(0.5f);
+	EXPECT_NEAR(110, draw().r, 2);
+	scene.node(id).palette().setColor(0, color::RGBA(40, 80, 240));
+	EXPECT_NEAR(120, draw().b, 2);
+	scene.node(id).setOpacity(0.0f);
+	EXPECT_EQ(0, draw().b);
+	context.shutdown();
+}
+
+TEST_P(ForwardRendererTest, testBloomThenOverlays) {
 	scenegraph::SceneGraph sceneGraph;
 	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
 	model.setName("model");
@@ -796,7 +1268,7 @@ TEST_F(SceneGraphRendererTest, testBloomThenOverlays) {
 	renderContext.shutdown();
 }
 
-TEST_F(SceneGraphRendererTest, testClearAfterRenderDropsVolumesSafely) {
+TEST_P(ForwardRendererTest, testClearAfterRenderDropsVolumesSafely) {
 	scenegraph::SceneGraph sceneGraph;
 	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
 	model.setName("model");
@@ -863,6 +1335,7 @@ TEST_F(SceneGraphRendererTest, testNewOpaqueSceneDropsPreviousTransparencyMesh) 
 	renderContext.sceneGraph = &glassScene;
 	renderContext.frameBuffer.bind(true);
 	_renderer.render(_meshState, renderContext, camera, false, true);
+	renderContext.frameBuffer.unbind();
 	EXPECT_GT(_renderer.indexCount(glassUuid, voxel::MeshType_Transparency), 0u);
 
 	scenegraph::SceneGraph opaqueScene;
@@ -954,7 +1427,7 @@ TEST_F(SceneGraphRendererTest, testVolumeThumbnailNotDarkenedByDefault) {
 	EXPECT_GT(avgBrightness(frontLitImg), avgBrightness(backLitImg) + 30.0);
 }
 
-TEST_F(SceneGraphRendererTest, testShadowLodMatchesVisibleSurface) {
+TEST_P(ForwardRendererTest, testShadowLodMatchesVisibleSurface) {
 	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
 	_renderer.setSunAngle({65, 25, 0});
 	scenegraph::SceneGraph scene;
@@ -998,11 +1471,11 @@ TEST_F(SceneGraphRendererTest, testShadowLodMatchesVisibleSurface) {
 	const image::ImagePtr actual = render(true);
 	context.shutdown();
 	ASSERT_TRUE(full && actual);
-	ASSERT_GT(_renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque), 8192u);
+	ASSERT_EQ(!GetParam(), _renderer.indexCount(scene.node(id).uuid(), voxel::MeshType_Opaque) > 8192u);
 	EXPECT_EQ(0, core_memcmp(full->data(), actual->data(), full->width() * full->height() * full->components()));
 }
 
-TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOnUpdate) {
+TEST_P(ForwardRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOnUpdate) {
 	util::ScopedVarChange scopedLod(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
 	util::ScopedVarChange scopedShadowMap(cfg::ClientShadowMap, true);
 	util::ScopedVarChange scopedDebugShadow(cfg::ClientDebugShadow, false);
@@ -1063,6 +1536,7 @@ TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOn
 
 	uint32_t baseIndices;
 	int noLodPixels;
+	image::ImagePtr fullResolution;
 
 	{
 		util::ScopedVarChange scopedRenderLod(cfg::RenderLod, false);
@@ -1071,13 +1545,13 @@ TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOn
 		_renderer.render(_meshState, context, camera, true, true);
 		context.endFrame();
 		baseIndices = _renderer.indexCount(uuid, voxel::MeshType_Opaque);
-		ASSERT_GT(baseIndices, 8192u);
+		ASSERT_EQ(!GetParam(), baseIndices > 8192u);
 		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 1));
 		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 2));
 		EXPECT_EQ(0u, _renderer.lodIndexCount(uuid, 3));
-		const image::ImagePtr noLodImg = context.frameBuffer.image("no lod");
-		ASSERT_TRUE(noLodImg);
-		noLodPixels = countVisible(noLodImg);
+		fullResolution = context.frameBuffer.image("no lod");
+		ASSERT_TRUE(fullResolution);
+		noLodPixels = countVisible(fullResolution);
 		EXPECT_GT(noLodPixels, 100);
 	}
 
@@ -1094,11 +1568,31 @@ TEST_F(SceneGraphRendererTest, testScreenSpaceLodReducesGeometryAndInvalidatesOn
 				builtLodIndices = c;
 			}
 		}
-		EXPECT_GT(builtLodIndices, 0u);
+		EXPECT_EQ(!GetParam(), builtLodIndices > 0u);
 		const image::ImagePtr lodImg = context.frameBuffer.image("with lod");
 		ASSERT_TRUE(lodImg);
 		const int lodPixels = countVisible(lodImg);
 		EXPECT_GT(lodPixels, noLodPixels / 2);
+		if (GetParam()) {
+			EXPECT_NE(0, core_memcmp(lodImg->data(), fullResolution->data(), 128 * 128 * lodImg->components()));
+		}
+
+		if (GetParam()) {
+			// Exclude shadow cache refreshes to measure one brick in each active level.
+			const auto drawLod = [&]() {
+				context.beginFrame();
+				const uint64_t before = video::renderStats().bufferBytesUploaded;
+				_renderer.render(_meshState, context, camera, false, true);
+				context.endFrame();
+				return video::renderStats().bufferBytesUploaded - before;
+			};
+			const uint64_t stable = drawLod();
+			const math::Vec3i pos(30, 30, 30);
+			scene.node(id).volume()->setVoxel(pos, voxel::Voxel());
+			_renderer.scheduleRegionExtraction(_meshState, uuid, voxel::Region(pos, pos));
+			EXPECT_EQ(stable + 4096, drawLod());
+			EXPECT_EQ(stable, drawLod());
+		}
 
 		// Updating the opaque mesh must invalidate cached LOD buffers.
 		scene.node(id).volume()->setVoxel(0, 0, 0, voxel::Voxel());

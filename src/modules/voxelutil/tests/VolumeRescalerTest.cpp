@@ -35,6 +35,24 @@ protected:
 	}
 };
 
+TEST_F(VolumeRescalerTest, testPartialDownsampleMatchesFullVolume) {
+	voxel::RawVolume src(voxel::Region(-17, -5, 3, 17, 22, 37));
+	voxelutil::visitVolume(src, [&](int x, int y, int z, const voxel::Voxel &) {
+		src.setVoxel(x, y, z, voxel::createVoxel(voxel::VoxelType::Generic, (uint8_t)(x + y + z)));
+	}, voxelutil::VisitAll());
+	for (int lod = 1; lod <= 3; ++lod) {
+		const int step = 1 << lod;
+		const math::Vec3i dims = (src.region().getDimensionsInVoxels() + (step - 1)) / step;
+		voxel::RawVolume full(voxel::Region::fromSize(dims));
+		voxel::RawVolume part(voxel::Region::fromSize(math::Vec3i(3)));
+		downsampleOpaqueVolume(src, full, lod);
+		downsampleOpaqueVolume(src, part, lod, (dims - 3) * step);
+		voxelutil::visitVolume(part, [&](int x, int y, int z, const voxel::Voxel &v) {
+			EXPECT_EQ(full.voxel(dims - 3 + math::Vec3i(x, y, z)), v);
+		}, voxelutil::VisitAll());
+	}
+}
+
 TEST_F(VolumeRescalerTest, testScaleUpEmpty) {
 	voxel::RawVolume volume({-8, 8});
 	core::ScopedPtr<voxel::RawVolume> v(voxelutil::scaleUp(volume));

@@ -248,18 +248,10 @@ bool buildSparseGpuVolume(const scenegraph::SceneGraph &sceneGraph, core::Buffer
 	core_free(occupancy);
 	core_free(brickIndexOfCell);
 
-	if (out.brickCount <= 0) {
-		out.bricksPerRow = 1;
-		out.bricksPerCol = 1;
-		out.atlasSize = math::Vec3i(BrickSize, BrickSize, BrickSize);
-	} else {
-		// Compact grid: fill X, then Y, then Z within the max-per-axis cube.
-		out.bricksPerRow = core_min(out.brickCount, maxBricksPerAxis);
-		out.bricksPerCol = core_min((out.brickCount + out.bricksPerRow - 1) / out.bricksPerRow, maxBricksPerAxis);
-		const int bricksPerSlice = out.bricksPerRow * out.bricksPerCol;
-		const int brickLayers = (out.brickCount + bricksPerSlice - 1) / bricksPerSlice;
-		out.atlasSize = math::Vec3i(out.bricksPerRow * BrickSize, out.bricksPerCol * BrickSize, brickLayers * BrickSize);
-	}
+	const math::Vec3i layout = voxelrender::brickAtlasDimensions(out.brickCount, maxBricksPerAxis);
+	out.bricksPerRow = layout.x;
+	out.bricksPerCol = layout.y;
+	out.atlasSize = layout * BrickSize;
 	return true;
 }
 

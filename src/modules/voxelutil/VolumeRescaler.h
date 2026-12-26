@@ -246,9 +246,10 @@ void scaleDown(const SourceVolume &sourceVolume, const palette::Palette &palette
  *        by a power-of-two factor (@c 1 << @p lod).
  * @param[in] srcVol The source volume
  * @param[out] dstVol The destination volume
+ * @param[in] srcOffset First source voxel, relative to the source lower corner.
  * @param[in] lod Level of detail shift (step = 1 << lod). Must be in [0, 30].
  */
 CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
-													 int lod);
+													 int lod, const math::Vec3i &srcOffset = math::Vec3i(0));
 
 } // namespace voxelutil

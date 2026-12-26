@@ -354,6 +354,7 @@ enum class TextureUnit {
 	Seven,
 	Eight,
 	Nine,
+	Ten,
 
 	// don't interfere with any other bound texture when we are uploading
 	Upload,
@@ -503,6 +504,7 @@ enum class Feature {
 	RayQuery,
 	/** Sampled R16F color attachments with blending. */
 	R16FBlend,
+	SampleRateShading,
 
 	Max
 };

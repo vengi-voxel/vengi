@@ -66,6 +66,10 @@ app::AppState TestVolumeRenderer::onConstruct() {
 	registerArg("--lsystem").setDescription("Render the named L-system template with separate wood and leaf colors");
 	registerArg("--instances")
 		.setDescription("Add N mesh-reference copies of volume 0 (MDI batching stress; default 0)");
+	registerArg("--damage").setDescription("Cut a hole in the material scene after frame 2").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--layers")
+		.setDescription("Show two glass panes with an opaque divider and an emissive back")
+		.addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--preview").setDescription("Show a coplanar erase or update overlay on the first material cube");
 
 	core::getVar(cfg::ClientBloom)->setVal(true);
@@ -147,7 +151,14 @@ bool TestVolumeRenderer::createMaterialScene() {
 	fillBox(volume, voxel::Region(78, 0, -6, 80, 22, 20), voxel::createVoxel(_palette, 1));
 	fillBox(volume, voxel::Region(0, 0, 0, 11, 11, 11), voxel::createVoxel(_palette, 1));
 	fillBox(volume, voxel::Region(20, 0, 0, 31, 11, 11), voxel::createVoxel(_palette, 2));
-	fillBox(volume, voxel::Region(40, 0, 0, 51, 11, 11), voxel::createVoxel(_palette, 3));
+	if (hasArg("--layers")) {
+		fillBox(volume, voxel::Region(40, 0, 0, 51, 11, 0), voxel::createVoxel(_palette, 4));
+		fillBox(volume, voxel::Region(40, 0, 3, 51, 11, 3), voxel::createVoxel(_palette, 3));
+		fillBox(volume, voxel::Region(40, 0, 6, 45, 11, 6), voxel::createVoxel(_palette, 1));
+		fillBox(volume, voxel::Region(40, 0, 11, 51, 11, 11), voxel::createVoxel(_palette, 3));
+	} else {
+		fillBox(volume, voxel::Region(40, 0, 0, 51, 11, 11), voxel::createVoxel(_palette, 3));
+	}
 	fillBox(volume, voxel::Region(60, 0, 0, 71, 11, 11), voxel::createVoxel(_palette, 4));
 
 	voxel::Voxel outlineVoxel = voxel::createVoxel(_palette, 6);
@@ -326,6 +337,11 @@ void TestVolumeRenderer::presentFrameBuffer() {
 }
 
 void TestVolumeRenderer::doRender() {
+	if (hasArg("--damage") && !hasArg("--input") && !hasArg("--lsystem") && ++_editFrame == 3) {
+		const voxel::Region hole(3, 3, 0, 9, 9, 11);
+		fillBox(_meshState->volume(0), hole, voxel::Voxel());
+		_renderer.scheduleRegionExtraction(_meshState, 0, hole);
+	}
 	_renderer.update(_meshState);
 	_renderContext.beginFrame();
 	_renderer.render(_meshState, _renderContext, camera(), true);

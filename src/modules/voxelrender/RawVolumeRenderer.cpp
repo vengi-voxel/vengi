@@ -118,6 +118,9 @@ bool RawVolumeRenderer::initStateBuffers(bool normals) {
 }
 
 void RawVolumeRenderer::initStateBuffer(int idx) {
+	if (_useRaycast) {
+		return;
+	}
 	const bool normals = _hasNormals;
 	{
 		RenderState &state = _state[idx];
@@ -279,6 +282,18 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	alignas(16) shader::ShadowmapData::BlockData var{};
 	_shadowMapUniformBlock.create(var);
 
+	const core::VarPtr raycast = core::findVar(cfg::RenderRaycast);
+	if (raycast && raycast->boolVal()) {
+		_rays = new RaycastRenderer();
+		if (!_rays->init()) {
+			Log::warn("Ray casting unavailable, using mesh rendering");
+			_rays->shutdown();
+			_rays = nullptr;
+		} else {
+			_useRaycast = !normals;
+			Log::info("Voxel ray casting enabled for cubic volumes");
+		}
+	}
 	if (!initStateBuffers(normals)) {
 		Log::error("Failed to initialize the state buffers");
 		return false;
@@ -383,13 +398,26 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 }
 
 void RawVolumeRenderer::scheduleRegionExtraction(const voxel::MeshStatePtr &meshState, int idx, const voxel::Region &region) {
-	if (meshState->scheduleRegionExtraction(idx, region)) {
+	if (_rays && idx >= 0 && idx < meshState->maxSize()) {
+		const int source = meshState->resolveIdx(idx);
+		_rays->markDirty(source, region);
+		for (ShadowLayer &layer : _shadowLayers) {
+			layer.valid = false;
+		}
+		if (source < (int)_state.size()) {
+			_state[source]._dirtyNormals = true;
+		}
+	}
+	if (!_useRaycast && meshState->scheduleRegionExtraction(idx, region)) {
 		deleteMeshes(idx);
 	}
 }
 
 void RawVolumeRenderer::update(const voxel::MeshStatePtr &meshState, bool ignoreTimeBudget) {
 	core_trace_scoped(RawVolumeRendererUpdateMeshState);
+	if (_useRaycast) {
+		return;
+	}
 	if (meshState->update()) {
 		resetStateBuffers(meshState->hasNormals());
 	}
@@ -612,7 +640,7 @@ int RawVolumeRenderer::culledVolumeCount() const {
 	int culledCount = 0;
 	for (int i = 0; i < (int)_state.size(); ++i) {
 		const RenderState &state = _state[i];
-		if (state.hasData() && state._culled) {
+		if ((_useRaycast ? !state._empty : state.hasData()) && state._culled) {
 			++culledCount;
 		}
 	}
@@ -658,7 +686,7 @@ void RawVolumeRenderer::clear(const voxel::MeshStatePtr &meshState) {
 	const core::Buffer<int> activeSnapshot = meshState->activeIndices();
 	for (int i : activeSnapshot) {
 		voxel::RawVolume *old = resetVolume(meshState, i);
-		if (old != nullptr) {
+		if (old != nullptr && !_useRaycast) {
 			updateBufferForVolume(meshState, i);
 		}
 	}
@@ -712,7 +740,7 @@ void RawVolumeRenderer::updateCulling(const voxel::MeshStatePtr &meshState, int 
 	_state[idx]._empty = false;
 	// check a potentially referenced mesh here
 	const int bufferIndex = meshState->resolveIdx(idx);
-	if (!_state[bufferIndex].hasData()) {
+	if (_useRaycast ? _rays->base(bufferIndex).empty() : !_state[bufferIndex].hasData()) {
 #if 0
 		if (_state[bufferIndex]._rawVolume) {
 			Log::trace("No data, but volume: %i", bufferIndex);
@@ -843,11 +871,13 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 			continue;
 		}
 		const int bufferIndex = meshState->resolveIdx(idx);
-		const uint32_t opaqueIndices = _state[bufferIndex].indices(voxel::MeshType_Opaque);
-		const uint32_t transparentIndices = _state[bufferIndex].indices(voxel::MeshType_Transparency);
+		const uint32_t opaqueCount = _useRaycast ? _rays->base(bufferIndex).opaque
+												   : _state[bufferIndex].indices(voxel::MeshType_Opaque);
+		const uint32_t transparentCount = _useRaycast ? _rays->base(bufferIndex).transparent
+														: _state[bufferIndex].indices(voxel::MeshType_Transparency);
 		const bool faded = opacity < 1.0f - 1e-5f;
 		frame.lod[idx] = 0;
-		if (!faded && useLod && opaqueIndices >= 8192u) {
+		if (!faded && useLod && opaqueCount >= 8192u) {
 			const float voxelWorldSize = computeVoxelWorldSize(meshState->model(idx));
 			float pxPerVoxel = 1.0f;
 			if (ortho) {
@@ -869,14 +899,15 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 				desired = 1;
 			}
 			if (desired > 0) {
-				frame.lod[idx] = (uint8_t)resolveLod(meshState, bufferIndex, desired);
+				frame.lod[idx] = (uint8_t)(_useRaycast ? _rays->resolveLod(*meshState.get(), bufferIndex, desired)
+													  : resolveLod(meshState, bufferIndex, desired));
 			}
 		}
 
-		if (!faded && opaqueIndices > 0u) {
+		if (!faded && opaqueCount > 0u) {
 			frame.opaque.push_back(idx);
 		}
-		if (transparentIndices > 0u || (faded && opaqueIndices > 0u)) {
+		if (transparentCount > 0u || (faded && opaqueCount > 0u)) {
 			frame.transparent.push_back(idx);
 		}
 		if (!frame.sceneHasGlow && meshState->palette(bufferIndex).hasAnyEmit()) {
@@ -1419,7 +1450,7 @@ bool RawVolumeRenderer::prepareShadowLayer(const voxel::MeshStatePtr &meshState,
 	core_trace_scoped(PrepareShadowLayer);
 	math::Frustum frustum;
 	frustum.updatePlanes(math::Mat4f::identity(), lightViewProjection, video::clipDepthZeroToOne());
-	const bool useLod = layer < SunLayers && !_hasNormals && (!_lod || _lod->boolVal());
+	const bool useLod = !_useRaycast && layer < SunLayers && !_hasNormals && (!_lod || _lod->boolVal());
 	const math::Vec2i shadowDim = _shadow.dimension();
 	const math::Vec3f row0(lightViewProjection[0][0], lightViewProjection[1][0], lightViewProjection[2][0]);
 	const math::Vec3f row1(lightViewProjection[0][1], lightViewProjection[1][1], lightViewProjection[2][1]);
@@ -1433,7 +1464,7 @@ bool RawVolumeRenderer::prepareShadowLayer(const voxel::MeshStatePtr &meshState,
 			continue;
 		}
 		const int bufferIndex = meshState->resolveIdx(idx);
-		int lod = 0;
+		int lod = _useRaycast && !_state[idx]._culled ? _renderFrames[_submitFrameIdx].lod[idx] : 0;
 		if (useLod && texelsPerWorldUnit > 0.0f) {
 			const math::Vec3f &mins = meshState->mins(idx);
 			const math::Vec3f &maxs = meshState->maxs(idx);
@@ -1480,6 +1511,15 @@ bool RawVolumeRenderer::prepareShadowLayer(const voxel::MeshStatePtr &meshState,
 void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState,
 											const math::Mat4f &lightViewProjection) {
 	core_trace_scoped(RenderShadowVolumes);
+	if (_useRaycast) {
+		_sortBeforeRenderScratch.clear();
+		for (const LodDrawItem &item : _lodDrawScratch) {
+			_sortBeforeRenderScratch.push_back(item.idx);
+		}
+		drawRays(meshState, _sortBeforeRenderScratch, lightViewProjection, RaycastRenderer::Pass::Shadow);
+		return;
+	}
+	video::ScopedShader scoped(_shadowMapShader);
 	const bool useLod = !_hasNormals && (!_lod || _lod->boolVal());
 	if (_lodDrawScratch.empty()) {
 		return;
@@ -1675,6 +1715,17 @@ void RawVolumeRenderer::renderTransparencyOIT(const voxel::MeshStatePtr &meshSta
 	_voxelShaderVertData.vertrenderoutline = _renderOutline->intVal();
 	_voxelShaderVertData.shownormals = _renderNormals->intVal();
 
+	if (_useRaycast) {
+		drawRays(meshState, volumes, camera.viewProjectionMatrix(), RaycastRenderer::Pass::Oit);
+	} else {
+		drawOitMeshes(meshState, volumes);
+	}
+	renderContext.oitFrameBuffer.unbind();
+	video::bindFramebuffer(mainFbo);
+	video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+}
+
+void RawVolumeRenderer::drawOitMeshes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &volumes) {
 	if (_voxelNormOitShader.isActive()) {
 		core_assert_always(_voxelNormOitShader.setFrag(_voxelData.getFragUniformBuffer()));
 		core_assert_always(_voxelNormOitShader.setVert(_voxelData.getVertUniformBuffer()));
@@ -1719,10 +1770,52 @@ void RawVolumeRenderer::renderTransparencyOIT(const voxel::MeshStatePtr &meshSta
 			video::drawElements<voxel::IndexType>(video::Primitive::Triangles, transparentIndices);
 		}
 	}
+}
 
-	renderContext.oitFrameBuffer.unbind();
-	video::bindFramebuffer(mainFbo);
-	video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+void RawVolumeRenderer::drawRays(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
+								 const math::Mat4f &projection, RaycastRenderer::Pass pass) {
+	if (sorted.empty()) {
+		return;
+	}
+	video::ScopedState cull(video::State::CullFace, false);
+	video::ScopedPolygonMode mode(video::PolygonMode::Solid);
+	const video::Id previous = video::getProgram();
+	const bool shadow = pass == RaycastRenderer::Pass::Shadow;
+	const bool useLod = shadow || pass == RaycastRenderer::Pass::Solid;
+	const math::Mat4f inv = math::inverse(projection);
+	_rays->begin(pass, _voxelData.getFragUniformBuffer());
+	if (!shadow) {
+		core_assert_always(_shadow.bind(video::TextureUnit::Two));
+		core_assert_always(video::bindTexture(video::TextureUnit::Six,
+			_voxelShaderFragData.localShadowMask ? _localDepth : _shadow.depthBuffer(), video::FrameBufferAttachment::Depth));
+	}
+	_voxelShaderVertData.viewprojection = projection;
+	_voxelShaderVertData.vertrenderoutline = _renderOutline->intVal();
+	_voxelShaderVertData.shownormals = _renderNormals->intVal();
+	const auto lodFor = [&](int idx) {
+		return useLod && !_state[idx]._culled ? _renderFrames[_submitFrameIdx].lod[idx] : 0;
+	};
+	const int batchSize = video::hasFeature(video::Feature::InstancedArrays) ? lengthof(shader::RaycastData::RayData::project) : 1;
+	for (int i = 0; i < (int)sorted.size();) {
+		const int idx = sorted[i];
+		const int lod = lodFor(idx);
+		const int source = meshState->resolveIdx(idx);
+		int count = 1;
+		while (count < batchSize && i + count < (int)sorted.size() &&
+			   meshState->resolveIdx(sorted[i + count]) == source && lodFor(sorted[i + count]) == lod) {
+			++count;
+		}
+		const uint64_t paletteHash = _paletteHash;
+		const uint32_t normalsHash = _normalsPaletteHash;
+		if (!shadow) {
+			updatePalette(meshState, source);
+		}
+		const bool changed = i == 0 || paletteHash != _paletteHash || normalsHash != _normalsPaletteHash;
+		_rays->draw(pass, *meshState.get(), sorted.data() + i, count, lod, projection, inv, _voxelShaderVertData, changed);
+		i += count;
+	}
+	_rays->end(pass);
+	video::useProgram(previous);
 }
 
 void RawVolumeRenderer::compositeOIT(RenderContext &renderContext) {
@@ -1804,6 +1897,34 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	const core::Buffer<int> &activeForRender = meshState->activeIndices();
 	const bool useOit = renderContext.hasOit();
+	if (_rays) {
+		// Wireframe, points and smooth surfaces display the actual extracted topology.
+		const bool wasRaycast = _useRaycast;
+		_useRaycast = !meshState->hasNormals() && camera.polygonMode() == video::PolygonMode::Solid;
+		if (_useRaycast && !_rays->prepare(*meshState.get(), renderContext.frameBuffer.dimension())) {
+			Log::warn("Voxel textures exceed device limits, switching to mesh rendering");
+			_rays->shutdown();
+			_rays = nullptr;
+			_useRaycast = false;
+		}
+		if (wasRaycast != _useRaycast) {
+			_paletteHash = 0;
+			_normalsPaletteHash = 0;
+			resetStateBuffers(meshState->hasNormals());
+		}
+		if (wasRaycast && !_useRaycast) {
+			// Consume a mesh mode change before draining all scheduled work.
+			if (!meshState->update()) {
+				for (int idx : activeForRender) {
+					if (const voxel::RawVolume *v = meshState->volume(idx)) {
+						meshState->scheduleRegionExtraction(idx, v->region());
+					}
+				}
+			}
+			meshState->extractAllPending();
+			update(meshState, true);
+		}
+	}
 
 	// Build cull lists on this thread so scene mutations (newScene, tests)
 	// cannot free volumes while a worker still reads MeshState.
@@ -1837,7 +1958,9 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 
 	_shadowCasterScratch.clear();
 	_offscreenLightBounds.clear();
-	prepareSharedGeometry(meshState);
+	if (!_useRaycast) {
+		prepareSharedGeometry(meshState);
+	}
 	const bool renderShadows = _shadowMap->boolVal() && shadow && _renderFrames[_submitFrameIdx].anyVisible;
 	if (renderShadows || _voxelShaderFragData.localShadowMask) {
 		const bool cullNodes = _cullNodes->boolVal();
@@ -1850,7 +1973,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 					continue;
 				}
 				const int bufferIndex = meshState->resolveIdx(idx);
-				if (_state[bufferIndex]._empty) {
+				if (_useRaycast ? _rays->base(bufferIndex).empty() : _state[bufferIndex]._empty) {
 					continue;
 				}
 				const math::Vec3f &mins = meshState->mins(idx);
@@ -1860,7 +1983,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 					receiverMins = math::min(receiverMins, mins);
 					receiverMaxs = math::max(receiverMaxs, maxs);
 				}
-				if (_state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
+				if (_useRaycast ? _rays->base(bufferIndex).opaque > 0u : _state[bufferIndex].indices(voxel::MeshType_Opaque) > 0u) {
 					_shadowCasterScratch.push_back(idx);
 					if (renderShadows && !receiver) {
 						_offscreenLightBounds.push_back(_shadow.lightSpaceBounds(mins, maxs));
@@ -1885,7 +2008,6 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 		video::ScopedState scopedBlend(video::State::Blend, false);
 		video::ScopedState scopedDepthMask(video::State::DepthMask);
 		if (renderShadows || _voxelShaderFragData.localShadowMask) {
-			video::ScopedShader scoped(_shadowMapShader);
 			// Filtering a sorted list preserves mesh/cull-face runs in every cascade.
 			{
 				core_trace_scoped(SortShadowCasters);
@@ -1942,8 +2064,42 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			return;
 		}
 
-		const bool normals = meshState->hasNormals();
+		// In light-heavy game views, test depth before shading overlapping opaque surfaces.
+		const bool depthPrepass = renderContext.gameView && camera.polygonMode() == video::PolygonMode::Solid &&
+								  _voxelShaderFragData.sceneLightCount >= 4 && frame.opaque.size() > 1;
 		video::Id oldShader = video::getProgram();
+		if (_useRaycast) {
+			const math::Mat4f &vp = camera.viewProjectionMatrix();
+			if (depthPrepass) {
+				video::colorMask(false, false, false, false);
+				drawRays(meshState, frame.opaque, vp, RaycastRenderer::Pass::Shadow);
+				video::colorMask(true, true, true, true);
+			}
+			drawRays(meshState, frame.opaque, vp, RaycastRenderer::Pass::Solid);
+			const bool indirect = renderContext.gameView && renderContext.shadowSceneLight &&
+				_voxelShaderFragData.sceneLightCount > 0 && !_voxelShaderFragData.debugshadow &&
+				!_voxelShaderFragData.debugcascade && (!frame.opaque.empty() || !frame.transparent.empty());
+			if (indirect || !frame.transparent.empty()) {
+				_rays->copyDepth(video::currentFramebuffer());
+			}
+			if (indirect) {
+				_rays->applyIndirectLight(*meshState.get(), camera, _voxelData.getFragUniformBuffer(), _shadow.depthBuffer());
+			}
+			if (!frame.transparent.empty()) {
+				if (useOit) {
+					renderTransparencyOIT(meshState, renderContext, camera, frame.transparent);
+					compositeOIT(renderContext);
+				} else {
+					video::ScopedBlendMode blend(video::BlendMode::SourceAlpha, video::BlendMode::OneMinusSourceAlpha, video::BlendEquation::Add);
+					video::ScopedState depthWrite(video::State::DepthMask, false);
+					drawRays(meshState, frame.transparent, vp, RaycastRenderer::Pass::Sorted);
+				}
+			}
+			renderNormals(meshState, renderContext, camera);
+			video::useProgram(oldShader);
+			return;
+		}
+		const bool normals = meshState->hasNormals();
 		{
 			core_trace_scoped(ActivateVoxelShader);
 			if (normals) {
@@ -1966,9 +2122,6 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			video::enable(video::State::PolygonOffsetFill);
 		}
 
-		// In light-heavy game views, test depth before shading overlapping opaque surfaces.
-		const bool depthPrepass = renderContext.gameView && mode == video::PolygonMode::Solid &&
-								  _voxelShaderFragData.sceneLightCount >= 4 && frame.opaque.size() > 1;
 		renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 
 		if (useOit) {
@@ -2029,6 +2182,12 @@ voxel::RawVolume *RawVolumeRenderer::setVolume(const voxel::MeshStatePtr &meshSt
 		}
 	}
 	voxel::RawVolume *v = meshState->setVolume(idx, volume, palette, normalPalette, meshDelete, meshDeleted);
+	if (_rays && (meshDeleted || v != nullptr)) {
+		_rays->invalidate(idx);
+		for (ShadowLayer &layer : _shadowLayers) {
+			layer.valid = false;
+		}
+	}
 	if (meshDeleted) {
 		deleteMeshes(idx);
 	}
@@ -2052,6 +2211,10 @@ void RawVolumeRenderer::deleteMesh(int idx, voxel::MeshType meshType) {
 		_geometryRanges[idx] = {};
 	}
 	RenderState &state = _state[idx];
+	if (state._normalPreviewBufferIndex != -1) {
+		_shapeRenderer.deleteMesh(state._normalPreviewBufferIndex);
+		state._normalPreviewBufferIndex = -1;
+	}
 	if (state._vertexBufferIndex[meshType] == -1) {
 		return;
 	}
@@ -2068,11 +2231,6 @@ void RawVolumeRenderer::deleteMesh(int idx, voxel::MeshType meshType) {
 	core_assert(vertexBuffer.size(state._indexBufferIndex[meshType]) == 0);
 	if (meshType == voxel::MeshType_Opaque) {
 		clearLodMeshes(idx);
-	}
-
-	if (state._normalPreviewBufferIndex != -1) {
-		_shapeRenderer.deleteMesh(state._normalPreviewBufferIndex);
-		state._normalPreviewBufferIndex = -1;
 	}
 }
 
@@ -2109,6 +2267,11 @@ bool RawVolumeRenderer::resetStateBuffers(bool normals) {
 }
 
 void RawVolumeRenderer::shutdown() {
+	if (_rays) {
+		_rays->shutdown();
+		_rays = nullptr;
+		_useRaycast = false;
+	}
 	_voxelShader.shutdown();
 	_voxelNormShader.shutdown();
 	_voxelOitShader.shutdown();

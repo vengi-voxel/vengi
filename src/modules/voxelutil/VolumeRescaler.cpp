@@ -142,7 +142,7 @@ CORE_NO_SANITIZE_ADDRESS static void downsampleOpaqueSliceRange(const voxel::Vox
 }
 
 CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &srcVol, voxel::RawVolume &dstVol,
-													 int lod) {
+													 int lod, const math::Vec3i &srcOffset) {
 	if (!srcVol.valid() || !dstVol.valid() || lod < 0 || lod >= 31) {
 		return;
 	}
@@ -150,9 +150,14 @@ CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &src
 
 	const int step = 1 << lod;
 	const voxel::Region &srcRegion = srcVol.region();
-	const int32_t sw = srcRegion.getWidthInVoxels();
-	const int32_t sh = srcRegion.getHeightInVoxels();
-	const int32_t sd = srcRegion.getDepthInVoxels();
+	const math::Vec3i dims = srcRegion.getDimensionsInVoxels();
+	if (srcOffset.x < 0 || srcOffset.y < 0 || srcOffset.z < 0 ||
+		srcOffset.x >= dims.x || srcOffset.y >= dims.y || srcOffset.z >= dims.z) {
+		return;
+	}
+	const int32_t sw = dims.x - srcOffset.x;
+	const int32_t sh = dims.y - srcOffset.y;
+	const int32_t sd = dims.z - srcOffset.z;
 	const int64_t srcZStride = srcRegion.stride();
 	const voxel::Voxel *srcData = srcVol.linearVoxels();
 
@@ -171,7 +176,7 @@ CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &src
 	}
 
 	if (srcData == nullptr || dstData == nullptr) {
-		const math::Vec3i srcLower = srcRegion.getLowerCorner();
+		const math::Vec3i srcLower = srcRegion.getLowerCorner() + srcOffset;
 		const math::Vec3i dstLower = dstRegion.getLowerCorner();
 		for (int32_t lz = 0; lz < lzMax; ++lz) {
 			const int64_t z0 = (int64_t)lz * step;
@@ -201,15 +206,16 @@ CORE_NO_SANITIZE_ADDRESS void downsampleOpaqueVolume(const voxel::RawVolume &src
 		return;
 	}
 
+	srcData += srcOffset.z * srcZStride + (int64_t)srcOffset.y * dims.x + srcOffset.x;
 	const int32_t maxW = (int32_t)core_min((int64_t)sw, (int64_t)dw * step);
 	const int32_t maxH = (int32_t)core_min((int64_t)sh, (int64_t)dh * step);
-	if (lzMax >= 8 && (int64_t)sw * sh * sd >= 65536) {
+	if (lzMax >= 8 && (int64_t)lxMax * lyMax * lzMax > 512 && (int64_t)maxW * maxH * sd >= 65536) {
 		app::for_parallel(0, lzMax, [=](int start, int end) {
-			downsampleOpaqueSliceRange(srcData, sw, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, start,
+			downsampleOpaqueSliceRange(srcData, dims.x, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, start,
 									   end);
 		});
 	} else {
-		downsampleOpaqueSliceRange(srcData, sw, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, 0, lzMax);
+		downsampleOpaqueSliceRange(srcData, dims.x, maxW, maxH, sd, srcZStride, dstData, dw, dstZStride, lod, 0, lzMax);
 	}
 }
 

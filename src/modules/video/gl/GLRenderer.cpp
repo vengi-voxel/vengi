@@ -325,7 +325,8 @@ static const GLenum TextureUnits[] {
 	GL_TEXTURE7,
 	GL_TEXTURE8,
 	GL_TEXTURE9,
-	GL_TEXTURE10
+	GL_TEXTURE10,
+	GL_TEXTURE11
 };
 static_assert(core::enumVal(TextureUnit::Max) == lengthof(TextureUnits), "Array sizes don't match Max");
 
@@ -650,7 +651,8 @@ void setupFeatures(GLVersion version) {
 		{"GL_ARB_shader_draw_parameters"},
 		{"GL_ARB_clip_control"},
 		{},
-		{}
+		{},
+		{"GL_ARB_sample_shading"}
 	};
 	static_assert(core::enumVal(Feature::Max) == (int)lengthof(extensionArray), "Array sizes don't match for Feature enum");
 
@@ -1929,6 +1931,10 @@ void _priv::GLRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	}
 	statsBlit();
 	syncState();
+	// Upper-left FBOs store the top row at y=0. The window still presents y=0 at the bottom.
+	const bool flip = target == InvalidId && handle != InvalidId && !renderState().clipOriginLowerLeft;
+	const int bottom = flip ? height : 0;
+	const int top = height - bottom;
 	const GLbitfield glValue = getBitField(flag);
 	GLenum filter = GL_NEAREST;
 	if (flag == ClearFlag::Color) {
@@ -1936,14 +1942,14 @@ void _priv::GLRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	}
 	if (useFeature(Feature::DirectStateAccess)) {
 		core_assert(glBlitNamedFramebuffer != nullptr);
-		glBlitNamedFramebuffer(handle, target, 0, 0, width, height, 0, 0, width, height, glValue, filter);
+		glBlitNamedFramebuffer(handle, target, 0, 0, width, height, 0, bottom, width, top, glValue, filter);
 		checkError();
 	} else {
 		const Id prev = currentFramebuffer();
 		video::bindFramebuffer(target, FrameBufferMode::Draw);
 		video::bindFramebuffer(handle, FrameBufferMode::Read);
 		core_assert(glBlitFramebuffer != nullptr);
-		glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, glValue, filter);
+		glBlitFramebuffer(0, 0, width, height, 0, bottom, width, top, glValue, filter);
 		checkError();
 		video::bindFramebuffer(prev, FrameBufferMode::Default);
 	}
@@ -2530,6 +2536,27 @@ void _priv::GLRenderer::setupTexture(Id texture, const TextureConfig &config) {
 	checkError();
 }
 
+bool _priv::GLRenderer::uploadTextureRegions(Id texture, const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length) {
+	const bool dsa = useFeature(Feature::DirectStateAccess);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+	glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
+	if (!dsa) {
+		bindTexture(TextureUnit::Upload, TextureType::Texture3D, texture);
+	}
+	for (uint32_t i = 0; i < count; ++i) {
+		const math::Vec3i &p = regions[i].offset;
+		const math::Vec3i &s = regions[i].size;
+		if (dsa) {
+			glTextureSubImage3D(texture, 0, p.x, p.y, p.z, s.x, s.y, s.z, GL_RED_INTEGER, GL_UNSIGNED_INT, words);
+		} else {
+			glTexSubImage3D(GL_TEXTURE_3D, 0, p.x, p.y, p.z, s.x, s.y, s.z, GL_RED_INTEGER, GL_UNSIGNED_INT, words);
+		}
+		words += (size_t)s.x * s.y * s.z;
+	}
+	return !checkError(false);
+}
+
 void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg) {
 	video_trace_scoped(UploadTexture);
 	statsUploadScopeBegin();
@@ -2654,7 +2681,8 @@ void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const u
 		}
 	}
 	const size_t uploadBytes =
-		(size_t)math::max(width, 0) * (size_t)math::max(height, 1) * (size_t)math::max(f.bits / 8, 1);
+		(size_t)math::max(width, 0) * (size_t)math::max(height, 1) * (size_t)math::max(f.bits / 8, 1) *
+		(type == TextureType::Texture3D ? math::max(index, 1) : 1);
 	statsBufferUpdate(uploadBytes);
 	statsUploadScopeEnd();
 }

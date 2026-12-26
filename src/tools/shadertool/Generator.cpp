@@ -55,6 +55,8 @@ static const char *convertToTexUnit(int unit) {
 		return "Eight";
 	case 9:
 		return "Nine";
+	case 10:
+		return "Ten";
 	}
 }
 

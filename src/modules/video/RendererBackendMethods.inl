@@ -84,6 +84,9 @@ RENDERER_METHOD(bool, setupFramebuffer,
 	(Id fbo, const TexturePtr (&colorTextures)[core::enumVal(FrameBufferAttachment::Max)], const RenderBufferPtr (&bufferAttachments)[core::enumVal(FrameBufferAttachment::Max)]),
 	(fbo, colorTextures, bufferAttachments))
 RENDERER_METHOD(void, setupTexture, (Id texture, const TextureConfig &config), (texture, config))
+RENDERER_METHOD(bool, uploadTextureRegions,
+	(Id texture, const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length),
+	(texture, regions, count, words, length))
 RENDERER_METHOD(void, uploadTexture,
 	(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg),
 	(texture, width, height, data, index, cfg))

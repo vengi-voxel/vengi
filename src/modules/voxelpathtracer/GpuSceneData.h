@@ -7,6 +7,7 @@
 
 #include "VoxelpathtracerShaderConstants.h"
 #include "core/StandardLib.h"
+#include "voxelrender/BrickGrid.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -35,7 +36,7 @@ math::Vec2u cameraSobolPoint(uint32_t sampleIndex);
 /** @brief Encode the largest aligned empty block (up to 8 bricks per axis) in each empty cell.
  * Occupied input cells must contain 255, empty cells 0. Output stores log2(block width), or 255 for occupied.
  */
-void buildEmptySpaceHierarchy(uint8_t *coarse, const math::Vec3i &size);
+using voxelrender::buildEmptySpaceHierarchy;
 
 /** @brief Flat xyz index for a volume of the given size. */
 inline int volumeOffset(int x, int y, int z, const math::Vec3i &size) {

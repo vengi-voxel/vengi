@@ -4,6 +4,40 @@ The **Render** viewport in [voxedit](voxedit/Features.md) uses a GPU path tracer
 
 The [thumbnailer](thumbnailer/Usage.md) can also render pathtraced previews with `--pathtracer`, `--quality` and `--samples`.
 
+## Real-time voxel ray casting
+
+Use `-set r_raycast true` at startup to draw solid cubic views directly from
+voxel data. For example, run
+`vengi-scenegame -set r_raycast true --scene battleorders.vengi`.
+The regular scene viewport and the game player use this option. The
+**Render** viewport continues to use the progressive path tracer above.
+Use `-set r_raycast false` to select the default mesh renderer.
+
+The forward renderer traces the camera and shadow rays through sparse
+object-local bricks. Moving an object changes its transform. Model references
+share their source textures. Voxel edits refresh the affected 8 x 8 x 8 bricks
+and their active levels of detail. Resizing a volume or exceeding the available
+atlas space can trigger a full upload of that level.
+The forward passes retain their scene lights, cascade filtering, ambient
+occlusion, material and normal palettes, checkerboard, selection outlines,
+tinting, transparency and emission. The hit depth feeds decals, particles,
+fog and overlays. Bloom and tone mapping use the existing controls.
+
+Lit game views with scene shadows use contact shading, a diffuse light bounce
+and sunlight scattered along the view ray. The directional light's `sun_area`
+property controls extra shadow filtering. Zero keeps the standard filter.
+Transparent surfaces reflect opaque objects in the image and can also reflect
+objects outside the viewport. The lighting grid follows the camera target
+and covers 128 x 64 x 128 world units. Very small details can disappear
+from reflections, and missing rays use ambient sky color. Motion and edits
+update the affected tiles and reset light accumulation around those changes.
+
+Wireframe, points, marching cubes and dual contouring require mesh geometry.
+Those views automatically use mesh rendering. Shader setup failure, missing
+Vulkan sample-rate shading or a volume exceeding texture limits also select
+the mesh renderer. On desktop, MSAA traces each covered sample. Try
+`-set cl_multisamplesamples 0` if large volumes fill the view.
+
 ## What gets rendered
 
 * Only **visible model nodes** are included.

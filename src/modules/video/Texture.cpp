@@ -108,6 +108,34 @@ void Texture::upload(int width, int height, const uint8_t* data, int index) {
 	_state = io::IOSTATE_LOADED;
 }
 
+bool Texture::uploadRegions(const TextureRegion3D *regions, uint32_t count, const uint32_t *words, size_t length) {
+	if (_handle == InvalidId || type() != TextureType::Texture3D || format() != TextureFormat::R32U ||
+		!regions || !words || !count || length > SIZE_MAX / sizeof(uint32_t)) {
+		return false;
+	}
+	size_t remaining = length;
+	for (uint32_t i = 0; i < count; ++i) {
+		const math::Vec3i &p = regions[i].offset;
+		const math::Vec3i &s = regions[i].size;
+		if (p.x < 0 || p.y < 0 || p.z < 0 || s.x <= 0 || s.y <= 0 || s.z <= 0 ||
+			s.x > _width - p.x || s.y > _height - p.y || s.z > _layerCount - p.z ||
+			remaining / s.x / s.y < (size_t)s.z) {
+			return false;
+		}
+		remaining -= (size_t)s.x * s.y * s.z;
+	}
+	if (remaining != 0) {
+		return false;
+	}
+	statsUploadScopeBegin();
+	const bool ok = video::uploadTextureRegions(_handle, regions, count, words, length);
+	statsUploadScopeEnd();
+	if (ok) {
+		statsBufferUpdate(length * sizeof(uint32_t));
+	}
+	return ok;
+}
+
 void Texture::bind(TextureUnit unit) const {
 	core_assert_always(_handle != InvalidId);
 	video::bindTexture(unit, type(), _handle);
