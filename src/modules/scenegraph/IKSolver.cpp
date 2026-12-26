@@ -156,17 +156,24 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 		return {IKSolveStatus::InvalidTarget};
 	}
 
-	// Build the chain from the node up to the anchor
-	core::DynamicArray<int> chain;
-	chain.push_back(node.id());
-
-	const SceneGraphNode *current = sceneGraph.parentNode(node);
-	while (current != nullptr && !current->isRootNode()) {
-		chain.push_back(current->id());
-		if (current->isIKAnchor()) {
+	struct Joint {
+		const SceneGraphNode *node;
+		int parent;
+		bool hasBranches;
+		math::Mat4f branchDelta;
+	};
+	core::DynamicArray<Joint, 4> chain;
+	for (const SceneGraphNode *n = &node; n && !n->isRootNode(); ) {
+		const SceneGraphNode *parent = sceneGraph.parentNode(*n);
+		if (!parent) {
+			return {};
+		}
+		const bool branches = n->children().size() > (chain.empty() ? 0u : 1u);
+		chain.push_back({n, parent->id(), branches, math::Mat4f::identity()});
+		if (n != &node && n->isIKAnchor()) {
 			break;
 		}
-		current = sceneGraph.parentNode(*current);
+		n = parent;
 	}
 
 	if (chain.size() < 2) {
@@ -175,7 +182,7 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 
 	// A target attached to the rotating subtree would move with the chain.
 	for (const SceneGraphNode *n = effectorPtr; n; n = sceneGraph.parentNode(*n)) {
-		if (n->id() == chain.back()) {
+		if (n->id() == chain.back().node->id()) {
 			return {IKSolveStatus::InvalidTarget};
 		}
 	}
@@ -189,9 +196,9 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 	const math::Vec3f targetPos = position(effectorPtr->id());
 	float reach = 0;
 	for (size_t i = 1; i < chain.size(); ++i) {
-		reach += math::distance(position(chain[i - 1]), position(chain[i]));
+		reach += math::distance(position(chain[i - 1].node->id()), position(chain[i].node->id()));
 	}
-	const bool unreachable = math::distance(position(chain.back()), targetPos) > reach + DistanceThreshold;
+	const bool unreachable = math::distance(position(chain.back().node->id()), targetPos) > reach + DistanceThreshold;
 	IKSolveResult result;
 	result.initialDistance = result.finalDistance = math::distance(position(node.id()), targetPos);
 	const float weight = influence(node, frameIdx);
@@ -200,8 +207,9 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 		return result;
 	}
 	core::DynamicArray<math::Quatf> original;
-	const auto localRotation = [&](int id) {
-		const int parent = sceneGraph.parentId(sceneGraph.node(id));
+	const auto localRotation = [&](const Joint &joint) {
+		const int id = joint.node->id();
+		const int parent = joint.parent;
 		math::Quatf q;
 		math::Vec3f scale, pos, skew;
 		math::Vec4f perspective;
@@ -215,8 +223,20 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 			original.push_back(localRotation(chain[i]));
 		}
 	}
-	const auto aim = [&](int jointId, int endId, const math::Vec3f &destination) {
-		const SceneGraphNode &jointNode = sceneGraph.node(jointId);
+	// Only chain positions participate in CCD. Compose the side branches' corrections until convergence.
+	const auto rotateChain = [&](size_t index, const math::Mat4f &delta) {
+		for (size_t j = 0; j <= index; ++j) {
+			Joint &joint = chain[j];
+			const int id = joint.node->id();
+			pose[id] = delta * pose[id];
+			if (joint.hasBranches) {
+				joint.branchDelta = delta * joint.branchDelta;
+			}
+		}
+	};
+	const auto aim = [&](size_t index, int endId, const math::Vec3f &destination) {
+		const SceneGraphNode &jointNode = *chain[index].node;
+		const int jointId = jointNode.id();
 		const math::Vec3f jointPos = position(jointId);
 		const math::Vec3f currentEndPos = position(endId);
 
@@ -232,7 +252,7 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 			return;
 		}
 		const math::Quatf worldRotation = math::angleAxis(angle, arcAxis(toEnd, toTarget));
-		const math::Mat4f &parent = pose[sceneGraph.parentId(jointNode)];
+		const math::Mat4f &parent = pose[chain[index].parent];
 		const math::Mat4f invParent = math::inverse(parent);
 		const math::Mat4f local = invParent * pose[jointId];
 		math::Vec3f scale, translation, skew;
@@ -257,18 +277,18 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 		const math::Quatf delta = newLocalOrientation * math::conjugate(orientation);
 		const math::Mat4f rotation =
 			math::translate(translation) * math::mat4_cast(delta) * math::translate(-translation);
-		applyDelta(sceneGraph, jointNode, pose, parent * rotation * invParent);
+		rotateChain(index, parent * rotation * invParent);
 		result.changed = true;
 	};
 	// Place the elbow on the intersection circle of the two link spheres.
 	// CCD refines the result after joint limits have been applied.
 	const SceneGraphNode *pole = sceneGraph.findNodeByUUID(constraint->poleUUID);
 	if (pole && chain.size() == 3) {
-		const math::Vec3f start = position(chain.back());
+		const math::Vec3f start = position(chain.back().node->id());
 		const math::Vec3f offset = targetPos - start;
 		const float d = math::length(offset);
-		const float a = math::distance(position(chain[1]), start);
-		const float b = math::distance(position(chain[1]), position(node.id()));
+		const float a = math::distance(position(chain[1].node->id()), start);
+		const float b = math::distance(position(chain[1].node->id()), position(node.id()));
 		if (d > 1e-5f && a > 1e-5f && b > 1e-5f) {
 			const math::Vec3f axis = offset / d;
 			const math::Vec3f guide = position(pole->id()) - start;
@@ -276,8 +296,8 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 			if (math::length2(perpendicular) > 1e-8f) {
 				const math::Vec3f bend = math::angleAxis(constraint->poleAngle, axis) * math::normalize(perpendicular);
 				const float x = math::clamp((a * a + d * d - b * b) / (2 * d), -a, a);
-				aim(chain.back(), chain[1], start + x * axis + math::sqrt(math::max(0.0f, a * a - x * x)) * bend);
-				aim(chain[1], node.id(), targetPos);
+				aim(2, chain[1].node->id(), start + x * axis + math::sqrt(math::max(0.0f, a * a - x * x)) * bend);
+				aim(1, node.id(), targetPos);
 				result.finalDistance = math::distance(position(node.id()), targetPos);
 			}
 		}
@@ -286,8 +306,7 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 		const float before = result.finalDistance;
 		// Iterate from the node's parent up through the chain (skip index 0 which is the end-effector itself)
 		for (size_t i = 1; i < chain.size(); ++i) {
-			const int jointId = chain[i];
-			aim(jointId, node.id(), targetPos);
+			aim(i, node.id(), targetPos);
 		}
 		result.finalDistance = math::distance(position(node.id()), targetPos);
 		if (math::abs(before - result.finalDistance) < 1e-6f) {
@@ -298,25 +317,37 @@ IKSolveResult IKSolver::solve(const SceneGraph &sceneGraph, const SceneGraphNode
 	// Blend local rotations once after convergence, preserving segment lengths.
 	if (weight < 1 && result.changed) {
 		for (size_t i = 1; i < chain.size(); ++i) {
-			const SceneGraphNode &joint = sceneGraph.node(chain[i]);
-			const math::Mat4f &parent = pose[sceneGraph.parentId(joint)];
+			const math::Mat4f &parent = pose[chain[i].parent];
 			const math::Mat4f inv = math::inverse(parent);
-			const math::Vec3f pivot((inv * pose[chain[i]])[3]);
+			const math::Vec3f pivot((inv * pose[chain[i].node->id()])[3]);
 			const math::Quatf solved = localRotation(chain[i]);
 			const math::Quatf delta = math::slerp(original[i - 1], solved, weight) * math::conjugate(solved);
-			applyDelta(sceneGraph, joint, pose,
-					   parent * math::translate(pivot) * math::mat4_cast(delta) * math::translate(-pivot) * inv);
+			rotateChain(i, parent * math::translate(pivot) * math::mat4_cast(delta) * math::translate(-pivot) * inv);
 		}
 		result.finalDistance = math::distance(position(node.id()), targetPos);
 		result.status = IKSolveStatus::Blended;
-		return result;
-	}
-	if (result.finalDistance < DistanceThreshold) {
+	} else if (result.finalDistance < DistanceThreshold) {
 		result.status = IKSolveStatus::Reached;
 	} else if (unreachable) {
 		result.status = IKSolveStatus::Unreachable;
 	} else {
 		result.status = result.iterations == MaxIterations ? IKSolveStatus::IterationLimit : IKSolveStatus::Stalled;
+	}
+	if (result.changed) {
+		for (size_t i = 0; i < chain.size(); ++i) {
+			const Joint &joint = chain[i];
+			if (!joint.hasBranches) {
+				continue;
+			}
+			for (const core::UUID &id : joint.node->children()) {
+				if (i > 0 && id == chain[i - 1].node->uuid()) {
+					continue;
+				}
+				if (const SceneGraphNode *child = sceneGraph.findNodeByUUID(id)) {
+					applyDelta(sceneGraph, *child, pose, joint.branchDelta);
+				}
+			}
+		}
 	}
 	return result;
 }

@@ -186,6 +186,8 @@ TEST_F(IKSolverTest, diagnostics) {
 
 TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 	TestChain c;
+	const int branch = c.graph.emplace(SceneGraphNode(SceneGraphNodeType::Point), c.joint);
+	c.graph.node(branch).transform(0).setLocalTranslation({10, 0, 0});
 	SceneGraphNode &target = c.graph.node(c.target);
 	target.transform(target.addKeyFrame(10)).setLocalTranslation({0, 5, 0});
 	c.graph.updateTransforms();
@@ -195,6 +197,8 @@ TEST_F(IKSolverTest, sampledPosePreservesAuthoredKeys) {
 			math::normalize(c.graph.transformForFrame(target, frame).worldTranslation()) * 5.0f;
 		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
 		c.graph.buildFrameTransforms(frame);
+		EXPECT_LT(math::distance(c.graph.transformForFrame(c.graph.node(branch), frame).worldTranslation(),
+								 expected * 2.0f), 0.02f);
 		EXPECT_LT(math::distance(c.graph.transformForFrame(tip, frame).worldTranslation(), expected), 0.01f);
 	}
 	EXPECT_EQ(c.graph.node(c.joint).transform(0).localOrientation(), math::Quatf::identity());
