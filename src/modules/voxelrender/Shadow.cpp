@@ -193,7 +193,7 @@ bool Shadow::bind(video::TextureUnit unit) {
 	return state;
 }
 
-void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer) {
+void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer, const funcRender &needsUpdate) {
 	core_trace_scoped(ShadowPass);
 	video_trace_scoped(ShadowRender);
 	const bool oldBlend = video::disable(video::State::Blend);
@@ -209,6 +209,9 @@ void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer) {
 	_depthBuffer.bind(false);
 	for (int i = 0; i < _activeCascades; ++i) {
 		core_trace_value_scoped(ShadowCascade, i);
+		if (needsUpdate && !needsUpdate(i, _cascades[i])) {
+			continue;
+		}
 		_depthBuffer.bindTextureAttachment(video::FrameBufferAttachment::Depth, i, clearDepthBuffer);
 		if (!renderCallback(i, _cascades[i])) {
 			break;

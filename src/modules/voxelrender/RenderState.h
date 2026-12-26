@@ -13,9 +13,17 @@ namespace voxelrender {
 struct RenderState : public core::NonCopyable {
 	static constexpr int MaxLodLevels = 4; // 0 = full, 1 = 1/2x, 2 = 1/4x, 3 = 1/8x
 
+	struct ChunkRange {
+		math::Vec3f mins;
+		math::Vec3f maxs;
+		uint32_t first;
+		uint32_t count;
+	};
+	core::Buffer<ChunkRange> _opaqueChunks;
+
 	RenderState() = default;
 	RenderState(RenderState &&other) noexcept
-		: _culled(other._culled), _empty(other._empty), _dirtyNormals(other._dirtyNormals),
+		: _opaqueChunks(core::move(other._opaqueChunks)), _culled(other._culled), _empty(other._empty), _dirtyNormals(other._dirtyNormals),
 		  _normalPreviewBufferIndex(other._normalPreviewBufferIndex), _lodBuiltMask(other._lodBuiltMask) {
 		for (int i = 0; i < voxel::MeshType_Max; ++i) {
 			_vertexBufferIndex[i] = other._vertexBufferIndex[i];
@@ -40,6 +48,7 @@ struct RenderState : public core::NonCopyable {
 	}
 	RenderState &operator=(RenderState &&other) noexcept {
 		if (this != &other) {
+			_opaqueChunks = core::move(other._opaqueChunks);
 			_culled = other._culled;
 			_empty = other._empty;
 			_dirtyNormals = other._dirtyNormals;

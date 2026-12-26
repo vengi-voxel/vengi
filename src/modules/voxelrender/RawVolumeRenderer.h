@@ -80,7 +80,6 @@ protected:
 	int _oitBufferIndex = -1;
 	int _oitTexBufferIndex = -1;
 
-	core::Buffer<int> _volumeSortScratch;
 	core::Buffer<int> _shadowCasterScratch;
 	core::Buffer<math::AABB<float>> _offscreenLightBounds;
 	core::Buffer<int> _deferredUploadScratch;
@@ -98,16 +97,30 @@ protected:
 		int bufferIndex;
 		uint8_t lod;
 		video::Face cullFace;
+		uint32_t firstIndex = 0;
+		uint32_t count = 0;
 	};
-	struct ShadowRange {
+	struct GeometryRange {
 		int32_t baseVertex = -1;
 		uint32_t firstIndex = 0;
 	};
-	core::Buffer<ShadowRange> _shadowRanges;
-	video::Buffer _shadowGeometry;
-	size_t _shadowUpdates = 0u;
-	void prepareShadowGeometry(const voxel::MeshStatePtr &meshState);
+	core::Buffer<GeometryRange> _geometryRanges;
+	video::Buffer _sharedGeometry;
+	size_t _geometryUpdates = 0u;
+	void prepareSharedGeometry(const voxel::MeshStatePtr &meshState);
 
+	struct ShadowCaster {
+		math::Mat4f model;
+		int source;
+		uint8_t lod;
+		video::Face face;
+	};
+	struct ShadowLayer {
+		math::Mat4f projection;
+		core::Buffer<ShadowCaster> casters;
+		bool valid = false;
+	};
+	core::Array<ShadowLayer, shader::VoxelShaderConstants::getMaxDepthBuffers()> _shadowLayers;
 	core::Buffer<LodDrawItem> _lodDrawScratch;
 	video::ShaderStorageBuffer _drawInstanceSSBO{video::BufferMode::Stream};
 	video::Buffer _indirectDrawBuffer;
@@ -174,12 +187,12 @@ protected:
 	 * Upload instance SSBO from @_drawInstanceScratch and issue one or multi-draw for
 	 * a run of volumes that share the same mesh buffer and mesh type.
 	 */
-	void submitMultiDraw(int bufferIndex, voxel::MeshType meshType, uint32_t indexCount, int batchCount, int lod = 0);
+	void submitMultiDraw(video::Buffer &geometry);
 	void renderOpaque(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
 					  const core::Buffer<int> &sorted, bool depthPrepass);
 	void drawOpaque(const voxel::MeshStatePtr &meshState);
-	void renderShadowVolumes(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
-							 const math::Mat4f &lightViewProjection);
+	bool prepareShadowLayer(const voxel::MeshStatePtr &meshState, int layer, const math::Mat4f &projection);
+	void renderShadowVolumes(const voxel::MeshStatePtr &meshState, const math::Mat4f &projection);
 	void renderTransparency(const voxel::MeshStatePtr &meshState, RenderContext &renderContext, const video::Camera &camera,
 							const core::Buffer<int> &sorted);
 	void renderTransparencyOIT(const voxel::MeshStatePtr &meshState, RenderContext &renderContext,

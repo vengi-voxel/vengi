@@ -318,6 +318,9 @@ TEST_F(SceneGraphRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitt
 	// Both positions project onto the center of the floor. Only the nearer one is in range.
 	const image::ImagePtr lit = render(68, {0, -100, 0});
 	const image::ImagePtr shadow = render(42, {0, -100, 0});
+	const image::ImagePtr cached = render(42, {0, -100, 0});
+	ASSERT_TRUE(cached && shadow);
+	EXPECT_EQ(shadow->colorAt(64, 64), cached->colorAt(64, 64));
 	{
 		util::ScopedVarChange reduced(cfg::ClientShadowCascades, 2);
 		const image::ImagePtr two = render(42, {0, -100, 0});
@@ -384,6 +387,17 @@ TEST_F(SceneGraphRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWor
 	auto image = context.frameBuffer.image("large terrain");
 	ASSERT_TRUE(image);
 	EXPECT_GT(image->colorAt(64, 64).g, 60);
+	for (float x : {12.0f, 115.0f}) {
+		camera.setWorldPosition({x, 12, 72});
+		camera.lookAt({x, 0, 64});
+		camera.update(0);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		const image::ImagePtr closeup = context.frameBuffer.image("terrain chunk");
+		ASSERT_TRUE(closeup);
+		EXPECT_GT(closeup->colorAt(64, 64).g, 60);
+	}
 	context.shutdown();
 }
 

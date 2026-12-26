@@ -74,7 +74,7 @@ public:
 
 	bool bind(video::TextureUnit unit);
 
-	void render(const funcRender& renderCallback, bool clearDepthBuffer = true);
+	void render(const funcRender& renderCallback, bool clearDepthBuffer = true, const funcRender &needsUpdate = {});
 
 	void setPosition(const math::Vec3f& eye, const math::Vec3f& center, const math::Vec3f& up);
 	void setLightViewMatrix(const math::Mat4f& lightView);
