@@ -380,6 +380,76 @@ static ImGuiTestCoroutineHandle createSDLTestCoroutine(ImGuiTestCoroutineMainFun
 }
 #endif
 
+bool IMGUIApp::initRendererBackend() {
+#ifdef USE_GL_RENDERER
+	if (!video::isVulkanRenderer() && ImGui_ImplSDL3_InitForOpenGL(_window, _rendererContext)) {
+		_imguiBackendInitialized = ImGui_ImplOpenGL3_Init(nullptr);
+		if (_imguiBackendInitialized) {
+			ImGui_ImplOpenGL3_SetClipOrigin(video::clipOriginLowerLeft() ? GL_LOWER_LEFT : GL_UPPER_LEFT);
+		} else {
+			ImGui_ImplSDL3_Shutdown();
+		}
+	}
+#endif
+#ifdef USE_VK_RENDERER
+	if (video::isVulkanRenderer() && ImGui_ImplSDL3_InitForVulkan(_window)) {
+		auto procAddr = [](const char *functionName, void *) -> PFN_vkVoidFunction {
+			return (PFN_vkVoidFunction)video::getVulkanInstanceProcAddr(functionName);
+		};
+		if (ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_1, (VkDevice)video::getVulkanDevice(), procAddr)) {
+			ImGui_ImplVulkan_InitInfo initInfo = {};
+			initInfo.ApiVersion = VK_API_VERSION_1_1;
+			initInfo.Instance = (VkInstance)video::getVulkanInstance();
+			initInfo.PhysicalDevice = (VkPhysicalDevice)video::getVulkanPhysicalDevice();
+			initInfo.Device = (VkDevice)video::getVulkanDevice();
+			initInfo.QueueFamily = video::getVulkanDeviceQueueFamily();
+			initInfo.Queue = (VkQueue)video::getVulkanDeviceQueue();
+			initInfo.DescriptorPool = (VkDescriptorPool)video::getVulkanDescriptorPool();
+			initInfo.PipelineInfoMain.RenderPass = (VkRenderPass)video::getVulkanRenderPass();
+			initInfo.PipelineInfoMain.Subpass = 1;
+			initInfo.MinImageCount = video::getVulkanMinImageCount();
+			initInfo.ImageCount = video::getVulkanImageCount();
+			initInfo.MinAllocationSize = 1024 * 1024;
+			initInfo.CheckVkResultFn = [](VkResult err) {
+				if (err != VK_SUCCESS) {
+					Log::error("ImGui Vulkan error: %d", (int)err);
+				}
+			};
+			_imguiBackendInitialized = ImGui_ImplVulkan_Init(&initInfo);
+		} else {
+			Log::error("Failed to load ImGui Vulkan functions");
+		}
+		if (!_imguiBackendInitialized) {
+			ImGui_ImplSDL3_Shutdown();
+		}
+	}
+#endif
+	return _imguiBackendInitialized;
+}
+
+void IMGUIApp::shutdownRendererBackend() {
+	if (_imguiBackendInitialized) {
+		video::waitDeviceIdle();
+#ifdef USE_VK_RENDERER
+		if (video::isVulkanRenderer()) {
+			ImGui_ImplVulkan_Shutdown();
+		}
+#endif
+#ifdef USE_GL_RENDERER
+		if (!video::isVulkanRenderer()) {
+			ImGui_ImplOpenGL3_Shutdown();
+		}
+#endif
+		ImGui_ImplSDL3_Shutdown();
+		_imguiBackendInitialized = false;
+	}
+}
+
+bool IMGUIApp::recreateUIContext() {
+	shutdownRendererBackend();
+	return recreateContext() && initRendererBackend();
+}
+
 app::AppState IMGUIApp::onInit() {
 	const app::AppState state = Super::onInit();
 	video::checkError();
@@ -463,50 +533,7 @@ app::AppState IMGUIApp::onInit() {
 	_uiFontSize->markClean();
 	_languageVar->markClean();
 
-#ifdef USE_GL_RENDERER
-	if (!video::isVulkanRenderer() && ImGui_ImplSDL3_InitForOpenGL(_window, _rendererContext)) {
-		_imguiBackendInitialized = ImGui_ImplOpenGL3_Init(nullptr);
-		if (_imguiBackendInitialized) {
-			ImGui_ImplOpenGL3_SetClipOrigin(video::clipOriginLowerLeft() ? GL_LOWER_LEFT : GL_UPPER_LEFT);
-		} else {
-			ImGui_ImplSDL3_Shutdown();
-		}
-	}
-#endif
-#ifdef USE_VK_RENDERER
-	if (video::isVulkanRenderer() && ImGui_ImplSDL3_InitForVulkan(_window)) {
-		auto procAddr = [](const char *functionName, void *) -> PFN_vkVoidFunction {
-			return (PFN_vkVoidFunction)video::getVulkanInstanceProcAddr(functionName);
-		};
-		if (ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_1, (VkDevice)video::getVulkanDevice(), procAddr)) {
-			ImGui_ImplVulkan_InitInfo initInfo = {};
-			initInfo.ApiVersion = VK_API_VERSION_1_1;
-			initInfo.Instance = (VkInstance)video::getVulkanInstance();
-			initInfo.PhysicalDevice = (VkPhysicalDevice)video::getVulkanPhysicalDevice();
-			initInfo.Device = (VkDevice)video::getVulkanDevice();
-			initInfo.QueueFamily = video::getVulkanDeviceQueueFamily();
-			initInfo.Queue = (VkQueue)video::getVulkanDeviceQueue();
-			initInfo.DescriptorPool = (VkDescriptorPool)video::getVulkanDescriptorPool();
-			initInfo.PipelineInfoMain.RenderPass = (VkRenderPass)video::getVulkanRenderPass();
-			initInfo.PipelineInfoMain.Subpass = 1;
-			initInfo.MinImageCount = video::getVulkanMinImageCount();
-			initInfo.ImageCount = video::getVulkanImageCount();
-			initInfo.MinAllocationSize = 1024 * 1024;
-			initInfo.CheckVkResultFn = [](VkResult err) {
-				if (err != VK_SUCCESS) {
-					Log::error("ImGui Vulkan error: %d", (int)err);
-				}
-			};
-			_imguiBackendInitialized = ImGui_ImplVulkan_Init(&initInfo);
-		} else {
-			Log::error("Failed to load ImGui Vulkan functions");
-		}
-		if (!_imguiBackendInitialized) {
-			ImGui_ImplSDL3_Shutdown();
-		}
-	}
-#endif
-	if (!_imguiBackendInitialized) {
+	if (!initRendererBackend()) {
 		Log::error("Failed to initialize the ImGui renderer backend");
 		return app::AppState::InitFailure;
 	}
@@ -1273,21 +1300,7 @@ app::AppState IMGUIApp::onCleanup() {
 		_fileDialog.unregisterUITests(_imguiTestEngine);
 	}
 #endif
-	if (_imguiBackendInitialized) {
-		video::waitDeviceIdle();
-#ifdef USE_VK_RENDERER
-		if (video::isVulkanRenderer()) {
-			ImGui_ImplVulkan_Shutdown();
-		}
-#endif
-#ifdef USE_GL_RENDERER
-		if (!video::isVulkanRenderer()) {
-			ImGui_ImplOpenGL3_Shutdown();
-		}
-#endif
-		ImGui_ImplSDL3_Shutdown();
-		_imguiBackendInitialized = false;
-	}
+	shutdownRendererBackend();
 	if (ImGui::GetCurrentContext() != nullptr) {
 		ImPlot::DestroyContext();
 		ImGui::DestroyPlatformWindows();

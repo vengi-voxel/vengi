@@ -46,6 +46,7 @@ public:
 	~PixelArtPanel();
 
 	bool init();
+	void shutdown();
 	void update(const char *id);
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 	void registerUITests(ImGuiTestEngine *engine, const char *id) override;

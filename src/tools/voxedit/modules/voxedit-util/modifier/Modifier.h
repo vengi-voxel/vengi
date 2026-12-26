@@ -146,6 +146,8 @@ public:
 
 	void construct() override;
 	bool init() override;
+	bool initRenderer();
+	void shutdownRenderer();
 	void update(double nowSeconds, const video::Camera *camera);
 
 	/**

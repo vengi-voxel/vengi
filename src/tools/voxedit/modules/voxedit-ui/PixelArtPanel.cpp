@@ -35,6 +35,11 @@ static void mixMatrix(uint64_t &hash, const math::Mat4f &matrix) {
 }
 
 PixelArtPanel::~PixelArtPanel() {
+	shutdown();
+}
+
+void PixelArtPanel::shutdown() {
+	_image = {};
 	if (_texture) {
 		_texture->shutdown();
 		_texture = {};

@@ -120,11 +120,43 @@ bool WindowedApp::handleSDLEvent(SDL_Event &event) {
 	return false;
 }
 
+bool WindowedApp::recreateContext() {
+	uploadRingShutdown();
+	deferredDestroyFlushAll();
+	video_trace_shutdown();
+	video::destroyContext(_rendererContext);
+	_rendererContext = video::createContext(_window);
+	if (!_rendererContext) {
+		return false;
+	}
+	const float scale = (float)_frameBufferDimension.x / (float)core_max(1, _windowDimension.x);
+	if (!video::init(_windowDimension.x, _windowDimension.y, scale)) {
+		return false;
+	}
+	video::viewport(0, 0, _frameBufferDimension.x, _frameBufferDimension.y);
+	video_trace_init();
+	return true;
+}
+
+bool WindowedApp::tryRecoverDevice() {
+	// A repeatable driver fault must not turn into a device creation loop.
+	if (nowSeconds() >= _nextDeviceRecovery) {
+		video::waitDeviceIdle();
+		if (recoverDevice() && !video::rendererState().deviceLost) {
+			_nextDeviceRecovery = nowSeconds() + 10.0;
+			Log::info("Graphics device restored");
+			return true;
+		}
+	}
+	Log::error("Graphics device recovery failed or repeated too soon");
+	_exitCode = 1;
+	return false;
+}
+
 app::AppState WindowedApp::onRunning() {
 	video_trace_scoped(Frame);
 	core_trace_scoped(WindowedAppOnRunning);
-	if (video::rendererState().deviceLost) {
-		_exitCode = 1;
+	if (video::rendererState().deviceLost && !tryRecoverDevice()) {
 		return app::AppState::Cleanup;
 	}
 	if (isPressed(util::button::CUSTOM_SDLK_MOUSE_WHEEL_UP)) {
@@ -175,8 +207,14 @@ app::AppState WindowedApp::onRunning() {
 	core_trace_scoped(WindowedAppStartFrame);
 	video::startFrame(_window, _rendererContext);
 	if (video::rendererState().deviceLost) {
-		_exitCode = 1;
-		return app::AppState::Cleanup;
+		if (!tryRecoverDevice()) {
+			return app::AppState::Cleanup;
+		}
+		video::startFrame(_window, _rendererContext);
+		if (video::rendererState().deviceLost) {
+			_exitCode = 1;
+			return app::AppState::Cleanup;
+		}
 	}
 
 	return app::AppState::Running;

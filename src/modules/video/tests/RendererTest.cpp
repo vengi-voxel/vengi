@@ -55,6 +55,36 @@ TEST_F(RendererTest, testSupportedSamplesRespectsMissingLevels) {
 }
 
 #ifdef USE_VK_RENDERER
+TEST_F(RendererStreamingTest, testVulkanRecreateAfterDeviceLossAndLateUpload) {
+	if (!isVulkanRenderer()) {
+		GTEST_SKIP() << "Requires Vulkan";
+	}
+	startFrame(_window, _ctx);
+	rendererState().deviceLost = true;
+	EXPECT_EQ(nullptr, getVulkanCommandBuffer());
+	waitDeviceIdle();
+	destroyContext(_ctx);
+	_ctx = createContext(_window);
+	ASSERT_NE(nullptr, _ctx);
+	ASSERT_TRUE(video::init(640, 480, 1.0f));
+	ASSERT_FALSE(rendererState().deviceLost);
+
+	TextureConfig config = createDefaultTextureConfig();
+	config.type(TextureType::Texture3D).format(TextureFormat::R32U).filter(TextureFilter::Nearest);
+	Texture texture(config);
+	const uint32_t words[8] = {};
+	texture.upload(2, 2, (const uint8_t *)words, 2);
+	startFrame(_window, _ctx);
+	const TextureRegion3D region{{0, 0, 0}, {1, 1, 1}};
+	ASSERT_TRUE(texture.uploadRegions(&region, 1, words, 1));
+	EXPECT_EQ(nullptr, getVulkanCommandBuffer());
+	nextSubpass();
+	EXPECT_NE(nullptr, getVulkanCommandBuffer());
+	endFrame(_window);
+	waitDeviceIdle();
+	EXPECT_FALSE(rendererState().deviceLost);
+}
+
 TEST_F(RendererStreamingTest, testVulkanBufferHandlesSurviveGrowthAndRemoval) {
 	if (!isVulkanRenderer()) {
 		GTEST_SKIP() << "Requires Vulkan handle lookup";

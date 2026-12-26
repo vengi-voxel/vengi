@@ -199,6 +199,18 @@ void MainWindow::stopViewportRecordings() {
 
 void MainWindow::shutdown() {
 	stopPlay();
+	shutdownGraphics();
+	_lsystemPanel.shutdown();
+	_nodeInspectorPanel.shutdown();
+	_nodePropertiesPanel.shutdown();
+	_toolsPanel.shutdown();
+}
+
+void MainWindow::shutdownGraphics() {
+	if (_gameViewport) {
+		_gameViewport->shutdown();
+	}
+	_pixelArtPanel.shutdown();
 	_osmImportPanel.shutdown();
 	for (size_t i = 0; i < _viewports.size(); ++i) {
 		_viewports[i]->shutdown();
@@ -207,11 +219,17 @@ void MainWindow::shutdown() {
 	_sceneGraphPanel.shutdown();
 	_renderPanel.shutdown();
 	_buildPanel.shutdown();
-	_lsystemPanel.shutdown();
-	_nodeInspectorPanel.shutdown();
-	_nodePropertiesPanel.shutdown();
-	_toolsPanel.shutdown();
 	_modelAssetPanel.shutdown();
+}
+
+bool MainWindow::restoreGraphics() {
+	for (Viewport *viewport : _viewports) {
+		if (!viewport->initFrameBuffers()) {
+			return false;
+		}
+	}
+	return (!_gameViewport || _gameViewport->initGame()) && _modelAssetPanel.init() && _sceneGraphPanel.init() &&
+		   _renderPanel.init() && _buildPanel.init();
 }
 
 bool MainWindow::save(const core::String &file, const io::FormatDescription *desc, SceneSaveMode mode) {

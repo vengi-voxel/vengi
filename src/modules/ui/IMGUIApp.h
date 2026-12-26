@@ -31,10 +31,13 @@ class Panel;
 class IMGUIApp: public video::WindowedApp {
 private:
 	using Super = video::WindowedApp;
+	bool initRendererBackend();
+	void shutdownRendererBackend();
 	void loadFonts();
 	ImFont* _monospace = nullptr;
 
 protected:
+	bool recreateUIContext();
 	command::CommandExecutionListener _lastExecutedCommand;
 	core::Set<int32_t> _keys;
 	core::VarPtr _renderUI;

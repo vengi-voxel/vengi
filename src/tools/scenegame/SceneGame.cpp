@@ -396,6 +396,38 @@ private:
 		return true;
 	}
 
+	bool initGraphics() {
+		_rendererReady = true;
+		if (!_renderer.init(_mesh->hasNormals()) || !_target.init(frameBufferDimension())) {
+			return false;
+		}
+		_target.sceneGraph = &_scene;
+		_target.renderMode = voxelrender::RenderMode::Scene;
+		_target.onlyModels = true;
+		_target.gameView = true;
+		_target.markLocked = false;
+		_target.shadowSceneLight = true;
+		updateAmbientLight();
+		return true;
+	}
+
+	void shutdownGraphics() {
+		_fog.shutdown();
+		_thumbnails.clear();
+		_particleRenderer.shutdown();
+		if (_rendererReady) {
+			_renderer.clear(_mesh);
+			_renderer.shutdown();
+			_rendererReady = false;
+		}
+		_target.shutdown();
+	}
+
+	bool recoverDevice() override {
+		shutdownGraphics();
+		return recreateUIContext() && (_aiClient || initGraphics());
+	}
+
 public:
 	SceneGame(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
 		: Super(filesystem, timeProvider, core::mostcpus()), _renderer(timeProvider) {
@@ -467,18 +499,10 @@ public:
 		if (!_mesh->init()) {
 			return app::AppState::InitFailure;
 		}
-		_rendererReady = true;
-		if (!_renderer.init(_mesh->hasNormals()) || !_target.init(frameBufferDimension())) {
+		if (!initGraphics()) {
 			return app::AppState::InitFailure;
 		}
 		_sound.init();
-		_target.sceneGraph = &_scene;
-		_target.renderMode = voxelrender::RenderMode::Scene;
-		_target.onlyModels = true;
-		_target.gameView = true;
-		_target.markLocked = false;
-		_target.shadowSceneLight = true;
-		updateAmbientLight();
 		// Scene script setters update the affected subtrees as they go.
 		_scene.updateTransforms();
 		_scene.physics().setEnabled(true);
@@ -575,20 +599,13 @@ public:
 			sceneStartupFinished(false);
 		}
 #endif
-		_fog.shutdown();
-		_thumbnails.clear();
 		_networkMenu.reset(_runtime);
 		_runtime.reset();
 		_particles.stop();
-		_particleRenderer.shutdown();
 		_ambientSounds.stop(_sound);
 		_sound.shutdown();
-		if (_rendererReady) {
-			_renderer.clear(_mesh);
-			_renderer.shutdown();
-		}
+		shutdownGraphics();
 		(void)_mesh->shutdown();
-		_target.shutdown();
 		return Super::onCleanup();
 	}
 };

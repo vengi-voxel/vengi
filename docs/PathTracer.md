@@ -8,10 +8,20 @@ The [thumbnailer](thumbnailer/Usage.md) can also render pathtraced previews with
 
 Use `-set r_raycast true` at startup to draw solid cubic views directly from
 voxel data. For example, run
-`vengi-scenegame -set r_raycast true --scene battleorders.vengi`.
+`vengi-scenegame -set r_raycast true --scene battleorders.vengi` or
+`vengi-voxedit -set r_renderer vulkan -set r_raycast true`.
 The regular scene viewport and the game player use this option. The
 **Render** viewport continues to use the progressive path tracer above.
 Use `-set r_raycast false` to select the default mesh renderer.
+
+In VoxEdit, choose **Lit** or **Shadows** to see scene lights. To preview
+the game lighting and run the scene script, use Game View or launch
+`vengi-voxedit -set r_renderer vulkan -set r_raycast true --play battleorders.vengi`.
+
+If Vulkan reports device loss during rendering, VoxEdit and SceneGame
+recreate the graphics context and upload the current scene again. A failed
+rebuild or a second loss within ten seconds stops the application. Save
+regularly to protect edits against unrecoverable driver failures.
 
 The forward renderer traces the camera and shadow rays through sparse
 object-local bricks. Moving an object changes its transform. Model references

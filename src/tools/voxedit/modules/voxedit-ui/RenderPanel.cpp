@@ -436,6 +436,8 @@ void RenderPanel::updateCameraInput(float headerSize) {
 }
 
 void RenderPanel::shutdown() {
+	_sceneReady = false;
+	_pathTracer.stop();
 	cancelScenePrep();
 	_pathTracer.shutdown();
 }

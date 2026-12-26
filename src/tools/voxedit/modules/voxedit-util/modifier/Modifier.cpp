@@ -175,6 +175,15 @@ bool Modifier::init() {
 	if (!_previewManager.init(_modifierRenderer)) {
 		Log::error("Failed to initialize preview manager");
 	}
+	return initRenderer();
+}
+
+void Modifier::shutdownRenderer() {
+	resetPreview();
+	_modifierRenderer->shutdown();
+}
+
+bool Modifier::initRenderer() {
 	if (!_modifierRenderer->init()) {
 		Log::error("Failed to initialize modifier renderer");
 		return false;

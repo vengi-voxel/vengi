@@ -153,6 +153,7 @@ public:
 
 	app::AppState onConstruct() override;
 	app::AppState onInit() override;
+	bool recoverDevice() override;
 	app::AppState onCleanup() override;
 	app::AppState onRunning() override;
 

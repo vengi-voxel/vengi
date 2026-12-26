@@ -81,6 +81,34 @@ void VoxEdit::printUsageHeader() const {
 	Log::info("Git commit " GIT_COMMIT " - " GIT_COMMIT_DATE);
 }
 
+static void initEditorState() {
+	video::clearColor(::color::Black());
+	video::enable(video::State::DepthTest);
+	video::depthFunc(video::CompareFunc::LessEqual);
+	video::enable(video::State::CullFace);
+	video::enable(video::State::DepthMask);
+	video::enable(video::State::Blend);
+}
+
+bool VoxEdit::recoverDevice() {
+	const voxel::Region slice = _sceneRenderer->sliceRegion();
+	_mainWindow->shutdownGraphics();
+	_fileDialogPreview.shutdown();
+	_texturePool->shutdown();
+	_sceneMgr->modifier().shutdownRenderer();
+	_sceneRenderer->clear();
+	_sceneRenderer->update();
+	_sceneRenderer->shutdown();
+	if (!recreateUIContext() || !_sceneRenderer->init() || !_sceneMgr->modifier().initRenderer() ||
+		!_texturePool->init() || !_mainWindow->restoreGraphics()) {
+		return false;
+	}
+	_sceneRenderer->setSliceRegion(slice);
+	_sceneRenderer->markDirty();
+	initEditorState();
+	return true;
+}
+
 app::AppState VoxEdit::onCleanup() {
 	if (_mainWindow) {
 		_mainWindow->stopViewportRecordings();
@@ -775,12 +803,7 @@ app::AppState VoxEdit::onInit() {
 		return app::AppState::InitFailure;
 	}
 
-	video::clearColor(::color::Black());
-	video::enable(video::State::DepthTest);
-	video::depthFunc(video::CompareFunc::LessEqual);
-	video::enable(video::State::CullFace);
-	video::enable(video::State::DepthMask);
-	video::enable(video::State::Blend);
+	initEditorState();
 
 	setRelativeMouseMode(false);
 

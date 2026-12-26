@@ -179,6 +179,8 @@ public:
 	virtual ~MainWindow();
 	bool init();
 	void shutdown();
+	void shutdownGraphics();
+	bool restoreGraphics();
 	static bool _popupModelUnreference;
 
 	void stopViewportRecordings();

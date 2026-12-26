@@ -32,9 +32,14 @@ namespace video {
 class WindowedApp: public app::App, public video::IEventObserver {
 private:
 	using Super = app::App;
+	double _nextDeviceRecovery = 0.0;
+	bool tryRecoverDevice();
 protected:
 	SDL_Window* _window = nullptr;
 	RendererContext _rendererContext = nullptr;
+	// Only applications that can rebuild all GPU resources opt in.
+	virtual bool recoverDevice() { return false; }
+	bool recreateContext();
 	math::Vec2i _frameBufferDimension;
 	math::Vec2i _windowDimension;
 	float _aspect = 1.0f;

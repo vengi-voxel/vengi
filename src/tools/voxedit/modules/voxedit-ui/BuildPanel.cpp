@@ -63,6 +63,8 @@ bool BuildPanel::init() {
 }
 
 void BuildPanel::shutdown() {
+	_requestedFrame = -1;
+	_sceneStamp = 0;
 	_renderer.shutdown();
 	_context.shutdown();
 	_initialized = false;

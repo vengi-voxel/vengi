@@ -242,6 +242,7 @@ public:
 	 */
 	void update(double nowSeconds, command::CommandExecutionListener *listener);
 	bool init();
+	bool initFrameBuffers();
 	bool initGame();
 	bool updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkMenu, const core::Function<bool()> &menuBar);
 	void shutdown();

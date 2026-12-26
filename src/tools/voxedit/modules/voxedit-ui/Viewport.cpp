@@ -184,6 +184,11 @@ Viewport::~Viewport() {
 	shutdown();
 }
 
+bool Viewport::initFrameBuffers() {
+	const math::Vec2i size = _app->frameBufferDimension();
+	return _renderContext.init(size) && _modifierRenderContext.init(size);
+}
+
 bool Viewport::init() {
 	_cursorDetails = core::getVar(cfg::VoxEditCursorDetails);
 	_showAxisVar = core::getVar(cfg::VoxEditShowaxis);
@@ -206,10 +211,7 @@ bool Viewport::init() {
 	_viewportHud = core::getVar(cfg::VoxEditViewportHud);
 	// Use the actual framebuffer pixel dimensions (not logical window size) to ensure
 	// crisp rendering on HiDPI displays
-	if (!_renderContext.init(_app->frameBufferDimension())) {
-		return false;
-	}
-	if (!_modifierRenderContext.init(_app->frameBufferDimension())) {
+	if (!initFrameBuffers()) {
 		return false;
 	}
 

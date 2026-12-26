@@ -7,6 +7,7 @@
 #include "video/RendererBackend.h"
 
 #include "VkRenderer.h"
+#include <new>
 #include "core/Bits.h"
 #include "core/ConfigVar.h"
 #include "core/NonCopyable.h"
@@ -2413,6 +2414,10 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	s.pfnCmdBuildAccelerationStructuresKHR = nullptr;
 	s.validationEnabled = false;
 	flextVkShutdown();
+	// Clear cached bindings, fence epochs and device function pointers. The
+	// handle pools contain references to this object's own index array.
+	s.~VkState();
+	new (&s) _priv::VkState();
 	context = nullptr;
 }
 
@@ -7112,7 +7117,7 @@ void *getVulkanDescriptorPool() {
 
 void *getVulkanCommandBuffer() {
 	_priv::VkState &s = vkstate();
-	if (!s.frameAcquired) {
+	if (s.deviceLost || !s.frameAcquired || !s.mainRenderPassActive) {
 		return nullptr;
 	}
 	return s.frameCommandBuffers[s.currentFrame];
@@ -7120,7 +7125,13 @@ void *getVulkanCommandBuffer() {
 
 void nextSubpass() {
 	_priv::VkState &s = vkstate();
-	if (!s.frameAcquired || s.advancedToOverlaySubpass) {
+	if (s.deviceLost || !s.frameAcquired) {
+		return;
+	}
+	// A late upload may have ended the main pass without another scene draw.
+	_priv::endFboRenderPassIfActive(s);
+	_priv::resumeMainRenderPass(s);
+	if (!s.mainRenderPassActive || s.advancedToOverlaySubpass) {
 		return;
 	}
 	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
