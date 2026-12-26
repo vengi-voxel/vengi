@@ -993,7 +993,8 @@ app::AppState IMGUIApp::onRunning() {
 	}
 
 	const float dpiScale = ImGui::GetStyle().FontScaleDpi;
-	if (_languageVar->isDirty() || _uiFontSize->isDirty() || math::abs(dpiScale - _dpiScale) > 0.001f) {
+	const bool reloadFonts = _languageVar->isDirty() || _uiFontSize->isDirty() || math::abs(dpiScale - _dpiScale) > 0.001f;
+	if (reloadFonts) {
 		loadFonts();
 		_dpiScale = dpiScale;
 		_uiFontSize->markClean();
@@ -1029,6 +1030,15 @@ app::AppState IMGUIApp::onRunning() {
 		core_trace_scoped(IMGUIAppOnRenderUI);
 		ScopedStyle fontSize;
 		fontSize.pushFontSize(_uiFontSize->floatVal());
+#ifdef USE_VK_RENDERER
+		// Updating the Vulkan font atlas waits for the entire graphics queue.
+		if (video::isVulkanRenderer() && (reloadFonts || ImGui::GetFrameCount() == 1)) {
+			ImFontBaked *font = ImGui::GetFontBaked();
+			for (ImWchar c = 32; c < 127; ++c) {
+				font->FindGlyph(c);
+			}
+		}
+#endif
 		onRenderUI();
 		if (_showConsole) {
 			_console.render(_lastExecutedCommand);
