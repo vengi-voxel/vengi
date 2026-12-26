@@ -266,9 +266,18 @@ void SceneGraphRenderer::updateNodeState(const voxel::MeshStatePtr &meshState, c
 	meshState->hide(idx, hideNode);
 
 	bool gray = renderContext.grayInactive && node.id() != activeNode.id();
-	if (renderContext.gameView && !hideNode) {
-		for (const scenegraph::SceneGraphNode *n = &node; n && !gray; n = renderContext.sceneGraph->parentNode(*n)) {
-			gray = n->property("render_gray") == "true";
+	if (renderContext.gameView && !hideNode && !gray) {
+		static const core::String renderGray("render_gray");
+		for (const scenegraph::SceneGraphNode *n = &node; n; n = renderContext.sceneGraph->parentNode(*n)) {
+			const scenegraph::SceneGraphNodeProperties &props = n->properties();
+			if (props.empty()) {
+				continue;
+			}
+			const auto i = props.find(renderGray);
+			if (i != props.end() && i->value == "true") {
+				gray = true;
+				break;
+			}
 		}
 	}
 	meshState->gray(idx, gray);
