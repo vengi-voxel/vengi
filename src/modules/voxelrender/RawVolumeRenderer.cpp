@@ -2079,17 +2079,10 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			return;
 		}
 
-		// In light-heavy game views, test depth before shading overlapping opaque surfaces.
-		const bool depthPrepass = renderContext.gameView && camera.polygonMode() == video::PolygonMode::Solid &&
-								  _voxelShaderFragData.sceneLightCount >= 4 && frame.opaque.size() > 1;
 		video::Id oldShader = video::getProgram();
 		if (_useRaycast) {
 			const math::Mat4f &vp = camera.viewProjectionMatrix();
-			if (depthPrepass) {
-				video::colorMask(false, false, false, false);
-				drawRays(meshState, frame.opaque, vp, RaycastRenderer::Pass::Shadow);
-				video::colorMask(true, true, true, true);
-			}
+			// Ray hits write gl_FragDepth, so a prepass would retrace every ray without early depth rejection.
 			drawRays(meshState, frame.opaque, vp, RaycastRenderer::Pass::Solid);
 			const bool indirect = renderContext.gameView && renderContext.shadowSceneLight &&
 				_voxelShaderFragData.sceneLightCount > 0 && !_voxelShaderFragData.debugshadow &&
@@ -2137,6 +2130,9 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			video::enable(video::State::PolygonOffsetFill);
 		}
 
+		// In light-heavy game views, test depth before shading overlapping opaque surfaces.
+		const bool depthPrepass = renderContext.gameView && camera.polygonMode() == video::PolygonMode::Solid &&
+								  _voxelShaderFragData.sceneLightCount >= 4 && frame.opaque.size() > 1;
 		renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 
 		if (useOit) {

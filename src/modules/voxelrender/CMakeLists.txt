@@ -20,6 +20,7 @@ set(SRCS
 set(SHADERS
 	raycast
 	raycastshadow
+	raycastsolid
 	raylight
 	raybounce
 	decal
@@ -38,6 +39,8 @@ set(SRCS_SHADERS
 	shaders/_brick.glsl
 	shaders/_traverse.glsl
 	shaders/_raybounds.glsl
+	shaders/_rayhit.glsl
+	shaders/_rayopaque.glsl
 	shaders/_rayvolume.glsl
 	shaders/_voxelcolor.glsl
 	shaders/_voxelmaterial.glsl

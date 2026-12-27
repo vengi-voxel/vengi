@@ -455,7 +455,7 @@ TEST_P(ForwardRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
 	EXPECT_EQ(hidden->colorAt(15, 32), painted->colorAt(15, 32));
 }
 
-TEST_P(ForwardRendererTest, testGameDepthPrepassMatchesSinglePass) {
+TEST_P(ForwardRendererTest, testGameDepthPrepassOnlyForMeshes) {
 	scenegraph::SceneGraph scene;
 	palette::Palette palette;
 	palette.setColor(1, color::RGBA(220, 40, 40));
@@ -498,7 +498,11 @@ TEST_P(ForwardRendererTest, testGameDepthPrepassMatchesSinglePass) {
 	_renderer.clear(_meshState);
 	context.shutdown();
 	ASSERT_TRUE(images[0] && images[1]);
-	EXPECT_GT(calls[1], calls[0]);
+	if (GetParam()) {
+		EXPECT_EQ(calls[1], calls[0]);
+	} else {
+		EXPECT_GT(calls[1], calls[0]);
+	}
 	EXPECT_GT(images[1]->colorAt(32, 32).g, images[1]->colorAt(32, 32).r);
 	for (int y = 0; y < 64; ++y) {
 		for (int x = 0; x < 64; ++x) {
@@ -665,13 +669,20 @@ TEST_P(ForwardRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitting
 	EXPECT_TRUE(_renderer.isVisible(_meshState, scene.node(outlier).uuid()));
 
 	scene.node(sunId).setVisible(false);
+	// The first shadow map belongs to a lamp whose range excludes the center pixel.
+	scenegraph::SceneGraphNodeLight distant;
+	distant.setLightType(scenegraph::LightType::Point);
+	distant.setRange(3.0f);
+	distant.setIntensity(100.0f);
+	distant.transform().setLocalTranslation({-7, 2, 0});
+	scene.emplace(core::move(distant));
 	scenegraph::SceneGraphNodeLight lamp;
 	lamp.setLightType(scenegraph::LightType::Point);
 	lamp.setRange(32.0f);
 	lamp.setIntensity(600.0f);
 	lamp.transform().setLocalTranslation({10, 10, 0});
 	const int lampId = scene.emplace(core::move(lamp));
-	util::ScopedVarChange local(cfg::ClientLocalShadows, 1);
+	util::ScopedVarChange local(cfg::ClientLocalShadows, 2);
 	const image::ImagePtr blocked = render(5, {0, -100, 0});
 	scene.node(lampId).transform().setLocalTranslation({-10, 10, 0});
 	const image::ImagePtr moved = render(5, {0, -100, 0});

@@ -38,8 +38,8 @@ bool RaycastRenderer::init() {
 	alignas(16) shader::RaycastData::VertData colors{};
 	static_assert(sizeof(colors) == sizeof(shader::VoxelData::VertData));
 	static_assert(sizeof(ray) == sizeof(shader::RaycastshadowData::RayData));
-	return _maxAxis >= BrickSize && position >= 0 && _shader.setup() && _shadow.setup() && _light.setup() &&
-		   _bounce.setup() && _bounceData.create(trace) && _lightData.create(light) && _data.create(ray) &&
+	return _maxAxis >= BrickSize && position >= 0 && _shader.setup() && _solid.setup() && _shadow.setup() &&
+		   _light.setup() && _bounce.setup() && _bounceData.create(trace) && _lightData.create(light) && _data.create(ray) &&
 		   _data.create(bounds) && _data.create(colors) &&
 		   _quad.addAttribute(_shader.getPosAttribute(position, &math::Vec2f::x));
 }
@@ -58,6 +58,7 @@ void RaycastRenderer::shutdown() {
 	_light.shutdown();
 	_data.shutdown();
 	_shader.shutdown();
+	_solid.shutdown();
 	_shadow.shutdown();
 }
 
@@ -498,6 +499,12 @@ void RaycastRenderer::begin(Pass pass, const video::UniformBuffer &lighting) {
 		_shadow.activate();
 		core_assert_always(_shadow.setRay(_data.getRayUniformBuffer()));
 		core_assert_always(_shadow.setBounds(_data.getBoundsUniformBuffer()));
+	} else if (pass == Pass::Solid) {
+		_solid.activate();
+		core_assert_always(_solid.setRay(_data.getRayUniformBuffer()));
+		core_assert_always(_solid.setBounds(_data.getBoundsUniformBuffer()));
+		core_assert_always(_solid.setVert(_data.getVertUniformBuffer()));
+		core_assert_always(_solid.setFrag(lighting));
 	} else {
 		_shader.activate();
 		core_assert_always(_shader.setRay(_data.getRayUniformBuffer()));
@@ -516,6 +523,8 @@ void RaycastRenderer::end(Pass pass) {
 	_quad.unbind();
 	if (pass == Pass::Shadow) {
 		_shadow.deactivate();
+	} else if (pass == Pass::Solid) {
+		_solid.deactivate();
 	} else {
 		_shader.deactivate();
 	}
@@ -564,7 +573,7 @@ void RaycastRenderer::draw(Pass pass, const voxel::MeshState &state, const int *
 	if (pass != Pass::Shadow && paletteChanged) {
 		core_assert_always(_data._vert.update(&colors, sizeof(colors)));
 	}
-	if (pass != Pass::Shadow) {
+	if (pass == Pass::Oit || pass == Pass::Sorted) {
 		core_assert_always(
 			video::bindTexture(_shader.getBoundWorldTexUnit(), _worldReady ? _world.texture() : level.bricks));
 	}

@@ -237,6 +237,13 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	vec3 irradiance = vec3(0.0);
 	int slot = 0;
 	for (int i = 0; i < u_sceneLightCount; ++i) {
+		vec4 positionRange = u_sceneLightData[i * 3];
+		vec3 delta = positionRange.xyz - v_lightspacepos;
+		if (positionRange.w > 0.0 && dot(delta, delta) > positionRange.w * positionRange.w) {
+			// Shadow layers are packed in light order, including lights skipped at this pixel.
+			slot += int((u_localShadowMask & (1u << uint(i))) != 0u);
+			continue;
+		}
 		vec3 lightDir;
 		float distanceToLight;
 		vec3 incoming = sampleSceneLight(i, v_lightspacepos, lightDir, distanceToLight);
