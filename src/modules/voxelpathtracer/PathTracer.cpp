@@ -407,13 +407,10 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume, size_t materi
 		core_memset(brickCoordTexels.data(), 0, brickCoordTexels.size() * sizeof(math::Vec4f));
 		for (int i = 0; i < volume.brickCount; ++i) {
 			const math::Vec3i &c = volume.brickCoords[i];
-			video::AccelerationStructureAABB &box = aabbs[i];
-			box.minX = (float)(c.x * brickSize);
-			box.minY = (float)(c.y * brickSize);
-			box.minZ = (float)(c.z * brickSize);
-			box.maxX = (float)((c.x + 1) * brickSize);
-			box.maxY = (float)((c.y + 1) * brickSize);
-			box.maxZ = (float)((c.z + 1) * brickSize);
+			const voxel::Region bounds = volume.brickBounds(i);
+			const math::Vec3i lower = bounds.getLowerCorner();
+			const math::Vec3i upper = bounds.getUpperCorner() + 1;
+			aabbs[i] = {(float)lower.x, (float)lower.y, (float)lower.z, (float)upper.x, (float)upper.y, (float)upper.z};
 			brickCoordTexels[i] = math::Vec4f((float)c.x, (float)c.y, (float)c.z, 0.0f);
 		}
 		_accelStruct = video::createAABBAccelerationStructure(aabbs.data(), (uint32_t)aabbs.size());

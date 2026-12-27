@@ -10,6 +10,10 @@
 #include <stdint.h>
 #include "math/Vec3i.h"
 
+namespace voxel {
+class Region;
+}
+
 namespace palette {
 class Palette;
 }
@@ -42,6 +46,9 @@ struct SparseGpuVolume {
 	int bricksPerCol = 1;
 	math::Vec3i atlasSize{0};
 	bool bricksTruncated = false;
+
+	/** @brief Inclusive bounds of the occupied voxels in volume coordinates. */
+	voxel::Region brickBounds(int index) const;
 };
 
 void freeSparseGpuVolume(SparseGpuVolume &volume);

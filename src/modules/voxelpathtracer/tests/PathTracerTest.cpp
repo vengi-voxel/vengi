@@ -454,6 +454,27 @@ TEST_F(PathTracerTest, testGpuDisplayTextureSupportsExportAndResize) {
 	ASSERT_TRUE(pathTracer.stop());
 }
 
+TEST(PathTracerSceneTest, testOccupiedBrickBounds) {
+	constexpr int width = voxelpathtracer::BrickSize;
+	constexpr int count = width * width * width;
+	uint32_t data[2 * count] = {};
+	math::Vec3i coords[] = {{0, 0, 0}, {2, 1, 3}};
+	voxelpathtracer::SparseGpuVolume volume;
+	volume.bricks = data;
+	volume.brickCoords = coords;
+	volume.brickCount = 2;
+
+	const math::Vec3i origin = coords[1] * width;
+	const math::Vec3i last = origin + (width - 1);
+	EXPECT_EQ(voxel::Region(origin, last), volume.brickBounds(1));
+	data[2 * count - 1] = voxelpathtracer::packVoxelPayload(1, true, false);
+	EXPECT_EQ(voxel::Region(last, last), volume.brickBounds(1));
+	data[count + (width - 1) * width + 2] = 1u;
+	EXPECT_EQ(voxel::Region(origin + math::Vec3i(2, width - 1, 0), last), volume.brickBounds(1));
+	data[count] = 1u;
+	EXPECT_EQ(voxel::Region(origin, last), volume.brickBounds(1));
+}
+
 TEST_F(PathTracerTest, testHardwareRayQueryMatchesSoftwareDDA) {
 	if (!video::hasFeature(video::Feature::RayQuery)) {
 		GTEST_SKIP() << "Feature::RayQuery unavailable on this device";

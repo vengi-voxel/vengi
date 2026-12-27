@@ -4,6 +4,7 @@
 
 #include "PathTracerScene.h"
 #include "VoxelpathtracerShaderConstants.h"
+#include "core/Bits.h"
 #include "core/Common.h"
 #include "core/Log.h"
 #include "core/ProgressScope.h"
@@ -56,6 +57,35 @@ int pathTracerBrickSize() {
 
 int pathTracerVoxelsPerBrick() {
 	return VoxelsPerBrick;
+}
+
+voxel::Region SparseGpuVolume::brickBounds(int index) const {
+	static_assert(BrickSize <= 32, "Brick axis occupancy must fit in a word");
+	core_assert(index >= 0 && index < brickCount);
+	const uint32_t *src = bricks + (size_t)index * VoxelsPerBrick;
+	// Project occupancy onto the three axes so dense bricks need no per-voxel min/max.
+	uint32_t xs = 0, ys = 0, zs = 0;
+	for (int z = 0; z < BrickSize; ++z) {
+		for (int y = 0; y < BrickSize; ++y) {
+			uint32_t row = 0;
+			for (int x = 0; x < BrickSize; ++x) {
+				row |= (uint32_t)(*src++ != 0u) << x;
+			}
+			if (row) {
+				xs |= row;
+				ys |= 1u << y;
+				zs |= 1u << z;
+			}
+		}
+	}
+	const math::Vec3i origin = brickCoords[index] * BrickSize;
+	if (!xs) {
+		return voxel::Region(origin, origin + (BrickSize - 1));
+	}
+	const math::Vec3i lower(core::countTrailingZeros(xs), core::countTrailingZeros(ys), core::countTrailingZeros(zs));
+	const math::Vec3i upper(31 - core::countLeadingZeros(xs), 31 - core::countLeadingZeros(ys),
+							31 - core::countLeadingZeros(zs));
+	return voxel::Region(origin + lower, origin + upper);
 }
 
 void freeSparseGpuVolume(SparseGpuVolume &volume) {
