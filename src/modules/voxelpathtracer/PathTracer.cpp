@@ -330,16 +330,16 @@ bool PathTracer::createEmptyGpuScene() {
 	return true;
 }
 
-bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume, size_t materialCount) {
+bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 	const int brickSize = pathTracerBrickSize();
 	const int voxelsPerBrick = pathTracerVoxelsPerBrick();
 	const size_t atlasVoxels = (size_t)volume.atlasSize.x * (size_t)volume.atlasSize.y * (size_t)volume.atlasSize.z;
-	uint32_t *atlas = (uint32_t *)core_malloc(core_max((size_t)1, atlasVoxels) * sizeof(uint32_t));
+	uint16_t *atlas = (uint16_t *)core_malloc(core_max((size_t)1, atlasVoxels) * sizeof(uint16_t));
 	if (atlas == nullptr) {
 		Log::error("Failed to allocate pathtracer brick atlas");
 		return false;
 	}
-	core_memset(atlas, 0, core_max((size_t)1, atlasVoxels) * sizeof(uint32_t));
+	core_memset(atlas, 0, core_max((size_t)1, atlasVoxels) * sizeof(uint16_t));
 	const int bricksPerCol = core_max(1, volume.bricksPerCol);
 	for (int brickIndex = 0; brickIndex < volume.brickCount; ++brickIndex) {
 		const int bx = brickIndex % volume.bricksPerRow;
@@ -353,23 +353,18 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume, size_t materi
 					const int ax = bx * brickSize + lx;
 					const int ay = by * brickSize + ly;
 					const int az = bz * brickSize + lz;
-					atlas[volumeOffset(ax, ay, az, volume.atlasSize)] = src[(lz * brickSize + ly) * brickSize + lx];
+					atlas[volumeOffset(ax, ay, az, volume.atlasSize)] = (uint16_t)src[(lz * brickSize + ly) * brickSize + lx];
 				}
 			}
 		}
 	}
 
-	uint16_t *compactAtlas = compactGpuVoxelIndices(atlas, atlasVoxels, materialCount);
-	const video::TextureFormat brickFormat =
-		compactAtlas != nullptr ? video::TextureFormat::R16U : video::TextureFormat::R32U;
-	video::TextureConfig brickCfg = nearestTextureConfig(video::TextureType::Texture3D, brickFormat);
-	brickCfg.alignment(compactAtlas != nullptr ? 2 : 4);
+	video::TextureConfig brickCfg = nearestTextureConfig(video::TextureType::Texture3D, video::TextureFormat::R16U);
+	brickCfg.alignment(2);
 	brickCfg.layers(volume.atlasSize.z);
 	_bricksTex =
 		core::make_shared<video::Texture>(brickCfg, volume.atlasSize.x, volume.atlasSize.y, "pathtracer-bricks");
-	_bricksTex->upload(compactAtlas != nullptr ? (const uint8_t *)compactAtlas : (const uint8_t *)atlas,
-					   volume.atlasSize.z);
-	core_free(compactAtlas);
+	_bricksTex->upload((const uint8_t *)atlas, volume.atlasSize.z);
 	core_free(atlas);
 
 	const size_t coarseCount = (size_t)volume.coarseSize.x * (size_t)volume.coarseSize.y * (size_t)volume.coarseSize.z;
@@ -493,7 +488,7 @@ bool PathTracer::uploadPreparedScene(PreparedGpuScene &prepared) {
 		return createEmptyGpuScene();
 	}
 
-	if (!uploadSparseVolume(prepared.sparse, (size_t)prepared.materials.materialCount)) {
+	if (!uploadSparseVolume(prepared.sparse)) {
 		return false;
 	}
 	if (!uploadMaterialAtlas(prepared.materials, prepared.sparse)) {

@@ -6,7 +6,6 @@
 #pragma once
 
 #include "VoxelpathtracerShaderConstants.h"
-#include "core/StandardLib.h"
 #include "voxelrender/BrickGrid.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -96,6 +95,11 @@ float buildEmitterAliasTable(GpuEmitLight *lights, int count);
 /** @brief Build 16 equal-solid-angle sky bands; return integrated luminance, or zero for a nearly uniform sky. */
 float buildSkyDistribution(const math::Vec3f &top, const math::Vec3f &horizon, const math::Vec3f &nadir, math::Vec4f *bands);
 
+static_assert((shader::VoxelpathtracerShaderConstants::getVoxelMaterialIdMask() |
+			   shader::VoxelpathtracerShaderConstants::getVoxelFlagTransmits() |
+			   shader::VoxelpathtracerShaderConstants::getVoxelFlagEmit()) <= UINT16_MAX,
+			  "Packed voxel payloads must fit the R16U brick atlas");
+
 /** @brief Pack a brick voxel word: materialId in bits 0-13, transmits/emit flags in 14/15. */
 inline uint32_t packVoxelPayload(uint32_t materialId, bool transmits, bool emit) {
 	const uint32_t idMask = (uint32_t)shader::VoxelpathtracerShaderConstants::getVoxelMaterialIdMask();
@@ -119,23 +123,6 @@ inline bool voxelPayloadTransmits(uint32_t payload) {
 
 inline bool voxelPayloadEmits(uint32_t payload) {
 	return (payload & (uint32_t)shader::VoxelpathtracerShaderConstants::getVoxelFlagEmit()) != 0u;
-}
-
-/** @brief Compact brick payloads to R16, or nullptr when materialCount exceeds the 14-bit id field.
- * The caller owns the returned allocation.
- */
-inline uint16_t *compactGpuVoxelIndices(const uint32_t *indices, size_t count, size_t materialCount) {
-	const size_t idMask = (size_t)shader::VoxelpathtracerShaderConstants::getVoxelMaterialIdMask();
-	if (materialCount > idMask) {
-		return nullptr;
-	}
-	uint16_t *compact = (uint16_t *)core_malloc(count * sizeof(uint16_t));
-	if (compact != nullptr) {
-		for (size_t i = 0; i < count; ++i) {
-			compact[i] = (uint16_t)indices[i];
-		}
-	}
-	return compact;
 }
 
 } // namespace voxelpathtracer

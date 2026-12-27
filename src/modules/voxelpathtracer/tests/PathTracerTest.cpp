@@ -454,6 +454,18 @@ TEST_F(PathTracerTest, testGpuDisplayTextureSupportsExportAndResize) {
 	ASSERT_TRUE(pathTracer.stop());
 }
 
+TEST(PathTracerSceneTest, testAtlasPayloadKeepsMaterialAndFlags) {
+	const uint32_t maxId = shader::VoxelpathtracerShaderConstants::getVoxelMaterialIdMask();
+	for (int flags = 0; flags < 4; ++flags) {
+		const bool transmits = (flags & 1) != 0;
+		const bool emits = (flags & 2) != 0;
+		const uint16_t texel = (uint16_t)voxelpathtracer::packVoxelPayload(maxId, transmits, emits);
+		EXPECT_EQ(maxId, voxelpathtracer::voxelMaterialId(texel));
+		EXPECT_EQ(transmits, voxelpathtracer::voxelPayloadTransmits(texel));
+		EXPECT_EQ(emits, voxelpathtracer::voxelPayloadEmits(texel));
+	}
+}
+
 TEST(PathTracerSceneTest, testOccupiedBrickBounds) {
 	constexpr int width = voxelpathtracer::BrickSize;
 	constexpr int count = width * width * width;

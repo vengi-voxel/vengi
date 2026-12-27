@@ -80,7 +80,7 @@ private:
 	void uploadSceneLights(const scenegraph::SceneGraph &sceneGraph);
 	void setupTraceCamera(const scenegraph::SceneGraph &sceneGraph, const video::Camera *camera);
 	bool createEmptyGpuScene();
-	bool uploadSparseVolume(const SparseGpuVolume &volume, size_t materialCount);
+	bool uploadSparseVolume(const SparseGpuVolume &volume);
 	bool uploadMaterialAtlas(const GpuMaterialAtlas &atlas, const SparseGpuVolume &volume);
 	bool uploadPreparedScene(PreparedGpuScene &prepared);
 	bool ensureTargets(int resolution);
