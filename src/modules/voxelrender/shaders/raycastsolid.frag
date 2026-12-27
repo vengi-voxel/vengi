@@ -16,8 +16,7 @@ void main() {
 		discard;
 	}
 	// Shade once after traversal, even when adjacent rays hit at different distances.
-	mat3 nm;
-	o_color = shadeHit(pos, dir, dist, cell, index, faceNormal(origin, dir, cell), Opaque, nm);
+	o_color = shadeHit(pos, dir, dist, cell, index, faceNormal(origin, dir, cell), Opaque);
 	o_glow = v_glow;
 	gl_FragDepth = z;
 }

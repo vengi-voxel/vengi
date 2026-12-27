@@ -383,6 +383,11 @@ TEST_F(IncrementalRaycastTest, testReflectionTracksEditedWall) {
 	const color::RGBA after = draw();
 	EXPECT_GT(after.g, after.r + 5);
 
+	// Keep the front reflection when switching from weighted to sorted blending.
+	context.oitFrameBuffer.shutdown();
+	const color::RGBA sorted = draw();
+	EXPECT_GT(sorted.g, sorted.r + 5);
+
 	// The wall now lies entirely above the camera frustum but still crosses the reflected ray.
 	scene.node(id).transform().setLocalTranslation({0, 6, -8});
 	scene.updateTransforms();
@@ -1147,6 +1152,14 @@ TEST_P(ForwardRendererTest, testGlassLayersStopAtOpaqueDepthAndRefreshAfterEdit)
 	EXPECT_EQ(0, edited.r);
 	EXPECT_NEAR(128, edited.g, 1);
 	EXPECT_EQ(0, edited.b);
+	// Adding glass outside the initial bounds must expand them on a partial upload.
+	camera.setWorldPosition({2.5f, 0.5f, 10});
+	camera.lookAt({2.5f, 0.5f, 0});
+	camera.update(0);
+	EXPECT_EQ(0, draw().r);
+	scene.node(id).volume()->setVoxel(2, 0, 4, voxel::createVoxel(voxel::VoxelType::Transparent, 1));
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), voxel::Region(2, 0, 4, 2, 0, 4));
+	EXPECT_NEAR(128, draw().r, 1);
 	if (GetParam()) {
 		EXPECT_EQ(0, _meshState->pendingExtractions());
 		EXPECT_EQ(0, _meshState->pendingMeshes());
@@ -1216,6 +1229,9 @@ TEST_P(ForwardRendererTest, testOrthographicNormalPaletteOpacityAndLockTint) {
 	model.palette().setColor(0, color::RGBA(220, 40, 35));
 	model.normalPalette().setNormal(0, math::Vec3f(0, 1, 0));
 	model.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 0, NORMAL_PALETTE_OFFSET));
+	// At partial opacity the center must still render outside the glass bounds.
+	model.palette().setColor(1, color::RGBA(0, 255, 0, 128));
+	model.volume()->setVoxel(-4, 0, 0, voxel::createVoxel(voxel::VoxelType::Transparent, 1));
 	const int id = scene.emplace(core::move(model));
 	scene.updateTransforms();
 	RenderContext context;

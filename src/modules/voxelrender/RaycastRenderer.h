@@ -16,6 +16,7 @@
 #include "video/Camera.h"
 #include "video/FrameBuffer.h"
 #include "voxel/MeshState.h"
+#include <limits.h>
 
 namespace voxelrender {
 
@@ -41,6 +42,13 @@ public:
 		int rows = 0;
 		uint32_t opaque = 0;
 		uint32_t transparent = 0;
+		// Exclusive upper bound. Edits may leave conservative bounds until the next upload.
+		math::Vec3i glassMin{INT_MAX};
+		math::Vec3i glassMax{0};
+		void includeGlass(const math::Vec3i &cell) {
+			glassMin = math::min(glassMin, cell);
+			glassMax = math::max(glassMax, cell + 1);
+		}
 		bool ready = false;
 		bool empty() const {
 			return opaque == 0 && transparent == 0;

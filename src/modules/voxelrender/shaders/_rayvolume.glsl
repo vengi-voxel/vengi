@@ -15,6 +15,8 @@ layout(std140, binding = 4) uniform u_ray {
 	float u_step;
 	vec3 u_lower;
 	ivec3 u_worldlower;
+	ivec3 u_glassmin;
+	ivec3 u_glassmax;
 };
 
 const int u_volumeactive = 1;

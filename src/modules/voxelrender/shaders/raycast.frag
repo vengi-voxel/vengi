@@ -4,7 +4,8 @@
 layout(binding = 7) uniform sampler2D u_opaquedepth;
 layout(binding = 8) uniform sampler2D u_opaquecolor;
 
-vec3 reflectedLight(vec3 pos, vec3 ray, mat3 normalMatrix, vec3 sky) {
+vec3 reflectedLight(vec3 pos, vec3 ray, vec3 normal, vec3 sky) {
+	mat3 normalMatrix = transpose(inverse(mat3(u_models[v_instance])));
 	vec3 local = transpose(normalMatrix) * ray / u_step;
 	vec4 start = u_project[v_instance] * vec4(pos, 1.0);
 	vec4 stepClip = u_project[v_instance] * vec4(local, 0.0);
@@ -43,7 +44,8 @@ vec3 reflectedLight(vec3 pos, vec3 ray, mat3 normalMatrix, vec3 sky) {
 		previous = distanceAlongRay;
 	}
 	vec3 hit, face;
-	uint voxel = traceWorld(v_lightspacepos + rayNormal * 0.55, ray, 48, hit, face);
+	vec3 worldPos = (u_models[v_instance] * vec4(u_lower + pos * u_step, 1.0)).xyz;
+	uint voxel = traceWorld(worldPos + normal * 0.55, ray, 48, hit, face);
 	if (voxel != 0u) {
 		return sqrt(secondaryRadiance(voxel, hit, face));
 	}
@@ -57,6 +59,17 @@ float opaqueDepth;
 float nearestDepth = 2.0;
 vec4 accum = vec4(0.0);
 vec4 glow = vec4(0.0);
+
+vec4 firstColor = vec4(0.0);
+vec3 firstNormal;
+vec3 firstPos;
+
+void addOitLayer(vec4 color, float z) {
+	vec4 contribution, reveal;
+	oitContribution(color, z, contribution, reveal);
+	accum += contribution;
+	glow += reveal;
+}
 
 bool acceptVoxel(vec3 origin, vec3 dir, ivec3 cell, uint index, bool insideMedium, inout float dist) {
 	if (index == 0u) {
@@ -92,32 +105,27 @@ bool acceptVoxel(vec3 origin, vec3 dir, ivec3 cell, uint index, bool insideMediu
 	if (z > opaqueDepth) {
 		return true;
 	}
-	mat3 nm;
-	vec4 color = shadeHit(pos, dir, dist, cell, index, face, u_binary != 0 && !solid ? Transparent : Opaque, nm);
+	vec4 color = shadeHit(pos, dir, dist, cell, index, face, u_binary != 0 && !solid ? Transparent : Opaque);
 	if (color.a < 1e-4) {
 		return false;
 	}
+	if (u_pass == SortedPass) {
+		glow += (1.0 - glow.a) * vec4(v_glow.rgb * v_glow.a, v_glow.a);
+	}
 	if (!solid && u_options[v_instance].w > 0.0 && nearestDepth > 1.0) {
-		vec3 incoming = normalize(mat3(u_models[v_instance]) * dir);
-		vec3 reflected = reflect(incoming, rayNormal);
-		float grazing = 1.0 - clamp(dot(-incoming, rayNormal), 0.0, 1.0);
-		float fresnel = 0.04 + 0.96 * pow(grazing, 5.0);
-		vec3 sky = u_ambientcolor * mix(0.4, 1.0, max(0.0, reflected.y));
-		vec3 radiance = reflectedLight(pos, reflected, nm, sky);
-		float alpha = mix(color.a, 1.0, fresnel);
-		color.rgb = mix(color.rgb, radiance, fresnel / alpha);
-		color.a = alpha;
+		// Defer the single reflection until neighboring rays finish traversal.
+		firstColor = color;
+		firstNormal = rayNormal;
+		firstPos = pos;
+		nearestDepth = z;
+		return false;
 	}
 	nearestDepth = min(nearestDepth, z);
 	if (u_pass == OitPass) {
-		vec4 contribution, reveal;
-		oitContribution(color, z, contribution, reveal);
-		accum += contribution;
-		glow += reveal;
+		addOitLayer(color, z);
 	} else {
 		float weight = (1.0 - accum.a) * color.a;
 		accum += vec4(color.rgb, 1.0) * weight;
-		glow += (1.0 - glow.a) * vec4(v_glow.rgb * v_glow.a, v_glow.a);
 	}
 	return false;
 }
@@ -129,11 +137,43 @@ void main() {
 	vec3 origin, dir;
 	float maxDist, dist;
 	primaryRay(origin, dir, maxDist);
+	// Reject rays missing all glass, but keep the original ray for opaque occluders.
+	// A faded instance also draws its opaque voxels in this pass.
+	if (u_options[v_instance].x >= 1.0 - 1e-5) {
+		vec3 a = (vec3(u_glassmin) - origin) / dir;
+		vec3 b = (vec3(u_glassmax) - origin) / dir;
+		vec3 lo = min(a, b);
+		vec3 hi = max(a, b);
+		float enter = max(max(lo.x, lo.y), lo.z);
+		float exitDist = min(min(hi.x, hi.y), hi.z);
+		// Keep grazing rays when rounding puts the two crossings just out of order.
+		if (enter > exitDist + 0.001) {
+			discard;
+		}
+	}
 	ivec3 cell;
 	uint index;
 	traceVoxelsDda(origin, dir, maxDist, false, dist, cell, index);
 	if (nearestDepth > 1.0) {
 		discard;
+	}
+	if (firstColor.a > 0.0) {
+		vec4 color = firstColor;
+		vec3 incoming = normalize(mat3(u_models[v_instance]) * dir);
+		vec3 reflected = reflect(incoming, firstNormal);
+		float grazing = 1.0 - clamp(dot(-incoming, firstNormal), 0.0, 1.0);
+		float fresnel = 0.04 + 0.96 * pow(grazing, 5.0);
+		vec3 sky = u_ambientcolor * mix(0.4, 1.0, max(0.0, reflected.y));
+		vec3 radiance = reflectedLight(firstPos, reflected, firstNormal, sky);
+		float alpha = mix(color.a, 1.0, fresnel);
+		color.rgb = mix(color.rgb, radiance, fresnel / alpha);
+		color.a = alpha;
+		if (u_pass == OitPass) {
+			addOitLayer(color, nearestDepth);
+		} else {
+			// Composite the front layer over the accumulated layers behind it.
+			accum = vec4(color.rgb, 1.0) * color.a + (1.0 - color.a) * accum;
+		}
 	}
 	gl_FragDepth = nearestDepth;
 	if (u_pass == SortedPass) {

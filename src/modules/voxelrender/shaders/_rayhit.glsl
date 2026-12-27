@@ -58,10 +58,10 @@ void primaryRay(out vec3 origin, out vec3 dir, out float maxDist) {
 	dirDy = dFdy(dir);
 }
 
-vec4 shadeHit(vec3 pos, vec3 dir, float dist, ivec3 cell, uint index, vec3 face, uint mask, out mat3 nm) {
+vec4 shadeHit(vec3 pos, vec3 dir, float dist, ivec3 cell, uint index, vec3 face, uint mask) {
 	v_pos = u_lower + pos * u_step;
 	v_lightspacepos = (u_models[v_instance] * vec4(v_pos, 1.0)).xyz;
-	nm = transpose(inverse(mat3(u_models[v_instance])));
+	mat3 nm = transpose(inverse(mat3(u_models[v_instance])));
 	// Intersect the neighboring rays with this plane. Screen derivatives inside
 	// a divergent traversal would mix different voxels and even different faces.
 	localFace = abs(face);

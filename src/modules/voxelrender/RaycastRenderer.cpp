@@ -108,11 +108,13 @@ bool RaycastRenderer::upload(const voxel::RawVolume &volume, Level &level, int r
 	voxelutil::visitVolume(
 		volume,
 		[&](int x, int y, int z, const voxel::Voxel &v) {
-			uint32_t &id = entry(math::Vec3i(x, y, z) - lower);
+			const math::Vec3i cell = math::Vec3i(x, y, z) - lower;
+			uint32_t &id = entry(cell);
 			if (!id) {
 				id = BrickIdBias + (uint32_t)count++;
 			}
 			if (voxel::isTransparent(v.getMaterial())) {
+				level.includeGlass(cell);
 				++level.transparent;
 			} else {
 				++level.opaque;
@@ -264,6 +266,9 @@ bool RaycastRenderer::update(const voxel::RawVolume &volume, Level &level, int l
 						const voxel::Voxel &v = src.voxel(start + local);
 						if (!voxel::isAir(v.getMaterial())) {
 							data[cellIndex(local, math::Vec3i(BrickSize))] = packVoxel(v, counts);
+							if (voxel::isTransparent(v.getMaterial())) {
+								level.includeGlass(origin + local);
+							}
 						}
 					}
 				}
@@ -545,6 +550,8 @@ void RaycastRenderer::draw(Pass pass, const voxel::MeshState &state, const int *
 	ray.brickspercol = level.rows;
 	ray.pass = (int)pass;
 	ray.worldlower = _world.lower();
+	ray.glassmin = level.glassMin;
+	ray.glassmax = level.glassMax;
 	ray.binary = state.meshMode() == voxel::SurfaceExtractionType::Binary;
 	alignas(16) shader::RaycastData::BoundsData bounds{};
 	static_assert(lengthof(ray.project) == lengthof(bounds.projector));
