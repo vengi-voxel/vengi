@@ -44,6 +44,7 @@ layout(std140, binding = 6) uniform u_params {
 	ivec3 u_volumesize;
 	int u_bricksperrow;
 	int u_brickspercol;
+	int u_atlasshift;
 	vec4 u_sceneLightData[96];
 	int u_sceneLightCount;
 };

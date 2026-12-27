@@ -1,3 +1,4 @@
+#define SHIFT_ATLAS 1
 #include "_brick.glsl"
 
 bool indexTransmits(uint index) {
@@ -122,11 +123,7 @@ bool traceVoxels(vec3 rayOrigin, vec3 rayDir, float maxDist, bool insideMedium, 
 				continue;
 			}
 
-			int abx = brickIndex % u_bricksperrow;
-			int atmp = brickIndex / u_bricksperrow;
-			int aby = atmp % u_brickspercol;
-			int abz = atmp / u_brickspercol;
-			ivec3 atlasBase = ivec3(abx, aby, abz) * BrickSize;
+			ivec3 atlasBase = atlasOrigin(uint(brickIndex) + 4u);
 
 			float dist = bEnter;
 			float startDist = bEnter + 1e-5 * (1.0 + abs(bEnter));

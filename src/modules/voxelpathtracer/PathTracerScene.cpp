@@ -60,6 +60,15 @@ int pathTracerVoxelsPerBrick() {
 	return VoxelsPerBrick;
 }
 
+int SparseGpuVolume::atlasShift() const {
+	// X fills before Y, and both axes reach the same limit before Z advances.
+	const int bits = 32 - core::countLeadingZeros(bricksPerRow - 1);
+	if ((bricksPerCol > 1 && bricksPerRow != (1 << bits)) || (atlasSize.z > BrickSize && bricksPerCol != (1 << bits))) {
+		return -1;
+	}
+	return bits;
+}
+
 int SparseGpuVolume::atlasIndex(int brick) const {
 	const math::Vec3i &c = brickCoords[brick];
 	return (int)(indirection[volumeOffset(c.x, c.y, c.z, coarseSize)] - BrickIdBias);

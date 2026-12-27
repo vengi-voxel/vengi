@@ -4,6 +4,7 @@
 
 #include "voxelpathtracer/PathTracer.h"
 #include "color/RGBA.h"
+#include "core/StandardLib.h"
 #include "image/Image.h"
 #include "io/FileStream.h"
 #include "io/FilesystemArchive.h"
@@ -421,6 +422,39 @@ TEST_F(PathTracerTest, testPrepareGpuSceneThenStartPrepared) {
 	ASSERT_TRUE(pathTracer.resume());
 	EXPECT_TRUE(pathTracer.started());
 	ASSERT_TRUE(pathTracer.stop());
+}
+
+TEST_F(PathTracerTest, testAtlasAddressingAcrossLayers) {
+	scenegraph::SceneGraph scene;
+	ASSERT_TRUE(loadHmec(_testApp->filesystem(), scene));
+	video::Camera camera = frontCamera(scene.sceneRegion(), 64, 200.0f);
+	for (int rt = 0; rt <= (int)video::hasFeature(video::Feature::RayQuery); ++rt) {
+		image::ImagePtr reference;
+		for (int limit : {5, 8}) {
+			voxelpathtracer::PreparedGpuScene prepared =
+				voxelpathtracer::prepareGpuScene(scene, voxelpathtracer::PathTracer::maxTextureAxis());
+			ASSERT_TRUE(prepared.success);
+			prepared.sparse.shareBricks(limit * voxelpathtracer::BrickSize);
+			ASSERT_GT(prepared.sparse.atlasSize.z, voxelpathtracer::BrickSize);
+			EXPECT_EQ(limit == 5 ? -1 : 3, prepared.sparse.atlasShift());
+			voxelpathtracer::PathTracer tracer;
+			tracer.state().params.resolution = 64;
+			tracer.state().params.samples = 1;
+			tracer.state().params.samplesThisPass = 1;
+			tracer.state().params.rayQuery = rt != 0;
+			ASSERT_TRUE(tracer.startPrepared(core::move(prepared), scene, &camera));
+			ASSERT_EQ(rt != 0, tracer.usingRayQuery());
+			renderUntilDone(tracer);
+			const image::ImagePtr img = tracer.image();
+			ASSERT_TRUE(img && img->isLoaded());
+			if (reference) {
+				ASSERT_EQ(reference->size(), img->size());
+				ASSERT_EQ(reference->components(), img->components());
+				EXPECT_EQ(0, core_memcmp(reference->data(), img->data(), img->width() * img->height() * img->components()));
+			}
+			reference = img;
+		}
+	}
 }
 
 TEST_F(PathTracerTest, testGpuDisplayTextureSupportsExportAndResize) {

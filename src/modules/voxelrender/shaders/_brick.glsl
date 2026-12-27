@@ -5,6 +5,13 @@
 
 ivec3 atlasOrigin(uint entry) {
 	int index = int(entry - 4u);
+#ifdef SHIFT_ATLAS
+	if (u_atlasshift >= 0) {
+		int mask = (1 << u_atlasshift) - 1;
+		int row = index >> u_atlasshift;
+		return ivec3(index & mask, row & mask, row >> u_atlasshift) * BrickSize;
+	}
+#endif
 	int row = index / u_bricksperrow;
 	return ivec3(index % u_bricksperrow, row % u_brickspercol, row / u_brickspercol) * BrickSize;
 }

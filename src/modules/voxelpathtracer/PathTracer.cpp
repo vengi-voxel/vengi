@@ -397,6 +397,7 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 	} else {
 		_indirectionTex->upload((const uint8_t *)volume.indirection, volume.coarseSize.z);
 	}
+	_paramsUniforms.atlasshift = volume.atlasShift();
 	_bricksPerRow = volume.bricksPerRow;
 	_bricksPerCol = bricksPerCol;
 

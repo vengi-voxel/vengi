@@ -49,6 +49,8 @@ struct SparseGpuVolume {
 
 	/** @brief GPU atlas slot for a spatial brick. Equal payloads may share a slot. */
 	int atlasIndex(int brick) const;
+	/** @brief Bits per atlas axis, or -1 when wrapping requires division. */
+	int atlasShift() const;
 	/** @brief Remap the grid after material packing. Keep all spatial bricks for emitters and ray queries. */
 	void shareBricks(int maxTextureAxis);
 
