@@ -7,6 +7,7 @@
 #include "SceneUtil.h"
 #include "core/Algorithm.h"
 #include "core/Common.h"
+#include "core/Hash.h"
 #include "core/Log.h"
 #include "core/ScopedPtr.h"
 #include "core/StandardLib.h"
@@ -103,7 +104,14 @@ voxel::RawVolume *SceneGraph::MergeResult::volume() const {
 	return tmp;
 }
 
-SceneGraph::SceneGraph() : _activeAnimation(DEFAULT_ANIMATION) {
+SceneGraph::SceneGraph() : SceneGraph(core::String()) {
+}
+
+SceneGraph::SceneGraph(const core::String &sceneId) : _activeAnimation(DEFAULT_ANIMATION) {
+	if (!sceneId.empty()) {
+		// UUIDv8: the scene namespace occupies the high bits, the node ID the low bits.
+		_uuidNamespace = (core::hash(sceneId.c_str()) & 0xffffffffffff0fffULL) | 0x8000ULL;
+	}
 	clear();
 }
 
@@ -127,7 +135,8 @@ void SceneGraph::rebindDataNodes() {
 SceneGraph::SceneGraph(SceneGraph &&other) noexcept
 	: _spatialIndex(other._spatialIndex.release()), _nodes(core::move(other._nodes)),
 	  _nodesByType(core::move(other._nodesByType)),
-	  _nodesByUUID(core::move(other._nodesByUUID)), _nextNodeId(other._nextNodeId), _activeNodeId(other._activeNodeId),
+	  _nodesByUUID(core::move(other._nodesByUUID)), _uuidNamespace(other._uuidNamespace),
+	  _nextNodeId(other._nextNodeId), _activeNodeId(other._activeNodeId),
 	  _animations(core::move(other._animations)), _activeAnimation(core::move(other._activeAnimation)),
 	  _cachedMaxFrame(other._cachedMaxFrame) {
 	++other._scriptRevision;
@@ -162,6 +171,7 @@ SceneGraph &SceneGraph::operator=(SceneGraph &&other) noexcept {
 			_spatialIndex->markDirty();
 		}
 		_nodesByUUID = core::move(other._nodesByUUID);
+		_uuidNamespace = other._uuidNamespace;
 		_nextNodeId = other._nextNodeId;
 		other._nextNodeId = 0;
 		_activeNodeId = other._activeNodeId;
@@ -190,6 +200,7 @@ SceneGraph SceneGraph::snapshot() const {
 	result._animations = _animations;
 	result._activeAnimation = _activeAnimation;
 	result._activeNodeId = _activeNodeId;
+	result._uuidNamespace = _uuidNamespace;
 	result._nextNodeId = _nextNodeId;
 	for (const auto *entry : _nodes) {
 		const SceneGraphNode &source = entry->value;
@@ -1232,6 +1243,9 @@ int SceneGraph::emplace(SceneGraphNode &&node, int parent) {
 		return InvalidNodeId;
 	}
 
+	if (_uuidNamespace != 0) {
+		node._uuid = core::UUID(_uuidNamespace, 0x8000000000000000ULL | (uint64_t)nodeId);
+	}
 	if (findNodeByUUID(node.uuid()) != nullptr) {
 		const core::String &uuidStr = node.uuid().str();
 		Log::error("Node with UUID %s already exists in the scene graph", uuidStr.c_str());
@@ -1616,7 +1630,8 @@ void SceneGraph::clear() {
 	setAnimation(DEFAULT_ANIMATION);
 	_nextNodeId = 1;
 
-	SceneGraphNode node(SceneGraphNodeType::Root);
+	const core::UUID rootId = _uuidNamespace != 0 ? core::UUID(_uuidNamespace, 0x8000000000000000ULL) : core::UUID();
+	SceneGraphNode node(SceneGraphNodeType::Root, rootId);
 	node.setName("root");
 	node.setId(0);
 	node.setParent(core::UUID());

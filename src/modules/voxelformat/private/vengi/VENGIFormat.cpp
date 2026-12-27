@@ -5,6 +5,7 @@
 #include "VENGIFormat.h"
 #include "voxel/VolumeTileDispatch.h"
 #include "app/ForParallel.h"
+#include "core/Algorithm.h"
 #include "core/ArrayLength.h"
 #include "core/FourCC.h"
 #include "core/ConfigVar.h"
@@ -13,6 +14,7 @@
 #include "core/StandardLib.h"
 #include "core/Var.h"
 #include "core/collection/Array.h"
+#include "core/collection/Buffer.h"
 #include "io/ZipReadStream.h"
 #include "io/ZipWriteStream.h"
 #include "palette/Material.h"
@@ -72,7 +74,14 @@ bool VENGIFormat::saveNodeProperties(const scenegraph::SceneGraph &sceneGraph, c
 	}
 	wrapBool(stream.writeUInt32(FourCC('P', 'R', 'O', 'P')))
 	wrapBool(stream.writeUInt32((uint32_t)properties.size()))
-	for (const auto &e : properties) {
+	using Entry = scenegraph::SceneGraphNodeProperties::KeyValue;
+	core::Buffer<const Entry *> entries;
+	entries.reserve(properties.size());
+	for (const Entry *entry : properties) {
+		entries.push_back(entry);
+	}
+	core::sort(entries.begin(), entries.end(), [](const Entry *a, const Entry *b) { return a->key < b->key; });
+	for (const Entry *e : entries) {
 		wrapBool(stream.writePascalStringUInt16LE(e->key))
 		wrapBool(stream.writePascalStringUInt16LE(e->value))
 	}

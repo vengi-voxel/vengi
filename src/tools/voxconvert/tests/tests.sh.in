@@ -87,3 +87,23 @@ function main(node) node:setName(util) end' > "$scriptdir/first/main.lua"
 echo 'function main(node) node:setName(node:name() .. "-" .. type(require "modules.util")) end' > "$scriptdir/second.lua"
 "$BINARY" --input "@DATA_DIR@/$FILE" --script "$scriptdir/first/main.lua" --script "$scriptdir/second.lua" \
   --json nodedetails,children | jq -e 'any(.. | objects; .name == "local-table")'
+
+echo "check reproducible scene UUIDs and property order"
+cat > "$scriptdir/generate.lua" <<'LUA'
+function main(node)
+  node:volume():setVoxel(0, 0, 0, 1)
+  local ref = node:createReference(0)
+  assert(ref:referenceUUID() == node:uuid())
+  assert(g_scenegraph.getByUUID(ref:uuid()):id() == ref:id())
+  local sound = g_scenegraph.addData("sound", "audio/wav", "data")
+  sound:setProperty("audio_source", node:uuid())
+  for i = 1, 24 do node:setProperty("prop" .. i, tostring(i)) end
+end
+LUA
+sed 's/i = 1, 24/i = 24, 1, -1/' "$scriptdir/generate.lua" > "$scriptdir/reverse.lua"
+"$BINARY" --scene-id demo --script "$scriptdir/generate.lua" --output "$scriptdir/first.vengi"
+"$BINARY" --scene-id demo --script "$scriptdir/reverse.lua" --output "$scriptdir/second.vengi"
+cmp "$scriptdir/first.vengi" "$scriptdir/second.vengi"
+"$BINARY" --scene-id other --script "$scriptdir/generate.lua" --output "$scriptdir/other.vengi"
+if cmp -s "$scriptdir/first.vengi" "$scriptdir/other.vengi"; then exit 1; fi
+if "$BINARY" --scene-id demo --input "$scriptdir/first.vengi" --script "$scriptdir/generate.lua" --output "$scriptdir/import.vengi"; then exit 1; fi

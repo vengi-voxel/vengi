@@ -32,7 +32,7 @@ endif
 scenegame-build:
 	mkdir -p build
 	@test -z "$(MAP)" || ! test "$(MAP)" -ef "$(SCENE)" || { echo "Use a separate input map" >&2; exit 1; }
-	"$(VOXCONVERT)" $(if $(MAP),--input "$(MAP)") --script "$(strip $(SCENE_SCRIPT) $(SCENE_ARGS))" --output "$(SCENE)" --force
+	"$(VOXCONVERT)" $(if $(MAP),--input "$(MAP)") $(if $(SCENE_ID),--scene-id "$(SCENE_ID)") --script "$(strip $(SCENE_SCRIPT) $(SCENE_ARGS))" --output "$(SCENE)" --force
 
 ifneq ($(origin SCENE),command line)
 scenegame-run scenegame-web-build scenegame-discord scenegame-deploy: scenegame-build

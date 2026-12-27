@@ -96,6 +96,7 @@ protected:
 	}
 	// DynamicMap keeps node addresses stable across insertions and moves.
 	core::DynamicMap<core::UUID, SceneGraphNode *, 251, core::UUIDHash> _nodesByUUID;
+	uint64_t _uuidNamespace = 0;
 	int _nextNodeId = 0;
 	int _activeNodeId = InvalidNodeId;
 	SceneGraphAnimationIds _animations;
@@ -138,6 +139,8 @@ protected:
 
 public:
 	SceneGraph();
+	/** A non-empty scene ID assigns reproducible UUIDs in insertion order for generated scenes. */
+	explicit SceneGraph(const core::String &sceneId);
 	virtual ~SceneGraph();
 
 	SceneGraph(SceneGraph&& other) noexcept;

@@ -217,6 +217,15 @@ It's also possible to execute a lua script that is generating the voxels. Withou
 
 `./vengi-voxconvert --script aos_rainbow_towers --output outfile.vox`
 
+For reproducible scene builds, give the generator a unique, stable scene ID.
+
+`./vengi-voxconvert --scene-id station --script station.lua --output station.vengi`
+
+This assigns node UUIDs in insertion order, including the root and data nodes.
+Keep the order of node creation stable and seed any random content in the
+generator. Reordering nodes can change their UUIDs. The option only applies
+to scripts that create a scene without an input file.
+
 See the [scripting](../LUAScript.md) documentation for further details.
 
 ## Extract palette png

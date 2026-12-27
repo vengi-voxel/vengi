@@ -137,6 +137,7 @@ app::AppState VoxConvert::onConstruct() {
 	registerArg("--resize").setDescription("Resize the volume by the given x (right), y (up) and z (back) values");
 	registerArg("--scale").setShort("-s").setDescription("Scale model to 50% of its original size").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--script").setDescription("Apply the given lua script to the output volume");
+	registerArg("--scene-id").setDescription("Assign reproducible node UUIDs for a generated scene");
 	registerArg("--scriptcolor")
 		.setDefaultValue("1")
 		.setDescription("Set the palette index that is given to the color script parameters of the main function");
@@ -286,6 +287,12 @@ bool VoxConvert::convert() {
 
 	const bool hasScript = hasArg("--script");
 	const bool hasOsmInput = hasArg("--osm-lat");
+	const core::String sceneId = getArgVal("--scene-id");
+	if (hasArg("--scene-id") &&
+		(sceneId.empty() || sceneId[0] == '-' || !hasScript || hasArg("--input") || hasOsmInput)) {
+		Log::error("--scene-id requires a scene identifier and --script without an input file");
+		return false;
+	}
 	if (hasOsmInput != hasArg("--osm-lon")) {
 		Log::error("Specify both --osm-lat and --osm-lon");
 		return false;
@@ -438,7 +445,7 @@ bool VoxConvert::convert() {
 		thumbnail = voxelformat::loadScreenshot(infiles[0], io::openFilesystemArchive(filesystem()), loadCtx);
 	}
 	const io::ArchivePtr &fsArchive = io::openFilesystemArchive(filesystem());
-	scenegraph::SceneGraph sceneGraph;
+	scenegraph::SceneGraph sceneGraph(sceneId);
 
 	gis::OSMDataLoader::Options osmOptions;
 	const gis::OSMSelection *osmSelection = hasOsmInput ? &osmOptions : nullptr;
