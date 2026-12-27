@@ -707,7 +707,7 @@ jobs:
               cp -a "$src"/. "$dest"/
               html=$(find "$dest" -maxdepth 1 -name 'vengi-*.html' -print -quit)
               if [ -n "$html" ]; then
-                cp "$html" "$dest/index.html"
+                cmake -DHTML="$html" -P contrib/installer/emscripten/wasm_pages.cmake
               fi
             done
             mkdocs gh-deploy --dirty --force

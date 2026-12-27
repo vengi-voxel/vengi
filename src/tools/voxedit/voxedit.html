@@ -6,14 +6,8 @@
     <link rel="icon" type="image/png" href="favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no"/>
 
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Vengi Voxel Tools" />
-    <meta property="og:description" content="Voxel tools for artists and developers" />
-    <meta property="og:image" content="https://raw.githubusercontent.com/wiki/vengi-voxel/vengi/images/voxedit-07_2024.png" />
-
-    <meta name="keywords" content="voxel,voxelart,voxeleditor,magicavoxel,cubzh,qubicle,sandbox,minecraft,quake,starmade,cubeworld,goxel,aceofspades,binvox,cnc,gltf,animation" />
-    <meta name="description" content="Voxel tools for artists and developers">
-    <title>@NAME@</title>
+    <title>VoxEdit - Online voxel editor and animator | vengi</title>
+    <meta name="description" content="Create and paint voxel models, edit palettes and animate scenes with keyframes in the free online version of vengi VoxEdit.">
     <style>
       body {
         margin: 0;
@@ -51,7 +45,7 @@
     </style>
   </head>
   <body>
-    <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+    <canvas class="emscripten" id="canvas" aria-label="VoxEdit voxel editor" oncontextmenu="event.preventDefault()">VoxEdit requires a WebGL 2 browser with JavaScript enabled.</canvas>
 
     <div id="status" role="status">Loading VoxEdit...</div>
     <script>
