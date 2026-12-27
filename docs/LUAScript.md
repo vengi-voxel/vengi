@@ -282,6 +282,12 @@ through `g_var`. These settings affect the whole application and can persist
 after the scene closes. Scene scripts cannot create variables or read or write
 variables marked `CV_SECRET`. Regular generator scripts retain full access.
 
+### SceneGame background
+
+Set `g_scenegraph.get(0):setProperty("clear_color", "#9adde8")` to give the
+SceneGame player a sky-blue background. The color fills empty space at every
+camera angle and zoom level. The default background is transparent.
+
 ### World decals
 
 Set the `decal.image` property of a Point node to the name of an embedded

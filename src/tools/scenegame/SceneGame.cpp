@@ -85,6 +85,7 @@ private:
 	sceneui::GameCameraState _cameraState;
 	sceneui::SceneTouch _touch;
 	math::Vec4f _gameCanvas{0.0f};
+	math::Vec4f _clearColor{0.0f};
 	bool _rendererReady = false;
 	bool _webStartup = core::isWebPlatform();
 	core::String _sceneName;
@@ -235,7 +236,8 @@ private:
 		}
 	}
 
-	void updateAmbientLight() {
+	void updateSceneColors() {
+		_clearColor = sceneui::gameClearColor(_scene);
 		const scenegraph::SceneGraphNode &root = _scene.root();
 		const core::String ambient = root.property(scenegraph::PropAmbientColor);
 		const math::Vec3f rgb(
@@ -402,7 +404,7 @@ private:
 		}
 		for (const auto *change : _runtime.changes()) {
 			if (change->key == _scene.root().id() && change->value.properties) {
-				updateAmbientLight();
+				updateSceneColors();
 			}
 			if (change->value.volume.isValid() && _scene.hasNode(change->key)) {
 				const scenegraph::SceneScriptNodeChanges &edits = change->value;
@@ -428,7 +430,7 @@ private:
 		updateEffects();
 
 		video::ScopedState depth(video::State::DepthTest, true);
-		video::clearColor(color::Clear());
+		video::clearColor(_clearColor);
 		_target.enableBloom = core::getVar(cfg::ClientBloom)->boolVal();
 		_target.beginFrame();
 		_renderer.update(_mesh);
@@ -475,7 +477,7 @@ private:
 		_target.gameView = true;
 		_target.markLocked = false;
 		_target.shadowSceneLight = true;
-		updateAmbientLight();
+		updateSceneColors();
 		return true;
 	}
 

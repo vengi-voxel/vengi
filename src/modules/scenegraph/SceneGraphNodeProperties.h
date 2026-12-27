@@ -33,6 +33,7 @@ static constexpr const char *PropSunElevation = "sun_elevation";
 static constexpr const char *PropSunAzimuth = "sun_azimuth";
 static constexpr const char *PropSunColor = "sun_color";
 static constexpr const char *PropAmbientColor = "ambient_color";
+static constexpr const char *PropClearColor = "clear_color";
 static constexpr const char *PropMimetype = "mimetype";
 static constexpr const char *PropRole = "role";
 enum class PhysicsBodyType : uint8_t { None, Static, Kinematic, Trigger };

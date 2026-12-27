@@ -16,6 +16,15 @@ namespace sceneui {
 
 class GameCameraTest : public app::AbstractTest {};
 
+TEST_F(GameCameraTest, testSceneClearColor) {
+	scenegraph::SceneGraph graph;
+	EXPECT_EQ(math::Vec4f(0.0f), gameClearColor(graph));
+	graph.node(graph.root().id()).setProperty(scenegraph::PropClearColor, "#9adde8");
+	EXPECT_EQ(math::Vec4f(154, 221, 232, 255) / 255.0f, gameClearColor(graph));
+	graph.node(graph.root().id()).setProperty(scenegraph::PropClearColor, "invalid");
+	EXPECT_EQ(math::Vec4f(0.0f), gameClearColor(graph));
+}
+
 TEST_F(GameCameraTest, testScriptedCameraMovesWithSubject) {
 	video::Camera camera;
 	GameCameraState state;

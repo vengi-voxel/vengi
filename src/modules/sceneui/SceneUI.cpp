@@ -7,6 +7,8 @@
 #include "SceneNetworkMenu.h"
 #include "SceneThumbnails.h"
 #include "app/I18N.h"
+#include "color/Color.h"
+#include "color/ColorUtil.h"
 #include "math/Scalar.h"
 #include "scenegraph/SceneGraph.h"
 #include "sceneruntime/SceneRuntime.h"
@@ -19,6 +21,12 @@ namespace sceneui {
 
 static_assert(lengthof(scenegraph::SceneStyleVars) == ImGuiStyleVar_COUNT);
 static_assert(lengthof(scenegraph::SceneStyleColors) == ImGuiCol_COUNT + 1);
+
+math::Vec4f gameClearColor(const scenegraph::SceneGraph &graph) {
+	const core::String &value = graph.root().property(scenegraph::PropClearColor);
+	color::RGBA rgba;
+	return !value.empty() && color::parseColor(value, rgba) ? color::fromRGBA(rgba) : color::Clear();
+}
 
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas) {
 	if ((hud.texts.empty() && hud.worldLines.empty() && hud.worldPolygons.empty()) ||
