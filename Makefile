@@ -335,10 +335,6 @@ lua-linter-config: formatprinter
 contrib/installer/windows/wixpatch.xml: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --wix > $@
 
-tools/html/data.js: formatprinter
-	$(Q)printf "const jsonData = " > $@
-	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --palette --image --voxel | jq >> $@
-
 contrib/installer/linux/x-voxel.xml: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --mimeinfo > $@
 	$(Q)contrib/installer/linux/mimetypes.py
@@ -357,7 +353,7 @@ contrib/installer/linux/%.man.in: formatprinter
 
 manpages: contrib/installer/linux/voxconvert.man.in contrib/installer/linux/palconvert.man.in contrib/installer/linux/thumbnailer.man.in contrib/installer/linux/application.man.in
 plists: contrib/installer/osx/application.plist.in contrib/installer/osx/voxedit.plist.in contrib/installer/osx/voxelthumb.plist.in contrib/installer/osx/entitlements.plist
-formats: manpages plists tools/html/data.js contrib/installer/linux/x-voxel.xml docs/Formats.md contrib/installer/windows/wixpatch.xml
+formats: manpages plists contrib/installer/linux/x-voxel.xml docs/Formats.md contrib/installer/windows/wixpatch.xml
 metainfo:
 	$(Q)contrib/installer/linux/metainfo.py contrib/installer/linux/io.github.vengi_voxel.vengi.voxedit.metainfo.xml docs/CHANGELOG.md
 prepare-release: formats metainfo find-undocumented-cvars po lua-api check-header-guards

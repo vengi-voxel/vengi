@@ -11,7 +11,7 @@ engine_target_link_libraries(TARGET ${PROJECT_NAME} DEPENDENCIES app http voxelf
 engine_emscripten_export_functions(${PROJECT_NAME} _get_supported_formats_json,_convert_file,_get_config_json)
 if (EMSCRIPTEN)
 	engine_install(${PROJECT_NAME} "${ROOT_DIR}/contrib/installer/vengi-banner-493x58.png" "" TRUE)
-	engine_install(${PROJECT_NAME} "${ROOT_DIR}/tools/html/favicon.png" "" TRUE)
+	engine_install(${PROJECT_NAME} "${ROOT_DIR}/contrib/installer/emscripten/favicon.png" "" TRUE)
 endif()
 
 set(UI_SRCS
