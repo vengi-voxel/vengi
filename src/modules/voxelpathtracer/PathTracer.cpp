@@ -167,6 +167,7 @@ void PathTracer::shutdownGpu() {
 	_bloomDirty = true;
 	_displayDirty = true;
 	video::deleteAccelerationStructure(_accelStruct);
+	_accelBounds.release();
 	shutdownTexture(_brickCoordsTex);
 	shutdownTexture(_bricksTex);
 	shutdownTexture(_indirectionTex);
@@ -415,7 +416,13 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 			aabbs[i] = {(float)lower.x, (float)lower.y, (float)lower.z, (float)upper.x, (float)upper.y, (float)upper.z};
 			brickCoordTexels[i] = math::Vec4f((float)c.x, (float)c.y, (float)c.z, (float)(i - volume.atlasIndex(i)));
 		}
-		_accelStruct = video::createAABBAccelerationStructure(aabbs.data(), (uint32_t)aabbs.size());
+		// Primitive order and bounds define the BVH. Atlas slots may change independently.
+		if (_accelStruct == video::InvalidId || _accelBounds.size() != aabbs.size() ||
+			core_memcmp(_accelBounds.data(), aabbs.data(), aabbs.size() * sizeof(video::AccelerationStructureAABB)) != 0) {
+			video::deleteAccelerationStructure(_accelStruct);
+			_accelStruct = video::createAABBAccelerationStructure(aabbs.data(), (uint32_t)aabbs.size());
+			_accelBounds = core::move(aabbs);
+		}
 		if (_accelStruct != video::InvalidId) {
 			video::TextureConfig coordCfg =
 				nearestTextureConfig(video::TextureType::Texture2D, video::TextureFormat::RGBA32F);
@@ -426,6 +433,7 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 		} else {
 			Log::warn("Failed to build hardware acceleration structure for %d bricks; falling back to DDA",
 					  volume.brickCount);
+			_accelBounds.release();
 		}
 	}
 	return true;
@@ -476,7 +484,11 @@ bool PathTracer::uploadPreparedScene(PreparedGpuScene &prepared) {
 	_state.volumeTruncated = prepared.volumeTruncated;
 	_hasVolume = false;
 
-	video::deleteAccelerationStructure(_accelStruct);
+	if (!prepared.success || prepared.empty || !_rtShaderReady || prepared.sparse.brickCount == 0 ||
+		!prepared.sparse.brickCoords) {
+		video::deleteAccelerationStructure(_accelStruct);
+		_accelBounds.release();
+	}
 	shutdownTexture(_brickCoordsTex);
 	shutdownTexture(_bricksTex);
 	shutdownTexture(_indirectionTex);

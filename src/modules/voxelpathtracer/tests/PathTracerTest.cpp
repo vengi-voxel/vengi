@@ -515,6 +515,47 @@ TEST(PathTracerSceneTest, testOccupiedBrickBounds) {
 	EXPECT_EQ(voxel::Region(origin, last), volume.brickBounds(1));
 }
 
+TEST_F(PathTracerTest, testRayQueryRefreshesAtlasAndBounds) {
+	if (!video::hasFeature(video::Feature::RayQuery)) {
+		GTEST_SKIP() << "Feature::RayQuery unavailable on this device";
+	}
+	scenegraph::SceneGraph scene;
+	const voxel::Region region(0, 0, 0, 6, 6, 6);
+	voxel::RawVolume *v = new voxel::RawVolume(region);
+	palette::Palette pal;
+	pal.setColor(1, color::RGBA(255, 0, 0, 255));
+	pal.setColor(2, color::RGBA(0, 255, 0, 255));
+	pal.setEmit(1, 1.0f);
+	pal.setEmit(2, 1.0f);
+	scene.emplace(makeModelNode("moving", v, pal));
+	scene.updateTransforms();
+	video::Camera camera = frontCamera(region, 65, 64.0f);
+	voxelpathtracer::PathTracer tracer;
+	configureDarkParams(tracer.state().params, 65, 4, 4, 2);
+	tracer.state().params.rayQuery = true;
+	const auto draw = [&]() {
+		EXPECT_TRUE(tracer.start(scene, &camera));
+		EXPECT_TRUE(tracer.usingRayQuery());
+		renderUntilDone(tracer);
+		const image::ImagePtr img = tracer.image();
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	v->setVoxel(0, 0, 0, voxel::createVoxel(pal, 1));
+	EXPECT_LT(draw().r, 20);
+	// Same brick count, different bounds.
+	v->setVoxel(0, 0, 0, voxel::Voxel());
+	v->setVoxel(3, 3, 3, voxel::createVoxel(pal, 1));
+	EXPECT_GT(draw().r, 80);
+	// Same bounds, different payload.
+	v->setVoxel(3, 3, 3, voxel::createVoxel(pal, 2));
+	EXPECT_GT(draw().g, 80);
+	scenegraph::SceneGraph empty;
+	ASSERT_TRUE(tracer.start(empty, &camera));
+	EXPECT_FALSE(tracer.usingRayQuery());
+	EXPECT_GT(draw().g, 80);
+}
+
 TEST_F(PathTracerTest, testHardwareRayQueryMatchesSoftwareDDA) {
 	if (!video::hasFeature(video::Feature::RayQuery)) {
 		GTEST_SKIP() << "Feature::RayQuery unavailable on this device";

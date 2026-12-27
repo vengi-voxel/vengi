@@ -51,6 +51,7 @@ private:
 	video::TexturePtr _emitTex;
 	video::TexturePtr _brickCoordsTex;
 	video::Id _accelStruct = video::InvalidId;
+	core::Buffer<video::AccelerationStructureAABB> _accelBounds;
 	bool _rtShaderReady = false;
 	int _lightCount = 0;
 	float _emitterLuminance = 0.0f;
