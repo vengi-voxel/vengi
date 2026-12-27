@@ -50,6 +50,7 @@ struct RenderContext : public core::NonCopyable {
 	// Per-target bloom switch (FBOs stay allocated). Callers combine this with cl_bloom.
 	bool enableBloom = true;
 	bool enableSceneLights = true;
+	bool enableIndirectLight = true;
 	SceneLighting lighting;
 	bool shadowSceneLight = false;
 	bool sceneHasGlow = false;

@@ -6,7 +6,7 @@ layout(std140, binding = 4) uniform u_ray {
 	mat4 u_project[8];
 	mat4 u_unproject[8];
 	mat4 u_models[8];
-	vec4 u_options[8]; // opacity, gray, locked, reflections
+	vec4 u_options[8]; // opacity, gray, locked, unused
 	ivec3 u_volumesize;
 	int u_bricksperrow;
 	int u_brickspercol;

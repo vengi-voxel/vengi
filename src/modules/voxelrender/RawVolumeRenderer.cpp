@@ -2085,6 +2085,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			// Ray hits write gl_FragDepth, so a prepass would retrace every ray without early depth rejection.
 			drawRays(meshState, frame.opaque, vp, RaycastRenderer::Pass::Solid);
 			const bool indirect = renderContext.gameView && renderContext.shadowSceneLight &&
+				renderContext.enableIndirectLight &&
 				_voxelShaderFragData.sceneLightCount > 0 && !_voxelShaderFragData.debugshadow &&
 				!_voxelShaderFragData.debugcascade && (!frame.opaque.empty() || !frame.transparent.empty());
 			if (indirect || !frame.transparent.empty()) {

@@ -66,6 +66,7 @@ private:
 	sceneui::SceneNetworkMenu _networkMenu;
 	sceneui::SceneQuality _quality;
 	core::VarPtr _qualityMode;
+	bool _raycastRequested = false;
 	sceneui::SceneAIView _aiView;
 	core::ScopedPtr<network::MessageTransport> _aiClient;
 	bool _showAI = false;
@@ -297,13 +298,20 @@ private:
 		}
 	}
 
-	void updateQuality() {
+	void updateQuality(const math::Vec2i &view) {
 		const bool visible = !(SDL_GetWindowFlags(_window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
-		if (!_quality.update(_qualityMode->strVal(), deltaFrameSeconds(), _framesPerSecondsCap->floatVal(), visible)) {
+		// Apply the preset on the first frame of a toggle, then respect renderer fallbacks.
+		const bool requested = core::getVar(cfg::RenderRaycast)->boolVal();
+		const bool raycast = requested && (!_raycastRequested || _renderer.raycasting());
+		_raycastRequested = requested;
+		if (!_quality.update(_qualityMode->strVal(), deltaFrameSeconds(), _framesPerSecondsCap->floatVal(), visible,
+							 raycast ? view.x * view.y : 0)) {
 			return;
 		}
 		const bool high = _quality.level() == sceneui::SceneQuality::High;
-		const bool low = _quality.level() == sceneui::SceneQuality::Low;
+		const bool direct = _quality.level() == sceneui::SceneQuality::RaycastLow;
+		const bool low = direct || _quality.level() == sceneui::SceneQuality::Low;
+		_target.enableIndirectLight = !direct;
 		const auto set = [](const char *name, int value) {
 			const core::VarPtr &var = core::getVar(name);
 			if (!(var->getFlags() & (core::CV_FROMCOMMANDLINE | core::CV_FROMENV))) {
@@ -316,7 +324,8 @@ private:
 		set(cfg::ClientBloom, !low);
 		set(cfg::ClientBloomPasses, high ? 3 : 1);
 		set(cfg::ClientMultiSampleSamples, high ? 4 : 0);
-		Log::info("Scene quality %s (%s)", high ? "high" : low ? "low" : "medium", _qualityMode->strVal().c_str());
+		Log::info("Scene quality %s (%s)", direct ? "raycast low" : high ? "high" : low ? "low" : "medium",
+				  _qualityMode->strVal().c_str());
 	}
 
 	void graphicsMenu() {
@@ -344,17 +353,22 @@ private:
 
 	bool drawScene(const math::Vec2i &size, const math::Vec4f &canvas) {
 		_runtime.input().uiSize = {canvas.z, canvas.w};
-		updateQuality();
-		const float resolution = _quality.level() == sceneui::SceneQuality::Low ? 0.75f : 1.0f;
-		const math::Vec2f scale = resolution * math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
-		const auto pixelSize = [&scale](const math::Vec4f &view) {
+		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
+		const math::Vec2f scale = math::Vec2f(size) / math::max(math::Vec2f(1.0f), math::Vec2f(windowDimension()));
+		const math::Vec2f viewport = math::Vec2f(previous.z, previous.w) * scale;
+		updateQuality(math::max(math::Vec2i(1), math::Vec2i(viewport)));
+		const auto pixelSize = [scale = scale * _quality.resolution()](const math::Vec4f &view) {
 			return math::max(math::Vec2i(1), math::Vec2i(math::Vec2f(view.z, view.w) * scale));
 		};
-		const math::Vec4f previous = sceneui::gameViewport(_runtime, canvas);
+		const math::Vec2i previousSize = pixelSize(previous);
+		// Changing only the render scale must not reframe a manually navigated camera.
+		if (previous == _gameCanvas) {
+			_camera.setSize(previousSize);
+		}
 		const bool firstCameraFrame = !_cameraState.initialized;
 		const int previousTarget = _runtime.hud().cameraTarget;
 		const bool navigable = sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(),
-														 pixelSize(previous), deltaFrameSeconds());
+														 previousSize, deltaFrameSeconds());
 		if (navigable) {
 			sceneui::navigateGameCamera(_camera, previous, _runtime.hud().cameraKeyboardPan);
 			_touch.navigate(_camera);
@@ -380,6 +394,9 @@ private:
 		const math::Vec4f view = sceneui::gameViewport(_runtime, canvas);
 		_gameCanvas = view;
 		const math::Vec2i pixels = pixelSize(view);
+		if (_target.frameBuffer.dimension() != pixels) {
+			Log::debug("Scene render size %d x %d", pixels.x, pixels.y);
+		}
 		if (!_target.resize(pixels)) {
 			return false;
 		}

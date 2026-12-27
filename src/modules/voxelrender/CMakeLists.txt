@@ -19,6 +19,7 @@ set(SRCS
 )
 set(SHADERS
 	raycast
+	raycastdirect
 	raycastshadow
 	raycastsolid
 	raylight

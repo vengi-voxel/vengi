@@ -38,9 +38,9 @@ bool RaycastRenderer::init() {
 	alignas(16) shader::RaycastData::VertData colors{};
 	static_assert(sizeof(colors) == sizeof(shader::VoxelData::VertData));
 	static_assert(sizeof(ray) == sizeof(shader::RaycastshadowData::RayData));
-	return _maxAxis >= BrickSize && position >= 0 && _shader.setup() && _solid.setup() && _shadow.setup() &&
-		   _light.setup() && _bounce.setup() && _bounceData.create(trace) && _lightData.create(light) && _data.create(ray) &&
-		   _data.create(bounds) && _data.create(colors) &&
+	return _maxAxis >= BrickSize && position >= 0 && _shader.setup() && _direct.setup() && _solid.setup() &&
+		   _shadow.setup() && _light.setup() && _bounce.setup() && _bounceData.create(trace) && _lightData.create(light) &&
+		   _data.create(ray) && _data.create(bounds) && _data.create(colors) &&
 		   _quad.addAttribute(_shader.getPosAttribute(position, &math::Vec2f::x));
 }
 
@@ -58,6 +58,7 @@ void RaycastRenderer::shutdown() {
 	_light.shutdown();
 	_data.shutdown();
 	_shader.shutdown();
+	_direct.shutdown();
 	_solid.shutdown();
 	_shadow.shutdown();
 }
@@ -500,24 +501,27 @@ void RaycastRenderer::applyIndirectLight(const voxel::MeshState &state, const vi
 }
 
 void RaycastRenderer::begin(Pass pass, const video::UniformBuffer &lighting) {
+	const auto bind = [&](auto &program) {
+		program.activate();
+		core_assert_always(program.setRay(_data.getRayUniformBuffer()));
+		core_assert_always(program.setBounds(_data.getBoundsUniformBuffer()));
+		core_assert_always(program.setVert(_data.getVertUniformBuffer()));
+		core_assert_always(program.setFrag(lighting));
+	};
 	if (pass == Pass::Shadow) {
 		_shadow.activate();
 		core_assert_always(_shadow.setRay(_data.getRayUniformBuffer()));
 		core_assert_always(_shadow.setBounds(_data.getBoundsUniformBuffer()));
 	} else if (pass == Pass::Solid) {
-		_solid.activate();
-		core_assert_always(_solid.setRay(_data.getRayUniformBuffer()));
-		core_assert_always(_solid.setBounds(_data.getBoundsUniformBuffer()));
-		core_assert_always(_solid.setVert(_data.getVertUniformBuffer()));
-		core_assert_always(_solid.setFrag(lighting));
+		bind(_solid);
 	} else {
-		_shader.activate();
-		core_assert_always(_shader.setRay(_data.getRayUniformBuffer()));
-		core_assert_always(_shader.setBounds(_data.getBoundsUniformBuffer()));
-		core_assert_always(_shader.setVert(_data.getVertUniformBuffer()));
-		core_assert_always(_shader.setFrag(lighting));
-		core_assert_always(
-			video::bindTexture(_shader.getBoundOpaquecolorTexUnit(), _depth, video::FrameBufferAttachment::Color0));
+		if (_reflections) {
+			bind(_shader);
+			core_assert_always(
+				video::bindTexture(_shader.getBoundOpaquecolorTexUnit(), _depth, video::FrameBufferAttachment::Color0));
+		} else {
+			bind(_direct);
+		}
 		core_assert_always(
 			video::bindTexture(_shader.getBoundOpaquedepthTexUnit(), _depth, video::FrameBufferAttachment::Depth));
 	}
@@ -530,8 +534,10 @@ void RaycastRenderer::end(Pass pass) {
 		_shadow.deactivate();
 	} else if (pass == Pass::Solid) {
 		_solid.deactivate();
-	} else {
+	} else if (_reflections) {
 		_shader.deactivate();
+	} else {
+		_direct.deactivate();
 	}
 }
 
@@ -568,7 +574,7 @@ void RaycastRenderer::draw(Pass pass, const voxel::MeshState &state, const int *
 		ray.project[instances] = math::scale(projected, math::Vec3f(ray.step));
 		ray.unproject[instances] = math::inverse(math::scale(local, math::Vec3f(ray.step))) * inverseProjection;
 		ray.models[instances] = model;
-		ray.options[instances] = math::Vec4f(state.opacity(idx), state.grayed(idx), state.locked(idx), _reflections);
+		ray.options[instances] = math::Vec4f(state.opacity(idx), state.grayed(idx), state.locked(idx), 0.0f);
 		bounds.projector[instances] = math::scale(projected, math::Vec3f(ray.volumesize) * ray.step);
 		++instances;
 	}
@@ -580,9 +586,8 @@ void RaycastRenderer::draw(Pass pass, const voxel::MeshState &state, const int *
 	if (pass != Pass::Shadow && paletteChanged) {
 		core_assert_always(_data._vert.update(&colors, sizeof(colors)));
 	}
-	if (pass == Pass::Oit || pass == Pass::Sorted) {
-		core_assert_always(
-			video::bindTexture(_shader.getBoundWorldTexUnit(), _worldReady ? _world.texture() : level.bricks));
+	if (_reflections && (pass == Pass::Oit || pass == Pass::Sorted)) {
+		core_assert_always(video::bindTexture(_shader.getBoundWorldTexUnit(), _world.texture()));
 	}
 	core_assert_always(video::bindTexture(_shader.getBoundBricksTexUnit(), level.bricks));
 	core_assert_always(video::bindTexture(_shader.getBoundIndirectionTexUnit(), level.grid));

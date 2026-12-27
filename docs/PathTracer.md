@@ -32,17 +32,26 @@ the game lighting and run the scene script, use Game View or launch
 ### Scene Player quality
 
 **Options > Quality** sets `cl_quality` in the standalone player. Games with
-their own menus can expose the same setting. **Auto** starts at High and
-samples the scene every two seconds. It targets 60 FPS or a lower
-`core_maxfps` cap. Below 75% of the target it drops one level. At 95%
-or more it waits at least ten seconds before trying a higher level.
-Choosing **High**, **Medium** or **Low** stops automatic changes.
+their own menus can expose the same setting. **Auto** starts at High for
+meshes and Low for ray casting. It checks the frame rate every two seconds
+at the regular presets, targeting 60 FPS or a lower `core_maxfps` cap.
+Below 75% of the target it drops one level. At 95% or more it waits at
+least ten seconds before trying a higher level. Choosing **High**,
+**Medium** or **Low** locks the preset.
 
 | Preset | 3D resolution | Shadow cascades | Local shadows | Bloom passes | MSAA |
 | --- | --- | --- | --- | --- | --- |
 | High | 100% | 4 | 4 | 3 | 4x if supported |
 | Medium | 100% | 3 | 1 | 1 | Off |
-| Low | 75% per axis | Off | Off | Off | Off |
+| Low, meshes | 75% per axis | Off | Off | Off | Off |
+| Low, ray casting | Dynamic, up to 75% per axis | Off | Off | Off | Off |
+
+With ray casting on **Low**, glass stays transparent and the scene uses
+direct lighting without reflections or indirect light. The player adjusts
+the 3D resolution in groups of eight frames to target 25 FPS (40 ms per
+frame). This also applies when you select Low manually. **Auto** restores
+detail before trying Medium. Select Medium or High for full resolution
+and reflections.
 
 The UI stays at full resolution. Explicit command-line and environment
 overrides for these variables take priority. Quality never changes

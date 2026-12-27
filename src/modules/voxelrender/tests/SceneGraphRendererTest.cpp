@@ -378,6 +378,11 @@ TEST_F(IncrementalRaycastTest, testReflectionTracksEditedWall) {
 	};
 	const color::RGBA before = draw();
 	EXPECT_GT(before.r, before.g + 5);
+	context.enableIndirectLight = false;
+	const color::RGBA direct = draw();
+	EXPECT_GT(direct.b, direct.r);
+	EXPECT_LT(direct.r, before.r);
+	context.enableIndirectLight = true;
 	scene.node(id).volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 2));
 	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), scene.node(id).region());
 	const color::RGBA after = draw();

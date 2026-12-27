@@ -5,6 +5,7 @@
 
 #include "RaybounceShader.h"
 #include "RaycastShader.h"
+#include "RaycastdirectShader.h"
 #include "RaycastshadowShader.h"
 #include "RaycastsolidShader.h"
 #include "RaylightShader.h"
@@ -75,6 +76,7 @@ private:
 	shader::RaylightData _lightData;
 	shader::RaycastData _data;
 	shader::RaycastShader &_shader = shader::RaycastShader::getInstance();
+	shader::RaycastdirectShader &_direct = shader::RaycastdirectShader::getInstance();
 	shader::RaycastsolidShader &_solid = shader::RaycastsolidShader::getInstance();
 	shader::RaycastshadowShader &_shadow = shader::RaycastshadowShader::getInstance();
 	int _maxAxis = 0;
