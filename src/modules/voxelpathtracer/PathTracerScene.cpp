@@ -5,6 +5,7 @@
 #include "PathTracerScene.h"
 #include "VoxelpathtracerShaderConstants.h"
 #include "core/Bits.h"
+#include "core/Hash.h"
 #include "core/Common.h"
 #include "core/Log.h"
 #include "core/ProgressScope.h"
@@ -57,6 +58,40 @@ int pathTracerBrickSize() {
 
 int pathTracerVoxelsPerBrick() {
 	return VoxelsPerBrick;
+}
+
+int SparseGpuVolume::atlasIndex(int brick) const {
+	const math::Vec3i &c = brickCoords[brick];
+	return (int)(indirection[volumeOffset(c.x, c.y, c.z, coarseSize)] - BrickIdBias);
+}
+
+void SparseGpuVolume::shareBricks(int maxTextureAxis) {
+	// The ray query shader reads the slot difference from a 32-bit float.
+	if (brickCount < 2 || brickCount > (1 << 24)) {
+		return;
+	}
+	core::Buffer<int> table((size_t)brickCount * 2, 0);
+	constexpr int bytes = VoxelsPerBrick * sizeof(uint32_t);
+	int slots = 0;
+	for (int i = 0; i < brickCount; ++i) {
+		const uint32_t *src = bricks + (size_t)i * VoxelsPerBrick;
+		size_t key = core::hash(src, bytes) % table.size();
+		while (table[key] && core_memcmp(src, bricks + (size_t)(table[key] - 1) * VoxelsPerBrick, bytes) != 0) {
+			key = (key + 1) % table.size();
+		}
+		const math::Vec3i &c = brickCoords[i];
+		uint32_t &entry = indirection[volumeOffset(c.x, c.y, c.z, coarseSize)];
+		if (table[key]) {
+			entry = BrickIdBias + atlasIndex(table[key] - 1);
+		} else {
+			table[key] = i + 1;
+			entry = BrickIdBias + slots++;
+		}
+	}
+	const math::Vec3i layout = voxelrender::brickAtlasDimensions(slots, maxTextureAxis / BrickSize);
+	bricksPerRow = layout.x;
+	bricksPerCol = layout.y;
+	atlasSize = layout * BrickSize;
 }
 
 voxel::Region SparseGpuVolume::brickBounds(int index) const {
@@ -527,6 +562,7 @@ PreparedGpuScene prepareGpuScene(const scenegraph::SceneGraph &sceneGraph, int m
 		return out;
 	}
 	core_free(transmissive);
+	out.sparse.shareBricks(maxTextureAxis);
 	out.success = true;
 	progress.setProgress(1.0f);
 	return out;

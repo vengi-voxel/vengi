@@ -201,7 +201,7 @@ Implementation lives in `src/modules/voxelpathtracer`, with shared sampling and 
 | Beer-Lambert law; Henyey-Greenstein phase function     | Attenuation and scattering in media                                       | [PBRT: Transmittance](https://pbr-book.org/4ed/Volume_Scattering/Transmittance), [Phase Functions](https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions)                                                   |
 | Separable Gaussian convolution                         | Bloom, horizontal and vertical seven-tap filters                          | [GPU Gems 2: Advanced High-Quality Filtering](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-27-advanced-high-quality-filtering)                                          |
 
-The sky is a custom color gradient in 16 equal-solid-angle bands. Emitter positions and visibility use voxel approximations. GPU storage uses a coarse indirection grid plus a 3D atlas of 8^3 bricks packed along X then Y then Z; brick voxels pack a dense material id with transmits/emit flags, and albedo/materials are flat tables over used colors.
+The sky is a custom color gradient in 16 equal-solid-angle bands. Emitter positions and visibility use voxel approximations. GPU storage uses a coarse indirection grid plus a 3D atlas of 8^3 bricks packed along X then Y then Z. Each 16-bit voxel stores a material ID and flags for transmission and emission. Identical bricks can share one atlas slot. Each placement keeps its own bounds and light sources. Flat tables store albedo and material properties for the colors in use.
 
 ### Benchmarking
 

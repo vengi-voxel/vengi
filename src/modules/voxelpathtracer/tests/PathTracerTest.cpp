@@ -466,6 +466,34 @@ TEST(PathTracerSceneTest, testAtlasPayloadKeepsMaterialAndFlags) {
 	}
 }
 
+TEST(PathTracerSceneTest, testSharedAtlasKeepsSpatialBricks) {
+	constexpr int width = voxelpathtracer::BrickSize;
+	constexpr int count = width * width * width;
+	uint32_t data[4 * count] = {};
+	math::Vec3i coords[] = {{0, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 0}};
+	const uint32_t bias = voxelpathtracer::BrickIdBias;
+	uint32_t grid[] = {bias, 0, bias + 1, bias + 2, bias + 3};
+	voxelpathtracer::SparseGpuVolume volume;
+	volume.bricks = data;
+	volume.brickCoords = coords;
+	volume.brickCount = 4;
+	volume.indirection = grid;
+	volume.coarseSize = {5, 1, 1};
+	for (int i = 0; i < 4; ++i) {
+		data[(i + 1) * count - 1] = voxelpathtracer::packVoxelPayload(1, false, i != 2);
+	}
+	volume.shareBricks(2 * width);
+	EXPECT_EQ(4, volume.brickCount);
+	EXPECT_EQ(0u, grid[1]);
+	EXPECT_EQ(0, volume.atlasIndex(0));
+	EXPECT_EQ(0, volume.atlasIndex(1));
+	EXPECT_EQ(1, volume.atlasIndex(2));
+	EXPECT_EQ(0, volume.atlasIndex(3));
+	EXPECT_EQ(math::Vec3i(2 * width, width, width), volume.atlasSize);
+	const math::Vec3i last = coords[3] * width + (width - 1);
+	EXPECT_EQ(voxel::Region(last, last), volume.brickBounds(3));
+}
+
 TEST(PathTracerSceneTest, testOccupiedBrickBounds) {
 	constexpr int width = voxelpathtracer::BrickSize;
 	constexpr int count = width * width * width;

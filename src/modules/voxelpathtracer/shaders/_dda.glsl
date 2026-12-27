@@ -106,8 +106,9 @@ bool traceVoxels(vec3 rayOrigin, vec3 rayDir, float maxDist, bool insideMedium, 
 	while (rayQueryProceedEXT(rq)) {
 		if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionAABBEXT) {
 			int brickIndex = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
-			vec3 brickCoordF = texelFetch(u_brickcoords, ivec2(brickIndex & 1023, brickIndex >> 10), 0).xyz;
-			ivec3 brickCoord = ivec3(brickCoordF + 0.5);
+			vec4 coord = texelFetch(u_brickcoords, ivec2(brickIndex & 1023, brickIndex >> 10), 0);
+			ivec3 brickCoord = ivec3(coord.xyz);
+			brickIndex -= int(coord.w);
 			ivec3 brickBase = brickCoord * BrickSize;
 			vec3 bMin = vec3(brickBase);
 			vec3 bMax = bMin + vec3(BrickSize);

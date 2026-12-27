@@ -47,6 +47,11 @@ struct SparseGpuVolume {
 	math::Vec3i atlasSize{0};
 	bool bricksTruncated = false;
 
+	/** @brief GPU atlas slot for a spatial brick. Equal payloads may share a slot. */
+	int atlasIndex(int brick) const;
+	/** @brief Remap the grid after material packing. Keep all spatial bricks for emitters and ray queries. */
+	void shareBricks(int maxTextureAxis);
+
 	/** @brief Inclusive bounds of the occupied voxels in volume coordinates. */
 	voxel::Region brickBounds(int index) const;
 };

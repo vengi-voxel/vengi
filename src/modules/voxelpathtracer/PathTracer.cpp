@@ -341,12 +341,19 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 	}
 	core_memset(atlas, 0, core_max((size_t)1, atlasVoxels) * sizeof(uint16_t));
 	const int bricksPerCol = core_max(1, volume.bricksPerCol);
-	for (int brickIndex = 0; brickIndex < volume.brickCount; ++brickIndex) {
+	int nextSlot = 0;
+	for (int i = 0; i < volume.brickCount; ++i) {
+		const int brickIndex = volume.atlasIndex(i);
+		if (brickIndex < nextSlot) {
+			continue;
+		}
+		core_assert(brickIndex == nextSlot);
+		++nextSlot;
 		const int bx = brickIndex % volume.bricksPerRow;
 		const int tmp = brickIndex / volume.bricksPerRow;
 		const int by = tmp % bricksPerCol;
 		const int bz = tmp / bricksPerCol;
-		const uint32_t *src = volume.bricks + (size_t)brickIndex * (size_t)voxelsPerBrick;
+		const uint32_t *src = volume.bricks + (size_t)i * (size_t)voxelsPerBrick;
 		for (int lz = 0; lz < brickSize; ++lz) {
 			for (int ly = 0; ly < brickSize; ++ly) {
 				for (int lx = 0; lx < brickSize; ++lx) {
@@ -406,7 +413,7 @@ bool PathTracer::uploadSparseVolume(const SparseGpuVolume &volume) {
 			const math::Vec3i lower = bounds.getLowerCorner();
 			const math::Vec3i upper = bounds.getUpperCorner() + 1;
 			aabbs[i] = {(float)lower.x, (float)lower.y, (float)lower.z, (float)upper.x, (float)upper.y, (float)upper.z};
-			brickCoordTexels[i] = math::Vec4f((float)c.x, (float)c.y, (float)c.z, 0.0f);
+			brickCoordTexels[i] = math::Vec4f((float)c.x, (float)c.y, (float)c.z, (float)(i - volume.atlasIndex(i)));
 		}
 		_accelStruct = video::createAABBAccelerationStructure(aabbs.data(), (uint32_t)aabbs.size());
 		if (_accelStruct != video::InvalidId) {
