@@ -15,6 +15,11 @@ LUA ?= $(shell command -v lua5.4)
 scene: scenegame-build
 run: scenegame-run
 web-build: scenegame-web-build
+.PHONY: web-dist discord-dist
+web-dist: scenegame-web-build
+	python3 "$(VENGI_DIR)/contrib/scenegame/web_dist.py" build/web build/web-dist
+discord-dist: discord
+	python3 "$(VENGI_DIR)/contrib/scenegame/web_dist.py" build/discord build/discord-dist
 web: scenegame-web
 discord: scenegame-discord
 deploy: scenegame-deploy
@@ -73,17 +78,41 @@ scenegame-deploy-web: scenegame-web-build
 scenegame-deploy-web: private web_upload := 1
 scenegame-deploy scenegame-deploy-web:
 	@test -n "$(DEPLOY_HOST)" && test -n "$(DEPLOY_DIR)" || { echo "Set DEPLOY_HOST and DEPLOY_DIR in config.mk" >&2; exit 1; }
-	@{ echo 'cd "$(DEPLOY_DIR)"'; \
-		upload() { tmp=".upload-$$$$-$${2##*/}"; printf '%s\n' "put \"$$1\" $$tmp" "chmod 644 $$tmp" "rename $$tmp \"$$2\""; }; \
+	@set -eu; mkdir -p build; stage=$$(mktemp -d build/deploy.XXXXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	{ echo 'cd "$(DEPLOY_DIR)"'; index=build/web/index.html; \
+		upload() { \
+			src=$$1; dest=$$2; \
+			case "$$dest" in *.wasm|*.js|*.vengi) \
+				dest="$$dest.gz"; gzip -9nc -- "$$src" >"$$stage/$$dest"; src="$$stage/$$dest";; \
+			esac; \
+			tmp=".upload-$$$$-$${dest##*/}"; \
+			printf '%s\n' "put \"$$src\" $$tmp" "chmod 644 $$tmp" "rename $$tmp \"$$dest\""; \
+		}; \
 		if test "$(web_upload)" = 1; then \
+			if test -n "$(DEPLOY_ROOT)"; then \
+				index="$$stage/index.html"; \
+				version=$$(python3 "$(VENGI_DIR)/contrib/scenegame/player.py" build/web "$$index"); \
+				echo '-mkdir "$(DEPLOY_ROOT)/player"'; \
+				echo "-mkdir \"$(DEPLOY_ROOT)/player/$$version\""; \
+				echo '-mkdir "$(DEPLOY_ROOT)/player-support"'; \
+			fi; \
 			echo '-mkdir po'; \
 			for file in vengi-scenegame.js vengi-scenegame.wasm coi-serviceworker.js font.ttf $(wildcard build/web/po/*.po); do \
-				file=$${file#build/web/}; upload "build/web/$$file" "$$file"; \
+				file=$${file#build/web/}; \
+				if test -n "$(DEPLOY_ROOT)" && test "$$file" = "$${file##*/}"; then \
+					case "$$file" in vengi-scenegame.*) dir="player/$$version";; *) dir=player-support;; esac; \
+					echo "cd \"$(DEPLOY_ROOT)/$$dir\""; \
+					upload "build/web/$$file" "$$file"; \
+					echo 'cd "$(DEPLOY_DIR)"'; \
+					printf '%s\n' "ln -s \"$(DEPLOY_ROOT)/$$dir/$$dest\" $$tmp" "rename $$tmp \"$$dest\""; \
+				else upload "build/web/$$file" "$$file"; fi; \
 			done; \
 		fi; \
 		upload "$(SCENE)" "$(GAME).vengi"; \
-		if test "$(web_upload)" = 1; then upload build/web/index.html index.html; fi; \
-	} | sftp -b - "$(DEPLOY_HOST)"
+		if test "$(web_upload)" = 1; then upload "$$index" index.html; fi; \
+	} >"$$stage/batch"; \
+	sftp -b "$$stage/batch" "$(DEPLOY_HOST)"
 
 ifneq ($(wildcard tests/run.lua),)
 .PHONY: test scenegame-test

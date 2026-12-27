@@ -335,6 +335,11 @@ lua-linter-config: formatprinter
 contrib/installer/windows/wixpatch.xml: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --wix > $@
 
+.PHONY: test-web
+test-web:
+	$(Q)$(CMAKE) -DOUT="$(abspath $(BUILDDIR))/test-wasm-pages" -P contrib/installer/emscripten/test_wasm_pages.cmake
+	$(Q)python3 contrib/scenegame/test_web_dist.py
+
 contrib/installer/linux/x-voxel.xml: formatprinter
 	$(Q)$(call EXEC_PATH,formatprinter) --language en_GB --mimeinfo > $@
 	$(Q)contrib/installer/linux/mimetypes.py
