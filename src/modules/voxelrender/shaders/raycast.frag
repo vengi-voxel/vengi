@@ -109,6 +109,12 @@ float nearestDepth = 2.0;
 vec4 accum = vec4(0.0);
 vec4 glow = vec4(0.0);
 
+vec4 shadeHit() {
+	vec4 color = calcColor();
+	color.rgb = pow(color.rgb, vec3(1.0 / u_gamma));
+	return color;
+}
+
 bool acceptVoxel(vec3 origin, vec3 dir, ivec3 cell, uint index, bool insideMedium, inout float dist) {
 	if (index == 0u) {
 		return false;
@@ -161,14 +167,13 @@ bool acceptVoxel(vec3 origin, vec3 dir, ivec3 cell, uint index, bool insideMediu
 	voxelMaterial(index & 255u, (index >> 8u) & 255u, (index >> 16u) & 255u, nm,
 				  int(u_options[v_instance].y), int(u_options[v_instance].z), u_options[v_instance].x, v_color, v_glow, v_normal, v_flags);
 	v_ambientocclusion = faceAO(cell, face, pos, u_binary != 0 && !solid ? Transparent : Opaque);
-	vec4 color = calcColor();
-	color.rgb = pow(color.rgb, vec3(1.0 / u_gamma));
 	if (opaquePass) {
+		// Opaque rays stop at the first hit. Shade it after traversal so neighboring
+		// rays run the light loop together even when their hit distances differ.
 		nearestDepth = z;
-		accum = color;
-		glow = v_glow;
 		return true;
 	}
+	vec4 color = shadeHit();
 	if (color.a < 1e-4) {
 		return false;
 	}
@@ -213,6 +218,10 @@ void main() {
 	traceVoxelsDda(origin, dir, maxDist, false, dist, cell, index);
 	if (nearestDepth > 1.0) {
 		discard;
+	}
+	if (u_pass == SolidPass) {
+		accum = shadeHit();
+		glow = v_glow;
 	}
 	gl_FragDepth = nearestDepth;
 	if (u_pass == SortedPass) {
