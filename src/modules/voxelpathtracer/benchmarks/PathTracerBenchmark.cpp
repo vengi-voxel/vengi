@@ -66,6 +66,28 @@ protected:
 		_ready = false;
 	}
 
+	void finishBatch() {
+		if (video::isVulkanRenderer()) {
+			video::endFrame(_window);
+			video::waitDeviceIdle();
+		} else {
+			video::finish();
+		}
+	}
+
+	double endMeasurement(uint64_t start) {
+		if (_timerQuery == video::InvalidId) {
+			finishBatch();
+			return (double)(core::TimeProvider::highResTime() - start) /
+				   (double)core::TimeProvider::highResTimeResolution();
+		}
+		video::endTimerQuery();
+		if (video::isVulkanRenderer()) {
+			video::endFrame(_window);
+		}
+		return (double)video::timerQueryResult(_timerQuery) * 1e-9;
+	}
+
 	void renderBatch() {
 		_pathTracer.resetAccumulation();
 		while (!_pathTracer.update()) {
@@ -142,7 +164,7 @@ public:
 		// Compile and warm shader/texture caches before starting measurement.
 		renderBatch();
 		renderBatch();
-		video::finish();
+		finishBatch();
 	}
 };
 
@@ -158,14 +180,7 @@ BENCHMARK_DEFINE_F(PathTracerBenchmark, Trace)(benchmark::State &state) {
 			video::beginTimerQuery(_timerQuery);
 		}
 		renderBatch();
-		if (_timerQuery != video::InvalidId) {
-			video::endTimerQuery();
-			// Retrieving the result waits for the measured GPU commands to finish.
-			state.SetIterationTime((double)video::timerQueryResult(_timerQuery) * 1e-9);
-		} else {
-			video::finish();
-			state.SetIterationTime((double)(core::TimeProvider::highResTime() - start) / frequency);
-		}
+		state.SetIterationTime(endMeasurement(start));
 		elapsedSeconds += (double)(core::TimeProvider::highResTime() - start) / frequency;
 	}
 	state.counters["endToEnd_ms"] = elapsedSeconds * 1000.0 / (double)state.iterations();
@@ -192,7 +207,7 @@ BENCHMARK_DEFINE_F(PathTracerBenchmark, Preview)(benchmark::State &state) {
 				_pathTracer.texture();
 			}
 		} while (!done);
-		video::finish();
+		finishBatch();
 		state.SetIterationTime((double)(core::TimeProvider::highResTime() - start) / frequency);
 	}
 	if (upload) {
@@ -231,7 +246,7 @@ BENCHMARK_DEFINE_F(PathTracerBenchmark, InteractiveFrame)(benchmark::State &stat
 	}
 	_pathTracer.state().params.bloom = state.range(3) != 0 ? 0.35f : 0.0f;
 	_pathTracer.texture();
-	video::finish();
+	finishBatch();
 	const bool active = state.range(4) != 0;
 	for (auto _ : state) {
 		if (_timerQuery != video::InvalidId) {
@@ -243,15 +258,9 @@ BENCHMARK_DEFINE_F(PathTracerBenchmark, InteractiveFrame)(benchmark::State &stat
 			_pathTracer.update();
 		}
 		_pathTracer.texture();
-		video::finish();
+		state.SetIterationTime(endMeasurement(start));
 		const double seconds =
 			(double)(core::TimeProvider::highResTime() - start) / (double)core::TimeProvider::highResTimeResolution();
-		if (_timerQuery != video::InvalidId) {
-			video::endTimerQuery();
-			state.SetIterationTime((double)video::timerQueryResult(_timerQuery) * 1e-9);
-		} else {
-			state.SetIterationTime(seconds);
-		}
 		state.counters["endToEnd_ms"] += seconds * 1000.0;
 	}
 	state.counters["endToEnd_ms"] /= (double)state.iterations();

@@ -720,7 +720,8 @@ void beginTimerQuery(Id query);
 void endTimerQuery();
 /** @brief Check whether a query result is ready without waiting for the GPU. */
 bool timerQueryAvailable(Id query);
-/** @brief Wait for a completed query and return its GPU elapsed time in nanoseconds. */
+/** @brief Wait for a completed query and return its GPU elapsed time in nanoseconds.
+ * On Vulkan submit the frame with endFrame() before reading the result. */
 uint64_t timerQueryResult(Id query);
 
 /**

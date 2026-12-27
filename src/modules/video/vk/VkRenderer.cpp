@@ -101,6 +101,16 @@ struct HandlePool {
 };
 
 struct VkState : public RendererState {
+	struct TimerQuery {
+		Id id = InvalidId;
+		VkQueryPool pool = VK_NULL_HANDLE;
+		uint32_t frame = 0;
+		uint64_t epoch = 0;
+	};
+	Id activeTimer = InvalidId;
+	uint64_t timestampMask = 0;
+	double timestampPeriod = 0.0;
+	core::DynamicArray<VkQueryPool> pendingQueryDestroys;
 	struct ShaderHandle {
 		Id id = InvalidId;
 		ShaderType type = ShaderType::Vertex;
@@ -410,6 +420,7 @@ struct VkState : public RendererState {
 
 	Id currentFramebuffer = InvalidId;
 	core::Buffer<uint32_t> handleIndices;
+	HandlePool<TimerQuery> timers{handleIndices};
 	HandlePool<ShaderHandle> shaders{handleIndices};
 	HandlePool<ProgramHandle> programs{handleIndices};
 	HandlePool<BufferHandle> buffers{handleIndices};
@@ -659,6 +670,7 @@ static void destroySwapchainResources(VkState &s, bool destroySwapchainHandle) {
 
 	// Destroy per-frame sync objects (acquire semaphores + fences)
 	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+		s.frameCompletedEpoch[i] = s.frameSubmitEpoch[i];
 		if (s.inFlightFences[i] != VK_NULL_HANDLE) {
 			vkDestroyFence(s.device, s.inFlightFences[i], nullptr);
 			s.inFlightFences[i] = VK_NULL_HANDLE;
@@ -2309,6 +2321,9 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	_priv::releasePendingResourceDestroys(s);
 
 	if (s.device != VK_NULL_HANDLE) {
+		for (VkState::TimerQuery &timer : s.timers.entries) {
+			vkDestroyQueryPool(s.device, timer.pool, nullptr);
+		}
 		for (_priv::VkState::ShaderHandle &h : s.shaders.entries) {
 			if (h.module != VK_NULL_HANDLE) {
 				vkDestroyShaderModule(s.device, h.module, nullptr);
@@ -2391,6 +2406,7 @@ void _priv::VkRenderer::destroyContext(RendererContext &context) {
 	for (_priv::VkState::BufferHandle &h : s.buffers.entries) {
 		core_free(h.data);
 	}
+	s.timers.entries.release();
 	s.shaders.entries.release();
 	s.programs.entries.release();
 	s.buffers.entries.release();
@@ -2512,6 +2528,8 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 				presentFamily = q;
 			}
 		}
+		const uint32_t timestampBits =
+			graphicsFamily == UINT32_MAX ? 0u : queueFamilies[graphicsFamily].timestampValidBits;
 		core_free(queueFamilies);
 
 		if (graphicsFamily == UINT32_MAX || presentFamily == UINT32_MAX) {
@@ -2547,6 +2565,8 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		if (score > bestScore) {
 			bestScore = score;
 			s.physicalDevice = candidate;
+			s.timestampMask = timestampBits ? UINT64_MAX >> (64u - timestampBits) : 0u;
+			s.timestampPeriod = props.limits.timestampPeriod;
 			s.graphicsQueueFamily = graphicsFamily;
 			s.presentQueueFamily = presentFamily;
 		}
@@ -3295,6 +3315,12 @@ void _priv::VkRenderer::waitDeviceIdle() {
 		s.fboRenderPassActive = false;
 		s.advancedToOverlaySubpass = false;
 		s.inFlightFencePending[s.currentFrame] = false;
+		s.activeTimer = InvalidId;
+		for (VkState::TimerQuery &timer : s.timers.entries) {
+			if (timer.frame == s.currentFrame && timer.epoch > s.frameSubmitEpoch[s.currentFrame]) {
+				timer.epoch = 0;
+			}
+		}
 		// createFence() may already have targeted the aborted next submit.
 		s.frameSubmitEpoch[s.currentFrame]++;
 		s.frameCompletedEpoch[s.currentFrame] = s.frameSubmitEpoch[s.currentFrame];
@@ -4007,7 +4033,7 @@ static void releasePendingFboDestroys(VkState &s) {
 
 static void releasePendingResourceDestroys(VkState &s) {
 	if (s.frameAcquired || s.device == VK_NULL_HANDLE ||
-		(s.pendingBufferDestroys.empty() && s.pendingTextureDestroys.empty())) {
+		(s.pendingBufferDestroys.empty() && s.pendingTextureDestroys.empty() && s.pendingQueryDestroys.empty())) {
 		return;
 	}
 	waitAllInFlightFrames(s);
@@ -4015,6 +4041,10 @@ static void releasePendingResourceDestroys(VkState &s) {
 	for (VkState::TextureHandle &texture : s.pendingTextureDestroys) {
 		destroyTextureGpu(s, texture);
 	}
+	for (VkQueryPool pool : s.pendingQueryDestroys) {
+		vkDestroyQueryPool(s.device, pool, nullptr);
+	}
+	s.pendingQueryDestroys.clear();
 	s.pendingTextureDestroys.clear();
 }
 
@@ -6928,25 +6958,99 @@ void _priv::VkRenderer::finish() {
 }
 
 Id _priv::VkRenderer::createTimerQuery() {
-	return InvalidId;
+	VkState &s = vkstate();
+	if (!s.timestampMask || s.device == VK_NULL_HANDLE || s.deviceLost) {
+		return InvalidId;
+	}
+	VkQueryPoolCreateInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+	info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+	info.queryCount = 2;
+	VkQueryPool pool;
+	if (!checkQueueResult(s, vkCreateQueryPool(s.device, &info, nullptr, &pool), "vkCreateQueryPool")) {
+		return InvalidId;
+	}
+	VkState::TimerQuery &timer = s.timers.create();
+	timer.pool = pool;
+	return timer.id;
 }
 
 void _priv::VkRenderer::deleteTimerQuery(Id &query) {
+	VkState &s = vkstate();
+	if (VkState::TimerQuery *timer = s.timers.find(query)) {
+		if (s.activeTimer == query) {
+			s.activeTimer = InvalidId;
+		}
+		s.pendingQueryDestroys.push_back(timer->pool);
+		s.timers.remove(*timer);
+	}
 	query = InvalidId;
 }
 
 void _priv::VkRenderer::beginTimerQuery(Id query) {
+	VkState &s = vkstate();
+	VkState::TimerQuery *timer = s.timers.find(query);
+	if (!timer || s.activeTimer != InvalidId) {
+		return;
+	}
+	timer->epoch = 0;
+	if (!beginVulkanFrame(s)) {
+		return;
+	}
+	// A query reset must be recorded outside a render pass.
+	endFboRenderPassIfActive(s);
+	endMainRenderPassIfActive(s);
+	VkCommandBuffer cmd = s.frameCommandBuffers[s.currentFrame];
+	vkCmdResetQueryPool(cmd, timer->pool, 0, 2);
+	vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timer->pool, 0);
+	s.activeTimer = query;
 }
 
 void _priv::VkRenderer::endTimerQuery() {
+	VkState &s = vkstate();
+	VkState::TimerQuery *timer = s.timers.find(s.activeTimer);
+	s.activeTimer = InvalidId;
+	if (!timer || !s.frameAcquired) {
+		return;
+	}
+	timer->frame = s.currentFrame;
+	timer->epoch = s.frameSubmitEpoch[s.currentFrame] + 1u;
+	vkCmdWriteTimestamp(s.frameCommandBuffers[s.currentFrame], VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timer->pool, 1);
+}
+
+static bool readTimerQuery(Id query, bool wait, uint64_t (&ticks)[2]) {
+	_priv::VkState &s = vkstate();
+	const _priv::VkState::TimerQuery *timer = s.timers.find(query);
+	if (!timer || !timer->epoch || s.deviceLost || timer->epoch > s.frameSubmitEpoch[timer->frame]) {
+		return false;
+	}
+	// A reused pool can still report the previous timestamps until the GPU executes the reset.
+	if (timer->epoch > s.frameCompletedEpoch[timer->frame]) {
+		VkFence fence = s.inFlightFences[timer->frame];
+		const VkResult result =
+			wait ? vkWaitForFences(s.device, 1, &fence, VK_TRUE, UINT64_MAX) : vkGetFenceStatus(s.device, fence);
+		if (result == VK_NOT_READY || !_priv::checkQueueResult(s, result, "timer query fence")) {
+			return false;
+		}
+		s.frameCompletedEpoch[timer->frame] = s.frameSubmitEpoch[timer->frame];
+	}
+	const VkResult result = vkGetQueryPoolResults(s.device, timer->pool, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
+												  VK_QUERY_RESULT_64_BIT);
+	return result != VK_NOT_READY && _priv::checkQueueResult(s, result, "vkGetQueryPoolResults");
 }
 
 bool _priv::VkRenderer::timerQueryAvailable(Id query) {
-	return false;
+	uint64_t ticks[2];
+	return readTimerQuery(query, false, ticks);
 }
 
 uint64_t _priv::VkRenderer::timerQueryResult(Id query) {
-	return 0;
+	uint64_t ticks[2];
+	if (!readTimerQuery(query, true, ticks)) {
+		return 0;
+	}
+	const VkState &s = vkstate();
+	return (uint64_t)((double)((ticks[1] - ticks[0]) & s.timestampMask) * s.timestampPeriod);
 }
 
 void _priv::VkRenderer::traceVideoBegin(const char *name) {

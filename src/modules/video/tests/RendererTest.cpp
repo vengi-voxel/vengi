@@ -26,6 +26,32 @@ class RendererTest : public app::AbstractTest {};
 
 class RendererStreamingTest : public AbstractGLTest {};
 
+TEST_F(RendererStreamingTest, testTimerQueryReuse) {
+	Id timer = createTimerQuery();
+	if (timer == InvalidId) {
+		GTEST_SKIP() << "GPU timestamps unavailable";
+	}
+	uint64_t total = 0;
+	for (int i = 0; i < 3; ++i) {
+		startFrame(_window, _ctx);
+		beginTimerQuery(timer);
+		clear(ClearFlag::Color);
+		endTimerQuery();
+		if (isVulkanRenderer()) {
+			EXPECT_FALSE(timerQueryAvailable(timer));
+		}
+		endFrame(_window);
+		const uint64_t elapsed = timerQueryResult(timer);
+		total += elapsed;
+		EXPECT_TRUE(timerQueryAvailable(timer));
+		EXPECT_EQ(elapsed, timerQueryResult(timer));
+	}
+	EXPECT_GT(total, 0u);
+	deleteTimerQuery(timer);
+	EXPECT_EQ(InvalidId, timer);
+	EXPECT_FALSE(timerQueryAvailable(timer));
+}
+
 TEST_F(RendererStreamingTest, testTextureUploadAndReadback) {
 	const uint8_t input[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 	Texture texture(createDefaultTextureConfig());
