@@ -349,6 +349,9 @@ public:
 	}
 
 	iterator begin() const {
+		if (empty()) {
+			return end();
+		}
 		for (size_t i = 0u; i < BUCKETSIZE; ++i) {
 			KeyValue *entry = _buckets[i];
 			if (entry != nullptr) {
@@ -368,6 +371,17 @@ public:
 			return;
 		}
 		const bool single = _blocks.size() == 1;
+		// With no free slots, a single block holds all live entries contiguously.
+		if (single && _blocks.back()->_used == _size) {
+			Block *block = _blocks.back();
+			for (size_t i = 0; i < _size; ++i) {
+				block->_nodes[i].~KeyValue();
+			}
+			_buckets.fill(nullptr);
+			block->_used = 0;
+			_size = 0;
+			return;
+		}
 		for (KeyValue *&head : _buckets) {
 			while (head) {
 				KeyValue *entry = head;
@@ -387,15 +401,15 @@ public:
 	}
 
 	void clear() {
-		for (size_t i = 0; i < BUCKETSIZE; ++i) {
-			KeyValue *entry = _buckets[i];
-			while (entry != nullptr) {
-				KeyValue *next = entry->next;
-				entry->~KeyValue();
-				entry = next;
+		if (!empty()) {
+			for (KeyValue *&head : _buckets) {
+				while (head) {
+					KeyValue *entry = head;
+					head = entry->next;
+					entry->~KeyValue();
+				}
 			}
 		}
-		_buckets.fill(nullptr);
 		_freeList.clear();
 		_blocks.clear();
 		_size = 0;

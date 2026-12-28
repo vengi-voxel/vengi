@@ -332,7 +332,7 @@ struct DetachedSection {
 
 // The mask contains only 0 (air or visited) and 1 (unvisited solid).
 void markOccupied(const voxel::RawVolume &volume, core::Buffer<uint8_t> &occupied) {
-	const voxel::Voxel *data = volume.linearVoxels();
+	const voxel::Voxel *data = volume.readOnlyVoxels();
 	if (!data) {
 		const voxel::Region &region = volume.region();
 		voxelutil::visitVolume(volume, [&](int x, int y, int z, const voxel::Voxel &) {
@@ -354,13 +354,23 @@ void markOccupied(const voxel::RawVolume &volume, core::Buffer<uint8_t> &occupie
 	}
 }
 
-bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int64_t maxVoxels,
+bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int64_t maxVoxels, int &supportedHeight,
 						  core::Buffer<VoxelRun> &runs, core::DynamicArray<DetachedSection> &parts) {
 	const voxel::Region &region = volume.region();
 	const math::Vec3i dims = region.getDimensionsInVoxels();
 	const math::Vec3i lower = region.getLowerCorner();
-	core::Buffer<uint8_t> occupied((size_t)region.voxels());
-	markOccupied(volume, occupied);
+	core::Buffer<uint8_t> occupied;
+	if (const uint8_t *mask = volume.occupancy()) {
+		// A completely solid volume has a path to the bottom from every voxel.
+		if (!core::memchr_not(mask, 1, (size_t)region.voxels())) {
+			supportedHeight = dims.y;
+			return true;
+		}
+		occupied.append(mask, (size_t)region.voxels());
+	} else {
+		occupied.resize((size_t)region.voxels());
+		markOccupied(volume, occupied);
+	}
 
 	// Claim an entire X run on discovery so it enters the flood fill only once.
 	const auto addRun = [&](uint8_t *row, int x, int y, int z) {
@@ -368,8 +378,16 @@ bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int6
 		while (first > 0 && row[first - 1]) {
 			--first;
 		}
-		const uint8_t *air = (const uint8_t *)core::memchr_not(row + x, 1, dims.x - x);
-		const int stop = air ? (int)(air - row) : dims.x;
+		// Adjacent full rows form a single connected span within this Z slice.
+		int limit = dims.x;
+		if (first == 0 && volume.isContiguous() && region.stride() <= math::MaxInteger) {
+			limit *= dims.y - y;
+		}
+		const uint8_t *air = (const uint8_t *)memchr(row + x, 0, limit - x);
+		int stop = air ? (int)(air - row) : limit;
+		if (stop > dims.x) {
+			stop -= stop % dims.x;
+		}
 		core_memset(row + first, 0, stop - first);
 		if (runs.size() == runs.capacity()) {
 			runs.reserve(core_max((size_t)32, runs.capacity() * 2));
@@ -384,7 +402,7 @@ bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int6
 		}
 		uint8_t *row = occupied.data() + z * region.stride() + (size_t)y * dims.x;
 		while (x < stop) {
-			const uint8_t *next = (const uint8_t *)core::memchr_not(row + x, 0, stop - x);
+			const uint8_t *next = row[x] ? row + x : (const uint8_t *)memchr(row + x, 1, stop - x);
 			if (!next) {
 				break;
 			}
@@ -394,7 +412,7 @@ bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int6
 	// Seed in ZYX order to keep the order of the returned node IDs stable.
 	size_t cursor = 0;
 	while (cursor < occupied.size()) {
-		uint8_t *seed = (uint8_t *)core::memchr_not(occupied.data() + cursor, 0, occupied.size() - cursor);
+		uint8_t *seed = (uint8_t *)memchr(occupied.data() + cursor, 1, occupied.size() - cursor);
 		if (!seed) {
 			break;
 		}
@@ -406,15 +424,19 @@ bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int6
 		math::Vec3i maxs = start;
 		for (size_t i = begin; i < runs.size(); ++i) {
 			const math::Vec3i p = runs[i].start;
-			const int stop = p.x + runs[i].length;
+			const int stop = core_min(dims.x, p.x + runs[i].length);
+			const int lastY = runs[i].length <= dims.x ? p.y : p.y + runs[i].length / dims.x - 1;
 			mins = math::min(mins, p);
-			maxs = math::max(maxs, math::Vec3i(stop - 1, p.y, p.z));
+			maxs = math::max(maxs, math::Vec3i(stop - 1, lastY, p.z));
 			visitRow(p.y - 1, p.z, p.x, stop);
-			visitRow(p.y + 1, p.z, p.x, stop);
-			visitRow(p.y, p.z - 1, p.x, stop);
-			visitRow(p.y, p.z + 1, p.x, stop);
+			visitRow(lastY + 1, p.z, p.x, stop);
+			for (int y = p.y; y <= lastY; ++y) {
+				visitRow(y, p.z - 1, p.x, stop);
+				visitRow(y, p.z + 1, p.x, stop);
+			}
 		}
 		if (mins.y == 0) {
+			supportedHeight = core_max(supportedHeight, maxs.y + 1);
 			runs.resize(begin);
 			continue;
 		}
@@ -537,13 +559,14 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 
 	core::Buffer<VoxelRun> runs;
 	core::DynamicArray<DetachedSection> parts;
-	if (!findDetachedSections(*volume, maxPieces, maxVoxels, runs, parts)) {
+	int supportedHeight = 0;
+	if (!findDetachedSections(*volume, maxPieces, maxVoxels, supportedHeight, runs, parts)) {
 		return false;
 	}
 
 	const math::Vec3i dims = region.getDimensionsInVoxels();
 	const math::Vec3i lower = region.getLowerCorner();
-	voxel::Voxel *data = volume->linearVoxels();
+	const voxel::Voxel *data = volume->readOnlyVoxels();
 	const auto rollback = [&]() {
 		for (int added : pieces) {
 			_graph.removeNode(added, false);
@@ -568,10 +591,14 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 				core_memcpy((void *)(dest + target->region().index(pos - origin)), data + region.index(pos),
 							run.length * sizeof(voxel::Voxel));
 			} else {
+				math::Vec3i p = pos;
 				for (int x = 0; x < run.length; ++x) {
-					const math::Vec3i p = pos + math::Vec3i(x, 0, 0);
 					if (!target->setVoxel(p - origin, volume->voxel(p))) {
 						return rollback();
+					}
+					if (++p.x > region.getUpperX()) {
+						p.x = lower.x;
+						++p.y;
 					}
 				}
 			}
@@ -596,11 +623,12 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 	for (const VoxelRun &run : runs) {
 		const math::Vec3i pos = lower + run.start;
 		if (data) {
-			core_memset((void *)(data + region.index(pos)), 0, run.length * sizeof(voxel::Voxel));
+			volume->clearVoxels(region.index(pos), run.length);
 		} else {
 			volume->setVoxelsRow(pos.x, pos.y, pos.z, run.length, voxel::Voxel());
 		}
 	}
+	volume->setOccupiedHeight(supportedHeight);
 	return true;
 }
 
@@ -843,13 +871,17 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		if (type == PhysicsBodyType::Trigger) {
 			triggers.push_back(entryCollider);
 		} else {
-			staticIndex.put(model.id(), staticColliders.size());
+			// Check the first collider directly so a single static model needs no index allocation.
+			if (!staticColliders.empty()) {
+				staticIndex.put(model.id(), staticColliders.size());
+			}
 			staticColliders.push_back(entryCollider);
 		}
 	}
 
 	struct PendingBody {
 		const SceneGraphNode *node;
+		KinematicBody *original;
 		KinematicBody body;
 		float radius;
 		CollisionFilter filter;
@@ -860,25 +892,29 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		PendingBody *first;
 		PendingBody *last;
 	};
-	core::DynamicArray<PendingBody> next;
+	core::DynamicArray<PendingBody, 1> next;
 	next.reserve(_simulationBodies.size());
 	bool awake = false;
-	for (const auto *entry : _simulationBodies) {
+	for (auto *entry : _simulationBodies) {
 		const SceneGraphNode &model = _graph.node(entry->key);
 		const float radius = math::length(entry->value.halfExtents);
 		const CollisionFilter filter(model);
-		next.push_back({&model, entry->value, radius, filter});
+		next.push_back({&model, &entry->value, entry->value, radius, filter});
 		KinematicBody &body = next.back().body;
 		body.exchangedImpulse = false;
 		updateBodySettings(body, model);
 		if (body.sleeping) {
-			const auto support = staticIndex.find(body.supportId);
-			if (support == staticIndex.end()) {
+			const StaticCollider *support = nullptr;
+			if (!staticColliders.empty() && staticColliders.front().collision.physicsNodeId == body.supportId) {
+				support = &staticColliders.front();
+			} else if (const auto it = staticIndex.find(body.supportId); it != staticIndex.end()) {
+				support = &staticColliders[it->value];
+			}
+			if (!support) {
 				body.wake();
 			} else {
-				const StaticCollider &supportCollider = staticColliders[support->value];
-				const CollisionNode &collider = supportCollider.collision;
-				if (!filter.canCollide(supportCollider.filter) || collider.physicsRevision != body.supportRevision ||
+				const CollisionNode &collider = support->collision;
+				if (!filter.canCollide(support->filter) || collider.physicsRevision != body.supportRevision ||
 					!collider.containsPoint(body.supportVoxel) ||
 					!voxel::isBlocked(collider.volume->voxel(body.supportVoxel).getMaterial())) {
 					body.wake();
@@ -916,6 +952,9 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 	// Solve against the latest pending positions without publishing a partial step.
 	size_t remainingWork = MaxPhysicsWork;
 	CollisionNodes nearbyStatic;
+	if (staticColliders.size() <= 4) {
+		nearbyStatic.setIncrease(4);
+	}
 	core::DynamicArray<KinematicBody *> nearbyBodies;
 	for (PendingBody &pending : next) {
 		KinematicBody &body = pending.body;
@@ -992,12 +1031,11 @@ bool ScenePhysics::step(FrameIndex frame, double dt) {
 		updateSleeping(body, (float)dt);
 	}
 	triggerStep.finish(_triggerPairs, _triggerEvents);
-	size_t index = 0;
 	bool moved = false;
-	for (auto *entry : _simulationBodies) {
-		const KinematicBody &body = next[index++].body;
-		moved |= entry->value.position != body.position || entry->value.rotation != body.rotation;
-		entry->value = body;
+	for (const PendingBody &pending : next) {
+		KinematicBody &original = *pending.original;
+		moved |= original.position != pending.body.position || original.rotation != pending.body.rotation;
+		original = pending.body;
 	}
 	if (moved) {
 		++_simulationTransformRevision;

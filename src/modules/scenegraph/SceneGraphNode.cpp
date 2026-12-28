@@ -401,6 +401,9 @@ void SceneGraphNode::setVolume(voxel::RawVolume *volume) {
 	release();
 	_flags |= VolumeOwned;
 	_volume = volume;
+	if (_physics.type == PhysicsBodyType::Static && _volume) {
+		_volume->enableOccupancy();
+	}
 }
 
 void SceneGraphNode::setUnownedVolume(const voxel::RawVolume *volume) {
@@ -707,6 +710,9 @@ void SceneGraphNode::updatePhysicsProperty(const core::String &key, const core::
 	if (key == PropPhysicsBodyType) {
 		invalidateBounds();
 		_physics.type = (PhysicsBodyType)physicsEnum(value, PhysicsBodyTypeNames);
+		if (_physics.type == PhysicsBodyType::Static && _volume) {
+			_volume->enableOccupancy();
+		}
 	} else if (key == PropPhysicsColliderShape) {
 		_physics.shape = (PhysicsColliderShape)physicsEnum(value, PhysicsColliderShapeNames);
 	} else if (key == PropPhysicsColliderBounds) {

@@ -349,35 +349,40 @@ BENCHMARK_REGISTER_F(PhysicsBenchmark, RepeatedFall);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, WallSlide);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, PillarFieldTraverse);
 
+static int createRoof(scenegraph::SceneGraph &graph, int width, int pieces, int thickness) {
+	const int roofY = width - thickness;
+	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
+	scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(0, width - 1));
+	node.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+	for (int z = 0; z < width; ++z) {
+		for (int x = 0; x < width; ++x) {
+			node.volume()->setVoxel(x, 0, z, solid);
+			if (pieces < 2 || (x + 1) % (width / pieces) != 0) {
+				for (int y = roofY; y < width; ++y) {
+					node.volume()->setVoxel(x, y, z, solid);
+				}
+			}
+		}
+	}
+	if (pieces == 0) {
+		for (int y = 1; y < roofY; ++y) {
+			node.volume()->setVoxel(0, y, 0, solid);
+		}
+	}
+	const int id = graph.emplace(core::move(node));
+	graph.updateTransforms();
+	return id;
+}
+
 BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state) {
 	const int width = (int)state.range(0);
 	const int pieces = (int)state.range(1);
-	const int roofY = width - (int)state.range(2);
-	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
 	for (auto _ : state) {
 		state.PauseTiming();
 		{
 			scenegraph::SceneGraph graph;
-			scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
-			node.createVolume(voxel::Region(0, width - 1));
-			node.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
-			for (int z = 0; z < width; ++z) {
-				for (int x = 0; x < width; ++x) {
-					node.volume()->setVoxel(x, 0, z, solid);
-					if (pieces < 2 || (x + 1) % (width / pieces) != 0) {
-						for (int y = roofY; y < width; ++y) {
-							node.volume()->setVoxel(x, y, z, solid);
-						}
-					}
-				}
-			}
-			if (pieces == 0) {
-				for (int y = 1; y < roofY; ++y) {
-					node.volume()->setVoxel(0, y, 0, solid);
-				}
-			}
-			const int id = graph.emplace(core::move(node));
-			graph.updateTransforms();
+			const int id = createRoof(graph, width, pieces, (int)state.range(2));
 			core::DynamicArray<int> ids;
 			state.ResumeTiming();
 			if (!graph.physics().detachUnsupported(id, ids) || (int)ids.size() != pieces) {
@@ -392,3 +397,53 @@ BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state)
 
 BENCHMARK_REGISTER_F(PhysicsBenchmark, DetachUnsupported)->ArgNames({"width", "pieces", "thickness"})
 	->Args({32, 0, 1})->Args({32, 1, 1})->Args({64, 1, 1})->Args({64, 8, 1})->Args({64, 1, 32})->Args({64, 0, 64});
+
+BENCHMARK_DEFINE_F(PhysicsBenchmark, FallingParts)(benchmark::State &state) {
+	const int width = (int)state.range(0);
+	const int pieces = (int)state.range(1);
+	int64_t steps = 0;
+	for (auto _ : state) {
+		state.PauseTiming();
+		{
+			scenegraph::SceneGraph graph;
+			const int id = createRoof(graph, width, pieces, (int)state.range(2));
+			scenegraph::ScenePhysics &physics = graph.physics();
+			physics.setEnabled(true);
+			core::DynamicArray<int> ids;
+			if (!physics.detachUnsupported(id, ids) || (int)ids.size() != pieces) {
+				state.SkipWithError("Unexpected number of detached roof sections");
+				break;
+			}
+			physics.syncBodies(0);
+			core::DynamicArray<const scenegraph::KinematicBody *> bodies;
+			for (int piece : ids) {
+				bodies.push_back(physics.body(piece));
+			}
+			state.ResumeTiming();
+			bool asleep = false;
+			for (int i = 0; i < 800 && !asleep; ++i) {
+				if (!physics.step(0, 1.0 / 60.0)) {
+					break;
+				}
+				++steps;
+				asleep = true;
+				for (const scenegraph::KinematicBody *body : bodies) {
+					if (!body || !body->sleeping) {
+						asleep = false;
+						break;
+					}
+				}
+			}
+			if (!asleep) {
+				state.SkipWithError("Detached roof did not come to rest");
+				break;
+			}
+			state.PauseTiming();
+		}
+		state.ResumeTiming();
+	}
+	state.SetItemsProcessed(steps);
+}
+
+BENCHMARK_REGISTER_F(PhysicsBenchmark, FallingParts)->ArgNames({"width", "pieces", "thickness"})
+	->Args({32, 1, 1})->Args({64, 1, 1})->Args({64, 8, 1})->Args({64, 1, 32})->Args({96, 1, 1});

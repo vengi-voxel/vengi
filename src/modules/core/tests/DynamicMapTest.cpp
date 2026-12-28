@@ -75,6 +75,27 @@ TEST(DynamicMapTest, testClear) {
 	EXPECT_TRUE(map.empty());
 }
 
+TEST(DynamicMapTest, testResetSparseBuckets) {
+	core::DynamicMap<int, core::String, 251> map;
+	map.put(0, "first");
+	map.put(251, "collision");
+	map.put(250, "last");
+	map.reset();
+	EXPECT_TRUE(map.empty());
+	EXPECT_EQ(map.end(), map.begin());
+	EXPECT_EQ(map.end(), map.find(250));
+	map.put(251, "again");
+	map.put(0, "second");
+	ASSERT_TRUE(map.remove(251));
+	map.reset();
+	map.put(0, "reused");
+	ASSERT_NE(map.end(), map.find(0));
+	EXPECT_EQ("reused", map.find(0)->value);
+	map.clear();
+	map.clear();
+	EXPECT_EQ(map.end(), map.find(0));
+}
+
 TEST(DynamicMapTest, testFind) {
 	core::DynamicMap<int64_t, int64_t, 11, std::hash<int64_t>> map;
 	for (int64_t i = 0; i < 1024; i += 2) {

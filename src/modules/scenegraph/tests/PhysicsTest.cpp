@@ -109,6 +109,76 @@ TEST_F(PhysicsTest, testLargeDetachedRoofLandsWithinPhysicsBudget) {
 	}
 }
 
+TEST_F(PhysicsTest, testDetachFullRowsWithPartialNeighbors) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.setPhysicsBodyType(PhysicsBodyType::Static);
+	node.createVolume(voxel::Region(-2, -2, 0, 2, 2, 2));
+	voxel::RawVolume &volume = *node.volume();
+	const voxel::Voxel stone(voxel::VoxelType::Generic, 1);
+	const voxel::Voxel glass(voxel::VoxelType::Transparent, 2, 7, voxel::FlagOutline);
+	volume.setVoxelsRow(-2, -2, 0, 5, stone);
+	volume.setVoxelsRow(-2, 0, 0, 5, glass);
+	volume.setVoxelsRow(-2, 1, 0, 5, stone);
+	volume.setVoxelsRow(-2, 2, 0, 2, glass);
+	volume.setVoxel(2, 1, 1, glass);
+	volume.setVoxel(-2, 0, 2, stone);
+	const int id = graph.emplace(core::move(node));
+	graph.updateTransforms();
+	core::DynamicArray<int> pieces;
+	ASSERT_FALSE(graph.physics().detachUnsupported(id, pieces, 1));
+	EXPECT_EQ(glass, volume.voxel(-2, 2, 0));
+	ASSERT_TRUE(graph.physics().detachUnsupported(id, pieces));
+	ASSERT_EQ(2u, pieces.size());
+	const voxel::RawVolume &part = *graph.node(pieces[0]).volume();
+	EXPECT_EQ(voxel::Region(0, 0, 0, 4, 2, 1), part.region());
+	EXPECT_EQ(glass, part.voxel(4, 0, 0));
+	EXPECT_EQ(stone, part.voxel(0, 1, 0));
+	EXPECT_EQ(glass, part.voxel(1, 2, 0));
+	EXPECT_EQ(voxel::Voxel(), part.voxel(2, 2, 0));
+	EXPECT_EQ(glass, part.voxel(4, 1, 1));
+	EXPECT_EQ(1, volume.occupiedHeight());
+	SceneGraph preview = graph.snapshot();
+	const voxel::RawVolume &copy = *preview.node(id).volume();
+	ASSERT_NE(nullptr, copy.occupancy());
+	EXPECT_NE(volume.occupancy(), copy.occupancy());
+	EXPECT_EQ(1, copy.occupiedHeight());
+	volume.setVoxel(0, 2, 0, glass);
+	EXPECT_EQ(0, copy.occupancy()[copy.region().index(0, 2, 0)]);
+	EXPECT_EQ(1, copy.occupiedHeight());
+	EXPECT_EQ(5, volume.occupiedHeight());
+	ASSERT_TRUE(graph.physics().detachUnsupported(id, pieces));
+	ASSERT_EQ(1u, pieces.size());
+	EXPECT_EQ(glass, graph.node(pieces.front()).volume()->voxel(0, 0, 0));
+}
+
+TEST_F(PhysicsTest, testRoofLandsOnSupportAddedAfterDetach) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(0, 0, 0, 2, 6, 0));
+	node.setPhysicsBodyType(PhysicsBodyType::Static);
+	voxel::RawVolume &volume = *node.volume();
+	const voxel::Voxel stone(voxel::VoxelType::Generic, 1);
+	volume.setVoxelsRow(0, 6, 0, 3, stone);
+	const int id = graph.emplace(core::move(node));
+	graph.updateTransforms();
+	ScenePhysics &physics = graph.physics();
+	physics.setEnabled(true);
+	core::DynamicArray<int> pieces;
+	ASSERT_TRUE(physics.detachUnsupported(id, pieces));
+	ASSERT_EQ(1u, pieces.size());
+	physics.syncBodies(0);
+	ASSERT_TRUE(physics.step(0, 1.0 / 60.0));
+	volume.setVoxelsRow(0, 2, 0, 3, stone);
+	for (int i = 0; i < 180; ++i) {
+		ASSERT_TRUE(physics.step(0, 1.0 / 60.0));
+	}
+	const KinematicBody *body = physics.body(pieces.front());
+	ASSERT_NE(nullptr, body);
+	EXPECT_NEAR(3.0f, body->position.y, 0.001f);
+	EXPECT_TRUE(body->sleeping);
+}
+
 TEST_F(PhysicsTest, testDetachSeparatePiecesPreservesPoseAndRespectsLimits) {
 	SceneGraph graph;
 	SceneGraphNode node(SceneGraphNodeType::Model);

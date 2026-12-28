@@ -73,6 +73,9 @@ size_t RawVolume::size(const Region &region) {
 
 RawVolume::RawVolume(const Region &regValid) : _region(regValid) {
 	initialise(regValid);
+	if (_data) {
+		_occupiedHeight = 0;
+	}
 }
 
 RawVolume::RawVolume(const RawVolume *copy) : RawVolume(*copy) {
@@ -94,6 +97,10 @@ RawVolume::RawVolume(const RawVolume &copy) : _region(copy.region()) {
 		return;
 	}
 	core_memcpy((void *)_data, (const void *)copy._data, bytes);
+	if (copy.occupancy()) {
+		_occupied = copy._occupied;
+		_occupiedHeight = copy.occupiedHeight();
+	}
 }
 
 static inline voxel::Region accumulate(const core::Buffer<Region> &regions) {
@@ -729,6 +736,8 @@ void RawVolume::readRegion(const Region &region, Voxel *target) const {
 }
 
 bool RawVolume::copyInto(const RawVolume &src) {
+	_occupied.release();
+	invalidateHeight();
 	if (!valid() || !src.valid()) {
 		return false;
 	}
@@ -752,6 +761,8 @@ bool RawVolume::copyInto(const RawVolume &src) {
 }
 
 bool RawVolume::copyInto(const RawVolume &src, const voxel::Region &region) {
+	_occupied.release();
+	invalidateHeight();
 	core_trace_scoped(RawVolumeCopyInto);
 	if (!valid() || !src.valid() || !intersects(_region, region)) {
 		return false;
@@ -951,6 +962,8 @@ bool RawVolume::copyInto(const RawVolume &src, const voxel::Region &region) {
 }
 
 RawVolume::RawVolume(RawVolume &&move) noexcept {
+	_occupiedHeight = move._occupiedHeight.load();
+	_occupied = core::move(move._occupied);
 	_data = move._data;
 	move._data = nullptr;
 	_storage = move._storage;
@@ -968,6 +981,7 @@ RawVolume::RawVolume(const Voxel *data, const voxel::Region &region) {
 }
 
 RawVolume::RawVolume(Voxel *data, const voxel::Region &region) : _region(region), _data(data), _storage(nullptr) {
+	exposeStorage();
 	core_assert_msg(width() > 0, "Volume width must be greater than zero.");
 	core_assert_msg(height() > 0, "Volume height must be greater than zero.");
 	core_assert_msg(depth() > 0, "Volume depth must be greater than zero.");
@@ -981,6 +995,8 @@ RawVolume::~RawVolume() {
 }
 
 bool RawVolume::move(const math::Vec3i &shift) {
+	_occupied.release();
+	invalidateHeight();
 	if (!valid()) {
 		return false;
 	}
@@ -1037,6 +1053,7 @@ Voxel *RawVolume::copyVoxels() const {
 }
 
 Voxel *RawVolume::voxels() const {
+	exposeStorage();
 	if (_data != nullptr) {
 		return _data;
 	}
@@ -1325,6 +1342,7 @@ bool RawVolume::setVoxel(int64_t idx, const Voxel &voxel) {
 			return false;
 		}
 		_data[idx] = voxel;
+		trackVoxel(idx, voxel);
 		return true;
 	}
 	const int64_t s = _region.stride();
@@ -1352,6 +1370,7 @@ bool RawVolume::setVoxel(const math::Vec3i &pos, const Voxel &voxel) {
 			return false;
 		}
 		_data[index] = voxel;
+		trackVoxel(index, voxel);
 		return true;
 	}
 	return _storage->setVoxel((int)lx, (int)ly, (int)lz, voxel);
@@ -1370,6 +1389,7 @@ bool RawVolume::setVoxelOverwrite(int32_t x, int32_t y, int32_t z, const Voxel &
 			return false;
 		}
 		_data[index].overwrite(voxel);
+		trackVoxel(index, voxel);
 		return true;
 	}
 	return _storage->setVoxelOverwrite((int)lx, (int)ly, (int)lz, voxel);
@@ -1385,9 +1405,13 @@ bool RawVolume::setVoxelsColumn(int32_t x, int32_t y, int32_t z, int32_t count, 
 		_storage->setVoxelsColumn(local.x, local.y, local.z, count, voxels);
 	} else {
 		const int64_t stride = _region.stride();
+		invalidateHeight();
 		Voxel *dst = _data + local.x + (int64_t)local.y * width() + local.z * stride;
 		for (int32_t i = 0; i < count; ++i) {
 			dst[i * stride].overwrite(voxels[i]);
+			if (!_occupied.empty()) {
+				_occupied[dst - _data + i * stride] = isBlocked(voxels[i].getMaterial());
+			}
 		}
 	}
 	return true;
@@ -1410,7 +1434,11 @@ void RawVolume::setVoxelsRow(int32_t x, int32_t y, int32_t z, int32_t count, con
 	const int64_t ly = (int64_t)y - (int64_t)_region.getLowerY();
 	const int64_t lz = (int64_t)z - (int64_t)_region.getLowerZ();
 	if (_data != nullptr) {
+		invalidateHeight();
 		Voxel *dst = _data + lx + ly * width() + lz * _region.stride();
+		if (!_occupied.empty()) {
+			core_memset(_occupied.data() + (dst - _data), isBlocked(voxel.getMaterial()), clippedCount);
+		}
 		for (int32_t i = 0; i < clippedCount; ++i) {
 			dst[i] = voxel;
 		}
@@ -1449,6 +1477,14 @@ void RawVolume::initialise(const Region &regValidRegion, bool forceDense) {
 	}
 }
 
+void RawVolume::clearVoxels(int64_t index, int count) {
+	core_assert(_data && index >= 0 && count > 0 && index <= _region.voxels() - count);
+	core_memset((void *)(_data + index), 0, count * sizeof(Voxel));
+	if (!_occupied.empty()) {
+		core_memset(_occupied.data() + index, 0, count);
+	}
+}
+
 void RawVolume::clear() {
 	Voxel voxel;
 	fill(voxel);
@@ -1465,7 +1501,11 @@ void RawVolume::fill(const voxel::Voxel &voxel) {
 	const size_t count = (size_t)_region.stride() * (size_t)depth();
 	uint32_t val;
 	core_memcpy(&val, &voxel, sizeof(val));
+	invalidateHeight();
 	core_memset4((void *)_data, val, count);
+	if (!_occupied.empty()) {
+		core_memset(_occupied.data(), isBlocked(voxel.getMaterial()), count);
+	}
 	static_assert(sizeof(Voxel) == sizeof(uint32_t), "Voxel is expected to be 4 bytes");
 }
 
@@ -1473,11 +1513,43 @@ bool RawVolume::valid() const {
 	return _data != nullptr || (_storage != nullptr && _storage->valid());
 }
 
+void RawVolume::enableOccupancy() {
+	// Bound the extra storage per volume to 1 MiB.
+	constexpr size_t MaxOccupancyBytes = 1024 * 1024;
+	if (!_data || !_occupied.empty() || _occupiedHeight == Exposed || _region.voxels() > (int64_t)MaxOccupancyBytes) {
+		return;
+	}
+	const size_t count = (size_t)_region.voxels();
+	if (_occupiedHeight == 0) {
+		_occupied.resize(count);
+	} else {
+		_occupied.append(count, [&](size_t i) { return (uint8_t)isBlocked(_data[i].getMaterial()); });
+	}
+}
+
+const uint8_t *RawVolume::occupancy() const {
+	return _occupied.empty() || _occupiedHeight == Exposed ? nullptr : _occupied.data();
+}
+
+int RawVolume::occupiedHeight() const {
+	const int h = _occupiedHeight.load(std::memory_order_relaxed);
+	return h < 0 ? height() : h;
+}
+
+void RawVolume::setOccupiedHeight(int h) {
+	int previous = _occupiedHeight.load(std::memory_order_relaxed);
+	if (previous == Exposed || !_data) {
+		return;
+	}
+	core_assert(h >= 0 && h <= height());
+	_occupiedHeight.compare_exchange_strong(previous, h, std::memory_order_relaxed);
+}
+
 size_t RawVolume::allocatedBytes() const {
 	if (_storage != nullptr) {
 		return _storage->allocatedBytes();
 	}
-	return _data != nullptr ? size(_region) : 0u;
+	return _data != nullptr ? size(_region) + _occupied.capacity() : 0u;
 }
 
 } // namespace voxel

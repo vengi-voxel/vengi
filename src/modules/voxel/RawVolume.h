@@ -11,6 +11,7 @@
 #include "core/collection/Buffer.h"
 #include "math/Axis.h"
 #include "math/Vec3i.h"
+#include <atomic>
 
 namespace voxel {
 
@@ -174,21 +175,38 @@ public:
 	void setVoxelsRow(int32_t x, int32_t y, int32_t z, int32_t count, const Voxel &voxel);
 
 	void clear();
+	/** Clear a contiguous range in a dense volume. The range must be in bounds. */
+	void clearVoxels(int64_t index, int count);
 	void fill(const voxel::Voxel &voxel);
 
 	/**
 	 * Obtain contiguous storage, materializing sparse chunks if needed.
 	 */
 	inline const uint8_t *data() const {
-		return (const uint8_t *)voxels();
+		return (const uint8_t *)(_data ? _data : voxels());
 	}
 
 	Voxel *voxels() const;
 
 	/** Existing contiguous buffer, or nullptr for sparse storage; does not materialize. */
 	inline Voxel *linearVoxels() const {
+		exposeStorage();
 		return _data;
 	}
+
+	/** Read contiguous storage without exposing a writable pointer. */
+	inline const Voxel *readOnlyVoxels() const {
+		return _data;
+	}
+
+	/** Track solid cells for repeated queries on editable dense volumes. */
+	void enableOccupancy();
+	/** One byte per voxel (air = 0, solid = 1), or nullptr when tracking is unavailable. */
+	const uint8_t *occupancy() const;
+	/** Set a conservative upper bound after a scan. All local layers at or above height must be air. */
+	void setOccupiedHeight(int height);
+	/** Number of local layers that may contain solids, measured from the lower Y bound. */
+	int occupiedHeight() const;
 
 	inline bool isContiguous() const {
 		return _storage == nullptr && _data != nullptr;
@@ -254,6 +272,31 @@ public:
 
 private:
 	void initialise(const Region &region, bool forceDense = false);
+
+	void exposeStorage() const {
+		_occupiedHeight.store(Exposed, std::memory_order_relaxed);
+	}
+
+	void invalidateHeight() {
+		int bound = _occupiedHeight.load(std::memory_order_relaxed);
+		if (core_unlikely(bound >= 0)) {
+			_occupiedHeight.compare_exchange_strong(bound, Unknown, std::memory_order_relaxed);
+		}
+	}
+
+	void trackVoxel(int64_t index, const Voxel &v) {
+		if (!_occupied.empty()) {
+			_occupied[index] = isBlocked(v.getMaterial());
+		}
+		invalidateHeight();
+	}
+
+	// Writable pointers can outlive a query. Fall back to the volume once one escapes.
+	static constexpr int Exposed = -2;
+	static constexpr int Unknown = -1;
+	// Disjoint voxel writes may run in parallel. Only the bound is shared between writers.
+	mutable std::atomic<int> _occupiedHeight{Unknown};
+	core::Buffer<uint8_t> _occupied;
 
 	/** The size of the volume */
 	Region _region;

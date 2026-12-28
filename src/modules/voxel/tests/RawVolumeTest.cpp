@@ -3,6 +3,7 @@
  */
 
 #include "AbstractVoxelTest.h"
+#include "core/Algorithm.h"
 #include "core/ArrayLength.h"
 #include "core/collection/Buffer.h"
 #include "math/Axis.h"
@@ -53,6 +54,58 @@ protected:
 		return true;
 	}
 };
+
+TEST_F(RawVolumeTest, testDenseOccupancyFollowsEdits) {
+	const Region region(-2, -3, 0, 3, 1, 2);
+	RawVolume volume(region);
+	const Voxel solid(VoxelType::Transparent, 2);
+	const Voxel markedAir(VoxelType::Air, 0, NO_NORMAL, FlagOutline);
+	volume.setVoxel(-2, -3, 0, solid);
+	volume.enableOccupancy();
+	ASSERT_NE(nullptr, volume.occupancy());
+	EXPECT_EQ(1, volume.occupancy()[0]);
+	volume.setOccupiedHeight(1);
+	EXPECT_EQ(1, volume.occupiedHeight());
+	volume.setVoxelOverwrite(0, 1, 0, solid);
+	EXPECT_EQ(volume.height(), volume.occupiedHeight());
+	volume.setVoxel(region.index(-2, -3, 0), markedAir);
+	volume.setVoxelsRow(-2, -2, 1, 6, solid);
+	const Voxel column[] = {solid, markedAir, solid};
+	ASSERT_TRUE(volume.setVoxelsColumn(-2, -2, 0, 3, column));
+	volume.clearVoxels(region.index(-1, -2, 1), 6);
+	for (int64_t i = 0; i < region.voxels(); ++i) {
+		EXPECT_EQ(isBlocked(volume.voxel(region.fromIndex(i)).getMaterial()), volume.occupancy()[i] != 0);
+	}
+	volume.fill(solid);
+	EXPECT_EQ(nullptr, core::memchr_not(volume.occupancy(), 1, region.voxels()));
+	volume.clear();
+	EXPECT_EQ(nullptr, core::memchr_not(volume.occupancy(), 0, region.voxels()));
+	RawVolume moved(core::move(volume));
+	ASSERT_NE(nullptr, moved.occupancy());
+	RawVolume source(region);
+	source.fill(solid);
+	ASSERT_TRUE(moved.copyInto(source));
+	EXPECT_EQ(nullptr, moved.occupancy());
+	moved.enableOccupancy();
+	ASSERT_NE(nullptr, moved.occupancy());
+	EXPECT_EQ(1, moved.occupancy()[0]);
+	ASSERT_TRUE(moved.move({1, 0, 0}));
+	EXPECT_EQ(nullptr, moved.occupancy());
+}
+
+TEST_F(RawVolumeTest, testWritableStorageDisablesOccupancy) {
+	for (bool linear : {true, false}) {
+		RawVolume volume(Region(0, 4));
+		volume.enableOccupancy();
+		volume.setOccupiedHeight(0);
+		Voxel *cells = linear ? volume.linearVoxels() : volume.voxels();
+		volume.enableOccupancy();
+		volume.setOccupiedHeight(0);
+		cells[volume.region().index(0, 4, 0)] = Voxel(VoxelType::Generic, 1);
+		EXPECT_EQ(nullptr, volume.occupancy());
+		EXPECT_EQ(5, volume.occupiedHeight());
+	}
+}
 
 TEST_F(RawVolumeTest, testIsEmpty) {
 	RawVolume v(_region);

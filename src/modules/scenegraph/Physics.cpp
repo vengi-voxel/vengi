@@ -6,6 +6,7 @@
 #include "core/StandardLib.h"
 #include "core/TraceScoped.h"
 #include "math/Axis.h"
+#include "math/Constants.h"
 #include "scenegraph/FrameTransform.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNode.h"
@@ -18,8 +19,6 @@
 #include "math/Vec3f.h"
 #include "math/Vec2f.h"
 #include "math/Scalar.h"
-#include <float.h>
-#include <limits.h>
 
 namespace scenegraph {
 
@@ -34,7 +33,7 @@ bool hasHorizontalVoxelFaces(const math::Mat4f &worldToModel) {
 
 bool overlapsVoxel(const math::Vec3f &delta, const math::Mat3f &axes, const math::Vec3f &half,
 				   const math::Mat3f &voxelAxes, math::Vec3f *normal) {
-	float depth = FLT_MAX;
+	float depth = math::MaxFloat;
 	const auto separated = [&](const math::Vec3f &axis) {
 		const float d = math::dot(delta, axis);
 		const float overlap = math::dot(math::abs(axis * axes), half) +
@@ -555,20 +554,21 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 		const math::Vec3f upperCell =
 			body.rounded() ? math::floor(center + modelHalf) : math::ceil(center + modelHalf) - 1.0f;
 		// Animated transforms can send a query outside the integer voxel grid.
-		if (!math::all(math::greaterThan(lowerCell, math::Vec3f((float)INT_MIN))) ||
-			!math::all(math::lessThan(upperCell, math::Vec3f((float)INT_MAX)))) {
+		if (!math::all(math::greaterThan(lowerCell, math::Vec3f((float)(-math::MaxInteger - 1)))) ||
+			!math::all(math::lessThan(upperCell, math::Vec3f((float)math::MaxInteger)))) {
 			continue;
 		}
 		const math::Vec3i mins = math::max(math::Vec3i(lowerCell), region.getLowerCorner());
 		const math::Vec3i maxs = math::min(math::Vec3i(upperCell), region.getUpperCorner());
-		if (math::any(math::greaterThan(mins, maxs))) {
+		if (math::any(math::greaterThan(mins, maxs)) ||
+			mins.y - region.getLowerY() >= node.volume->occupiedHeight()) {
 			continue;
 		}
 		const math::Mat4f &m = node.worldToModel;
 		const bool testBox = !body.rounded() && (rotated || !hasHorizontalVoxelFaces(m) || m[0].z != 0.0f || m[2].x != 0.0f);
 		const math::Vec3f modelAxis = math::Mat3f(m) * bodyAxis;
 		const math::Vec3f modelCenter = body.rounded() ? node.calcModelSpace(bodyCenter) : center;
-		const voxel::Voxel *data = node.volume->linearVoxels();
+		const voxel::Voxel *data = node.volume->readOnlyVoxels();
 		for (int z = mins.z; z <= maxs.z; z++) {
 			for (int y = mins.y; y <= maxs.y; y++) {
 				const voxel::Voxel *row = data ? data + region.index(mins.x, y, z) : nullptr;
