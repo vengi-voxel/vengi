@@ -144,17 +144,6 @@ int Process::exec(const core::String &command, const core::DynamicArray<core::St
 	SDL_DestroyProperties(props);
 	if (process == nullptr) {
 		Log::error("Failed to create process '%s': %s", command.c_str(), SDL_GetError());
-#if !defined(SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING)
-		if (restoreWorkingDirectory && oldWorkingDirectory != nullptr) {
-#if defined(_WIN32) || defined(__CYGWIN__)
-			_chdir(oldWorkingDirectory);
-#else
-			chdir(oldWorkingDirectory);
-#endif
-		}
-		SDL_free(oldWorkingDirectory);
-#endif
-		return -1;
 	}
 #if !defined(SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING)
 	if (restoreWorkingDirectory && oldWorkingDirectory != nullptr) {
@@ -168,6 +157,9 @@ int Process::exec(const core::String &command, const core::DynamicArray<core::St
 	}
 	SDL_free(oldWorkingDirectory);
 #endif
+	if (process == nullptr) {
+		return -1;
+	}
 
 	int exitCode = -1;
 	if (stream != nullptr) {

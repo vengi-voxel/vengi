@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include "core/Process.h"
 #include "io/BufferedReadWriteStream.h"
+#include "io/Filesystem.h"
 #include "core/String.h"
 
 namespace core {
@@ -117,6 +118,13 @@ TEST(ProcessTest, testExecInvalidCommand) {
 
 	// Should fail (non-zero return code)
 	EXPECT_NE(0, result);
+}
+
+TEST(ProcessTest, testExecInvalidCommandRestoresWorkingDirectory) {
+	const core::Path cwd = io::Filesystem::sysCurrentDir();
+	ASSERT_FALSE(cwd.empty());
+	EXPECT_NE(0, Process::exec("nonexistent_command_12345", {}, ".."));
+	EXPECT_EQ(cwd, io::Filesystem::sysCurrentDir());
 }
 
 TEST(ProcessTest, testExecEmptyArgs) {
