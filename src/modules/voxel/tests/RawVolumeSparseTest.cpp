@@ -161,10 +161,16 @@ TEST_F(RawVolumeSparseTest, NormalMergeAndAirMetadataSemantics) {
 
 	const Voxel withNormal = createVoxel(VoxelType::Generic, 5, 12);
 	EXPECT_EQ(sparse.setVoxel(3, 4, 5, withNormal), dense.setVoxel(3, 4, 5, withNormal));
-	// Assigning default air preserves normalIndex per Voxel::operator=
+	const Voxel paint = createVoxel(VoxelType::Generic, 9);
+	ASSERT_TRUE(sparse.setVoxel(3, 4, 5, paint));
+	ASSERT_TRUE(dense.setVoxel(3, 4, 5, paint));
+	EXPECT_EQ(12, sparse.voxel(3, 4, 5).getNormal());
+	EXPECT_EQ(12, dense.voxel(3, 4, 5).getNormal());
 	EXPECT_EQ(sparse.setVoxel(3, 4, 5, Voxel()), dense.setVoxel(3, 4, 5, Voxel()));
 	EXPECT_EQ(sparse.voxel(3, 4, 5), dense.voxel(3, 4, 5));
-	EXPECT_EQ(sparse.voxel(3, 4, 5).getNormal(), 12);
+	EXPECT_EQ(Voxel(), sparse.voxel(3, 4, 5));
+	EXPECT_TRUE(sparse.isEmpty(sparse.region()));
+	EXPECT_TRUE(dense.isEmpty(dense.region()));
 	EXPECT_TRUE(sparse.equals(dense));
 	EXPECT_TRUE(dense.equals(sparse));
 
@@ -409,7 +415,7 @@ TEST_F(RawVolumeSparseTest, ParallelTileDispatchMergeMoveAndCopyMatchDense) {
 	EXPECT_TRUE(sparseCopy.isSparse());
 }
 
-TEST_F(RawVolumeSparseTest, SolidMergeSkipsAirWithRetainedNormals) {
+TEST_F(RawVolumeSparseTest, SolidMergeSkipsFlaggedAir) {
 	RawVolume::setChunkedStorageThreshold(8);
 	const Region region(0, 7);
 	RawVolume src(region);
@@ -419,8 +425,8 @@ TEST_F(RawVolumeSparseTest, SolidMergeSkipsAirWithRetainedNormals) {
 
 	const Voxel solid = createVoxel(VoxelType::Generic, 5, 12);
 	ASSERT_TRUE(src.setVoxel(0, 0, 0, solid));
-	ASSERT_TRUE(src.setVoxel(0, 0, 0, Voxel()));
-	ASSERT_EQ(12, src.voxel(0, 0, 0).getNormal());
+	ASSERT_TRUE(src.setVoxel(0, 0, 0, Voxel(VoxelType::Air, 0, 0, FlagOutline)));
+	ASSERT_EQ(NO_NORMAL, src.voxel(0, 0, 0).getNormal());
 	ASSERT_TRUE(dst.setVoxel(0, 0, 0, solid));
 	ASSERT_TRUE(src.setVoxel(1, 0, 0, solid));
 

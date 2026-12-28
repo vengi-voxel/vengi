@@ -5,14 +5,16 @@
 #include "ScenePhysics.h"
 #include "SceneGraph.h"
 #include "SceneUtil.h"
+#include "core/Algorithm.h"
 #include "core/Function.h"
-#include "core/collection/DynamicBitSet.h"
+#include "core/StandardLib.h"
 #include "core/StringUtil.h"
+#include "core/collection/Buffer.h"
+#include "math/Constants.h"
 #include "math/Mat3f.h"
 #include "math/Mat4Ops.h"
 #include "math/QuatOps.h"
 #include "math/Scalar.h"
-#include "voxel/Connectivity.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include "voxelutil/VolumeCropper.h"
@@ -318,6 +320,114 @@ bool stepBody(KinematicBody &body, const CollisionNodes &colliders, const core::
 	return true;
 }
 
+struct VoxelRun {
+	math::Vec3i start;
+	int length;
+};
+
+struct DetachedSection {
+	voxel::Region region;
+	size_t end;
+};
+
+// The mask contains only 0 (air or visited) and 1 (unvisited solid).
+void markOccupied(const voxel::RawVolume &volume, core::Buffer<uint8_t> &occupied) {
+	const voxel::Voxel *data = volume.linearVoxels();
+	if (!data) {
+		const voxel::Region &region = volume.region();
+		voxelutil::visitVolume(volume, [&](int x, int y, int z, const voxel::Voxel &) {
+			occupied[region.index(x, y, z)] = 1;
+		});
+		return;
+	}
+
+	// All-zero blocks are air. Blocks containing flags still need a material test.
+	static constexpr voxel::Voxel empty[256]{};
+	for (size_t i = 0; i < occupied.size(); i += lengthof(empty)) {
+		const size_t count = core_min(occupied.size() - i, lengthof(empty));
+		if (core_memcmp(data + i, empty, count * sizeof(voxel::Voxel)) == 0) {
+			continue;
+		}
+		for (size_t j = 0; j < count; ++j) {
+			occupied[i + j] = voxel::isBlocked(data[i + j].getMaterial());
+		}
+	}
+}
+
+bool findDetachedSections(const voxel::RawVolume &volume, size_t maxPieces, int64_t maxVoxels,
+						  core::Buffer<VoxelRun> &runs, core::DynamicArray<DetachedSection> &parts) {
+	const voxel::Region &region = volume.region();
+	const math::Vec3i dims = region.getDimensionsInVoxels();
+	const math::Vec3i lower = region.getLowerCorner();
+	core::Buffer<uint8_t> occupied((size_t)region.voxels());
+	markOccupied(volume, occupied);
+
+	// Claim an entire X run on discovery so it enters the flood fill only once.
+	const auto addRun = [&](uint8_t *row, int x, int y, int z) {
+		int first = x;
+		while (first > 0 && row[first - 1]) {
+			--first;
+		}
+		const uint8_t *air = (const uint8_t *)core::memchr_not(row + x, 1, dims.x - x);
+		const int stop = air ? (int)(air - row) : dims.x;
+		core_memset(row + first, 0, stop - first);
+		if (runs.size() == runs.capacity()) {
+			runs.reserve(core_max((size_t)32, runs.capacity() * 2));
+		}
+		runs.push_back({{first, y, z}, stop - first});
+		return stop;
+	};
+	// Only overlapping runs on the four adjacent rows share a face.
+	const auto visitRow = [&](int y, int z, int x, int stop) {
+		if (y < 0 || y >= dims.y || z < 0 || z >= dims.z) {
+			return;
+		}
+		uint8_t *row = occupied.data() + z * region.stride() + (size_t)y * dims.x;
+		while (x < stop) {
+			const uint8_t *next = (const uint8_t *)core::memchr_not(row + x, 0, stop - x);
+			if (!next) {
+				break;
+			}
+			x = addRun(row, (int)(next - row), y, z);
+		}
+	};
+	// Seed in ZYX order to keep the order of the returned node IDs stable.
+	size_t cursor = 0;
+	while (cursor < occupied.size()) {
+		uint8_t *seed = (uint8_t *)core::memchr_not(occupied.data() + cursor, 0, occupied.size() - cursor);
+		if (!seed) {
+			break;
+		}
+		cursor = (size_t)(seed - occupied.data());
+		const math::Vec3i start = region.fromIndex(cursor) - lower;
+		const size_t begin = runs.size();
+		cursor += addRun(seed - start.x, start.x, start.y, start.z) - start.x;
+		math::Vec3i mins = start;
+		math::Vec3i maxs = start;
+		for (size_t i = begin; i < runs.size(); ++i) {
+			const math::Vec3i p = runs[i].start;
+			const int stop = p.x + runs[i].length;
+			mins = math::min(mins, p);
+			maxs = math::max(maxs, math::Vec3i(stop - 1, p.y, p.z));
+			visitRow(p.y - 1, p.z, p.x, stop);
+			visitRow(p.y + 1, p.z, p.x, stop);
+			visitRow(p.y, p.z - 1, p.x, stop);
+			visitRow(p.y, p.z + 1, p.x, stop);
+		}
+		if (mins.y == 0) {
+			runs.resize(begin);
+			continue;
+		}
+		const voxel::Region crop(lower + mins, lower + maxs);
+		if (parts.size() >= maxPieces || crop.voxels() > maxVoxels) {
+			return false;
+		}
+		maxVoxels -= crop.voxels();
+		parts.push_back({crop, runs.size()});
+	}
+	return true;
+}
+
 } // namespace
 
 void ScenePhysics::setEnabled(bool enabled) {
@@ -420,69 +530,20 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 		return false;
 	}
 	const voxel::Region &region = volume->region();
-	if (region.voxels() > maxVoxels || math::any(math::equal(region.getUpperCorner(), math::Vec3i(INT_MAX)))) {
+	if (region.voxels() > maxVoxels || math::any(math::equal(region.getUpperCorner(), math::Vec3i(math::MaxInteger)))) {
 		return false;
 	}
 	maxVoxels -= region.voxels();
 
-	// Keep the flood fill separate from voxel flags. Validate all cropped volumes before changing the graph.
-	struct Piece {
-		voxel::Region region;
-		size_t end;
-	};
-	core::DynamicArray<Piece> parts;
-	core::DynamicArray<math::Vec3i> positions;
-	const auto enqueue = [&positions](const math::Vec3i &pos) {
-		if (positions.size() == positions.capacity()) {
-			positions.reserve(core_max((size_t)32, positions.capacity() * 2));
-		}
-		positions.push_back(pos);
-	};
-	core::DynamicBitSet seen((size_t)region.voxels());
-	const math::Vec3i dims = region.getDimensionsInVoxels();
-	const math::Vec3i lower = region.getLowerCorner();
-	const voxel::Region localRegion = voxel::Region::fromSize(dims);
-	bool fits = true;
-	voxelutil::visitVolume(*volume, [&](int x, int y, int z, const voxel::Voxel &) {
-		const math::Vec3i start(x, y, z);
-		if (!fits || seen[region.index(start)]) {
-			return;
-		}
-		const size_t begin = positions.size();
-		enqueue(start);
-		seen.set(region.index(start), true);
-		voxel::Region crop(start, start);
-		for (size_t i = begin; i < positions.size(); ++i) {
-			const math::Vec3i pos = positions[i];
-			crop.accumulate(pos);
-			for (const math::Vec3i &face : voxel::arrayPathfinderFaces) {
-				const math::Vec3i local = pos - lower + face;
-				if (!localRegion.containsPoint(local)) {
-					continue;
-				}
-				const math::Vec3i next = lower + local;
-				const size_t index = (size_t)region.index(next);
-				if (!seen[index]) {
-					seen.set(index, true);
-					if (!voxel::isAir(volume->voxel(next).getMaterial())) {
-						enqueue(next);
-					}
-				}
-			}
-		}
-		if (crop.getLowerCorner().y == lower.y) {
-			positions.resize(begin);
-		} else if (parts.size() >= maxPieces || crop.voxels() > maxVoxels) {
-			fits = false;
-		} else {
-			maxVoxels -= crop.voxels();
-			parts.push_back({crop, positions.size()});
-		}
-	});
-	if (!fits) {
+	core::Buffer<VoxelRun> runs;
+	core::DynamicArray<DetachedSection> parts;
+	if (!findDetachedSections(*volume, maxPieces, maxVoxels, runs, parts)) {
 		return false;
 	}
 
+	const math::Vec3i dims = region.getDimensionsInVoxels();
+	const math::Vec3i lower = region.getLowerCorner();
+	voxel::Voxel *data = volume->linearVoxels();
 	const auto rollback = [&]() {
 		for (int added : pieces) {
 			_graph.removeNode(added, false);
@@ -491,14 +552,28 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 		return false;
 	};
 	size_t offset = 0;
-	for (const Piece &part : parts) {
+	for (const DetachedSection &part : parts) {
 		const math::Vec3i origin = part.region.getLowerCorner();
 		SceneGraphNode node(SceneGraphNodeType::Model);
 		node.createVolume(voxel::Region::fromSize(part.region.getDimensionsInVoxels()));
+		voxel::RawVolume *target = node.volume();
+		if (!target || !target->valid()) {
+			return rollback();
+		}
+		voxel::Voxel *dest = target->linearVoxels();
 		for (; offset < part.end; ++offset) {
-			const math::Vec3i &pos = positions[offset];
-			if (!node.volume()->setVoxel(pos - origin, volume->voxel(pos))) {
-				return rollback();
+			const VoxelRun &run = runs[offset];
+			const math::Vec3i pos = lower + run.start;
+			if (data && dest) {
+				core_memcpy((void *)(dest + target->region().index(pos - origin)), data + region.index(pos),
+							run.length * sizeof(voxel::Voxel));
+			} else {
+				for (int x = 0; x < run.length; ++x) {
+					const math::Vec3i p = pos + math::Vec3i(x, 0, 0);
+					if (!target->setVoxel(p - origin, volume->voxel(p))) {
+						return rollback();
+					}
+				}
 			}
 		}
 		node.setPalette(source.palette());
@@ -518,8 +593,13 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 		pieces.push_back(id);
 	}
 	_graph.updateNodeTransforms(pieces.data(), pieces.size(), false, false);
-	for (const math::Vec3i &pos : positions) {
-		volume->setVoxel(pos, voxel::Voxel());
+	for (const VoxelRun &run : runs) {
+		const math::Vec3i pos = lower + run.start;
+		if (data) {
+			core_memset((void *)(data + region.index(pos)), 0, run.length * sizeof(voxel::Voxel));
+		} else {
+			volume->setVoxelsRow(pos.x, pos.y, pos.z, run.length, voxel::Voxel());
+		}
 	}
 	return true;
 }

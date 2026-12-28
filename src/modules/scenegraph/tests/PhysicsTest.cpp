@@ -55,7 +55,7 @@ TEST_F(PhysicsTest, testRoofFallsAfterLastSupportIsCut) {
 	EXPECT_EQ(voxel::Region(0, 0, 0, 4, 0, 0), piece.region());
 	for (int x = 0; x < 5; ++x) {
 		EXPECT_TRUE(volume.voxel(x, 0, 0).isSame(stone));
-		EXPECT_TRUE(voxel::isAir(volume.voxel(x, 4, 0).getMaterial()));
+		EXPECT_EQ(voxel::Voxel(), volume.voxel(x, 4, 0));
 		const voxel::Voxel v = piece.volume()->voxel(x, 0, 0);
 		EXPECT_TRUE(v.isSame(roof));
 		EXPECT_EQ(roof.getFlags(), v.getFlags());
@@ -141,6 +141,45 @@ TEST_F(PhysicsTest, testDetachSeparatePiecesPreservesPoseAndRespectsLimits) {
 	const math::Vec4f expected = before * math::Vec4f(-3, -1, 0, 1);
 	const math::Vec4f actual = graph.worldMatrix(graph.node(pieces.front()), 0) * math::Vec4f(0, 0, 0, 1);
 	EXPECT_NEAR(0.0f, math::length(actual - expected), 0.001f);
+}
+
+TEST_F(PhysicsTest, testDetachOverlappingBoundsAndFlaggedAir) {
+	const voxel::Voxel frame(voxel::VoxelType::Transparent, 2, 7, voxel::FlagOutline, 3);
+	const voxel::Voxel center(voxel::VoxelType::Generic, 4, 1);
+	const voxel::Voxel markedAir(voxel::VoxelType::Air, 0, NO_NORMAL, voxel::FlagOutline);
+	for (int width : {9, voxel::RawVolume::chunkedStorageThreshold()}) {
+		SceneGraph graph;
+		SceneGraphNode node(SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region(-4, -2, -3, width - 5, 1, 2));
+		node.setPhysicsBodyType(PhysicsBodyType::Static);
+		voxel::RawVolume &volume = *node.volume();
+		// A narrow seed opens into a full row, then splits around a separate island.
+		volume.setVoxel(0, 0, -3, frame);
+		volume.setVoxelsRow(-4, 0, -2, width, frame);
+		volume.setVoxelsRow(-4, 0, 2, width, frame);
+		for (int z = -1; z <= 1; ++z) {
+			volume.setVoxel(-4, 0, z, frame);
+			volume.setVoxel(width - 5, 0, z, frame);
+		}
+		volume.setVoxel(0, 0, -1, markedAir);
+		volume.setVoxel(0, 0, 0, center);
+		const int id = graph.emplace(core::move(node));
+		graph.updateTransforms();
+		core::DynamicArray<int> pieces;
+		ASSERT_FALSE(graph.physics().detachUnsupported(id, pieces, 1));
+		EXPECT_EQ(frame, volume.voxel(-4, 0, -2));
+		ASSERT_TRUE(graph.physics().detachUnsupported(id, pieces));
+		ASSERT_EQ(2u, pieces.size());
+		const voxel::RawVolume &detached = *graph.node(pieces[0]).volume();
+		EXPECT_EQ(voxel::Region(0, 0, 0, width - 1, 0, 5), detached.region());
+		EXPECT_EQ(frame, detached.voxel(0, 0, 1));
+		EXPECT_EQ(frame, detached.voxel(width - 1, 0, 3));
+		EXPECT_EQ(voxel::Voxel(), detached.voxel(4, 0, 3));
+		EXPECT_EQ(center, graph.node(pieces[1]).volume()->voxel(0, 0, 0));
+		EXPECT_EQ(markedAir, volume.voxel(0, 0, -1));
+		EXPECT_EQ(voxel::Voxel(), volume.voxel(0, 0, -3));
+		EXPECT_EQ(width >= voxel::RawVolume::chunkedStorageThreshold(), volume.isSparse());
+	}
 }
 
 TEST_F(PhysicsTest, testDetachRejectsSharedOrProtectedModels) {

@@ -53,7 +53,8 @@ public:
 	}
 
 	CORE_FORCE_INLINE constexpr Voxel(VoxelType material, uint8_t colorIndex, uint8_t normalIndex = NO_NORMAL, uint8_t flags = 0u, uint8_t boneIdx = 0u)
-		: _material(material), _flags(flags), _unused(0), _colorIndex(colorIndex), _normalIndex(normalIndex), _boneIdx(boneIdx) {
+		: _material(material), _flags(flags), _unused(0), _colorIndex(material == VoxelType::Air ? 0 : colorIndex),
+		  _normalIndex(material == VoxelType::Air ? NO_NORMAL : normalIndex), _boneIdx(boneIdx) {
 	}
 
 	CORE_FORCE_INLINE constexpr bool operator==(const Voxel& other) const {
@@ -76,10 +77,9 @@ public:
 	}
 
 	CORE_FORCE_INLINE constexpr Voxel &operator=(const Voxel &other) {
-		if (other._normalIndex != NO_NORMAL) {
+		// Painting a solid can preserve its normal. Erasing it always clears the normal.
+		if (other._normalIndex != NO_NORMAL || other.resetNormal() || other._material == VoxelType::Air) {
 			_normalIndex = other._normalIndex;
-		} else if (other.resetNormal()) {
-			_normalIndex = NO_NORMAL;
 		}
 		_material = other._material;
 		_flags = other._flags;
@@ -110,7 +110,7 @@ public:
 	 * @param[in] normalIndex @c 0 means no normal
 	 */
 	CORE_FORCE_INLINE void setNormal(uint8_t normalIndex) {
-		_normalIndex = normalIndex;
+		_normalIndex = core_unlikely(_material == VoxelType::Air) ? NO_NORMAL : normalIndex;
 	}
 
 	CORE_FORCE_INLINE uint8_t getNormal() const {
@@ -118,7 +118,7 @@ public:
 	}
 
 	CORE_FORCE_INLINE void setColor(uint8_t colorIndex) {
-		_colorIndex = colorIndex;
+		_colorIndex = core_unlikely(_material == VoxelType::Air) ? 0 : colorIndex;
 	}
 
 	CORE_FORCE_INLINE VoxelType getMaterial() const {
@@ -127,6 +127,10 @@ public:
 
 	CORE_FORCE_INLINE void setMaterial(VoxelType material) {
 		_material = material;
+		if (core_unlikely(material == VoxelType::Air)) {
+			_colorIndex = 0;
+			_normalIndex = NO_NORMAL;
+		}
 	}
 
 	CORE_FORCE_INLINE uint8_t getFlags() const {

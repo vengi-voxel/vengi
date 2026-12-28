@@ -3,6 +3,7 @@
  */
 
 #include "Physics.h"
+#include "core/StandardLib.h"
 #include "core/TraceScoped.h"
 #include "math/Axis.h"
 #include "scenegraph/FrameTransform.h"
@@ -581,6 +582,11 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 						if (row) {
 							constexpr int AirRun = 32;
 							const int last = x + core_min(maxs.x - x, AirRun - 1);
+							static constexpr voxel::Voxel empty[AirRun]{};
+							if (last - x == AirRun - 1 && core_memcmp(row + (x - mins.x), empty, sizeof(empty)) == 0) {
+								x = last;
+								continue;
+							}
 							while (x < last && voxel::isAir(row[x + 1 - mins.x].getMaterial())) {
 								++x;
 							}

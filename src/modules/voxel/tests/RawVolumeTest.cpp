@@ -179,6 +179,19 @@ TEST_F(RawVolumeTest, testSamplerPeekWithMovingX) {
 	ASSERT_EQ(VoxelType::Generic, sampler.peekVoxel0px1ny0pz().getMaterial()) << "The voxel below the current position should have a different ";
 }
 
+TEST_F(RawVolumeTest, testAirHasNoColorOrNormal) {
+	const Voxel air(VoxelType::Air, 7, 11, FlagOutline);
+	EXPECT_EQ(0, air.getColor());
+	EXPECT_EQ(NO_NORMAL, air.getNormal());
+	EXPECT_EQ(FlagOutline, air.getFlags());
+	Voxel v(VoxelType::Transparent, 9, 3);
+	v.setMaterial(VoxelType::Air);
+	EXPECT_EQ(Voxel(), v);
+	v.setColor(7);
+	v.setNormal(11);
+	EXPECT_EQ(Voxel(), v);
+}
+
 TEST_F(RawVolumeTest, testSamplerPeekWithAir) {
 	RawVolume v(_region);
 	pageIn(v.region(), v);

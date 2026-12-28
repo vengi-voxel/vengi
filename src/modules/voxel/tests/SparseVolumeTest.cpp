@@ -351,7 +351,7 @@ TEST_F(SparseVolumeTest, testStoreEmptyVoxels) {
 	ASSERT_TRUE(v.setVoxel(3, 4, 5, air));
 	EXPECT_EQ(1u, v.size());
 	EXPECT_TRUE(v.hasVoxel(3, 4, 5));
-	EXPECT_EQ(5, v.voxel(3, 4, 5).getColor());
+	EXPECT_EQ(Voxel(), v.voxel(3, 4, 5));
 	EXPECT_FALSE(v.hasVoxel(3, 4, 6));
 
 	int visited = 0;
@@ -359,7 +359,7 @@ TEST_F(SparseVolumeTest, testStoreEmptyVoxels) {
 	rv.setVoxel(3, 4, 5, voxel::createVoxel(VoxelType::Generic, 1));
 	v.copyTo(rv);
 	EXPECT_TRUE(voxel::isAir(rv.voxel(3, 4, 5).getMaterial()));
-	EXPECT_EQ(5, rv.voxel(3, 4, 5).getColor());
+	EXPECT_EQ(Voxel(), rv.voxel(3, 4, 5));
 	visited = voxelutil::countVoxels(rv);
 	EXPECT_EQ(0, visited);
 }
