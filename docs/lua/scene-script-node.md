@@ -6,6 +6,7 @@
 | ------ | ----------- |
 | `applyImpulse(x, y, z)` | Apply a world-space impulse to an active body. The body's mass determines the velocity change. |
 | `childIds(role, recursive)` | List direct children in scene order, or traverse descendants level by level. |
+| `detachUnsupported()` | After voxel edits, detach each component without a face-connected path to the model's bottom layer. Requires an unlocked, unshared static model with voxel collision. |
 | `emitParticles()` | Request one burst using the particle emitter node's settings and world transform. |
 | `hide()` | Hide the node. |
 | `id()` | Get the node ID. |
@@ -85,6 +86,16 @@ List direct children in scene order, or traverse descendants level by level.
 | Type | Description |
 | ---- | ----------- |
 | `table` | Array of node IDs. |
+
+### detachUnsupported
+
+After voxel edits, detach each component without a face-connected path to the model's bottom layer. Requires an unlocked, unshared static model with voxel collision.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `table` | IDs of new kinematic children, empty if still supported. Returns nil without detaching on an unsuitable model or insufficient edit capacity. |
 
 ### emitParticles
 

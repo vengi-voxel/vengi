@@ -49,6 +49,13 @@ public:
 	bool hasBodies() const { return !_simulationBodies.empty(); }
 	void removeNode(int nodeId) { _staticPhysicsTransforms.remove(nodeId); }
 	void reset();
+	/**
+	 * @brief Split a static voxel model after damage. Face-connected components touching the bottom layer stay fixed.
+	 * Returns the IDs of new kinematic children in pieces. Call syncBodies before stepping the simulation.
+	 * Returns false without moving voxels for invalid or shared models or if the input plus cropped volumes exceed limits.
+	 */
+	bool detachUnsupported(int nodeId, core::DynamicArray<int> &pieces, size_t maxPieces = 64,
+						   int64_t maxVoxels = 1024 * 1024);
 	void syncBodies(FrameIndex frame);
 	bool step(FrameIndex frame, double dt);
 	const KinematicBody *body(int nodeId) const;

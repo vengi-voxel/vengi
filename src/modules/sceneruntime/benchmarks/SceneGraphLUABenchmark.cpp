@@ -134,6 +134,8 @@ const Binding sceneBindings[] = {
 	{"node:metricCount('value',1)"},
 	{"sound:playSound()"},
 	{"emitter:emitParticles()"},
+	{"roof:detachUnsupported()", FreshScene,
+	 "local roof = g_scenegraph.new('roof',region,true,0) roof:physicsBodyType('static') roof:volume():setVoxel(1,4,2,1)"},
 	{"node:sampleLocalTransform(animation,0)"},
 	{"volume:trace(5,6,5,5,-1,5)"},
 	{"volume:trace(0,4,0,16,4,16)", 64, "", "volume:trace/miss"},

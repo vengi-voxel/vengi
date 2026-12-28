@@ -6524,6 +6524,51 @@ int physicsSetting(lua_State *s, const char *key, float (SceneGraphNode::*read)(
 	return 1;
 }
 
+int detachUnsupported(lua_State *s) {
+	const SceneGraphNode &node = getModelNode(s);
+	ScriptContext &ctx = context(s);
+	if (!node.isModelNode() || node.region().voxels() > MaxEditVoxels) {
+		lua_pushnil(s);
+		return 1;
+	}
+	const size_t nodes = ctx.graph.nodeSize();
+	spendSceneScriptWork(s, nodes + ((size_t)node.region().voxels() + 7) / 8);
+	const auto previous = ctx.changes.find(node.id());
+	const bool tracked = previous != ctx.changes.end();
+	const int64_t edited = tracked && previous->value.volume.isValid() ? previous->value.volume.voxels() : 0;
+	const size_t used = ctx.changes.size() + (tracked ? 0 : 1);
+	const size_t available = used < ctx.maxChangedNodes ? ctx.maxChangedNodes - used : 0;
+	// Reserve the graph traversal cost for each new node before moving any voxels.
+	size_t limit = 0;
+	while (limit < available && limit + 1 <= ctx.remainingWork / (nodes + limit + 1)) {
+		++limit;
+	}
+	core::DynamicArray<int> pieces;
+	if (!ctx.graph.physics().detachUnsupported(node.id(), pieces, limit, MaxEditVoxels - ctx.editVoxels + edited)) {
+		lua_pushnil(s);
+		return 1;
+	}
+	if (!pieces.empty()) {
+		ctx.remainingWork -= pieces.size() * (nodes + pieces.size());
+		SceneScriptNodeChanges &changes = changesFor(s, node.id());
+		changes.volume = node.region();
+		changes.wholeVolume = true;
+		ctx.editVoxels += node.region().voxels() - edited;
+		for (int id : pieces) {
+			recordSceneScriptNodeCreation(s, id);
+			changesFor(s, id).properties = true;
+			ctx.editVoxels += ctx.graph.node(id).region().voxels();
+		}
+	}
+	lua_createtable(s, (int)pieces.size(), 0);
+	int index = 1;
+	for (int id : pieces) {
+		lua_pushinteger(s, id);
+		lua_rawseti(s, -2, index++);
+	}
+	return 1;
+}
+
 int physicsBodyType(lua_State *s) {
 	SceneGraphNode &node = getModelNode(s);
 	if (!lua_isnoneornil(s, 2)) {
@@ -7897,6 +7942,17 @@ int physicsTriggerEvents_jsonhelp(lua_State *s) {
 		"summary": "Read the trigger events from the preceding physics step. The list is empty outside fixedTick.",
 		"returns": [
 			{"type": "table", "description": "Events with type (begin or end), trigger (node ID) and body (node ID). A removed node may appear in an end event."}
+		]})");
+	return 1;
+}
+
+int detachUnsupported_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "detachUnsupported",
+		"summary": "After voxel edits, detach each component without a face-connected path to the model's bottom layer. Requires an unlocked, unshared static model with voxel collision.",
+		"parameters": [],
+		"returns": [
+			{"type": "table", "description": "IDs of new kinematic children, empty if still supported. Returns nil without detaching on an unsuitable model or insufficient edit capacity."}
 		]})");
 	return 1;
 }
@@ -9329,6 +9385,7 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 		{nullptr, nullptr, nullptr},
 	};
 	static const clua_Reg sceneScriptNodeFuncs[] = {
+		{"detachUnsupported", detachUnsupported, detachUnsupported_jsonhelp},
 		{"sampleLocalTransform", nodeSampleLocalTransform, nodeSampleLocalTransform_jsonhelp},
 		{"volume", nodeVolume, nodeVolume_jsonhelp},
 		{"palette", nodePalette, nodePalette_jsonhelp},

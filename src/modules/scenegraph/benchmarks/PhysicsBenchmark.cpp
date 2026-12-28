@@ -348,3 +348,44 @@ BENCHMARK_REGISTER_F(PhysicsBenchmark, UpdateWithFriction);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, RepeatedFall);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, WallSlide);
 BENCHMARK_REGISTER_F(PhysicsBenchmark, PillarFieldTraverse);
+
+BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state) {
+	const int width = (int)state.range(0);
+	const int pieces = (int)state.range(1);
+	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
+	for (auto _ : state) {
+		state.PauseTiming();
+		{
+			scenegraph::SceneGraph graph;
+			scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+			node.createVolume(voxel::Region(0, width - 1));
+			node.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+			for (int z = 0; z < width; ++z) {
+				for (int x = 0; x < width; ++x) {
+					node.volume()->setVoxel(x, 0, z, solid);
+					if (pieces < 2 || (x + 1) % (width / pieces) != 0) {
+						node.volume()->setVoxel(x, width - 1, z, solid);
+					}
+				}
+			}
+			if (pieces == 0) {
+				for (int y = 1; y < width - 1; ++y) {
+					node.volume()->setVoxel(0, y, 0, solid);
+				}
+			}
+			const int id = graph.emplace(core::move(node));
+			graph.updateTransforms();
+			core::DynamicArray<int> ids;
+			state.ResumeTiming();
+			if (!graph.physics().detachUnsupported(id, ids) || (int)ids.size() != pieces) {
+				state.SkipWithError("Unexpected number of detached roof sections");
+				break;
+			}
+			state.PauseTiming();
+		}
+		state.ResumeTiming();
+	}
+}
+
+BENCHMARK_REGISTER_F(PhysicsBenchmark, DetachUnsupported)->ArgNames({"width", "pieces"})
+	->Args({32, 0})->Args({32, 1})->Args({64, 1})->Args({64, 8});

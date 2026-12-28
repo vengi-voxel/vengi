@@ -626,6 +626,67 @@ TEST_F(SceneGraphScriptTest, testSimulationSubstepsShareVoxelEditBudget) {
 	EXPECT_TRUE(runtime.error().contains("voxel edits span too large a region"));
 }
 
+TEST_F(SceneGraphScriptTest, testDetachUnsupportedAfterDamage) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	const int id = addModelNode(graph);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local wall = g_scenegraph.getByName("model")
+			assert(wall:detachUnsupported() == nil)
+			wall:physicsBodyType("static")
+			local volume = wall:volume()
+			for y = 0, 3 do
+				volume:setVoxel(1, y, 1, 3)
+			end
+			assert(#wall:detachUnsupported() == 0)
+			volume:setVoxel(1, 1, 1, -1)
+			local pieces = wall:detachUnsupported()
+			assert(#pieces == 1 and volume:voxel(1, 2, 1) == -1)
+			local piece = g_scenegraph.get(pieces[1])
+			assert(piece:physicsBodyType() == "kinematic")
+			assert(piece:volume():voxel(0, 1, 0) == 3)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	graph.physics().setEnabled(true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60.0)) << runtime.error().c_str();
+	SceneScriptNodeChanges changes;
+	ASSERT_TRUE(runtime.changes().get(id, changes));
+	EXPECT_TRUE(changes.wholeVolume);
+	EXPECT_EQ(graph.node(id).region(), changes.volume);
+	ASSERT_EQ(2u, runtime.changes().size());
+	for (const auto *entry : runtime.changes()) {
+		if (entry->key != id) {
+			EXPECT_TRUE(entry->value.added);
+			const KinematicBody *body = graph.physics().body(entry->key);
+			ASSERT_NE(nullptr, body);
+			EXPECT_LT(body->position.y, 2.0f);
+			EXPECT_EQ(graph.node(id).palette().color(3), graph.node(entry->key).palette().color(3));
+		}
+	}
+}
+
+TEST_F(SceneGraphScriptTest, testDetachRespectsChangedNodeLimit) {
+	SceneGraph graph;
+	SceneRuntime runtime;
+	util::ScopedVarChange limit(cfg::SceneScriptMaxChangedNodes, 1);
+	const int id = addModelNode(graph);
+	graph.node(id).setPhysicsBodyType(PhysicsBodyType::Static);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			local wall = g_scenegraph.getByName("model")
+			wall:volume():setVoxel(0, 2, 0, 1)
+			assert(wall:detachUnsupported() == nil)
+			assert(wall:volume():voxel(0, 2, 0) == 1)
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	EXPECT_TRUE(graph.node(id).children().empty());
+	EXPECT_EQ(1u, runtime.changes().size());
+}
+
 TEST_F(SceneGraphScriptTest, testSimulationTicksImpulsesAndDiscardsRuntimeTransforms) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;

@@ -455,6 +455,28 @@ node:physicsColliderBounds(-0.5, -1.5, -0.5, 0.5, 1.5, 0.5)
 
 Call `node:physicsColliderBounds(nil)` to restore automatic fitting.
 
+For destructible buildings, put the foundation in the bottom Y layer of one
+unshared static model. Call [detachUnsupported](lua/scene-script-node.md#detachunsupported)
+once after a batch of voxel edits. A path through shared voxel faces to any
+foundation voxel keeps a section in place. Edges and corners alone give no
+support.
+
+```lua
+local wall = g_scenegraph.getByName("Wall")
+wall:physicsBodyType("static")
+wall:volume():setVoxel(1, 1, 1, -1)
+local pieces = wall:detachUnsupported()
+```
+
+Each returned ID identifies a cropped kinematic child that starts at its
+original world position and falls on the next physics step. The moving
+collider is a box, so it spans gaps in irregular fragments. The source keeps
+voxel collision. An empty table means everything is supported. A locked or
+referenced model, a custom collider box or insufficient edit capacity returns
+`nil` and leaves the earlier edits intact. The scan consumes script query work.
+A successful split counts the source volume and each cropped volume against
+the voxel edit limit.
+
 Use [scene behaviour trees](SceneAI.md) to control agents from Lua and debug
 them remotely in the native Scene Player.
 

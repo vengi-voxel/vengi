@@ -6,14 +6,17 @@
 #include "SceneGraph.h"
 #include "SceneUtil.h"
 #include "core/Function.h"
+#include "core/collection/DynamicBitSet.h"
 #include "core/StringUtil.h"
 #include "math/Mat3f.h"
 #include "math/Mat4Ops.h"
 #include "math/QuatOps.h"
 #include "math/Scalar.h"
+#include "voxel/Connectivity.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include "voxelutil/VolumeCropper.h"
+#include "voxelutil/VolumeVisitor.h"
 
 namespace scenegraph {
 
@@ -399,6 +402,120 @@ void ScenePhysics::reset() {
 		_graph.invalidateFrameTransformCache(InvalidNodeId);
 	}
 	++_simulationRevision;
+}
+
+bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces, size_t maxPieces, int64_t maxVoxels) {
+	pieces.clear();
+	if (!_graph.hasNode(nodeId)) {
+		return false;
+	}
+	SceneGraphNode &source = _graph.node(nodeId);
+	math::AABB<float> bounds;
+	if (!source.isModelNode() || source.locked() || source.physicsBodyType() != PhysicsBodyType::Static ||
+		!source.collisionEnabled() || source.physicsColliderBounds(bounds) || _graph.isReferenced(nodeId)) {
+		return false;
+	}
+	voxel::RawVolume *volume = source.volume();
+	if (!volume || !volume->valid()) {
+		return false;
+	}
+	const voxel::Region &region = volume->region();
+	if (region.voxels() > maxVoxels || math::any(math::equal(region.getUpperCorner(), math::Vec3i(INT_MAX)))) {
+		return false;
+	}
+	maxVoxels -= region.voxels();
+
+	// Keep the flood fill separate from voxel flags. Validate all cropped volumes before changing the graph.
+	struct Piece {
+		voxel::Region region;
+		size_t end;
+	};
+	core::DynamicArray<Piece> parts;
+	core::DynamicArray<math::Vec3i> positions;
+	core::DynamicBitSet seen((size_t)region.voxels());
+	const math::Vec3i dims = region.getDimensionsInVoxels();
+	const math::Vec3i lower = region.getLowerCorner();
+	const voxel::Region localRegion = voxel::Region::fromSize(dims);
+	bool fits = true;
+	voxelutil::visitVolume(*volume, [&](int x, int y, int z, const voxel::Voxel &) {
+		const math::Vec3i start(x, y, z);
+		if (!fits || seen[region.index(start)]) {
+			return;
+		}
+		const size_t begin = positions.size();
+		positions.push_back(start);
+		seen.set(region.index(start), true);
+		voxel::Region crop(start, start);
+		for (size_t i = begin; i < positions.size(); ++i) {
+			const math::Vec3i pos = positions[i];
+			crop.accumulate(pos);
+			for (const math::Vec3i &face : voxel::arrayPathfinderFaces) {
+				const math::Vec3i local = pos - lower + face;
+				if (!localRegion.containsPoint(local)) {
+					continue;
+				}
+				const math::Vec3i next = lower + local;
+				const size_t index = (size_t)region.index(next);
+				if (!seen[index]) {
+					seen.set(index, true);
+					if (!voxel::isAir(volume->voxel(next).getMaterial())) {
+						positions.push_back(next);
+					}
+				}
+			}
+		}
+		if (crop.getLowerCorner().y == lower.y) {
+			positions.resize(begin);
+		} else if (parts.size() >= maxPieces || crop.voxels() > maxVoxels) {
+			fits = false;
+		} else {
+			maxVoxels -= crop.voxels();
+			parts.push_back({crop, positions.size()});
+		}
+	});
+	if (!fits) {
+		return false;
+	}
+
+	const auto rollback = [&]() {
+		for (int added : pieces) {
+			_graph.removeNode(added, false);
+		}
+		pieces.clear();
+		return false;
+	};
+	size_t offset = 0;
+	for (const Piece &part : parts) {
+		const math::Vec3i origin = part.region.getLowerCorner();
+		SceneGraphNode node(SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region::fromSize(part.region.getDimensionsInVoxels()));
+		for (; offset < part.end; ++offset) {
+			const math::Vec3i &pos = positions[offset];
+			if (!node.volume()->setVoxel(pos - origin, volume->voxel(pos))) {
+				return rollback();
+			}
+		}
+		node.setPalette(source.palette());
+		if (source.hasNormalPalette()) {
+			node.setNormalPalette(source.normalPalette());
+		}
+		node.setOpacity(source.opacity());
+		node.setPhysicsBodyType(PhysicsBodyType::Kinematic);
+		node.setProperty(PropPhysicsStepUp, "false");
+		// Children inherit the parent's transform, but not its model pivot.
+		node.setAnimation(_graph.activeAnimation());
+		node.setTranslation(math::Vec3f(origin) - source.pivot() * math::Vec3f(dims));
+		const int id = _graph.emplace(core::move(node), nodeId);
+		if (id == InvalidNodeId) {
+			return rollback();
+		}
+		pieces.push_back(id);
+	}
+	_graph.updateNodeTransforms(pieces.data(), pieces.size(), false, false);
+	for (const math::Vec3i &pos : positions) {
+		volume->setVoxel(pos, voxel::Voxel());
+	}
+	return true;
 }
 
 void ScenePhysics::syncBodies(FrameIndex frame) {

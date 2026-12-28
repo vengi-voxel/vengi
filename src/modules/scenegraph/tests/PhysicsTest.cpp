@@ -19,6 +19,120 @@ namespace scenegraph {
 
 class PhysicsTest : public app::AbstractTest {};
 
+TEST_F(PhysicsTest, testRoofFallsAfterLastSupportIsCut) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(0, 0, 0, 4, 4, 0));
+	node.setPhysicsBodyType(PhysicsBodyType::Static);
+	voxel::RawVolume &volume = *node.volume();
+	const voxel::Voxel stone(voxel::VoxelType::Generic, 1);
+	const voxel::Voxel roof(voxel::VoxelType::Generic, 2, 7, voxel::FlagOutline);
+	for (int x = 0; x < 5; ++x) {
+		volume.setVoxel(x, 0, 0, stone);
+		volume.setVoxel(x, 4, 0, roof);
+	}
+	for (int y = 1; y < 4; ++y) {
+		volume.setVoxel(0, y, 0, stone);
+		volume.setVoxel(4, y, 0, stone);
+	}
+	const int id = graph.emplace(core::move(node));
+	graph.updateTransforms();
+	ScenePhysics &physics = graph.physics();
+	physics.setEnabled(true);
+	core::DynamicArray<int> pieces;
+	for (int y = 1; y < 4; ++y) {
+		volume.setVoxel(0, y, 0, voxel::Voxel());
+	}
+	ASSERT_TRUE(physics.detachUnsupported(id, pieces));
+	EXPECT_TRUE(pieces.empty());
+	for (int y = 1; y < 4; ++y) {
+		volume.setVoxel(4, y, 0, voxel::Voxel());
+	}
+	ASSERT_TRUE(physics.detachUnsupported(id, pieces));
+	ASSERT_EQ(1u, pieces.size());
+	const int roofId = pieces.front();
+	const SceneGraphNode &piece = graph.node(roofId);
+	EXPECT_EQ(voxel::Region(0, 0, 0, 4, 0, 0), piece.region());
+	for (int x = 0; x < 5; ++x) {
+		EXPECT_TRUE(volume.voxel(x, 0, 0).isSame(stone));
+		EXPECT_TRUE(voxel::isAir(volume.voxel(x, 4, 0).getMaterial()));
+		const voxel::Voxel v = piece.volume()->voxel(x, 0, 0);
+		EXPECT_TRUE(v.isSame(roof));
+		EXPECT_EQ(roof.getFlags(), v.getFlags());
+	}
+	ASSERT_TRUE(physics.detachUnsupported(id, pieces));
+	EXPECT_TRUE(pieces.empty());
+	physics.syncBodies(0);
+	const KinematicBody *body = physics.body(roofId);
+	ASSERT_NE(nullptr, body);
+	EXPECT_FLOAT_EQ(4.0f, body->position.y);
+	ASSERT_TRUE(physics.step(0, 1.0 / 60.0));
+	EXPECT_LT(body->position.y, 4.0f);
+	for (int i = 0; i < 180; ++i) {
+		ASSERT_TRUE(physics.step(0, 1.0 / 60.0));
+	}
+	EXPECT_NEAR(1.0f, body->position.y, 0.001f);
+	EXPECT_TRUE(body->sleeping);
+}
+
+TEST_F(PhysicsTest, testDetachSeparatePiecesPreservesPoseAndRespectsLimits) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	const int width = voxel::RawVolume::chunkedStorageThreshold();
+	node.createVolume(voxel::Region(-4, -2, -1, width - 5, 3, 1));
+	node.setPhysicsBodyType(PhysicsBodyType::Static);
+	node.setPivot(math::Vec3f(0.5f));
+	node.setTranslation({9, 8, 7});
+	node.setScale({2, 1, 2});
+	node.setRotation(math::angleAxis(0.5f, math::Vec3f(0, 1, 0)));
+	voxel::RawVolume &volume = *node.volume();
+	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
+	volume.setVoxel(-4, -2, 0, solid);
+	volume.setVoxel(-3, -1, 0, solid);
+	volume.setVoxel(-2, 0, 1, solid);
+	const int id = graph.emplace(core::move(node));
+	graph.updateTransforms();
+	graph.buildFrameTransforms(0);
+	const math::Mat4f before = graph.worldMatrix(graph.node(id), 0);
+	core::DynamicArray<int> pieces;
+	EXPECT_FALSE(graph.physics().detachUnsupported(id, pieces, 1));
+	EXPECT_FALSE(graph.physics().detachUnsupported(id, pieces, 2, volume.region().voxels() + 1));
+	EXPECT_TRUE(pieces.empty());
+	EXPECT_TRUE(graph.node(id).children().empty());
+	EXPECT_TRUE(volume.voxel(-3, -1, 0).isSame(solid));
+	EXPECT_TRUE(volume.voxel(-2, 0, 1).isSame(solid));
+	ASSERT_TRUE(graph.physics().detachUnsupported(id, pieces));
+	ASSERT_EQ(2u, pieces.size());
+	EXPECT_TRUE(volume.voxel(-4, -2, 0).isSame(solid));
+	const math::Vec4f expected = before * math::Vec4f(-3, -1, 0, 1);
+	const math::Vec4f actual = graph.worldMatrix(graph.node(pieces.front()), 0) * math::Vec4f(0, 0, 0, 1);
+	EXPECT_NEAR(0.0f, math::length(actual - expected), 0.001f);
+}
+
+TEST_F(PhysicsTest, testDetachRejectsSharedOrProtectedModels) {
+	SceneGraph graph;
+	SceneGraphNode node(SceneGraphNodeType::Model);
+	node.createVolume(voxel::Region(0, 1));
+	node.setPhysicsBodyType(PhysicsBodyType::Static);
+	node.volume()->setVoxel(0, 1, 0, voxel::Voxel(voxel::VoxelType::Generic, 1));
+	const int id = graph.emplace(core::move(node));
+	SceneGraphNode &source = graph.node(id);
+	core::DynamicArray<int> pieces;
+	source.setLocked(true);
+	EXPECT_FALSE(graph.physics().detachUnsupported(id, pieces));
+	source.setLocked(false);
+	source.setProperty(PropPhysicsColliderBounds, SceneGraphNode::encodeColliderBounds(toAABB(source.region())));
+	EXPECT_FALSE(graph.physics().detachUnsupported(id, pieces));
+	source.removeProperty(PropPhysicsColliderBounds);
+	SceneGraphNode reference(SceneGraphNodeType::ModelReference);
+	ASSERT_TRUE(reference.setReference(source));
+	const int refId = graph.emplace(core::move(reference));
+	EXPECT_FALSE(graph.physics().detachUnsupported(refId, pieces));
+	EXPECT_FALSE(graph.physics().detachUnsupported(id, pieces));
+	EXPECT_TRUE(source.children().empty());
+	EXPECT_EQ(1u, source.volume()->voxel(0, 1, 0).getColor());
+}
+
 TEST_F(PhysicsTest, testVoxelOverlapWithNegativeVolumeOrigin) {
 	for (int width : {4, voxel::RawVolume::chunkedStorageThreshold()}) {
 		voxel::RawVolume volume(voxel::Region(-3, -2, -1, width - 4, 1, 2));
