@@ -9,7 +9,7 @@
 #include "image/CaptureTool.h"
 #include "scenegraph/SceneGraphNode.h"
 #include "sceneui/SceneFog.h"
-#include "sceneui/SceneThumbnails.h"
+#include "sceneui/SceneUIAssets.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneUI.h"
 #include "ui/IMGUIEx.h"
@@ -96,7 +96,7 @@ private:
 	math::Vec2f _canvasMin{0.0f};
 	sceneui::GameCameraState _gameCameraState;
 	sceneui::SceneTouch _gameTouch;
-	sceneui::SceneThumbnails _thumbnails;
+	sceneui::SceneUIAssets _sceneAssets;
 	sceneui::SceneFog _fog;
 	math::Vec2f _canvasMax{0.0f};
 	ImVec2 _sliceControlsMax{0.0f, 0.0f};

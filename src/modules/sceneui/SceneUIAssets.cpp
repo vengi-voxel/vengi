@@ -2,7 +2,7 @@
  * @file
  */
 
-#include "SceneThumbnails.h"
+#include "SceneUIAssets.h"
 #include "app/App.h"
 #include "core/MD5.h"
 #include "image/Image.h"
@@ -13,6 +13,7 @@
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphImage.h"
 #include "scenegraph/SceneGraphNodeData.h"
+#include "ui/dearimgui/imgui.h"
 #include "voxel/RawVolume.h"
 #include "voxelformat/FormatThumbnail.h"
 #include "voxelrender/ImageGenerator.h"
@@ -120,19 +121,88 @@ static image::ImagePtr loadThumbnail(const scenegraph::SceneGraph &graph, const 
 	return image;
 }
 
-void SceneThumbnails::beginFrame() {
+// The app rebuilds the atlas on DPI and language changes. Never cache raw font pointers.
+ImFont *SceneUIAssets::Font::find() const {
+	if (fontId != 0 && ImGui::GetCurrentContext()) {
+		for (ImFont *font : ImGui::GetIO().Fonts->Fonts) {
+			if (font->FontId == fontId && !font->Sources.empty() && font->Sources[0]->FontData == data->data()) {
+				return font;
+			}
+		}
+	}
+	return nullptr;
+}
+
+void SceneUIAssets::Font::clear() {
+	if (ImFont *font = find()) {
+		ImGui::GetIO().Fonts->RemoveFont(font);
+	}
+	*this = Font{};
+}
+
+void SceneUIAssets::beginFrame(const scenegraph::SceneGraph &graph) {
 	if (_keys.size() >= MaxThumbnails) {
-		clear();
+		_textures.clear();
+		_keys.clear();
+	}
+	for (Font &entry : _fonts) {
+		if (entry.data && (!graph.hasNode(entry.nodeId) || graph.node(entry.nodeId).blobData() != entry.data)) {
+			entry.clear();
+		}
 	}
 	_loadedThisFrame = false;
 }
 
-void SceneThumbnails::clear() {
+void SceneUIAssets::clear() {
+	for (Font &entry : _fonts) {
+		entry.clear();
+	}
 	_textures.clear();
 	_keys.clear();
 }
 
-video::TexturePtr SceneThumbnails::get(const scenegraph::SceneGraph &graph, int nodeId) {
+ImFont *SceneUIAssets::font(const scenegraph::SceneGraph &graph, int nodeId) {
+#ifdef IMGUI_ENABLE_FREETYPE
+	// stb_truetype does not bounds-check untrusted font data.
+	if (nodeId == InvalidNodeId || !graph.hasNode(nodeId)) {
+		return nullptr;
+	}
+	const scenegraph::SceneGraphNodeData *node = scenegraph::toDataNode(&graph.node(nodeId));
+	// AddFontFromMemoryTTF asserts on inputs of 100 bytes or less.
+	if (!node || !node->fontDataFormat() || !node->hasBlobData() || node->blobData()->size() <= 100) {
+		return nullptr;
+	}
+	Font *slot = nullptr;
+	for (Font &entry : _fonts) {
+		if (entry.data == node->blobData()) {
+			ImFont *loaded = entry.find();
+			if (loaded || entry.fontId == 0) {
+				return loaded;
+			}
+			slot = &entry;
+			break;
+		}
+		if (!entry.data) {
+			slot = &entry;
+		}
+	}
+	ImFontAtlas *atlas = ImGui::GetIO().Fonts;
+	if (!slot || atlas->Locked) {
+		return nullptr;
+	}
+	slot->data = node->blobData();
+	slot->nodeId = nodeId;
+	ImFontConfig config;
+	config.FontDataOwnedByAtlas = false;
+	ImFont *font = atlas->AddFontFromMemoryTTF((void *)slot->data->data(), (int)slot->data->size(), 0.0f, &config);
+	slot->fontId = font ? font->FontId : 0;
+	return font;
+#else
+	return nullptr;
+#endif
+}
+
+video::TexturePtr SceneUIAssets::image(const scenegraph::SceneGraph &graph, int nodeId) {
 	if (!graph.hasNode(nodeId)) {
 		return {};
 	}

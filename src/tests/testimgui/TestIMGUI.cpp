@@ -8,6 +8,7 @@
 #include "core/Var.h"
 #include "image/Image.h"
 #include "io/BufferedReadWriteStream.h"
+#include "io/Filesystem.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "sceneui/SceneUI.h"
 #include "sceneruntime/SceneScriptUI.h"
@@ -237,7 +238,7 @@ void TestIMGUI::onRenderUI() {
 			camera.lookAt({0, 0, 0});
 			camera.update(0.0);
 			sceneui::renderHud(_runtime.hud(), camera, {origin.x, origin.y, size.x, size.y});
-			sceneui::render(_runtime, _scene, _thumbnails, {origin.x, origin.y}, {size.x, size.y});
+			sceneui::render(_runtime, _scene, _sceneAssets, {origin.x, origin.y}, {size.x, size.y});
 		}
 		ImGui::End();
 		return;
@@ -311,6 +312,18 @@ app::AppState TestIMGUI::onInit() {
 			return app::AppState::InitFailure;
 		}
 		_scene.emplace(core::move(marker));
+		const io::FilePtr file = io::filesystem()->open("font.ttf");
+		if (file->length() <= 0) {
+			return app::AppState::InitFailure;
+		}
+		scenegraph::BlobData bytes(file->length());
+		scenegraph::SceneGraphNodeData font;
+		font.setName("Pixel");
+		font.setProperty(scenegraph::PropMimetype, "font/ttf");
+		if (file->read(bytes.data(), (int)bytes.size()) != file->length() || !font.setBlobData(bytes.data(), bytes.size())) {
+			return app::AppState::InitFailure;
+		}
+		_scene.emplace(core::move(font));
 		_scene.setScript(R"(
 			local count, sound, gain = 0, true, 0.6
 			function tick()
@@ -326,7 +339,7 @@ app::AppState TestIMGUI::onInit() {
 				sound = g_ui.checkbox("sound", "Sound", sound)
 				gain = g_ui.slider("gain", "Gain", gain, 0, 1)
 				g_ui.separator()
-				g_ui.text("Plays: " .. count)
+				g_ui.text("Plays: " .. count, 18, "Pixel")
 				g_ui.thumbnail(g_scenegraph.getByName("Preview"), 64, 64)
 				local x, y, _, down = g_ui.pointer(g_input.MOUSE.LEFT)
 				if down then
@@ -351,7 +364,7 @@ app::AppState TestIMGUI::onInit() {
 }
 
 app::AppState TestIMGUI::onCleanup() {
-	_thumbnails.clear();
+	_sceneAssets.clear();
 	return Super::onCleanup();
 }
 

@@ -320,6 +320,27 @@ in the layout and preserves the aspect ratio. Embedded images are limited to
 For a clickable image, use `g_ui.thumbnail("Badge", 64, 64, "select")`.
 Use `g_ui.progressBar(0.6, 160, 16, "60 / 100")` for a read-only meter.
 
+Embed a TrueType or OpenType font in a uniquely named Data node under the
+scene root. Keep its license with the scene. The generator can read the font
+as binary data with `file:readString(false)`.
+
+```lua
+-- In the generator
+g_scenegraph.addData("Book", "font/ttf", fontBytes)
+
+-- In tick()
+g_ui.beginWindow("Notes", 20, 20, 320, 180, 0, 18, "Book")
+g_ui.text("Dining car")
+g_ui.endWindow()
+```
+
+The optional last argument of `beginWindow` applies to the title, text and
+controls. Use `g_ui.text("Dining car", 22, "Book")` to select a face for a
+single line, or pass `nil` for the size to inherit it. Use `font/otf` for
+OpenType files. A missing, ambiguous, empty or incorrectly typed node is a
+script error. Each view caches up to eight fonts. If the cache is full, the
+file cannot be loaded or the player lacks FreeType, the current font is used.
+
 For drag and drop, call `local x, y, pressed, down, released = g_ui.pointer(g_input.MOUSE.LEFT)`
 in `tick()`. Coordinates are relative to the previous frame's canvas, even over
 child panels. Cancel the drag if the pointer leaves the canvas and the call returns `nil`.

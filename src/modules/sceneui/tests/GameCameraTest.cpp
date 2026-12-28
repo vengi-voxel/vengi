@@ -3,6 +3,9 @@
  */
 
 #include "sceneui/SceneUI.h"
+#include "sceneui/SceneUIAssets.h"
+#include "io/Filesystem.h"
+#include "scenegraph/SceneGraphNodeData.h"
 #include "sceneui/SceneAIView.h"
 #include "sceneruntime/SceneRuntime.h"
 #include "app/tests/AbstractTest.h"
@@ -15,6 +18,48 @@
 namespace sceneui {
 
 class GameCameraTest : public app::AbstractTest {};
+
+TEST_F(GameCameraTest, testSceneFontLifetime) {
+	const io::FilePtr file = io::filesystem()->open("font.ttf");
+	ASSERT_GT(file->length(), 100);
+	scenegraph::BlobData bytes(file->length());
+	ASSERT_EQ(file->length(), file->read(bytes.data(), (int)bytes.size()));
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneGraphNodeData node;
+	node.setProperty(scenegraph::PropMimetype, "font/ttf");
+	ASSERT_TRUE(node.setBlobData(bytes.data(), bytes.size()));
+	const int id = graph.emplace(core::move(node));
+	ASSERT_NE(InvalidNodeId, id);
+	ImGuiContext *ctx = ImGui::CreateContext();
+	ImGuiIO &io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = {800, 600};
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+	SceneUIAssets assets;
+	for (int i = 0; i < 2; ++i) {
+		io.Fonts->Clear();
+		io.Fonts->AddFontDefault();
+		ImGui::NewFrame();
+		assets.beginFrame(graph);
+		ImFont *font = assets.font(graph, id);
+#ifdef IMGUI_ENABLE_FREETYPE
+		EXPECT_NE(nullptr, font);
+		EXPECT_EQ(font, assets.font(graph, id));
+		EXPECT_EQ(2, io.Fonts->Fonts.Size);
+#else
+		EXPECT_EQ(nullptr, font);
+#endif
+		ImGui::EndFrame();
+	}
+	for (int length : {8, 256}) {
+		scenegraph::toDataNode(graph.node(id)).setBlobData(bytes.data(), length);
+		assets.beginFrame(graph);
+		EXPECT_EQ(nullptr, assets.font(graph, id));
+		EXPECT_EQ(1, io.Fonts->Fonts.Size);
+	}
+	assets.clear();
+	ImGui::DestroyContext(ctx);
+}
 
 TEST_F(GameCameraTest, testSceneClearColor) {
 	scenegraph::SceneGraph graph;

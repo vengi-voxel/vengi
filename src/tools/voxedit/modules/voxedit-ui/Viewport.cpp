@@ -535,7 +535,7 @@ void Viewport::renderViewport() {
 
 		dragAndDrop();
 		if (isSceneMode()) {
-			sceneui::render(_sceneMgr->sceneRuntime(), _sceneMgr->sceneGraph(), _thumbnails, _canvasMin,
+			sceneui::render(_sceneMgr->sceneRuntime(), _sceneMgr->sceneGraph(), _sceneAssets, _canvasMin,
 							_canvasMax - _canvasMin);
 		}
 	}
@@ -903,7 +903,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 			_canvasMin = {min.x, min.y};
 			_canvasMax = {max.x, max.y};
 			renderSceneScriptHud();
-			sceneui::render(runtime, graph, _thumbnails, {origin.x, origin.y}, {available.x, available.y}, &networkMenu);
+			sceneui::render(runtime, graph, _sceneAssets, {origin.x, origin.y}, {available.x, available.y}, &networkMenu);
 			stop = runtime.hud().leaveGame;
 		}
 	}
@@ -913,7 +913,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 
 void Viewport::shutdown() {
 	_fog.shutdown();
-	_thumbnails.clear();
+	_sceneAssets.clear();
 	stopVideoRecording();
 	_captureTool.abort();
 	_renderContext.shutdown();

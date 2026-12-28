@@ -29,7 +29,7 @@
 #include "sceneui/SceneQuality.h"
 #include "sceneui/SceneTouch.h"
 #include "sceneui/SceneFog.h"
-#include "sceneui/SceneThumbnails.h"
+#include "sceneui/SceneUIAssets.h"
 #include "sceneui/SceneUI.h"
 #include "sound/SoundManager.h"
 #include "ui/IMGUIApp.h"
@@ -71,7 +71,7 @@ private:
 	core::ScopedPtr<network::MessageTransport> _aiClient;
 	bool _showAI = false;
 	bool _waiting = false;
-	sceneui::SceneThumbnails _thumbnails;
+	sceneui::SceneUIAssets _sceneAssets;
 	sceneui::SceneFog _fog;
 	voxel::MeshStatePtr _mesh = core::make_shared<voxel::MeshState>();
 	voxelrender::SceneGraphRenderer _renderer;
@@ -454,7 +454,7 @@ private:
 		ImGui::Image(texture->handle(), ImVec2(view.z, view.w), {uv.x, uv.y}, {uv.z, uv.w});
 		sceneui::renderHud(_runtime.hud(), _camera, view);
 		const sceneui::MetricsSettings previousMetrics = _metrics;
-		sceneui::render(_runtime, _scene, _thumbnails, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
+		sceneui::render(_runtime, _scene, _sceneAssets, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
 						&_metrics, &_leaderboard);
 		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
 #ifdef __EMSCRIPTEN__
@@ -483,7 +483,7 @@ private:
 
 	void shutdownGraphics() {
 		_fog.shutdown();
-		_thumbnails.clear();
+		_sceneAssets.clear();
 		_particleRenderer.shutdown();
 		if (_rendererReady) {
 			_renderer.clear(_mesh);

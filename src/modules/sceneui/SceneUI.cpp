@@ -5,7 +5,7 @@
 #include "SceneUI.h"
 #include "Leaderboard.h"
 #include "SceneNetworkMenu.h"
-#include "SceneThumbnails.h"
+#include "SceneUIAssets.h"
 #include "app/I18N.h"
 #include "color/Color.h"
 #include "color/ColorUtil.h"
@@ -235,9 +235,9 @@ math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::V
 			math::clamp(requested.w, 1.0f, canvas.w - top)};
 }
 
-static void renderText(const char *text, int size) {
-	if (size > 0) {
-		ImGui::PushFont(nullptr, (float)size);
+static void renderText(const char *text, int size, ImFont *font) {
+	if (size > 0 || font) {
+		ImGui::PushFont(font, (float)size);
 		ImGui::TextUnformatted(text);
 		ImGui::PopFont();
 	} else {
@@ -245,7 +245,7 @@ static void renderText(const char *text, int size) {
 	}
 }
 
-void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
+void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneUIAssets &assets,
 			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu, MetricsSettings *metrics,
 			Leaderboard *leaderboard) {
 	if (metrics) {
@@ -272,7 +272,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 	if (commands.empty()) {
 		return;
 	}
-	thumbnails.beginFrame();
+	assets.beginFrame(graph);
 	using Type = scenegraph::SceneUICommand::Type;
 	core::DynamicStringMap<float> &values = runtime.input().uiValues;
 	ImGui::PushID("SceneScriptUI");
@@ -293,12 +293,13 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			visible = ImGui::BeginChild(ImGui::GetID(++window), {a.z, a.w}, ImGuiChildFlags_Borders,
 										ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
 			if (visible) {
+				ImFont *font = assets.font(graph, cmd.nodeId);
 				if (cmd.style >= 0) {
-					renderText(cmd.id.c_str(), cmd.style);
+					renderText(cmd.id.c_str(), cmd.style, font);
 					ImGui::Separator();
 				}
-				if (cmd.value > 0) {
-					ImGui::PushFont(nullptr, (float)cmd.value);
+				if (cmd.value > 0 || font) {
+					ImGui::PushFont(font, (float)cmd.value);
 					windowFont = true;
 				}
 			}
@@ -312,7 +313,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			visible = true;
 			break;
 		case Type::Text:
-			renderText(cmd.label.c_str(), cmd.style);
+			renderText(cmd.label.c_str(), cmd.style, assets.font(graph, cmd.nodeId));
 			break;
 		case Type::MetricsSettings:
 			if (metrics) {
@@ -346,7 +347,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 					break;
 				}
 			}
-			const video::TexturePtr image = thumbnails.get(graph, cmd.nodeId);
+			const video::TexturePtr image = assets.image(graph, cmd.nodeId);
 			if (!image) {
 				break;
 			}
@@ -378,7 +379,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 		case Type::Thumbnail: {
 			const ImVec2 dimensions(a.x, a.y);
 			const video::TexturePtr texture =
-				ImGui::IsRectVisible(dimensions) ? thumbnails.get(graph, cmd.nodeId) : nullptr;
+				ImGui::IsRectVisible(dimensions) ? assets.image(graph, cmd.nodeId) : nullptr;
 			if (texture && !cmd.id.empty()) {
 				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
 				if (ImGui::ImageButton(cmd.id.c_str(), texture->handle(), dimensions)) {

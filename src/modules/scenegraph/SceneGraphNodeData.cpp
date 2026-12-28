@@ -38,6 +38,10 @@ const io::FormatDescription *SceneGraphNodeData::imageDataFormat() const {
 	return findFormat(property(PropMimetype), io::format::images());
 }
 
+const io::FormatDescription *SceneGraphNodeData::fontDataFormat() const {
+	return findFormat(property(PropMimetype), io::format::fonts());
+}
+
 const io::FormatDescription *SceneGraphNodeData::audioDataFormat() const {
 	return findFormat(property(PropMimetype), io::format::audio());
 }

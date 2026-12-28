@@ -113,6 +113,7 @@ const FormatDescription *fonts() {
 	// clang-format: off
 	static thread_local FormatDescription desc[] = {
 		{"TrueType Font", "font/ttf", {"ttf"}, {}, 0u},
+		{"OpenType Font", "font/otf", {"otf"}, {}, 0u},
 		FormatDescription::END
 	};
 	// clang-format: on

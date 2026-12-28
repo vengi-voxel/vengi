@@ -6981,10 +6981,10 @@ int setPaletteColor(lua_State *s) {
 	return 1;
 }
 
-const char *dataName(lua_State *s) {
+const char *dataName(lua_State *s, int arg = 1) {
 	size_t length;
-	const char *name = luaL_checklstring(s, 1, &length);
-	luaL_argcheck(s, length > 0 && length <= 255 && core::string::len(name) == length, 1, "invalid Data node name");
+	const char *name = luaL_checklstring(s, arg, &length);
+	luaL_argcheck(s, length > 0 && length <= 255 && core::string::len(name) == length, arg, "invalid Data node name");
 	return name;
 }
 
@@ -8284,6 +8284,15 @@ void uiId(lua_State *s, SceneUICommand &cmd, int idx = 1) {
 	cmd.id = id;
 }
 
+static int uiFont(lua_State *s, int arg) {
+	if (lua_isnoneornil(s, arg)) {
+		return InvalidNodeId;
+	}
+	const SceneGraphNodeData *node = namedData(s, dataName(s, arg));
+	luaL_argcheck(s, node && node->fontDataFormat() && node->hasBlobData(), arg, "expected an embedded font");
+	return node->id();
+}
+
 int uiBeginWindow(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.inWindow, 1, "nested UI windows");
@@ -8298,6 +8307,7 @@ int uiBeginWindow(lua_State *s) {
 	if (!lua_isnoneornil(s, 7)) {
 		cmd.value = checkedInt(s, 7, 8, 64);
 	}
+	cmd.nodeId = uiFont(s, 8);
 	ctx.inWindow = true;
 	ctx.windowVars = ctx.styleVars;
 	ctx.windowColors = ctx.styleColors;
@@ -8471,6 +8481,7 @@ int uiText(lua_State *s) {
 	if (!lua_isnoneornil(s, 2)) {
 		cmd.style = checkedInt(s, 2, 8, 64);
 	}
+	cmd.nodeId = uiFont(s, 3);
 	return 0;
 }
 
@@ -8629,7 +8640,8 @@ int uiBeginWindow_jsonhelp(lua_State *s) {
 			{"name": "width", "type": "number"},
 			{"name": "height", "type": "number"},
 			{"name": "titleSize", "type": "integer", "description": "Title font size in UI pixels, from 8 to 64. Use 0 to hide the title and separator while keeping the window ID.", "optional": true},
-			{"name": "fontSize", "type": "integer", "description": "Text and control font size in UI pixels, from 8 to 64.", "optional": true}
+			{"name": "fontSize", "type": "integer", "description": "Text and control font size in UI pixels, from 8 to 64.", "optional": true},
+			{"name": "font", "type": "string", "description": "Root Data node (font/ttf or font/otf) for this window, including title and controls. Uses the current font if FreeType is unavailable or loading fails.", "optional": true}
 		]})");
 	return 1;
 }
@@ -8647,7 +8659,8 @@ int uiText_jsonhelp(lua_State *s) {
 		"summary": "Display unformatted text, up to 256 bytes.",
 		"parameters": [
 			{"name": "text", "type": "string"},
-			{"name": "size", "type": "integer", "description": "Font size in UI pixels, from 8 to 64.", "optional": true}
+			{"name": "size", "type": "integer", "description": "Font size in UI pixels, from 8 to 64.", "optional": true},
+			{"name": "font", "type": "string", "description": "Root Data node (font/ttf or font/otf) for this text only. Omit to inherit the window font.", "optional": true}
 		]})");
 	return 1;
 }

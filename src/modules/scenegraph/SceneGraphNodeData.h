@@ -27,6 +27,7 @@ public:
 	bool isSceneScriptModule() const;
 
 	const io::FormatDescription *imageDataFormat() const;
+	const io::FormatDescription *fontDataFormat() const;
 	const io::FormatDescription *audioDataFormat() const;
 	float audioRange() const;
 	float audioVolume() const;

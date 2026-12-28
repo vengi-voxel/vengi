@@ -1154,6 +1154,54 @@ TEST_F(SceneGraphScriptTest, testViewportRayDrivesSceneRaycast) {
 	ASSERT_TRUE(runtime.tick(graph, Step, 3.0 * Step, 0)) << runtime.error().c_str();
 }
 
+TEST_F(SceneGraphScriptTest, testEmbeddedFonts) {
+	SceneGraph graph;
+	const int body = addData(graph, "Body", "font/ttf", "font", "");
+	const int title = addData(graph, "Title", "font/otf", "font", "");
+	ASSERT_NE(InvalidNodeId, body);
+	ASSERT_NE(InvalidNodeId, title);
+	ASSERT_TRUE(graph.setScript(R"(
+		function tick()
+			g_ui.beginWindow("Book", 0, 0, 320, 200, 0, 16, "Body")
+			g_ui.text("Heading", 22, "Title")
+			g_ui.text("Inherited")
+			g_ui.text("Override", nil, "Title")
+			g_ui.endWindow()
+		end
+	)"));
+	SceneRuntime runtime;
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 1.0 / 60)) << runtime.error().c_str();
+	const core::DynamicArray<SceneUICommand> &ui = runtime.hud().ui;
+	ASSERT_EQ(5u, ui.size());
+	EXPECT_EQ(body, ui[0].nodeId);
+	EXPECT_EQ(16, ui[0].value);
+	EXPECT_EQ(title, ui[1].nodeId);
+	EXPECT_EQ(22, ui[1].style);
+	EXPECT_EQ(InvalidNodeId, ui[2].nodeId);
+	EXPECT_EQ(title, ui[3].nodeId);
+	EXPECT_EQ(0, ui[3].style);
+}
+
+TEST_F(SceneGraphScriptTest, testInvalidEmbeddedFont) {
+	for (const char *name : {"Image", "Empty", "Missing"}) {
+		SceneGraph graph;
+		addData(graph, "Image", "image/png", "image", "");
+		addData(graph, "Empty", "font/ttf", "", "");
+		ASSERT_TRUE(graph.setScript(core::String::format(R"(
+			function tick()
+				g_ui.beginWindow("Book", 0, 0, 320, 200)
+				g_ui.text("Heading", 22, "%s")
+				g_ui.endWindow()
+			end
+		)", name)));
+		SceneRuntime runtime;
+		runtime.setScriptEnabled(graph, true);
+		EXPECT_FALSE(runtime.tick(graph, 1.0 / 60));
+		EXPECT_TRUE(runtime.error().contains("expected an embedded font")) << runtime.error().c_str();
+	}
+}
+
 TEST_F(SceneGraphScriptTest, testSceneImages) {
 	SceneRuntime runtime;
 	SceneGraph graph;

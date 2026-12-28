@@ -6,7 +6,7 @@ Global: `g_ui`
 
 | Function | Description |
 | -------- | ----------- |
-| `beginWindow(title, x, y, width, height, titleSize, fontSize)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
+| `beginWindow(title, x, y, width, height, titleSize, fontSize, font)` | Start a viewport panel. Window and widget IDs must be unique per update. Up to 256 commands per update. |
 | `button(id, label, width, height)` | Report a click once on the next tick. |
 | `checkbox(id, label, value)` | Return the edited or current checkbox state. |
 | `closeNetwork()` | Ask the player to close its active game connection. |
@@ -30,7 +30,7 @@ Global: `g_ui`
 | `setViewport(x, y, width, height)` | Place the 3D view inside the player or Game View for this tick. The default fills the available area. |
 | `size()` | Read the full scene UI area in the player or Game View. Returns zero dimensions when unavailable. |
 | `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
-| `text(text, size)` | Display unformatted text, up to 256 bytes. |
+| `text(text, size, font)` | Display unformatted text, up to 256 bytes. |
 | `thumbnail(node, width, height, id, selected, tooltip)` | Show an embedded image by name or a preview of a model or group at frame zero, including hidden models. |
 | `useGameMenu()` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
 
@@ -51,6 +51,7 @@ Start a viewport panel. Window and widget IDs must be unique per update. Up to 2
 | `height` | `number` |  |
 | `titleSize` | `integer` | Title font size in UI pixels, from 8 to 64. Use 0 to hide the title and separator while keeping the window ID. |
 | `fontSize` | `integer` | Text and control font size in UI pixels, from 8 to 64. |
+| `font` | `string` | Root Data node (font/ttf or font/otf) for this window, including title and controls. Uses the current font if FreeType is unavailable or loading fails. |
 
 ### button
 
@@ -300,6 +301,7 @@ Display unformatted text, up to 256 bytes.
 | ---- | ---- | ----------- |
 | `text` | `string` |  |
 | `size` | `integer` | Font size in UI pixels, from 8 to 64. |
+| `font` | `string` | Root Data node (font/ttf or font/otf) for this text only. Omit to inherit the window font. |
 
 ### thumbnail
 

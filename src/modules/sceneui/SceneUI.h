@@ -21,7 +21,7 @@ class Camera;
 
 namespace sceneui {
 
-class SceneThumbnails;
+class SceneUIAssets;
 class SceneNetworkMenu;
 class Leaderboard;
 
@@ -49,7 +49,7 @@ void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
 math::Vec4f gameClearColor(const scenegraph::SceneGraph &graph);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas);
-void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneThumbnails &thumbnails,
+void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &graph, SceneUIAssets &assets,
 			const math::Vec2f &origin, const math::Vec2f &size, SceneNetworkMenu *networkMenu = nullptr,
 			MetricsSettings *metrics = nullptr, Leaderboard *leaderboard = nullptr);
 
