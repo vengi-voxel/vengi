@@ -9,6 +9,12 @@
 		html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10191c; color: #dcebe1; font: 16px sans-serif; }
 		canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 		#scene-file { max-width: 90vw; }
+		#home {
+			position: fixed; z-index: 3; top: 0; right: 0; padding: 8px;
+			border-radius: 0 0 0 9px; color: white; background: #10191ca6;
+		}
+		#home:hover, #home:focus-visible { background: #183d42; color: #ffdc80; }
+		#home svg { display: block; }
 		#rotate:not([hidden]) {
 			position: fixed; inset: 0; z-index: 2; background: #10191c;
 			display: grid; place-content: center; justify-items: center; gap: 20px;
@@ -21,6 +27,11 @@
 	@SCENE_LOADER@
 	<input id="scene-file" type="file" accept=".vengi" aria-label="Open VENGI scene" hidden>
 	<canvas id="canvas" tabindex="0"></canvas>
+	<a id="home" href="/" hidden>
+		<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+			<path d="M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9"/>
+		</svg>
+	</a>
 	<div id="rotate" hidden>
 		<svg width="96" height="64" viewBox="0 0 24 16" fill="#60cdb5" aria-hidden="true">
 			<path fill-rule="evenodd" d="M1 1h22v14H1zM3 3v10h16V3zM20 7v2h2V7z"/>
@@ -56,6 +67,11 @@
 		const statusLine = document.getElementById("status");
 		const fileInput = document.getElementById("scene-file");
 		const loader = document.getElementById("loader");
+		const home = document.getElementById("home");
+		const hosted = location.hostname === "vengi-voxel.de";
+		home.hidden = !hosted;
+		home.title = navigator.language.startsWith("de") ? "Zur Startseite" : "Back to vengi";
+		home.setAttribute("aria-label", home.title);
 		loader.append(fileInput);
 		async function copyRoomLink(room, label) {
 			const invite = new URL(location.pathname, location.origin);
@@ -138,10 +154,14 @@
 					loadScene(bytes, name, source);
 				}).catch(chooseFile);
 			}],
-			onSceneReady: function (success) {
+			onSceneReady: function (success, customMenu) {
 				if (!success) return Module.onAbort("Could not load scene.");
+				home.hidden = !hosted || !customMenu;
 				loader.hidden = true;
 				Module.canvas.focus();
+			},
+			onSceneQuit: function () {
+				if (hosted) location.replace(home.href);
 			},
 			onAbort: function (message) {
 				loader.hidden = false;

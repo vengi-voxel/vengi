@@ -23,3 +23,11 @@ under `/player/<content hash>/`. The loader finds the WASM next to itself.
 The service worker retains its URL in the game directory for its scope.
 Keep old player versions until clients using older HTML no longer need them.
 Discord uses a separate single-threaded build behind the activity proxy.
+
+In the standard player, Quit and Escape close the player. On vengi-voxel.de, quitting also
+returns to the homepage. Games using their own menus can call
+`g_ui.leaveGame()` and have a home link in the browser. A custom web shell
+can handle a successful exit through `Module.onSceneQuit`.
+
+Run `node --test contrib/scenegame/test_navigation.cjs` to check the web
+shell's navigation callbacks.

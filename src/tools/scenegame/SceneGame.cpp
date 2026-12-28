@@ -44,9 +44,15 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 
-EM_JS(void, sceneStartupFinished, (int success), {
+EM_JS(void, sceneStartupFinished, (int success, int customMenu), {
 	if (Module["onSceneReady"]) {
-		Module["onSceneReady"](success);
+		Module["onSceneReady"](success, customMenu);
+	}
+});
+
+EM_JS(void, sceneQuit, (), {
+	if (Module["onSceneQuit"]) {
+		Module["onSceneQuit"]();
 	}
 });
 #endif
@@ -460,7 +466,7 @@ private:
 #ifdef __EMSCRIPTEN__
 		if (_webStartup) {
 			_webStartup = false;
-			sceneStartupFinished(true);
+			sceneStartupFinished(true, _runtime.hud().customGameMenu);
 		}
 #endif
 		return true;
@@ -642,6 +648,9 @@ public:
 			(!_runtime.hud().customGameMenu ? ImGuiWindowFlags_MenuBar : 0);
 		if (ImGui::Begin(WindowName, nullptr, flags)) {
 			if (ImGui::BeginMenuBar()) {
+				if (ImGui::MenuItem(_("Quit"), "Esc")) {
+					requestQuit();
+				}
 				_networkMenu.render(_runtime);
 				graphicsMenu();
 				ImGui::MenuItem(_("Behaviour tree"), "F8", &_showAI);
@@ -674,7 +683,9 @@ public:
 	app::AppState onCleanup() override {
 #ifdef __EMSCRIPTEN__
 		if (_webStartup) {
-			sceneStartupFinished(false);
+			sceneStartupFinished(false, false);
+		} else if (_exitCode == 0) {
+			sceneQuit();
 		}
 #endif
 		_networkMenu.reset(_runtime);
