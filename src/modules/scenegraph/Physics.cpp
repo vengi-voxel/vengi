@@ -577,6 +577,14 @@ bool Physics::checkCollision(const CollisionNodes &nodes, const math::Vec3f &nex
 					}
 					const voxel::Voxel &cell = row ? row[x - mins.x] : node.volume->voxel(x, y, z);
 					if (!voxel::isBlocked(cell.getMaterial())) {
+						// Charge one work unit per bounded run of contiguous air. Test each solid individually.
+						if (row) {
+							constexpr int AirRun = 32;
+							const int last = x + core_min(maxs.x - x, AirRun - 1);
+							while (x < last && voxel::isAir(row[x + 1 - mins.x].getMaterial())) {
+								++x;
+							}
+						}
 						continue;
 					}
 					if (testBox) {

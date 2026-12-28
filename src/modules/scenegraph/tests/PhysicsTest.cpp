@@ -75,6 +75,40 @@ TEST_F(PhysicsTest, testRoofFallsAfterLastSupportIsCut) {
 	EXPECT_TRUE(body->sleeping);
 }
 
+TEST_F(PhysicsTest, testLargeDetachedRoofLandsWithinPhysicsBudget) {
+	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
+	for (int thickness : {1, 32}) {
+		SceneGraph graph;
+		SceneGraphNode node(SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region(0, 63));
+		node.setPhysicsBodyType(PhysicsBodyType::Static);
+		for (int z = 0; z < 64; ++z) {
+			node.volume()->setVoxelsRow(0, 0, z, 64, solid);
+			for (int y = 64 - thickness; y < 64; ++y) {
+				node.volume()->setVoxelsRow(0, y, z, 64, solid);
+			}
+		}
+		const int id = graph.emplace(core::move(node));
+		graph.updateTransforms();
+		ScenePhysics &physics = graph.physics();
+		physics.setEnabled(true);
+		core::DynamicArray<int> pieces;
+		ASSERT_TRUE(physics.detachUnsupported(id, pieces));
+		ASSERT_EQ(1u, pieces.size());
+		const int roofId = pieces.front();
+		EXPECT_EQ(voxel::Region(0, 0, 0, 63, thickness - 1, 63), graph.node(roofId).region());
+		EXPECT_TRUE(graph.node(roofId).volume()->voxel(63, thickness - 1, 63).isSame(solid));
+		physics.syncBodies(0);
+		for (int step = 0; step < 300; ++step) {
+			ASSERT_TRUE(physics.step(0, 1.0 / 60.0)) << "thickness " << thickness << ", step " << step;
+		}
+		const KinematicBody *body = physics.body(roofId);
+		ASSERT_NE(nullptr, body);
+		EXPECT_NEAR(1.0f, body->position.y, 0.001f);
+		EXPECT_TRUE(body->sleeping);
+	}
+}
+
 TEST_F(PhysicsTest, testDetachSeparatePiecesPreservesPoseAndRespectsLimits) {
 	SceneGraph graph;
 	SceneGraphNode node(SceneGraphNodeType::Model);
@@ -144,6 +178,30 @@ TEST_F(PhysicsTest, testVoxelOverlapWithNegativeVolumeOrigin) {
 		volume.setVoxel(-2, -1, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
 		EXPECT_TRUE(Physics().overlaps(nodes, body));
 		EXPECT_EQ(width >= voxel::RawVolume::chunkedStorageThreshold(), volume.isSparse());
+	}
+}
+
+TEST_F(PhysicsTest, testEmptyRowCollisionBudgetAndEdits) {
+	voxel::RawVolume volume(voxel::Region(-40, 0, 0, 39, 0, 0));
+	CollisionNodes nodes;
+	nodes.emplace_back(&volume, math::Mat4f::identity());
+	KinematicBody body;
+	body.position = math::Vec3f(0.0f, 0.0f, 0.5f);
+	body.halfExtents = math::Vec3f(33.0f, 0.5f, 0.5f);
+	body.setRotation(math::Quatf::identity());
+	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
+	volume.setVoxel(33, 0, 0, solid);
+	const Physics limited(2);
+	limited.overlaps(nodes, body);
+	EXPECT_TRUE(limited.exhausted());
+	for (int x : {-2, -1, 32}) {
+		const Physics probe(16);
+		EXPECT_FALSE(probe.overlaps(nodes, body));
+		volume.setVoxel(x, 0, 0, solid);
+		EXPECT_TRUE(probe.overlaps(nodes, body));
+		volume.setVoxel(x, 0, 0, voxel::Voxel());
+		EXPECT_FALSE(probe.overlaps(nodes, body));
+		EXPECT_FALSE(probe.exhausted());
 	}
 }
 

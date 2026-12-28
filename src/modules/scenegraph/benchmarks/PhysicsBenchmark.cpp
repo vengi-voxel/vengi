@@ -352,6 +352,7 @@ BENCHMARK_REGISTER_F(PhysicsBenchmark, PillarFieldTraverse);
 BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state) {
 	const int width = (int)state.range(0);
 	const int pieces = (int)state.range(1);
+	const int roofY = width - (int)state.range(2);
 	const voxel::Voxel solid(voxel::VoxelType::Generic, 1);
 	for (auto _ : state) {
 		state.PauseTiming();
@@ -364,12 +365,14 @@ BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state)
 				for (int x = 0; x < width; ++x) {
 					node.volume()->setVoxel(x, 0, z, solid);
 					if (pieces < 2 || (x + 1) % (width / pieces) != 0) {
-						node.volume()->setVoxel(x, width - 1, z, solid);
+						for (int y = roofY; y < width; ++y) {
+							node.volume()->setVoxel(x, y, z, solid);
+						}
 					}
 				}
 			}
 			if (pieces == 0) {
-				for (int y = 1; y < width - 1; ++y) {
+				for (int y = 1; y < roofY; ++y) {
 					node.volume()->setVoxel(0, y, 0, solid);
 				}
 			}
@@ -387,5 +390,5 @@ BENCHMARK_DEFINE_F(PhysicsBenchmark, DetachUnsupported)(benchmark::State &state)
 	}
 }
 
-BENCHMARK_REGISTER_F(PhysicsBenchmark, DetachUnsupported)->ArgNames({"width", "pieces"})
-	->Args({32, 0})->Args({32, 1})->Args({64, 1})->Args({64, 8});
+BENCHMARK_REGISTER_F(PhysicsBenchmark, DetachUnsupported)->ArgNames({"width", "pieces", "thickness"})
+	->Args({32, 0, 1})->Args({32, 1, 1})->Args({64, 1, 1})->Args({64, 8, 1})->Args({64, 1, 32})->Args({64, 0, 64});

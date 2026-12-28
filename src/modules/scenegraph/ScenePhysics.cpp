@@ -432,6 +432,12 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 	};
 	core::DynamicArray<Piece> parts;
 	core::DynamicArray<math::Vec3i> positions;
+	const auto enqueue = [&positions](const math::Vec3i &pos) {
+		if (positions.size() == positions.capacity()) {
+			positions.reserve(core_max((size_t)32, positions.capacity() * 2));
+		}
+		positions.push_back(pos);
+	};
 	core::DynamicBitSet seen((size_t)region.voxels());
 	const math::Vec3i dims = region.getDimensionsInVoxels();
 	const math::Vec3i lower = region.getLowerCorner();
@@ -443,7 +449,7 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 			return;
 		}
 		const size_t begin = positions.size();
-		positions.push_back(start);
+		enqueue(start);
 		seen.set(region.index(start), true);
 		voxel::Region crop(start, start);
 		for (size_t i = begin; i < positions.size(); ++i) {
@@ -459,7 +465,7 @@ bool ScenePhysics::detachUnsupported(int nodeId, core::DynamicArray<int> &pieces
 				if (!seen[index]) {
 					seen.set(index, true);
 					if (!voxel::isAir(volume->voxel(next).getMaterial())) {
-						positions.push_back(next);
+						enqueue(next);
 					}
 				}
 			}
