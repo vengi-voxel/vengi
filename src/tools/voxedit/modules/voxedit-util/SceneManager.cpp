@@ -3520,6 +3520,7 @@ int SceneManager::mergeNodes(int nodeId1, int nodeId2) {
 
 void SceneManager::resetSceneState() {
 	core_trace_scoped(ResetSceneState);
+	setFallingPartsEnabled(false);
 	// this also resets the cursor voxel - but nodeActivate() will set it to the first usable index
 	// that's why this call must happen before the nodeActivate() call.
 	_modifier->reset();
@@ -4167,7 +4168,7 @@ void SceneManager::render(voxelrender::RenderContext &renderContext, voxelrender
 	if (particlePreview) {
 		renderContext.renderMode = voxelrender::RenderMode::Scene;
 	}
-	renderContext.sceneGraph = renderContext.isEditMode() ? &_modifier->renderSceneGraph() : &_sceneGraph;
+	renderContext.sceneGraph = renderContext.isEditMode() ? &_modifier->renderSceneGraph() : &previewScene();
 
 	const bool renderScene = (renderMask & RenderScene) != 0u;
 	if (renderScene) {
@@ -6838,6 +6839,51 @@ void SceneManager::updateAnimationEvents(double fps, bool playing) {
 	_animationEventPlaying = playing;
 }
 
+void SceneManager::clearFallingPartsPreview() {
+	if (!_fallingPartsScene) {
+		return;
+	}
+	// Release renderer references before deleting the preview volumes.
+	_sceneRenderer->clear();
+	_sceneRenderer->update();
+	_playRuntime->reset();
+	_fallingPartsScene.deallocate();
+	_fallingPartsSkipped = false;
+}
+
+void SceneManager::setFallingPartsEnabled(bool enabled) {
+	_fallingPartsEnabled = enabled && _sceneGraph.physics().enabled() && !sceneScriptEnabled();
+	if (!_fallingPartsEnabled) {
+		clearFallingPartsPreview();
+	}
+}
+
+void SceneManager::updateFallingPartsPreview(double nowSeconds) {
+	if (_fallingPartsDirty || (_fallingPartsScene && _fallingPartsScene->activeAnimation() != _sceneGraph.activeAnimation())) {
+		clearFallingPartsPreview();
+		_fallingPartsDirty = false;
+	}
+	if (!_fallingPartsScene) {
+		_fallingPartsScene = new scenegraph::SceneGraph(_sceneGraph.snapshot());
+		scenegraph::ScenePhysics &physics = _fallingPartsScene->physics();
+		physics.setEnabled(true);
+		core::DynamicArray<int> pieces;
+		// Traverse the original graph because the split adds nodes to the preview.
+		for (auto iter = _sceneGraph.beginModel(); iter != _sceneGraph.end(); ++iter) {
+			const scenegraph::SceneGraphNode &node = *iter;
+			if (node.physicsBodyType() != scenegraph::PhysicsBodyType::Static ||
+				!_sceneGraph.visibleForFrame(node, currentFrame())) {
+				continue;
+			}
+			if (!physics.detachUnsupported(node.id(), pieces)) {
+				_fallingPartsSkipped = true;
+			}
+		}
+	}
+	_fallingPartsScene->setActiveNode(_sceneGraph.activeNode());
+	_playRuntime->tick(*_fallingPartsScene, deltaSeconds(), nowSeconds, currentFrame());
+}
+
 bool SceneManager::startPlay(bool approveScript) {
 	if (_playScene || isLoading() || isLocked() || _lsystemRunning || _luaApi->scriptStillRunning() ||
 		client().isConnected() || server().isRunning() || isPlaying() || isRecording() || _modifier->isEditActive() ||
@@ -6847,6 +6893,7 @@ bool SceneManager::startPlay(bool approveScript) {
 	if (_sceneGraph.hasScript() && !approveScript && !_runtime->scriptEnabled(_sceneGraph)) {
 		return false;
 	}
+	clearFallingPartsPreview();
 	_playScene = new scenegraph::SceneGraph(_sceneGraph.snapshot());
 	_playFrame = currentFrame();
 	_playRuntime->setScriptEnabled(*_playScene, true, _sceneFile.name);
@@ -6950,9 +6997,14 @@ bool SceneManager::update(double nowSeconds) {
 		finishScript();
 	}
 	updateSceneScriptSounds();
-	if ((_sceneGraph.physics().enabled() || _runtime->scriptEnabled(_sceneGraph)) && canRunSceneScript() && !isLocked() &&
-		state != voxelgenerator::ScriptState::Running &&
-		!_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft()) {
+	if (_fallingPartsEnabled && (!_sceneGraph.physics().enabled() || sceneScriptEnabled())) {
+		setFallingPartsEnabled(false);
+	}
+	const bool canSimulate = canRunSceneScript() && !isLocked() && state != voxelgenerator::ScriptState::Running &&
+							 !_lsystemRunning && !_modifier->isEditActive() && !_modifier->hasDraft();
+	if (_fallingPartsEnabled && canSimulate && !_playScene) {
+		updateFallingPartsPreview(nowSeconds);
+	} else if ((_sceneGraph.physics().enabled() || sceneScriptEnabled()) && canSimulate) {
 		_runtime->tick(_sceneGraph, deltaSeconds(), nowSeconds, currentFrame());
 		handleSceneScriptEvents(_sceneGraph, *_runtime.get(), currentFrame());
 		if (_sceneGraph.dirty()) {
@@ -6997,7 +7049,7 @@ bool SceneManager::update(double nowSeconds) {
 	video::Camera *camera = activeCamera();
 	scenegraph::FrameIndex frameIdx = currentFrame();
 	// TODO: Set to InvalidFrameIndex if transforms should not get applied
-	_camMovement->update(_nowSeconds, camera, _sceneGraph, frameIdx);
+	_camMovement->update(_nowSeconds, camera, previewScene(), frameIdx);
 	_modifier->update(nowSeconds, camera);
 
 	_sceneGraph.updateTransforms();
@@ -7057,6 +7109,7 @@ bool SceneManager::update(double nowSeconds) {
 
 void SceneManager::shutdown() {
 	stopPlay();
+	clearFallingPartsPreview();
 	stopParticlePreview();
 	if (_initialized > 0) {
 		--_initialized;
@@ -8577,6 +8630,7 @@ void SceneManager::markDirty() {
 	if (isLocked()) {
 		return;
 	}
+	_fallingPartsDirty = _fallingPartsEnabled;
 	_sceneGraph.markMaxFramesDirty();
 	// we only autosave if the volumes in the scene graph are not exceeding the
 	// max suggested voxel count

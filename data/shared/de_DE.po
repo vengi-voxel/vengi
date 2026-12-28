@@ -2549,6 +2549,38 @@ msgstr "Sichtfeld in Grad"
 msgid "Aspect ratio"
 msgstr "Seitenverhältnis"
 
+msgid "Physics"
+msgstr "Physik"
+
+msgid "Physics body type"
+msgstr "Körpertyp"
+
+msgid "Static"
+msgstr "Statisch"
+
+msgid "Physics simulation"
+msgstr "Physiksimulation"
+
+msgid "Preview physics-enabled models. Stopping restores their authored transforms."
+msgstr "Simuliert Modelle mit aktivierter Physik. Beim Stoppen kehren sie in ihre ursprüngliche Lage zurück."
+
+msgid "Falling parts"
+msgstr "Fallende Teile"
+
+msgid ""
+"Preview unsupported parts of static models in the Scene viewport. "
+"Voxels connected by faces to the bottom layer stay fixed. Edits restart the preview."
+msgstr ""
+"Zeigt in der Szenenansicht, wie ungestützte Teile statischer Modelle fallen. "
+"Voxel mit einer Verbindung über gemeinsame Flächen zur untersten Schicht bleiben stehen. "
+"Nach Änderungen startet die Vorschau neu."
+
+msgid "Some static models were skipped. Check locks, references, collision settings and size limits."
+msgstr "Einige statische Modelle wurden übersprungen. Prüfe Sperren, Referenzen, Kollisionseinstellungen und Größenlimits."
+
+msgid "No loose parts. Set the model to Static in the Node Inspector and remove a support."
+msgstr "Keine losen Teile. Stelle den Körpertyp im Knoteninspektor auf „Statisch“ und entferne eine Stütze."
+
 msgid "Game mode"
 msgstr "Spielmodus"
 

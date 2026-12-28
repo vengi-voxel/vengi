@@ -8,6 +8,7 @@
 #include "voxedit-ui/Viewport.h"
 #include "voxedit-ui/WindowTitles.h"
 #include "voxedit-util/SceneManager.h"
+#include "voxel/RawVolume.h"
 
 namespace voxedit {
 
@@ -47,6 +48,29 @@ void GameModePanel::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		IM_CHECK_EQ(_clipping->boolVal(), initialClipping);
 		IM_CHECK_EQ(_applyGravity->boolVal(), initialGravity);
 	};
+	IM_REGISTER_TEST(engine, testCategory(), "fallingparts")->TestFunc = [=](ImGuiTestContext *ctx) {
+		IM_CHECK(prepareUITest(ctx));
+		IM_CHECK(focusWindow(ctx, id));
+		scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+		scenegraph::SceneGraphNode &model = graph.node(graph.activeNode());
+		model.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+		model.volume()->setVoxel(12, 16, 12, voxel::Voxel(voxel::VoxelType::Generic, 1));
+		IM_CHECK(!graph.hasScript());
+		ctx->ItemClick("//###gamemodepanel/Physics simulation");
+		IM_CHECK(!_sceneMgr->fallingPartsEnabled());
+		ctx->ItemClick("//###gamemodepanel/Falling parts");
+		ctx->Yield(8);
+		IM_CHECK(_sceneMgr->fallingPartsEnabled());
+		const scenegraph::SceneGraph &preview = _sceneMgr->previewScene();
+		IM_CHECK_EQ(preview.node(model.id()).children().size(), 1u);
+		IM_CHECK(model.children().empty());
+		ctx->ItemClick("//###gamemodepanel/Physics simulation");
+		ctx->Yield();
+		IM_CHECK(!_sceneMgr->fallingPartsEnabled());
+		IM_CHECK(&_sceneMgr->previewScene() == &graph);
+		IM_CHECK_EQ(model.volume()->voxel(12, 16, 12).getColor(), 1u);
+	};
+
 	IM_REGISTER_TEST(engine, testCategory(), "preset minecraft")->TestFunc = [=](ImGuiTestContext *ctx) {
 		IM_CHECK(prepareUITest(ctx));
 		IM_CHECK(focusWindow(ctx, id));

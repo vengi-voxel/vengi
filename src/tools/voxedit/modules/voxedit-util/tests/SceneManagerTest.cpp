@@ -330,6 +330,72 @@ TEST_F(SceneManagerTest, testInjectedSceneRuntime) {
 	EXPECT_EQ("test script error", manager.sceneScriptError());
 }
 
+TEST_F(SceneManagerTest, testFallingPartsPreviewRestartsAfterEdit) {
+	ASSERT_TRUE(_sceneMgr->newScene(true, "wall", voxel::Region(0, 0, 0, 0, 4, 0)));
+	scenegraph::SceneGraph &editor = _sceneMgr->sceneGraph();
+	const int id = editor.activeNode();
+	scenegraph::SceneGraphNode &wall = editor.node(id);
+	wall.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+	wall.volume()->fill(voxel::Voxel(voxel::VoxelType::Generic, 1));
+	_sceneMgr->clearDirty();
+	editor.physics().setEnabled(true);
+	_sceneMgr->setFallingPartsEnabled(true);
+	_sceneMgr->update(0.016);
+	EXPECT_TRUE(_sceneMgr->previewScene().node(id).children().empty());
+	EXPECT_FALSE(_sceneMgr->dirty());
+
+	ASSERT_TRUE(wall.volume()->setVoxel(0, 1, 0, voxel::Voxel()));
+	_sceneMgr->modified(wall.uuid(), voxel::Region(0, 1, 0, 0, 1, 0));
+	const int undoPosition = _sceneMgr->mementoHandler().statePosition();
+	_sceneMgr->clearDirty();
+	_sceneMgr->update(0.032);
+	_sceneMgr->update(0.048);
+	const scenegraph::SceneGraph &preview = _sceneMgr->previewScene();
+	ASSERT_EQ(1u, preview.node(id).children().size());
+	const int part = preview.node(preview.node(id).children().front()).id();
+	ASSERT_NE(nullptr, preview.physics().body(part));
+	EXPECT_LT(preview.physics().body(part)->position.y, 2.0f);
+	EXPECT_TRUE(voxel::isAir(preview.node(id).volume()->voxel(0, 2, 0).getMaterial()));
+	EXPECT_TRUE(wall.children().empty());
+	EXPECT_EQ(1u, wall.volume()->voxel(0, 2, 0).getColor());
+	EXPECT_FALSE(_sceneMgr->dirty());
+	EXPECT_EQ(undoPosition, _sceneMgr->mementoHandler().statePosition());
+
+	_sceneMgr->setFallingPartsEnabled(false);
+	EXPECT_EQ(&editor, &_sceneMgr->previewScene());
+	EXPECT_TRUE(editor.physics().enabled());
+	EXPECT_TRUE(voxel::isAir(wall.volume()->voxel(0, 1, 0).getMaterial()));
+}
+
+TEST_F(SceneManagerTest, testFallingPartsPreviewIsSeparateFromPlayAndScripts) {
+	scenegraph::SceneGraph &graph = _sceneMgr->sceneGraph();
+	scenegraph::SceneGraphNode &model = graph.node(graph.activeNode());
+	model.setPhysicsBodyType(scenegraph::PhysicsBodyType::Static);
+	model.setLocked(true);
+	model.volume()->setVoxel(0, 1, 0, voxel::Voxel(voxel::VoxelType::Generic, 1));
+	ASSERT_TRUE(_sceneMgr->setSceneScript("function tick() g_scenegraph.get():setProperty('ran', 'yes') end"));
+	graph.physics().setEnabled(true);
+	_sceneMgr->setFallingPartsEnabled(true);
+	_sceneMgr->update(0.02);
+	EXPECT_TRUE(_sceneMgr->fallingPartsSkipped());
+	EXPECT_TRUE(_sceneMgr->previewScene().node(model.id()).children().empty());
+	EXPECT_TRUE(_sceneMgr->previewScene().node(model.id()).property("ran").empty());
+
+	ASSERT_TRUE(_sceneMgr->startPlay(true));
+	EXPECT_EQ(&graph, &_sceneMgr->previewScene());
+	_sceneMgr->updatePlay(0.04);
+	EXPECT_EQ("yes", _sceneMgr->playScene()->node(model.id()).property("ran"));
+	_sceneMgr->stopPlay();
+	_sceneMgr->update(0.06);
+	EXPECT_NE(&graph, &_sceneMgr->previewScene());
+	EXPECT_TRUE(_sceneMgr->previewScene().node(model.id()).property("ran").empty());
+	_sceneMgr->setSceneScriptEnabled(true);
+	_sceneMgr->update(0.08);
+	EXPECT_FALSE(_sceneMgr->fallingPartsEnabled());
+	EXPECT_EQ(&graph, &_sceneMgr->previewScene());
+	EXPECT_EQ("yes", model.property("ran"));
+}
+
 TEST_F(SceneManagerTest, testPlaySessionDiscardsSceneChanges) {
 	scenegraph::SceneGraph &editor = _sceneMgr->sceneGraph();
 	const int id = _sceneMgr->activeNode();

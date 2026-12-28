@@ -43,6 +43,23 @@ void GameModePanel::update(const char *id, command::CommandExecutionListener &li
 		}
 		ImGui::TooltipTextUnformatted(_("Preview physics-enabled models. Stopping restores their authored transforms."));
 
+		ImGui::BeginDisabled(!simulationEnabled || _sceneMgr->sceneScriptEnabled());
+		bool fallingParts = _sceneMgr->fallingPartsEnabled();
+		if (ImGui::Checkbox(_("Falling parts"), &fallingParts)) {
+			_sceneMgr->setFallingPartsEnabled(fallingParts);
+		}
+		ImGui::TooltipTextUnformatted(
+			_("Preview unsupported parts of static models in the Scene viewport. "
+			  "Voxels connected by faces to the bottom layer stay fixed. Edits restart the preview."));
+		ImGui::EndDisabled();
+		if (_sceneMgr->fallingPartsSkipped()) {
+			ImGui::TextWrappedUnformatted(
+				_("Some static models were skipped. Check locks, references, collision settings and size limits."));
+		} else if (fallingParts && _sceneMgr->previewScene().nodeSize() == graph.nodeSize()) {
+			ImGui::TextWrappedUnformatted(
+				_("No loose parts. Set the model to Static in the Node Inspector and remove a support."));
+		}
+
 		bool firstPersonEnabled = _firstPersonEnabled;
 		if (ImGui::IconCheckbox(ICON_LC_GAMEPAD, _("First-person controls"), &firstPersonEnabled)) {
 			if (Viewport *viewport = _mainWindow->activeViewport()) {

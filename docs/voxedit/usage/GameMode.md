@@ -1,6 +1,6 @@
 # Game mode
 
-The **Game mode** panel has two independent controls.
+Use the **Game mode** panel to preview physics and try first-person controls.
 
 - **Physics simulation** advances **Kinematic** bodies in the Scene viewport
   with your current camera. Turning it off restores their authored transforms.
@@ -29,8 +29,17 @@ The **Game mode** panel has two independent controls.
   exchange impulses and can spin after off-center impacts. Bodies at rest on
   static voxels can sleep until a collision, impulse or change in support
   wakes them.
+  - **Falling parts** previews collapses without Lua. In the **Node Inspector**,
+    set **Physics body type** to **Static** and leave **Custom collider** off.
+    Enable **Physics simulation**, then **Falling parts**. Remove a support in
+    Edit mode and watch the result in the Scene viewport. Voxels must share
+    faces all the way to the bottom Y layer of their own model to stay fixed.
+    An empty bottom layer lets the entire model fall.
+    The preview runs on a copy and restarts after edits. Switching it off
+    keeps your edits and discards the simulated pieces. Locked and shared
+    models are skipped. Disable running scene scripts to use this preview.
 - **First-person controls** switches the active viewport to an eye camera and
   enables player collision and gravity. The settings below it control movement,
   jumping, and body size. You can still place voxels in [edit mode](SceneAndEditMode.md).
 
-Enable both to walk through a simulated scene.
+Enable **Physics simulation** and **First-person controls** to walk through a simulated scene.

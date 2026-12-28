@@ -152,6 +152,10 @@ protected:
 	scenegraph::SceneGraph _sceneGraph;
 	particle::ParticleSystem _particlePreview;
 	core::ScopedPtr<scenegraph::SceneGraph> _playScene;
+	core::ScopedPtr<scenegraph::SceneGraph> _fallingPartsScene;
+	bool _fallingPartsEnabled = false;
+	bool _fallingPartsDirty = false;
+	bool _fallingPartsSkipped = false;
 	scenegraph::FrameIndex _playFrame = 0;
 	particle::ParticleSystem _sceneScriptParticles;
 	int _particlePreviewNode = InvalidNodeId;
@@ -363,6 +367,8 @@ protected:
 	bool replaceSceneGraph(scenegraph::SceneGraph &&sceneGraph, bool disconnect);
 	void setReferencePosition(const math::Vec3i &pos);
 	void updateDirtyRendererStates();
+	void clearFallingPartsPreview();
+	void updateFallingPartsPreview(double nowSeconds);
 	bool mouseRayTrace(bool force, const math::Mat4f &invModel);
 	void updateCursor();
 	int traceScene(const math::Ray &ray, float maxDistance, bool skipActiveNode, bool modelsOnly) const;
@@ -543,6 +549,16 @@ public:
 	 * @return @c true if a new scene was loaded, @c false otherwise
 	 */
 	bool update(double nowSeconds);
+	void setFallingPartsEnabled(bool enabled);
+	bool fallingPartsEnabled() const {
+		return _fallingPartsEnabled;
+	}
+	bool fallingPartsSkipped() const {
+		return _fallingPartsSkipped;
+	}
+	const scenegraph::SceneGraph &previewScene() const {
+		return _fallingPartsScene ? *_fallingPartsScene : _sceneGraph;
+	}
 	bool startPlay(bool approveScript = false);
 	void stopPlay();
 	void updatePlay(double nowSeconds);
