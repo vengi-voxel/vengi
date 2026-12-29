@@ -38,7 +38,6 @@ private:
 	video::FrameBuffer _frameBuffers0[DOWNSAMPLE_PASSES];
 	video::FrameBuffer _frameBuffers1[DOWNSAMPLE_PASSES];
 	video::FrameBuffer _frameBuffers2[DOWNSAMPLE_PASSES];
-	video::TexturePtr _black;
 	core::VarPtr _bloomPasses;
 
 	void ensureUvBuffer();
@@ -66,10 +65,11 @@ public:
 	 * @param srcTexture The video::TexturePtr of the original texture
 	 * @param glowTexture The video::TexturePtr of the glow texture that should get blurred and combined with
 	 * the original texture
+	 * @param sceneInTarget Add bloom directly when the bound framebuffer already contains the scene.
 	 * @note The result is put into a texture that can get queried to continue to use it
 	 * @see texture()
 	 */
-	void render(const video::TexturePtr& srcTexture, const video::TexturePtr& glowTexture);
+	void render(const video::TexturePtr& srcTexture, const video::TexturePtr& glowTexture, bool sceneInTarget = false);
 	/**
 	 * @return video::TexturePtr of the render() pass
 	 */

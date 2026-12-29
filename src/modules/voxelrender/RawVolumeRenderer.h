@@ -214,7 +214,7 @@ protected:
 							const core::Buffer<int> &sorted);
 	void renderTransparencyOIT(const voxel::MeshStatePtr &meshState, RenderContext &renderContext,
 							   const video::Camera &camera, const core::Buffer<int> &volumes);
-	void compositeOIT(RenderContext &renderContext);
+	void compositeOIT(RenderContext &renderContext, const voxel::MeshStatePtr &meshState, const video::Camera &camera);
 	void renderNormals(const voxel::MeshStatePtr &meshState, const RenderContext &renderContext, const video::Camera &camera);
 	void sortBeforeRender(const voxel::MeshStatePtr &meshState, const video::Camera &camera);
 public:

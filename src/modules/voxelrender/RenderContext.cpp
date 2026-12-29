@@ -44,14 +44,8 @@ const video::FrameBuffer &RenderContext::displayFrameBuffer() const {
 	return enableMultisampling ? resolveFrameBuffer : frameBuffer;
 }
 
-static void addDepthBuffer(video::FrameBufferConfig &cfg) {
-	cfg.depthBufferFormat(video::TextureFormat::D32F);
-	cfg.stencilBuffer(false);
-	cfg.depthBuffer(true);
-}
-
 static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::Vec2i &size,
-							   const video::FrameBuffer *depthSource) {
+							   const video::FrameBuffer &depthSource) {
 	if (size.x <= 0 || size.y <= 0) {
 		return false;
 	}
@@ -68,10 +62,7 @@ static bool initOitFrameBuffer(video::FrameBuffer &oitFrameBuffer, const math::V
 		video::TextureConfig revealCfg = colorCfg;
 		revealCfg.format(revealFormat);
 		cfg.addTextureAttachment(revealCfg, video::FrameBufferAttachment::Color1);
-		if (!depthSource) {
-			addDepthBuffer(cfg);
-		}
-		return oitFrameBuffer.init(cfg, depthSource);
+		return oitFrameBuffer.init(cfg, &depthSource);
 	};
 
 	// Log revealage accumulates and samples only the red channel.
@@ -131,8 +122,7 @@ bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
 		return false;
 	}
 	// OIT tests against resolved opaque depth without writing it.
-	const video::FrameBuffer *depthSource = enableMultisampling ? &resolveFrameBuffer : nullptr;
-	if (!initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
+	if (!initOitFrameBuffer(oitFrameBuffer, size, displayFrameBuffer())) {
 		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
 	return true;
@@ -201,7 +191,7 @@ void RenderContext::applyBloom() {
 	int viewport[4];
 	video::getViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 	video::viewport(0, 0, dim.x, dim.y);
-	bloomRenderer.render(color0, color1);
+	bloomRenderer.render(color0, color1, true);
 	video::bindFramebuffer(prev);
 	video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }

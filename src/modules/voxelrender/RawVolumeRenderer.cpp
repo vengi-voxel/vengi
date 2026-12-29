@@ -27,6 +27,7 @@
 #include "video/ScopedFaceCull.h"
 #include "video/ScopedFrameBuffer.h"
 #include "video/ScopedPolygonMode.h"
+#include "video/ScopedScissor.h"
 #include "video/ScopedState.h"
 #include "video/Shader.h"
 #include "video/Texture.h"
@@ -1765,8 +1766,10 @@ void RawVolumeRenderer::renderTransparencyOIT(const voxel::MeshStatePtr &meshSta
 	video::getViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 	const math::Vec2i &dim = renderContext.oitFrameBuffer.dimension();
 
-	video::blitFramebuffer(mainFbo, renderContext.oitFrameBuffer.handle(), video::ClearFlag::Depth, dim.x, dim.y);
-	video::bindFramebuffer(mainFbo);
+	if (mainFbo != renderContext.displayFrameBuffer().handle()) {
+		video::blitFramebuffer(mainFbo, renderContext.oitFrameBuffer.handle(), video::ClearFlag::Depth, dim.x, dim.y);
+		video::bindFramebuffer(mainFbo);
+	}
 
 	renderContext.oitFrameBuffer.bind(false);
 	const video::FrameBufferAttachment color01[] = {video::FrameBufferAttachment::Color0,
@@ -1888,7 +1891,33 @@ void RawVolumeRenderer::drawRays(const voxel::MeshStatePtr &meshState, const cor
 	video::useProgram(previous);
 }
 
-void RawVolumeRenderer::compositeOIT(RenderContext &renderContext) {
+// Outside the projected transparent volumes both OIT attachments are clear.
+static bool transparencyBounds(const voxel::MeshState &state, const core::Buffer<int> &volumes,
+							   const math::Mat4f &viewProjection, const math::Vec2i &size,
+							   math::Vec2i &lower, math::Vec2i &upper) {
+	math::Vec2f mins(1.0f);
+	math::Vec2f maxs(-1.0f);
+	for (int idx : volumes) {
+		const math::Vec3f &a = state.mins(idx);
+		const math::Vec3f &b = state.maxs(idx);
+		for (int i = 0; i < 8; ++i) {
+			const math::Vec4f corner(i & 1 ? b.x : a.x, i & 2 ? b.y : a.y, i & 4 ? b.z : a.z, 1.0f);
+			const math::Vec4f clip = viewProjection * corner;
+			if (clip.w <= 0.0f || !math::all(math::isfinite(clip))) {
+				return false;
+			}
+			const math::Vec2f pos = math::Vec2f(clip.x, -clip.y) / clip.w;
+			mins = math::min(mins, pos);
+			maxs = math::max(maxs, pos);
+		}
+	}
+	const math::Vec2f halfSize = math::Vec2f(size) * 0.5f;
+	lower = math::max(math::Vec2i((math::clamp(mins, -1.0f, 1.0f) + 1.0f) * halfSize) - 1, math::Vec2i(0));
+	upper = math::min(math::Vec2i((math::clamp(maxs, -1.0f, 1.0f) + 1.0f) * halfSize) + 2, size);
+	return lower.x < upper.x && lower.y < upper.y && (lower != math::Vec2i(0) || upper != size);
+}
+
+void RawVolumeRenderer::compositeOIT(RenderContext &renderContext, const voxel::MeshStatePtr &meshState, const video::Camera &camera) {
 	core_trace_scoped(CompositeOIT);
 	const video::Id mainFbo = video::currentFramebuffer();
 	const video::FrameBufferAttachment color0[] = {video::FrameBufferAttachment::Color0};
@@ -1910,7 +1939,18 @@ void RawVolumeRenderer::compositeOIT(RenderContext &renderContext) {
 										  video::FrameBufferAttachment::Color0));
 	core_assert_always(video::bindTexture(video::TextureUnit::One, renderContext.oitFrameBuffer,
 										  video::FrameBufferAttachment::Color1));
-	video::drawArrays(video::Primitive::Triangles, 6);
+	const math::Vec2i &size = renderContext.oitFrameBuffer.dimension();
+	int x, y, w, h;
+	video::getViewport(x, y, w, h);
+	math::Vec2i lower, upper;
+	if (x == 0 && y == 0 && w == size.x && h == size.y && video::getScaleFactor() == 1.0f &&
+		transparencyBounds(*meshState.get(), _renderFrames[_submitFrameIdx].transparent,
+						   camera.viewProjectionMatrix(), size, lower, upper)) {
+		video::ScopedScissor scissor(lower, upper - lower);
+		video::drawArrays(video::Primitive::Triangles, 6);
+	} else {
+		video::drawArrays(video::Primitive::Triangles, 6);
+	}
 
 	if (mainFbo != video::InvalidId) {
 		video::drawBuffers(2, color01);
@@ -2158,7 +2198,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			if (!frame.transparent.empty()) {
 				if (useOit) {
 					renderTransparencyOIT(meshState, renderContext, camera, frame.transparent);
-					compositeOIT(renderContext);
+					compositeOIT(renderContext, meshState, camera);
 				} else {
 					video::ScopedBlendMode blend(video::BlendMode::SourceAlpha, video::BlendMode::OneMinusSourceAlpha, video::BlendEquation::Add);
 					video::ScopedState depthWrite(video::State::DepthMask, false);
@@ -2212,7 +2252,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				} else {
 					_voxelOitShader.deactivate();
 				}
-				compositeOIT(renderContext);
+				compositeOIT(renderContext, meshState, camera);
 			}
 		} else {
 			sortBeforeRender(meshState, camera);

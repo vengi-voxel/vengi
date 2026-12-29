@@ -45,7 +45,6 @@ bool BloomRenderer::init(bool yFlipped, int width, int height) {
 
 	resize(width, height);
 
-	_black = video::createEmptyTexture("**black**");
 	_yFlipped = yFlipped;
 	_uvBufferReady = false;
 	_bufferIndex = _vbo.createFullscreenQuad();
@@ -169,18 +168,12 @@ void BloomRenderer::blur(const video::TexturePtr &source, video::FrameBuffer &de
 }
 
 void BloomRenderer::apply(video::FrameBuffer *sources, video::FrameBuffer *dests, int passCount) {
-	for (int i = 0; i < passCount; i++) {
-		const int l = passCount - i - 1;
-		{
+	for (int l = passCount - 1; l >= 0; --l) {
+		if (l + 1 < passCount) {
 			video::ScopedShader scoped(_combine2Shader);
 			dests[l].bind(true);
 			const video::TexturePtr &srcTex = sources[l].texture();
-			if (i != 0) {
-				const video::TexturePtr &destTex = dests[l + 1].texture();
-				core_assert_always(video::bindTexture(video::TextureUnit::One, destTex));
-			} else {
-				core_assert_always(video::bindTexture(video::TextureUnit::One, _black));
-			}
+			core_assert_always(video::bindTexture(video::TextureUnit::One, dests[l + 1].texture()));
 			core_assert_always(video::bindTexture(video::TextureUnit::Zero, srcTex));
 			video::statsFullscreenPass();
 			video::drawArrays(video::Primitive::Triangles, 6);
@@ -193,7 +186,7 @@ void BloomRenderer::apply(video::FrameBuffer *sources, video::FrameBuffer *dests
 	}
 }
 
-void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::TexturePtr& glowTexture) {
+void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::TexturePtr& glowTexture, bool sceneInTarget) {
 	core_trace_scoped(BloomRender);
 	video::ScopedState depthTest(video::State::DepthTest, false);
 	video::ScopedState depthMask(video::State::DepthMask, false);
@@ -220,31 +213,20 @@ void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::Tex
 		blur(_bloom[0].texture(), _bloom[1], true);
 	}
 
-	// prepare the first source buffer by rendering the glow texture into it.
-	{
-		video::ScopedShader scoped(_textureShader);
-		_frameBuffers0[0].bind(true);
-		video::bindTexture(video::TextureUnit::Zero, _bloom[1].texture());
-		video::statsFullscreenPass();
-		video::drawArrays(video::Primitive::Triangles, 6);
-	}
-
-	for (int i = 1; i < passCount; ++i) {
-		{
+	// The smallest level has no lower resolution to add. Seed its blur destination directly.
+	for (int i = 0; i < passCount; ++i) {
+		if (i > 0) {
 			video::ScopedShader scoped(_convolutionShader);
 			blur(_frameBuffers0[i - 1].texture(), _frameBuffers1[i - 1], false);
 			blur(_frameBuffers1[i - 1].texture(), _frameBuffers2[i - 1], true);
 		}
-		{
-			video::ScopedShader scoped(_textureShader);
-			// blit into the next source buffer
-			_frameBuffers0[i].bind(true);
-			// use the texture from the final blur stage
-			const video::TexturePtr &blurTex = _frameBuffers2[i - 1].texture();
-			core_assert_always(video::bindTexture(video::TextureUnit::Zero, blurTex));
-			video::statsFullscreenPass();
-			video::drawArrays(video::Primitive::Triangles, 6);
-		}
+		video::ScopedShader scoped(_textureShader);
+		video::FrameBuffer &target = i + 1 == passCount ? _frameBuffers1[i] : _frameBuffers0[i];
+		target.bind(true);
+		const video::TexturePtr &source = i == 0 ? _bloom[1].texture() : _frameBuffers2[i - 1].texture();
+		core_assert_always(video::bindTexture(video::TextureUnit::Zero, source));
+		video::statsFullscreenPass();
+		video::drawArrays(video::Primitive::Triangles, 6);
 	}
 
 	apply(_frameBuffers0, _frameBuffers1, passCount);
@@ -259,12 +241,8 @@ void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::Tex
 	}
 
 	{
-		// Copy the scene into a scratch target, then combine scene+bloom back
-		// into the destination FBO. Sampling a color attachment while rendering
-		// into it is only valid for OpenGL. Drawing srcTexture into
-		// _bloom[1] works for offscreen FBOs and the default framebuffer
-		// (testbloom never draws the scene into the current FBO first).
-		{
+		// A separate scene texture needs a copy before combining it with the glow.
+		if (!sceneInTarget) {
 			video::ScopedShader scoped(_textureShader);
 			_bloom[1].bind(true);
 			core_assert_always(video::bindTexture(video::TextureUnit::Zero, srcTexture));
@@ -290,11 +268,19 @@ void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::Tex
 			if (oldFB != video::InvalidId) {
 				video::drawBuffers(1, color0);
 			}
-			video::ScopedShader scoped(_combine2Shader);
-			video::bindTexture(video::TextureUnit::Zero, _bloom[1].texture());
-			video::bindTexture(video::TextureUnit::One, _bloom[0].texture());
-			video::statsFullscreenPass();
-			video::drawArrays(video::Primitive::Triangles, 6);
+			if (sceneInTarget) {
+				video::ScopedShader scoped(_textureShader);
+				video::ScopedBlendMode add(video::BlendMode::One, video::BlendMode::One, video::BlendEquation::Add);
+				core_assert_always(video::bindTexture(video::TextureUnit::Zero, _bloom[0].texture()));
+				video::statsFullscreenPass();
+				video::drawArrays(video::Primitive::Triangles, 6);
+			} else {
+				video::ScopedShader scoped(_combine2Shader);
+				video::bindTexture(video::TextureUnit::Zero, _bloom[1].texture());
+				video::bindTexture(video::TextureUnit::One, _bloom[0].texture());
+				video::statsFullscreenPass();
+				video::drawArrays(video::Primitive::Triangles, 6);
+			}
 			if (oldFB != video::InvalidId) {
 				video::drawBuffers(2, color01);
 			}
@@ -335,10 +321,6 @@ void BloomRenderer::shutdown() {
 	_convolutionShader.shutdown();
 	_textureShader.shutdown();
 	_combine2Shader.shutdown();
-	if (_black) {
-		_black->shutdown();
-		_black = video::TexturePtr();
-	}
 	_vbo.shutdown();
 	_uvBufferReady = false;
 	_bloomPasses = core::VarPtr();

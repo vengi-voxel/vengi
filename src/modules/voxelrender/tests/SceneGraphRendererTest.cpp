@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "voxelrender/Shadow.h"
 #include "voxelrender/SceneGraphRenderer.h"
 #include "voxelrender/WorldGrid.h"
 #include "color/RGBA.h"
@@ -811,6 +812,104 @@ TEST_P(ForwardRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWorldP
 		ASSERT_TRUE(closeup);
 		EXPECT_GT(closeup->colorAt(64, 64).g, 60);
 	}
+	context.shutdown();
+}
+
+TEST_F(SceneGraphRendererTest, testIdenticalShadowCascadesShareOneLayer) {
+	util::ScopedVarChange cascades(cfg::ClientShadowCascades, 3);
+	Shadow shadow;
+	ShadowParameters params;
+	params.maxDepthBuffers = 3;
+	params.maxMapSize = 128;
+	ASSERT_TRUE(shadow.init(params));
+	video::Camera camera;
+	camera.setSize({256, 256});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(500.0f);
+	camera.setWorldPosition({0, 0, 100});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&]() {
+		int layers = 0;
+		shadow.render([&](int layer, const math::Mat4f &projection) {
+			EXPECT_EQ(layers, layer);
+			EXPECT_EQ(shadow.cascades()[layer], projection);
+			++layers;
+			return true;
+		});
+		return layers;
+	};
+	shadow.update(camera, true, math::Vec3f(-1), math::Vec3f(1));
+	EXPECT_EQ(1, draw());
+	EXPECT_EQ(camera.farPlane(), shadow.distances()[0]);
+	shadow.update(camera, true);
+	EXPECT_EQ(3, draw());
+	EXPECT_LT(shadow.distances()[0], shadow.distances()[1]);
+	EXPECT_EQ(camera.farPlane(), shadow.distances()[2]);
+	shadow.update(camera, true, math::Vec3f(-1), math::Vec3f(1));
+	EXPECT_EQ(1, draw());
+	for (float distance : shadow.distances()) {
+		EXPECT_EQ(camera.farPlane(), distance);
+	}
+	shadow.shutdown();
+}
+
+TEST_F(SceneGraphRendererTest, testBloomAddsEmissionAndPreservesGlowAttachment) {
+	core::Var::registerVar(core::VarDef(cfg::ClientBloomPasses, 3, 1, 5, "", ""));
+	util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 0);
+	RenderContext context;
+	ASSERT_TRUE(context.init({128, 96}));
+	context.sceneHasGlow = true;
+	for (int passes : {1, 3}) {
+		util::ScopedVarChange blur(cfg::ClientBloomPasses, passes);
+		context.beginFrame();
+		const math::Vec4f colors[] = {math::Vec4f(0.25f, 0.0f, 0.0f, 1.0f), math::Vec4f(0.0f, 0.0625f, 0.0f, 0.0f)};
+		video::clear(video::ClearFlag::Color, colors, 2);
+		context.applyBloom();
+		context.endFrame();
+		const image::ImagePtr color = context.frameBuffer.image("bloom");
+		const image::ImagePtr glow = context.frameBuffer.image("emission", video::FrameBufferAttachment::Color1);
+		ASSERT_TRUE(color && glow);
+		EXPECT_NEAR(64, color->colorAt(64, 48).r, 1);
+		EXPECT_NEAR(16 * (1 + passes), color->colorAt(64, 48).g, 1);
+		EXPECT_NEAR(16, glow->colorAt(64, 48).g, 1);
+	}
+	context.shutdown();
+}
+
+TEST_P(ForwardRendererTest, testOffCenterGlassUsesSceneDepthWithoutCopy) {
+	util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 0);
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode glass(scenegraph::SceneGraphNodeType::Model);
+	glass.createVolume(voxel::Region(1, 1, 0, 2, 2, 0));
+	glass.palette().setColor(1, color::RGBA(255, 0, 0, 128));
+	glass.volume()->fill(voxel::createVoxel(voxel::VoxelType::Transparent, 1));
+	scene.emplace(core::move(glass));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({128, 96}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	context.onlyModels = true;
+	ASSERT_TRUE(context.hasOit());
+	video::Camera camera;
+	camera.setSize({128, 96});
+	camera.setWorldPosition({0, 0, 12});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	video::clearColor(math::Vec4f(0));
+	context.beginFrame();
+	const uint64_t before = video::renderStats().blits;
+	_renderer.render(_meshState, context, camera, false, true);
+	EXPECT_EQ(before + (GetParam() ? 1u : 0u), video::renderStats().blits);
+	context.endFrame();
+	const image::ImagePtr img = context.frameBuffer.image("off-center glass");
+	ASSERT_TRUE(img);
+	const math::Vec2i pixel = camera.worldToScreen({2, 2, 1});
+	EXPECT_GT(img->colorAt(pixel.x, pixel.y).r, 0);
+	EXPECT_EQ(0, img->colorAt(pixel.x, 96 - pixel.y).r);
 	context.shutdown();
 }
 

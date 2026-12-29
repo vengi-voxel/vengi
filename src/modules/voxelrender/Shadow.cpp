@@ -127,12 +127,9 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 					const math::Vec3f &receiverMaxs, const core::Buffer<math::AABB<float>> &offscreenLightBounds) {
 	core_trace_scoped(ShadowCalculate);
 
-	const int cascades = core::getVar(cfg::ClientShadowCascades)->intVal();
-	_activeCascades = math::clamp(cascades, 1, _parameters.maxDepthBuffers);
-	for (int i = active ? _activeCascades : 0; i < (int)_cascades.size(); ++i) {
-		_cascades[i] = math::Mat4f(1.0f);
-		_distances[i] = camera.farPlane();
-	}
+	_activeCascades = 0;
+	_cascades.fill(math::Mat4f::identity());
+	_distances.fill(camera.farPlane());
 	if (!active) {
 		return;
 	}
@@ -153,9 +150,10 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 		}
 	}
 
+	const int slices = math::clamp(core::getVar(cfg::ClientShadowCascades)->intVal(), 1, _parameters.maxDepthBuffers);
 	float sliceNear = near;
-	for (int i = 0; i < _activeCascades; ++i) {
-		const float fraction = (float)(i + 1) / (float)_activeCascades;
+	for (int i = 0; i < slices; ++i) {
+		const float fraction = (float)(i + 1) / (float)slices;
 		float sliceFar = math::mix(near, far, fraction);
 		if (!camera.isOrthographic()) {
 			const float logarithmic = near * math::pow(far / near, fraction);
@@ -181,8 +179,13 @@ void Shadow::update(const video::Camera &camera, bool active, const math::Vec3f 
 			lightMins.z = receivers.getLowerZ();
 			lightMaxs.z = receivers.getUpperZ();
 		}
-		_cascades[i] = lightOrtho(_lightView, lightMins, lightMaxs, dim, camera.farPlane(), offscreenLightBounds);
-		_distances[i] = i == _activeCascades - 1 ? camera.farPlane() : sliceFar;
+		// Adjacent slices can cover the same receiver bounds. Render that projection once
+		// and extend its depth interval to include both slices.
+		const math::Mat4f projection = lightOrtho(_lightView, lightMins, lightMaxs, dim, camera.farPlane(), offscreenLightBounds);
+		if (_activeCascades == 0 || _cascades[_activeCascades - 1] != projection) {
+			_cascades[_activeCascades++] = projection;
+		}
+		_distances[_activeCascades - 1] = i == slices - 1 ? camera.farPlane() : sliceFar;
 		sliceNear = sliceFar;
 	}
 }
