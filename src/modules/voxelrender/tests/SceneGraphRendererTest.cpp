@@ -72,6 +72,26 @@ TEST(BrickGridTest, testBVHSkipWidthsPreserveOccupiedBricks) {
 	EXPECT_EQ(0x101u, partial[8]);
 }
 
+TEST(BrickGridTest, testBVHLargeEmptyBlocksAndBoundaries) {
+	const math::Vec3i size(137, 19, 19);
+	core::Buffer<uint32_t> cells(size.x * size.y * size.z);
+	const auto index = [&](int x, int y, int z) {
+		return (z * size.y + y) * size.x + x;
+	};
+	cells[index(7, 7, 7)] = 0x180u;
+	cells[index(136, 18, 18)] = 0x201u;
+	buildBVHBrickGrid(cells.data(), size);
+	EXPECT_EQ(0x180u, cells[index(7, 7, 7)]);
+	EXPECT_EQ(16u, cells[index(8, 8, 8)]);
+	EXPECT_EQ(32u, cells[index(16, 8, 8)]);
+	EXPECT_EQ(64u, cells[index(32, 8, 8)]);
+	EXPECT_EQ(128u, cells[index(64, 8, 8)]);
+	EXPECT_EQ(16u, cells[index(64, 7, 8)]);
+	EXPECT_EQ(16u, cells[index(64, 8, 11)]);
+	EXPECT_EQ(16u, cells[index(129, 8, 8)]);
+	EXPECT_EQ(0x201u, cells[index(136, 18, 18)]);
+}
+
 class TestableSceneGraphRenderer : public SceneGraphRenderer {
 public:
 	TestableSceneGraphRenderer(const core::TimeProviderPtr &timeProvider) : SceneGraphRenderer(timeProvider) {
@@ -303,15 +323,20 @@ TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
 	_renderer.update(_meshState);
 	_renderer.setAmbientColor({0.1f, 0.1f, 0.1f});
 	scenegraph::SceneGraph scene;
-	const auto box = [&](const voxel::Region &region) {
-		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
-		node.createVolume(region);
-		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
-		node.palette().setColor(1, color::RGBA(220, 220, 220));
-		return scene.emplace(core::move(node));
-	};
-	box(voxel::Region(-10, -1, -10, 9, 0, 9));
-	const int caster = box(voxel::Region(-2, 1));
+	scenegraph::SceneGraphNode floor(scenegraph::SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(-10, -1, -10, 9, 0, 9));
+	floor.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	floor.palette().setColor(1, color::RGBA(220, 220, 220));
+	scene.emplace(core::move(floor));
+	// Leave space for long shadow steps before the ray reaches the small caster.
+	scenegraph::SceneGraphNode blocker(scenegraph::SceneGraphNodeType::Model);
+	blocker.createVolume(voxel::Region(-2, -2, -20, 131, 131, 19));
+	for (int z = -2; z <= 1; ++z) {
+		for (int y = -2; y <= 1; ++y) {
+			blocker.volume()->setVoxelsRow(-2, y, z, 4, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		}
+	}
+	const int caster = scene.emplace(core::move(blocker));
 	scene.node(caster).transform().setLocalTranslation({42, 43, 0});
 	scenegraph::SceneGraphNodeLight sun;
 	sun.setLightType(scenegraph::LightType::Directional);
