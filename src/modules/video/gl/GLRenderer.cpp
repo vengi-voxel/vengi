@@ -55,6 +55,18 @@ namespace _priv {
 
 struct GLState : public RendererState {
 	GLVersion glVersion{0, 0};
+
+	// Multiple framebuffers can share the same resolved depth texture.
+	struct DepthAttachment {
+		Id texture;
+		int width, height;
+		bool multisampled;
+	};
+	core::Map<Id, DepthAttachment, 31> depths;
+	struct DepthResolve {
+		Id source = InvalidId;
+		Id target = InvalidId;
+	} depthResolve;
 };
 
 static const struct Formats {
@@ -1121,6 +1133,9 @@ void _priv::GLRenderer::clear(ClearFlag flag, const math::Vec4f *colors, uint32_
 		return;
 	}
 	syncState();
+	if ((glValue & GL_DEPTH_BUFFER_BIT) != 0) {
+		glState().depthResolve = {};
+	}
 	// intel told me so... 5% performance gain if clear is called with disabled scissors.
 	const bool enabled = disable(State::Scissor);
 	core_assert(glClear != nullptr);
@@ -1611,6 +1626,9 @@ void _priv::GLRenderer::deleteTextures(uint8_t amount, Id *ids) {
 	checkError();
 	for (int i = 0; i < amount; ++i) {
 		rendererState().textures.remove(ids[i]);
+		if (glState().depthResolve.source == ids[i] || glState().depthResolve.target == ids[i]) {
+			glState().depthResolve = {};
+		}
 		for (int j = 0; j < lengthof(rendererState().textureHandle); ++j) {
 			if (rendererState().textureHandle[j] == ids[i]) {
 				// the texture might still be bound...
@@ -1717,6 +1735,7 @@ void _priv::GLRenderer::deleteFramebuffers(uint8_t amount, Id *ids) {
 	}
 	statsResourceDestroy(amount);
 	for (int i = 0; i < amount; ++i) {
+		glState().depths.remove(ids[i]);
 		if (ids[i] == currentFramebuffer()) {
 			bindFramebuffer(InvalidId);
 		}
@@ -1927,6 +1946,21 @@ void _priv::GLRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 	if (flag == ClearFlag::Color && handle != InvalidId && target != InvalidId) {
 		blitFramebuffer(handle, target, FrameBufferAttachment::Color0, width, height);
 		return;
+	}
+	if ((flag & ClearFlag::Depth) != ClearFlag::None) {
+		GLState &s = glState();
+		GLState::DepthAttachment src, dst;
+		if (flag == ClearFlag::Depth && !s.pendingStates[core::enumVal(State::Scissor)] &&
+			s.depths.get(handle, src) && src.multisampled && src.width == width && src.height == height &&
+			s.depths.get(target, dst) && !dst.multisampled && dst.width == width && dst.height == height) {
+			if (s.depthResolve.source == src.texture && s.depthResolve.target == dst.texture) {
+				statsStateChangeSkipped();
+				return;
+			}
+			s.depthResolve = {src.texture, dst.texture};
+		} else {
+			s.depthResolve = {};
+		}
 	}
 	statsBlit();
 	syncState();
@@ -2206,6 +2240,12 @@ const math::Vec4f &_priv::GLRenderer::framebufferUV() {
 bool _priv::GLRenderer::setupFramebuffer(Id fbo, const TexturePtr (&colorTextures)[core::enumVal(FrameBufferAttachment::Max)],
 					  const RenderBufferPtr (&bufferAttachments)[core::enumVal(FrameBufferAttachment::Max)]) {
 	video_trace_scoped(SetupFramebuffer);
+	const TexturePtr &depth = colorTextures[core::enumVal(FrameBufferAttachment::Depth)];
+	glState().depths.remove(fbo);
+	if (depth && depth->format() == TextureFormat::D32F &&
+		(depth->type() == TextureType::Texture2D || depth->type() == TextureType::Texture2DMultisample)) {
+		glState().depths.put(fbo, {depth->handle(), depth->width(), depth->height(), depth->config().samples() > 1});
+	}
 	core::Buffer<GLenum> attachments;
 	attachments.reserve(core::enumVal(FrameBufferAttachment::Max));
 
@@ -2331,6 +2371,10 @@ bool _priv::GLRenderer::setupFramebuffer(Id fbo, const TexturePtr (&colorTexture
 
 bool _priv::GLRenderer::bindFrameBufferAttachment(Id fbo, Id texture, FrameBufferAttachment attachment, int layerIndex, bool shouldClear) {
 	video_trace_scoped(BindFrameBufferAttachment);
+	if (attachment == FrameBufferAttachment::Depth || attachment == FrameBufferAttachment::DepthStencil) {
+		glState().depths.remove(fbo);
+		glState().depthResolve = {};
+	}
 	const GLenum glAttachment = _priv::FrameBufferAttachments[core::enumVal(attachment)];
 
 	const bool textureLayer = attachment == FrameBufferAttachment::Depth ||
@@ -2561,6 +2605,9 @@ bool _priv::GLRenderer::uploadTextureRegions(Id texture, const TextureRegion3D *
 }
 
 void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const uint8_t *data, int index, const TextureConfig &cfg) {
+	if (texture == glState().depthResolve.source || texture == glState().depthResolve.target) {
+		glState().depthResolve = {};
+	}
 	video_trace_scoped(UploadTexture);
 	statsUploadScopeBegin();
 	const int samples = cfg.samples();
@@ -2690,13 +2737,22 @@ void _priv::GLRenderer::uploadTexture(Id texture, int width, int height, const u
 	statsUploadScopeEnd();
 }
 
+static void syncDrawState() {
+	statsDrawCall();
+	syncState();
+	_priv::GLState &s = glState();
+	if (s.depthResolve.source != InvalidId && s.states[core::enumVal(State::DepthMask)] &&
+		s.states[core::enumVal(State::DepthTest)]) {
+		s.depthResolve = {};
+	}
+}
+
 void _priv::GLRenderer::drawElements(Primitive mode, size_t numIndices, DataType type, void *offset) {
 	video_trace_scoped(DrawElements);
 	if (numIndices <= 0) {
 		return;
 	}
-	statsDrawCall();
-	syncState();
+	syncDrawState();
 	core_assert_msg(rendererState().vertexArrayHandle != InvalidId, "No vertex buffer is bound for this draw call");
 	const GLenum glMode = _priv::Primitives[core::enumVal(mode)];
 	const GLenum glType = _priv::DataTypes[core::enumVal(type)];
@@ -2710,8 +2766,7 @@ void _priv::GLRenderer::drawElementsInstanced(Primitive mode, size_t numIndices,
 	if (numIndices == 0 || instances == 0) return;
 	core_assert(hasFeature(Feature::InstancedArrays) && glDrawElementsInstanced != nullptr);
 	video_trace_scoped(DrawElementsInstanced);
-	statsDrawCall();
-	syncState();
+	syncDrawState();
 	core_assert_msg(rendererState().vertexArrayHandle != InvalidId, "No vertex buffer is bound for this draw call");
 	video::validate(rendererState().programHandle);
 	glDrawElementsInstanced(_priv::Primitives[core::enumVal(mode)], (GLsizei)numIndices,
@@ -2729,8 +2784,7 @@ void _priv::GLRenderer::multiDrawElementsIndirect(Primitive mode, DataType type,
 	}
 	video_trace_scoped(MultiDrawElementsIndirect);
 	// One GPU submission regardless of how many indirect commands are packed.
-	statsDrawCall();
-	syncState();
+	syncDrawState();
 	core_assert_msg(rendererState().vertexArrayHandle != InvalidId, "No vertex buffer is bound for this draw call");
 	const GLenum glMode = _priv::Primitives[core::enumVal(mode)];
 	const GLenum glType = _priv::DataTypes[core::enumVal(type)];
@@ -2744,8 +2798,7 @@ void _priv::GLRenderer::drawArrays(Primitive mode, size_t count) {
 		return;
 	}
 	video_trace_scoped(DrawArrays);
-	statsDrawCall();
-	syncState();
+	syncDrawState();
 	const GLenum glMode = _priv::Primitives[core::enumVal(mode)];
 	video::validate(rendererState().programHandle);
 	core_assert(glDrawArrays != nullptr);
@@ -3088,6 +3141,7 @@ void _priv::GLRenderer::activateContext(SDL_Window *window, RendererContext &con
 }
 
 void _priv::GLRenderer::endFrame(SDL_Window *window) {
+	glState().depthResolve = {};
 	SDL_GL_SwapWindow(window);
 }
 

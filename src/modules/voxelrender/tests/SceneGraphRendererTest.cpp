@@ -1288,8 +1288,8 @@ TEST_F(SceneGraphRendererTest, testUnsupportedMultisamplingStaysOffAfterUpdateAn
 }
 
 TEST_F(SceneGraphRendererTest, testSharedOitDepthResolveInvalidation) {
-	if (!video::isVulkanRenderer() || video::supportedSamples(4) < 2) {
-		GTEST_SKIP() << "Requires Vulkan with MSAA";
+	if (video::supportedSamples(4) < 2) {
+		GTEST_SKIP() << "Requires MSAA";
 	}
 	util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 4);
 	RenderContext context;
