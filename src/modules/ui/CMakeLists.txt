@@ -101,7 +101,7 @@ if (USE_VK_RENDERER)
 	# with SDL so we do not need the Vulkan SDK at link or compile time.
 	target_include_directories(${LIB} PRIVATE ${ROOT_DIR}/contrib/libs/sdl3/src/video/khronos)
 endif()
-if (APPLE)
+if (APPLE AND NOT IOS)
 	target_link_libraries(${LIB} PRIVATE "-framework ApplicationServices")
 endif()
 

@@ -8,7 +8,9 @@ set(CMAKE_XCODE_ATTRIBUTE_GCC_ENABLE_CPP_RTTI "YES")
 set(CMAKE_XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "NO")
 set(CMAKE_XCODE_GENERATE_SCHEME "YES")
 
-if(APPLE)
+if (IOS)
+	set(USE_OPENGLES ON)
+else()
 	find_program(XCRUN_EXECUTABLE NAMES xcrun)
 	if (XCRUN_EXECUTABLE)
 		# execute xrun to find the development team id
@@ -37,8 +39,8 @@ if(APPLE)
 	endif()
 	# --deep is for signing 3d party libraries
 	set(CMAKE_XCODE_ATTRIBUTE_OTHER_CODE_SIGN_FLAGS "--deep -o linker-signed --timestamp" CACHE INTERNAL "")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15)
 endif()
-set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fstrict-aliasing -Wno-multichar -Wall -Wextra -Wno-unused-parameter -Wno-unknown-pragmas -Wno-ignored-qualifiers -Wno-long-long -Wno-overloaded-virtual -Wno-unused-volatile-lvalue -Wno-deprecated-writable-strings -Wno-unknown-warning-option")
 set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O3 -DNDEBUG")
