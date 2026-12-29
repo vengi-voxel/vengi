@@ -25,7 +25,8 @@ struct RenderState : public core::NonCopyable {
 
 	RenderState() = default;
 	RenderState(RenderState &&other) noexcept
-		: _opaqueChunks(core::move(other._opaqueChunks)), _culled(other._culled), _empty(other._empty), _dirtyNormals(other._dirtyNormals),
+		: _opaqueChunks(core::move(other._opaqueChunks)), _pendingOpaqueIndices(other._pendingOpaqueIndices),
+		  _culled(other._culled), _empty(other._empty), _dirtyNormals(other._dirtyNormals),
 		  _normalPreviewBufferIndex(other._normalPreviewBufferIndex), _lodBuiltMask(other._lodBuiltMask) {
 		for (int i = 0; i < voxel::MeshType_Max; ++i) {
 			_vertexBufferIndex[i] = other._vertexBufferIndex[i];
@@ -51,6 +52,7 @@ struct RenderState : public core::NonCopyable {
 	RenderState &operator=(RenderState &&other) noexcept {
 		if (this != &other) {
 			_opaqueChunks = core::move(other._opaqueChunks);
+			_pendingOpaqueIndices = other._pendingOpaqueIndices;
 			_culled = other._culled;
 			_empty = other._empty;
 			_dirtyNormals = other._dirtyNormals;
@@ -80,6 +82,7 @@ struct RenderState : public core::NonCopyable {
 		return *this;
 	}
 
+	uint32_t _pendingOpaqueIndices = 0;
 	bool _culled = false;
 	bool _empty = false; // this is only updated for non hidden nodes
 	bool _dirtyNormals = false;
@@ -95,6 +98,9 @@ struct RenderState : public core::NonCopyable {
 	uint8_t _lodBuiltMask = 0u;
 
 	uint32_t indices(voxel::MeshType type) const;
+	uint32_t opaqueIndices() const {
+		return _pendingOpaqueIndices ? _pendingOpaqueIndices : indices(voxel::MeshType_Opaque);
+	}
 	uint32_t lodIndices(int lod) const;
 	video::Buffer &opaqueBuffer(int lod);
 

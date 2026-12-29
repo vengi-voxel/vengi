@@ -25,6 +25,7 @@
 #include "video/Texture.h"
 #include "video/tests/AbstractGLTest.h"
 #include "voxel/MeshState.h"
+#include "voxel/SurfaceExtractor.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Voxel.h"
 #include "voxelrender/BrickGrid.h"
@@ -58,6 +59,7 @@ public:
 	TestableSceneGraphRenderer(const core::TimeProviderPtr &timeProvider) : SceneGraphRenderer(timeProvider) {
 	}
 	using SceneGraphRenderer::prepare;
+	bool usingBVH() const { return _volumeRenderer.usingBVH(); }
 };
 
 class SceneGraphRendererTest : public video::AbstractGLTest {
@@ -77,6 +79,7 @@ protected:
 		}
 		video::ShaderVarState state;
 		setShaderVars(state);
+		core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, 0, 0, 2, "", ""))->setVal(false);
 		core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, "", ""))->setVal(useRaycast());
 		_meshState = core::make_shared<voxel::MeshState>();
 		_meshState->construct();
@@ -104,6 +107,218 @@ class ForwardRendererTest : public SceneGraphRendererTest, public ::testing::Wit
 };
 
 INSTANTIATE_TEST_SUITE_P(Forward, ForwardRendererTest, ::testing::Bool());
+
+TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
+	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, 2);
+	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
+	util::ScopedVarChange outline(cfg::RenderOutline, false);
+	_renderer.update(_meshState);
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	const auto add = [&](float z, color::RGBA color) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(voxel::Region(-4, -4, -4, 3, 3, 3));
+		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.palette().setColor(1, color);
+		node.transform().setLocalTranslation({0, 0, z});
+		return scene.emplace(core::move(node));
+	};
+	add(-20.0f, color::RGBA(255, 0, 0));
+	const int front = add(1.25f, color::RGBA(0, 255, 0));
+	scene.node(front).transform().setLocalOrientation(math::angleAxis(0.35f, math::Vec3f(0, 1, 0)));
+	scene.node(front).transform().setLocalScale({1.25f, 0.75f, 1.0f});
+	const int ref = scenegraph::createNodeReference(scene, scene.node(front));
+	scene.node(ref).transform().setLocalTranslation({30, 0, 0});
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setFarPlane(150);
+	camera.setWorldPosition({0, 0, 20});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&](bool expectBVH = true) {
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_EQ(expectBVH, _renderer.usingBVH());
+		const image::ImagePtr img = context.frameBuffer.image("bvh");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	EXPECT_GT(draw().g, 180);
+	EXPECT_EQ(0u, _renderer.indexCount(scene.node(front).uuid(), voxel::MeshType_Opaque));
+	scene.node(front).transform().setLocalTranslation({12.5f, 0, 0});
+	EXPECT_GT(draw().r, 180);
+	scene.node(ref).transform().setLocalTranslation({0, 0, 1.25f});
+	scene.node(front).palette().setColor(1, color::RGBA(0, 0, 255));
+	EXPECT_GT(draw().b, 180);
+	scene.node(front).volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 2));
+	scene.node(front).palette().setColor(2, color::RGBA(0, 255, 0));
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(front).uuid(), scene.node(front).volume()->region());
+	EXPECT_GT(draw().g, 180);
+	{
+		util::ScopedVarChange automatic(cfg::RenderVoxelBVH, 1);
+		EXPECT_GT(draw(false).g, 180);
+		EXPECT_GT(_renderer.indexCount(scene.node(front).uuid(), voxel::MeshType_Opaque), 0u);
+	}
+	{
+		util::ScopedVarChange disabled(cfg::RenderVoxelBVH, 0);
+		EXPECT_GT(draw(false).g, 180);
+	}
+	EXPECT_GT(draw().g, 180);
+	// A crowded tile must still find the closest surface, also after reversing the view.
+	for (int i = 0; i < 40; ++i) {
+		const int other = scenegraph::createNodeReference(scene, scene.node(front));
+		scene.node(other).transform().setLocalTranslation({0, 0, (float)-i});
+	}
+	add(-60.0f, color::RGBA(0, 0, 255));
+	EXPECT_GT(draw().g, 180);
+	camera.setWorldPosition({0, 0, -80});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	EXPECT_GT(draw().b, 180);
+	context.shutdown();
+}
+
+TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
+	util::ScopedVarChange local(cfg::ClientLocalShadows, 1);
+	util::ScopedVarChange cascades(cfg::ClientShadowCascades, 3);
+	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
+	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
+	util::ScopedVarChange outline(cfg::RenderOutline, false);
+	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	_renderer.update(_meshState);
+	_renderer.setAmbientColor({0.1f, 0.1f, 0.1f});
+	scenegraph::SceneGraph scene;
+	const auto box = [&](const voxel::Region &region) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(region);
+		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.palette().setColor(1, color::RGBA(220, 220, 220));
+		return scene.emplace(core::move(node));
+	};
+	box(voxel::Region(-10, -1, -10, 9, 0, 9));
+	const int caster = box(voxel::Region(-2, 1));
+	scene.node(caster).transform().setLocalTranslation({18.25f, 19, 0});
+	scene.node(caster).transform().setLocalOrientation(math::angleAxis(0.35f, math::Vec3f(0, 0, 1)));
+	scene.node(caster).transform().setLocalScale({1.0f, 0.6f, 1.5f});
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.setIntensity(2.0f);
+	const int sunId = scene.emplace(core::move(sun));
+	// Force a local depth texture upload while keeping direct light off the top of the floor.
+	scenegraph::SceneGraphNodeLight lamp;
+	lamp.setLightType(scenegraph::LightType::Point);
+	lamp.setRange(12.0f);
+	lamp.setIntensity(80.0f);
+	lamp.transform().setLocalTranslation({0, -4, 0});
+	scene.emplace(core::move(lamp));
+	RenderContext context;
+	context.shadowSceneLight = true;
+	ASSERT_TRUE(context.init({129, 129}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({129, 129});
+	camera.setFarPlane(100);
+	const auto draw = [&](int mode) {
+		util::ScopedVarChange enabled(cfg::RenderVoxelBVH, mode);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		EXPECT_EQ(mode != 0, _renderer.usingBVH());
+		EXPECT_NE(context.lighting.localShadowMap, context.lighting.shadowMap);
+		return context.frameBuffer.image("filtered shadow");
+	};
+	for (int i = -1; i <= 1; ++i) {
+		camera.setWorldPosition({i * 6.0f, 20, 17});
+		camera.lookAt({0, 1, 0});
+		camera.update(0);
+		const math::Vec3f dir = math::normalize(math::Vec3f(1, 1, i * 0.07f));
+		scene.node(sunId).transform().setLocalOrientation(math::rotation({0, 0, 1}, dir));
+		scene.updateTransforms();
+		const image::ImagePtr mesh = draw(0);
+		const image::ImagePtr bvh = draw(2);
+		ASSERT_TRUE(mesh && bvh);
+		int intermediate = 0;
+		int errors = 0;
+		const int dark = mesh->colorAt(64, 64).r;
+		const int light = mesh->colorAt(40, 64).r;
+		ASSERT_GT(light, dark + 20);
+		// Compare the floor, including the penumbra but excluding geometry silhouettes.
+		for (int y = 44; y <= 84; ++y) {
+			for (int x = 40; x <= 88; ++x) {
+				const int expected = mesh->colorAt(x, y).r;
+				intermediate += expected > dark + 2 && expected < light - 2;
+				errors += math::abs(expected - (int)bvh->colorAt(x, y).r) > 2;
+			}
+		}
+		EXPECT_GT(intermediate, 10);
+		EXPECT_EQ(errors, 0);
+	}
+	context.shutdown();
+}
+
+TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, 2);
+	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
+	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
+	util::ScopedVarChange outline(cfg::RenderOutline, false);
+	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	_renderer.update(_meshState);
+	_renderer.setAmbientColor({0.1f, 0.1f, 0.1f});
+	scenegraph::SceneGraph scene;
+	const auto box = [&](const voxel::Region &region) {
+		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
+		node.createVolume(region);
+		node.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+		node.palette().setColor(1, color::RGBA(220, 220, 220));
+		return scene.emplace(core::move(node));
+	};
+	box(voxel::Region(-10, -1, -10, 9, 0, 9));
+	const int caster = box(voxel::Region(-2, 1));
+	scene.node(caster).transform().setLocalTranslation({42, 43, 0});
+	scenegraph::SceneGraphNodeLight sun;
+	sun.setLightType(scenegraph::LightType::Directional);
+	sun.setIntensity(2.0f);
+	const int sunId = scene.emplace(core::move(sun));
+	RenderContext context;
+	context.shadowSceneLight = true;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setFarPlane(100);
+	camera.setWorldPosition({0, 18, 24});
+	camera.lookAt({0, 1, 0});
+	camera.update(0);
+	const auto draw = [&](float side) {
+		const math::Vec3f dir = math::normalize(math::Vec3f(side, 1, 0));
+		scene.node(sunId).transform().setLocalOrientation(math::rotation({0, 0, 1}, dir));
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		EXPECT_NE(context.lighting.sunBVH, nullptr);
+		EXPECT_FALSE(_renderer.isVisible(_meshState, scene.node(caster).uuid()));
+		const image::ImagePtr img = context.frameBuffer.image("bvh sun");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32).r : 0;
+	};
+	const int shadow = draw(1);
+	EXPECT_GT(draw(-1), shadow + 20);
+	EXPECT_EQ(draw(1), shadow);
+	scene.node(caster).transform().setLocalTranslation({-42, 43, 0});
+	EXPECT_GT(draw(1), shadow + 20);
+	context.shutdown();
+}
 
 class IncrementalRaycastTest : public SceneGraphRendererTest {
 	bool useRaycast() const override { return true; }

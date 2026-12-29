@@ -35,6 +35,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setRenderPlane(true);
 	setRenderAxis(true);
 	registerArg("--decal").setDescription("Project a translucent color pattern onto the sphere").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--bvh").setDescription("Trace the transformed models through the scene BVH").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--glass-cube").setDescription("Render a translucent cube over the background").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--toggle-raycast").setDescription("Switch voxel renderers at frames 3 and 8").addFlag(ARGUMENT_FLAG_BOOL);
@@ -49,6 +50,11 @@ app::AppState TestSceneGraphRenderer::onInit() {
 	app::AppState state = Super::onInit();
 	if (state != app::AppState::Running) {
 		return state;
+	}
+
+	if (hasArg("--bvh")) {
+		core::getVar(cfg::RenderRaycast)->setVal(false);
+		core::getVar(cfg::RenderVoxelBVH)->setVal(2);
 	}
 
 	_meshState = core::make_shared<voxel::MeshState>();

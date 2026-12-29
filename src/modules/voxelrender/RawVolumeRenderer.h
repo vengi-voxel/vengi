@@ -8,6 +8,7 @@
 #include "render/ShapeRenderer.h"
 #include "voxel/MeshState.h"
 #include "RaycastRenderer.h"
+#include "VoxelBVH.h"
 #include "core/ScopedPtr.h"
 #include "ShadowmapData.h"
 #include "ShadowmapShader.h"
@@ -61,6 +62,9 @@ protected:
 	bool _hasNormals = false;
 	core::ScopedPtr<RaycastRenderer> _rays;
 	core::VarPtr _raycast;
+	VoxelBVH _bvh;
+	core::VarPtr _bvhEnabled;
+	bool _useBVH = false;
 	bool _raycastRequested = false;
 	bool _useRaycast = false;
 	void drawRays(const voxel::MeshStatePtr &meshState, const core::Buffer<int> &sorted,
@@ -169,6 +173,7 @@ protected:
 		Vertices = 1 << 0,
 		Normals = 1 << 1,
 		Indices = 1 << 2,
+		DeferOpaque = 1 << 3,
 		All = Vertices | Normals | Indices
 	};
 	/**
@@ -222,6 +227,7 @@ public:
 
 	void render(const voxel::MeshStatePtr &meshState, RenderContext &renderContext, const video::Camera &camera,
 				bool shadow);
+	bool usingBVH() const { return _useBVH; }
 	bool raycasting() const { return _useRaycast; }
 	void ensureRenderState(int idx);
 	void ensureSize(int idx);

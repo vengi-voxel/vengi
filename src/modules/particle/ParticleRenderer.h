@@ -7,6 +7,7 @@
 #include "Particle.h"
 #include "ParticleData.h"
 #include "ParticleShader.h"
+#include "ParticlebvhShader.h"
 #include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "video/Buffer.h"
@@ -46,6 +47,8 @@ private:
 	};
 	shader::ParticleShader &_shader;
 	shader::ParticleData _uniforms;
+	shader::ParticlebvhShader &_bvhShader = shader::ParticlebvhShader::getInstance();
+	bool _bvhReady = false;
 	video::Buffer _buffer;
 	video::FrameBuffer _depth;
 	video::FrameBuffer _emptyShadowMap;

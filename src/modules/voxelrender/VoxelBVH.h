@@ -1,0 +1,92 @@
+/**
+ * @file
+ */
+#pragma once
+
+#include "BvhShader.h"
+#include "BvhoitShader.h"
+#include "BvhshadowShader.h"
+#include "core/collection/Buffer.h"
+#include "video/Buffer.h"
+#include "video/Texture.h"
+#include "voxel/MeshState.h"
+
+namespace voxelrender {
+
+/** Threaded BVH over transformed instances. Leaves share model-local voxel bricks. */
+class VoxelBVH {
+	struct Source {
+		const voxel::RawVolume *volume = nullptr;
+		math::Vec3i size{0};
+		voxel::Region bounds = voxel::Region::InvalidRegion;
+		int paletteRow = -1;
+		uint32_t start = 0;
+		uint32_t capacity = 0;
+		uint64_t paletteHash = 0;
+		uint32_t normalsHash = 0;
+		bool dirty = true;
+		bool empty = true;
+	};
+	struct Instance {
+		math::Vec3f mins;
+		math::Vec3f maxs;
+		int idx;
+		int source;
+	};
+	struct Placement {
+		math::Mat4f model;
+		int idx;
+		int source;
+		float opacity;
+		bool grayed;
+		bool locked;
+		bool operator==(const Placement &other) const {
+			return idx == other.idx && source == other.source && opacity == other.opacity && grayed == other.grayed &&
+				   locked == other.locked && model == other.model;
+		}
+	};
+	core::Buffer<Placement> _placements;
+	core::Buffer<Source> _sources;
+	core::Buffer<Instance> _instances;
+	core::Buffer<math::Vec4f> _nodes;
+	core::Buffer<math::Vec4f> _colors;
+	core::Buffer<uint32_t> _words;
+	video::TexturePtr _tree;
+	video::TexturePtr _tiles;
+	core::Buffer<math::Vec4f> _bins;
+	math::Mat4f _tileProjection{0.0f};
+	video::TexturePtr _palettes;
+	video::TexturePtr _atlas;
+	shader::BvhShader &_shader = shader::BvhShader::getInstance();
+	shader::BvhshadowShader &_shadow = shader::BvhshadowShader::getInstance();
+	shader::BvhData _data;
+	shader::BvhoitShader &_oit = shader::BvhoitShader::getInstance();
+	video::Buffer _quad;
+	math::Vec3f _eye{0.0f};
+	int _nodeCount = 0;
+	int _limit = 0;
+	bool _ready = false;
+	bool _atlasFull = false;
+	bool _treeDirty = true;
+	bool _colorsDirty = false;
+	bool _repack = false;
+	bool init();
+	bool pack(Source &src, const voxel::RawVolume &volume);
+	bool upload();
+	bool prepareTiles(const math::Mat4f &projection);
+	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye);
+	void bind(const math::Mat4f &projection, bool binary);
+
+public:
+	bool ready() const { return _ready; }
+	void invalidate(int source);
+	void shutdown();
+	bool prepare(const voxel::MeshState &state, const math::Vec3f &eye, const math::Mat4f &projection);
+	void draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting, bool binary);
+	shader::BvhoitShader &oit() { return _oit; }
+	void bindShadowTextures() const;
+	const video::UniformBuffer &tree() const { return _data.getTreeUniformBuffer(); }
+	void drawShadow(const math::Mat4f &projection);
+};
+
+} // namespace voxelrender

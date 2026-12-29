@@ -31,6 +31,69 @@ float sampleShadow(in int cascade, in vec3 uv, in vec2 sampleUV, in vec2 depthGr
 	return textureGrad(u_shadowmaptex, vec4(sampleUV, cascade, min(compare, 1.0 - 0.000002)), vec2(0.0), vec2(0.0));
 }
 
+#if defined(BVH_PALETTE) || defined(BVH_RECEIVER)
+float traceShadowFilter(mat3 rows, vec3 worldpos, vec3 uv, vec2 base, vec2 texel, vec2 fraction, vec2 depthGradient) {
+	// Invert the orthogonal cascade axes and sample at the same four texel centers.
+	vec3 stepX = rows[0] * (2.0 / dot(rows[0], rows[0]));
+	vec3 stepY = rows[1] * (2.0 / dot(rows[1], rows[1]));
+	vec3 stepZ = rows[2] / dot(rows[2], rows[2]);
+#ifndef CLIPDEPTHZ0TO1
+	stepZ *= 2.0;
+#endif
+#ifdef CLIPORIGINUPPERLEFT
+	stepY = -stepY;
+#endif
+	vec3 anchor = worldpos + stepX * (base.x - uv.x) + stepY * (base.y - uv.y) - uv.z * stepZ;
+	vec3 dx = stepX * texel.x;
+	vec3 dy = stepY * texel.y;
+	vec3 mid = anchor + 0.5 * (dx + dy);
+	vec3 extent = 0.5 * (abs(dx) + abs(dy));
+	vec3 inv = reciprocal(-u_lightdir);
+	float depth = uv.z + dot(depthGradient, base - uv.xy) - 0.000002;
+	vec2 change = depthGradient * texel;
+	vec4 distances = min(depth + vec4(0.0, change.x, change.y, change.x + change.y), vec4(0.999998)) * length(stepZ);
+	// Zero-length rays reproduce the white border of the depth texture.
+	vec4 edges = vec4(base, 1.0 - base - texel);
+	distances *= step(vec4(0.0), min(edges.xzxz, edges.yyww));
+	float farthest = max(max(distances.x, distances.y), max(distances.z, distances.w));
+	int mask = 15;
+	int index = 0;
+	// Expand each box by half the bundle width so a single test covers all four rays.
+	while (index < u_nodeCount && mask != 0) {
+		vec4 lo = nodeData(index * 2);
+		vec4 hi = nodeData(index * 2 + 1);
+		vec2 bounds = interval((lo.xyz - mid - extent) * inv, (hi.xyz - mid + extent) * inv);
+		if (bounds.x >= min(bounds.y, farthest)) {
+			index = int(lo.w);
+			continue;
+		}
+		++index;
+		if (hi.w == 0.0) {
+			continue;
+		}
+		int leaf = int(abs(hi.w));
+		mat3 nm = mat3(nodeData(leaf).xyz, nodeData(leaf + 1).xyz, nodeData(leaf + 2).xyz);
+		// Match the slope factor of Shadow::renderLayers in world distance per texel.
+		vec3 bias = max(abs(dx * nm), abs(dy * nm)) / max(abs(u_lightdir * nm), vec3(1e-20));
+		for (int i = 0; i < 4; ++i) {
+			if ((mask & (1 << i)) == 0) {
+				continue;
+			}
+			vec2 corner = vec2(i & 1, i >> 1);
+			vec3 start = anchor + dx * corner.x + dy * corner.y;
+			float distance = distances[i];
+			Hit blocker;
+			if (traceModel(leaf, start, -u_lightdir, distance, blocker) &&
+				distance + dot(abs(blocker.face), bias) <= distances[i]) {
+				mask &= ~(1 << i);
+			}
+		}
+	}
+	vec4 taps = vec4(ivec4(mask) & ivec4(1, 2, 4, 8)) / vec4(1, 2, 4, 8);
+	return mix(mix(taps.x, taps.y, fraction.x), mix(taps.z, taps.w, fraction.x), fraction.y);
+}
+#endif
+
 float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 #if defined(CUBICSHADOWRECEIVER) || defined(RAYCAST)
 	// World-position derivatives lose precision on close, oblique cube faces.
@@ -69,12 +132,17 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	vec2 base = (floor(texelPosition) + 0.5) / size;
 	vec2 fraction = fract(texelPosition);
 	vec2 texel = 1.0 / size;
+#if defined(BVH_PALETTE) || defined(BVH_RECEIVER)
+	if (u_shadowmap == 2) {
+		return traceShadowFilter(rows, worldpos, uv, base, texel, fraction, depthGradient);
+	}
+#endif
 	float s00 = sampleShadow(cascade, uv, base, depthGradient);
 	float s10 = sampleShadow(cascade, uv, base + vec2(texel.x, 0.0), depthGradient);
 	float s01 = sampleShadow(cascade, uv, base + vec2(0.0, texel.y), depthGradient);
 	float s11 = sampleShadow(cascade, uv, base + texel, depthGradient);
 	float visibility = mix(mix(s00, s10, fraction.x), mix(s01, s11, fraction.x), fraction.y);
-#ifdef RAYCAST
+#if defined(RAYCAST) && !defined(BVH_PALETTE)
 	if (u_sceneShadowLight >= 0 && u_debugshadow == 0 && u_debugcascade == 0) {
 		float cosine = u_sceneLightData[u_sceneShadowLight * 3 + 2].w;
 		float radius = min(2.5, 120.0 * sqrt(max(0.0, 1.0 - cosine * cosine)));

@@ -41,6 +41,7 @@ nav:
       - Palette.md
       - Material.md
       - Meshing.md
+      - Real-time rendering: RealTimeRendering.md
       - Voxelization.md
       - Translation.md
   - VoxConvert:

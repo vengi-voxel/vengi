@@ -4,7 +4,7 @@ engine_add_module(TARGET ${LIB} SRCS ParticleData.cpp Particle.h ParticleSystem.
 
 engine_add_module(TARGET particle-render SRCS Particle.cpp ParticleRenderer.h ParticleRenderer.cpp shaders/particle.vert shaders/particle.frag DEPENDENCIES particle voxelrender)
 
-engine_generate_shaders(particle-render particle)
+engine_generate_shaders(particle-render particle particlebvh)
 
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
 gtest_suite_sources(tests-${LIB} tests/ParticleTest.cpp tests/ParticleSystemTest.cpp)

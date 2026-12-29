@@ -184,6 +184,12 @@ TEST_P(ParticleShaderTest, testCompiles) {
 	shader.shutdown();
 }
 
+TEST_P(ParticleShaderTest, testBVHSunShader) {
+	shader::ParticlebvhShader shader;
+	EXPECT_TRUE(shader.setup());
+	shader.shutdown();
+}
+
 VIDEO_SHADERTEST(ParticleShaderTest)
 
 class ParticleRendererTest : public video::AbstractGLTest {

@@ -3,11 +3,20 @@ const float aovalues[] = float[](0.15, 0.6, 0.8, 1.0);
 void voxelMaterial(uint a_colorindex, uint a_normalindex, uint a_flags, mat3 normalMatrix, int grayFlag,
 				   int lockedFlag, float opacity, out vec4 v_color, out vec4 v_glow, out vec3 v_normal, out uint v_flags) {
 	int materialColorIndex = int(a_colorindex);
+#ifdef BVH_PALETTE
+	vec4 materialColor = texelFetch(u_palettes, ivec2(materialColorIndex, paletteRow), 0);
+	vec4 glowColor = texelFetch(u_palettes, ivec2(materialColorIndex + MATERIALCOLORS, paletteRow), 0);
+#else
 	vec4 materialColor = u_materialcolor[materialColorIndex];
 	vec4 glowColor = u_glowcolor[materialColorIndex];
+#endif
 
 	int normalIndex = int(a_normalindex);
+#ifdef BVH_PALETTE
+	vec4 normal = texelFetch(u_palettes, ivec2(normalIndex + 2 * MATERIALCOLORS, paletteRow), 0);
+#else
 	vec4 normal = u_normals[normalIndex];
+#endif
 	v_normal = (normalIndex > 0) ? normalize(normalMatrix * normal.xyz) : normal.xyz;
 	v_flags = 0u;
 

@@ -1,6 +1,7 @@
 set(LIB voxelrender)
 set(SRCS
 	BrickGrid.h
+	VoxelBVH.h VoxelBVH.cpp
 	WorldGrid.h WorldGrid.cpp
 	BuildView.h BuildView.cpp
 	BuildViewRenderer.h BuildViewRenderer.cpp
@@ -18,6 +19,9 @@ set(SRCS
 	ImageGenerator.h ImageGenerator.cpp
 )
 set(SHADERS
+	bvh
+	bvhshadow
+	bvhoit
 	raycast
 	raycastdirect
 	raycastshadow
@@ -35,6 +39,9 @@ set(SHADERS
 	shadowmap
 )
 set(SRCS_SHADERS
+	shaders/_bvh.glsl
+	shaders/_bvhvertex.glsl
+	shaders/_rayao.glsl
 	shaders/_lighting.glsl
 	shaders/_raydepth.glsl
 	shaders/_world.glsl

@@ -58,6 +58,7 @@ constexpr const char *HttpConnectTimeoutAssets = "http_connecttimeout_assets";
 constexpr const char *HttpTimeoutAssets = "http_timeout_assets";
 
 constexpr const char *RenderCullNodes = "r_cullnodes";
+constexpr const char *RenderVoxelBVH = "r_voxelbvh";
 constexpr const char *RenderRaycast = "r_raycast";
 constexpr const char *RenderLod = "r_lod";
 constexpr const char *RenderOutline = "r_renderoutline";

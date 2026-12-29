@@ -3,6 +3,7 @@
  */
 
 #include "ParticleRenderer.h"
+#include "voxelrender/VoxelBVH.h"
 #include "core/ArrayLength.h"
 #include "core/Log.h"
 #include "video/Camera.h"
@@ -106,6 +107,10 @@ void ParticleRenderer::shutdown() {
 	_emptyShadowMap.shutdown();
 	_depth.shutdown();
 	_uniforms.shutdown();
+	if (_bvhReady) {
+		_bvhShader.shutdown();
+		_bvhReady = false;
+	}
 	if (_initialized) {
 		_shader.shutdown();
 	}
@@ -290,10 +295,25 @@ bool ParticleRenderer::renderBatch(const video::Camera &camera, const video::Fra
 							  video::clipDepthZeroToOne() ? 1 : 0);
 	_uniforms.update(vert);
 	_uniforms.update(frag);
-	_shader.activate();
-	_shader.setVert(_uniforms.getVertUniformBuffer());
-	_shader.setParams(_uniforms.getParamsUniformBuffer());
-	_shader.setFrag(lighting.uniforms ? *lighting.uniforms : _uniforms.getFragUniformBuffer());
+	const auto activate = [&](auto &program) {
+		program.activate();
+		program.setVert(_uniforms.getVertUniformBuffer());
+		program.setParams(_uniforms.getParamsUniformBuffer());
+		program.setFrag(lighting.uniforms ? *lighting.uniforms : _uniforms.getFragUniformBuffer());
+	};
+	if (lighting.sunBVH) {
+		if (!_bvhReady) {
+			_bvhReady = _bvhShader.setup();
+			if (!_bvhReady) {
+				return false;
+			}
+		}
+		activate(_bvhShader);
+		lighting.sunBVH->bindShadowTextures();
+		_bvhShader.setTree(lighting.sunBVH->tree());
+	} else {
+		activate(_shader);
+	}
 	video::bindTexture(_shader.getBoundShadowmaptexTexUnit(), lighting.shadowMap ? *lighting.shadowMap : _emptyShadowMap,
 					   video::FrameBufferAttachment::Depth);
 	video::bindTexture(_shader.getBoundLocalshadowtexTexUnit(), lighting.localShadowMap ? *lighting.localShadowMap : _emptyShadowMap,
@@ -322,7 +342,11 @@ bool ParticleRenderer::renderBatch(const video::Camera &camera, const video::Fra
 		rendered &= draw(first, end - first, blend);
 		first = end;
 	}
-	_shader.deactivate();
+	if (lighting.sunBVH) {
+		_bvhShader.deactivate();
+	} else {
+		_shader.deactivate();
+	}
 	core::exchange(_sprites, _activeSprites);
 	_activeSprites.clear();
 	return rendered;

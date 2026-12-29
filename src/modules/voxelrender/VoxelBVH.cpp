@@ -1,0 +1,530 @@
+/**
+ * @file
+ */
+#include "VoxelBVH.h"
+#include "BrickGrid.h"
+#include "BvhShaderConstants.h"
+#include "core/Algorithm.h"
+#include "core/Log.h"
+#include "math/Mat4Ops.h"
+#include "palette/NormalPalette.h"
+#include "palette/NormalPaletteColorUtil.h"
+#include "palette/Palette.h"
+#include "palette/PaletteColorUtil.h"
+#include "video/ScopedState.h"
+#include "voxel/RawVolume.h"
+#include "voxelutil/VolumeVisitor.h"
+
+namespace voxelrender {
+
+static constexpr int PageWidth = 256;
+static constexpr int PageWords = PageWidth * PageWidth;
+static constexpr int PaletteWidth = 3 * palette::PaletteMaxColors;
+
+static video::TexturePtr table(const char *name, int width, int height) {
+	video::TextureConfig cfg;
+	cfg.format(video::TextureFormat::RGBA32F).filter(video::TextureFilter::Nearest).wrap(video::TextureWrap::ClampToEdge);
+	return core::make_shared<video::Texture>(cfg, width, height, name);
+}
+
+bool VoxelBVH::init() {
+	const int maxAxis = video::limiti(video::Limit::Max3DTextureSize);
+	if (maxAxis < PageWidth) {
+		return false;
+	}
+	// A grid entry stores a 24-bit brick index and eight occupancy bits.
+	_limit = core_min(2048, maxAxis) * PageWords;
+	alignas(16) shader::BvhData::TreeData tree{};
+	static_assert(sizeof(tree) == sizeof(shader::BvhshadowData::TreeData));
+	const int position = _quad.createFullscreenQuad();
+	_ready = position >= 0 && _shader.setup() && _shadow.setup() && _oit.setup() && _data.create(tree) &&
+			 _quad.addAttribute(_shader.getPosAttribute(position, &math::Vec2f::x));
+	if (!_ready) {
+		_shader.shutdown();
+		_shadow.shutdown();
+		_oit.shutdown();
+		_quad.shutdown();
+		_data.shutdown();
+	}
+	return _ready;
+}
+
+void VoxelBVH::shutdown() {
+	_placements.release();
+	_sources.release();
+	_treeDirty = true;
+	_instances.release();
+	_nodes.release();
+	_colors.release();
+	_words.release();
+	_tree = nullptr;
+	_tiles = nullptr;
+	_bins.release();
+	_atlas = nullptr;
+	_palettes = nullptr;
+	_quad.shutdown();
+	_data.shutdown();
+	if (_ready) {
+		_shader.shutdown();
+		_shadow.shutdown();
+		_oit.shutdown();
+	}
+	_ready = _colorsDirty = _repack = _atlasFull = false;
+}
+
+void VoxelBVH::invalidate(int source) {
+	if (source >= 0 && source < (int)_sources.size()) {
+		_sources[source].volume = nullptr;
+		_atlasFull = false;
+	}
+}
+
+bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
+	const math::Vec3i lower = volume.region().getLowerCorner();
+	const math::Vec3i size = (volume.region().getDimensionsInVoxels() + 1) / 2;
+	const int64_t cells = (int64_t)size.x * size.y * size.z;
+	if (cells <= 0 || cells > _limit) {
+		return false;
+	}
+	const uint32_t first = ((uint32_t)cells + 7u) & ~7u;
+	core::Buffer<uint32_t> data(first);
+	math::Vec3i mins = volume.region().getUpperCorner();
+	math::Vec3i maxs = lower;
+	bool overflow = false;
+	voxelutil::visitVolume(volume, [&](int x, int y, int z, const voxel::Voxel &v) {
+		if (voxel::isTransparent(v.getMaterial()) || overflow) {
+			return;
+		}
+		const math::Vec3i p = math::Vec3i(x, y, z) - lower;
+		mins = math::min(mins, math::Vec3i(x, y, z));
+		maxs = math::max(maxs, math::Vec3i(x, y, z));
+		const int i = p.x / 2 + size.x * (p.y / 2 + size.y * (p.z / 2));
+		const int bit = (p.x & 1) + 2 * (p.y & 1) + 4 * (p.z & 1);
+		if (!data[i]) {
+			if (data.size() + 8 > (size_t)_limit) {
+				overflow = true;
+				return;
+			}
+			// The high 24 bits address an aligned group of eight payload words.
+			data[i] = (uint32_t)(data.size() / 8) << 8u;
+			data.resize(data.size() + 8);
+		}
+		data[i] |= 1u << bit;
+		data[(data[i] >> 8u) * 8 + bit] = v.getColor() | (v.getNormal() << 8u) | (v.getFlags() << 16u);
+	}, voxelutil::VisitSolid());
+	if (overflow) {
+		return false;
+	}
+	src.empty = data.size() == first;
+	src.size = size;
+	if (src.empty) {
+		src.volume = &volume;
+		src.dirty = false;
+		return true;
+	}
+	src.bounds = voxel::Region(mins, maxs + 1);
+	buildEmptySpaceHierarchy(data.data(), size);
+	const uint32_t count = ((uint32_t)data.size() + PageWidth - 1) & ~(PageWidth - 1u);
+	if (count > src.capacity) {
+		// When an edit outgrows its slot, compact the other sources instead of
+		// appending a new copy of the edited model on every growth.
+		if (src.capacity > 0 || _words.size() + count > (size_t)_limit) {
+			uint32_t used = 0;
+			for (const Source &other : _sources) {
+				if (&other != &src && other.volume && !other.empty) {
+					used += other.capacity;
+				}
+			}
+			if (used + count > (uint32_t)_limit) {
+				return false;
+			}
+			core::Buffer<uint32_t> compact(used + count);
+			uint32_t pos = 0;
+			for (Source &other : _sources) {
+				if (&other == &src) {
+					continue;
+				}
+				if (!other.volume || other.empty) {
+					other.capacity = 0;
+					continue;
+				}
+				core_memcpy(compact.data() + pos, _words.data() + other.start, other.capacity * sizeof(uint32_t));
+				other.start = pos;
+				pos += other.capacity;
+			}
+			_words = core::move(compact);
+			src.start = pos;
+		} else {
+			src.start = (uint32_t)_words.size();
+			_words.resize(_words.size() + count);
+		}
+		src.capacity = count;
+		_repack = true;
+	}
+	src.volume = &volume;
+	core_memcpy(_words.data() + src.start, data.data(), data.size() * sizeof(uint32_t));
+	return true;
+}
+
+bool VoxelBVH::upload() {
+	if (_repack) {
+		const int depth = (int)(_words.size() + PageWords - 1) / PageWords;
+		_words.resize(depth * PageWords);
+		video::TextureConfig cfg;
+		cfg.type(video::TextureType::Texture3D).format(video::TextureFormat::R32U).layers(depth);
+		cfg.filter(video::TextureFilter::Nearest).wrap(video::TextureWrap::ClampToEdge);
+		_atlas = core::make_shared<video::Texture>(cfg, PageWidth, PageWidth, "bvh-bricks");
+		_atlas->upload((const uint8_t *)_words.data(), depth);
+		if (_atlas->handle() == video::InvalidId) {
+			return false;
+		}
+		Log::debug("Voxel BVH atlas: %i pages", depth);
+	}
+	for (Source &src : _sources) {
+		if (!src.dirty || !src.volume) {
+			continue;
+		}
+		if (!_repack && !src.empty) {
+			for (uint32_t pos = src.start; pos < src.start + src.capacity;) {
+				const int row = (pos / PageWidth) % PageWidth;
+				const int rows = core_min(PageWidth - row, (int)((src.start + src.capacity - pos) / PageWidth));
+				const video::TextureRegion3D region{{0, row, (int)pos / PageWords}, {PageWidth, rows, 1}};
+				if (!_atlas->uploadRegions(&region, 1, _words.data() + pos, rows * PageWidth)) {
+					return false;
+				}
+				pos += rows * PageWidth;
+			}
+		}
+		src.dirty = false;
+	}
+	_repack = false;
+	if (_colorsDirty) {
+		_palettes = table("bvh-palettes", PaletteWidth, (int)_colors.size() / PaletteWidth);
+		_palettes->upload((const uint8_t *)_colors.data());
+		_colorsDirty = false;
+	}
+	return _atlas && _palettes && _palettes->handle() != video::InvalidId;
+}
+
+// Preorder plus an escape index permits stackless traversal. Visit the nearer child first.
+void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye) {
+	const int node = _nodeCount++;
+	const Instance &item = _instances[first];
+	math::Vec3f mins = item.mins;
+	math::Vec3f maxs = item.maxs;
+	for (int i = first + 1; i < end; ++i) {
+		mins = math::min(mins, _instances[i].mins);
+		maxs = math::max(maxs, _instances[i].maxs);
+	}
+	const int index = node * 2;
+	_nodes[index] = math::Vec4f(mins, 0.0f);
+	if (end - first == 1) {
+		const int leaf = 2 * ((int)_instances.size() * 2 - 1) + 6 * first;
+		_nodes[index + 1] = math::Vec4f(maxs, state.opacity(item.idx) < 1.0f - 1e-5f ? -(float)leaf : (float)leaf);
+		const Source &src = _sources[item.source];
+		const math::Mat4f inv = math::inverse(state.model(item.idx));
+		const math::Vec3i lower = src.volume->region().getLowerCorner();
+		for (int i = 0; i < 3; ++i) {
+			_nodes[leaf + i] = math::Vec4f(inv[0][i], inv[1][i], inv[2][i], inv[3][i] - (float)lower[i]);
+		}
+		_nodes[leaf + 3] = math::Vec4f(math::Vec3f(src.size), (float)(src.start / PageWidth));
+		_nodes[leaf + 4] = math::Vec4f(math::Vec3f(lower), (float)src.paletteRow);
+		_nodes[leaf + 5] = math::Vec4f(state.opacity(item.idx), state.grayed(item.idx) ? 1.0f : 0.0f,
+									  state.locked(item.idx) ? 1.0f : 0.0f, 0.0f);
+	} else {
+		_nodes[index + 1] = math::Vec4f(maxs, 0.0f);
+		// Use a binned surface area heuristic to reduce overlap between siblings.
+		constexpr int Bins = 8;
+		struct Bin {
+			math::Vec3f lo;
+			math::Vec3f hi;
+			int n = 0;
+			void extend(const math::Vec3f &a, const math::Vec3f &b, int count) {
+				if (count > 0) {
+					lo = n ? math::min(lo, a) : a;
+					hi = n ? math::max(hi, b) : b;
+					n += count;
+				}
+			}
+			float cost() const {
+				const math::Vec3f d = hi - lo;
+				return (d.x * d.y + d.y * d.z + d.z * d.x) * (float)n;
+			}
+		};
+		const math::Vec3f scale = math::Vec3f(0.5f * Bins) / math::max(maxs - mins, math::Vec3f(1e-6f));
+		const auto binIndex = [&](const Instance &v, int a) {
+			return math::clamp((int)((v.mins[a] + v.maxs[a] - 2 * mins[a]) * scale[a]), 0, Bins - 1);
+		};
+		int axis = 0;
+		int split = 0;
+		float best = 0.0f;
+		for (int a = 0; a < 3; ++a) {
+			Bin bins[Bins]{};
+			for (int i = first; i < end; ++i) {
+				const Instance &v = _instances[i];
+				bins[binIndex(v, a)].extend(v.mins, v.maxs, 1);
+			}
+			Bin left;
+			Bin right[Bins]{};
+			for (int i = Bins - 1; i > 0; --i) {
+				if (i < Bins - 1) {
+					right[i] = right[i + 1];
+				}
+				right[i].extend(bins[i].lo, bins[i].hi, bins[i].n);
+			}
+			for (int i = 1; i < Bins; ++i) {
+				left.extend(bins[i - 1].lo, bins[i - 1].hi, bins[i - 1].n);
+				if (!left.n || !right[i].n || core_min(left.n, right[i].n) < (end - first) / Bins) {
+					continue;
+				}
+				const float cost = left.cost() + right[i].cost();
+				if (!split || cost < best) {
+					split = i;
+					axis = a;
+					best = cost;
+				}
+			}
+		}
+		int mid = first;
+		const bool reverse = eye[axis] > 0.5f * (mins[axis] + maxs[axis]);
+		if (split) {
+			for (int i = first; i < end; ++i) {
+				if ((binIndex(_instances[i], axis) < split) != reverse) {
+					core::exchange(_instances[i], _instances[mid]);
+					++mid;
+				}
+			}
+		} else {
+			mid = (first + end) / 2;
+		}
+		build(state, first, mid, eye);
+		build(state, mid, end, eye);
+	}
+	_nodes[index].w = (float)_nodeCount;
+}
+
+bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, const math::Mat4f &projection) {
+	if (_atlasFull || (!_ready && !init())) {
+		return false;
+	}
+	const int limit = video::limiti(video::Limit::MaxTextureSize);
+	size_t numInstances = 0;
+	for (int idx : state.activeIndices()) {
+		if (state.hidden(idx) || state.opacity(idx) <= 0.0f) {
+			continue;
+		}
+		const int id = state.resolveIdx(idx);
+		if (id < 0) {
+			return false;
+		}
+		const voxel::RawVolume *volume = state.volume(id);
+		if (!volume) {
+			continue;
+		}
+		if ((size_t)id >= _sources.size()) {
+			_sources.resize(id + 1);
+		}
+		Source &src = _sources[id];
+		const bool changed = src.volume != volume;
+		if (changed) {
+			_treeDirty = true;
+			src.dirty = true;
+			if (!pack(src, *volume)) {
+				// Retry after a volume change, not on every frame of a large scene.
+				_atlasFull = true;
+				return false;
+			}
+		}
+		if (src.empty) {
+			continue;
+		}
+		const palette::Palette &palette = state.palette(id);
+		const palette::NormalPalette &normals = state.normalsPalette(id);
+		if (src.paletteRow < 0) {
+			const int row = (int)(_colors.size() / PaletteWidth);
+			if (row >= limit) {
+				return false;
+			}
+			src.paletteRow = row;
+			_colors.resize((row + 1) * PaletteWidth);
+			_colorsDirty = true;
+		}
+		if (changed || src.paletteHash != palette.hash() || src.normalsHash != normals.hash()) {
+			math::Vec4f *row = _colors.data() + src.paletteRow * PaletteWidth;
+			palette::toVec4f(palette, row, row + palette::PaletteMaxColors);
+			row[2 * palette::PaletteMaxColors] = math::Vec4f(1, 0, 0, 1);
+			palette::toVec4f(normals, row + 2 * palette::PaletteMaxColors + NORMAL_PALETTE_OFFSET);
+			src.paletteHash = palette.hash();
+			src.normalsHash = normals.hash();
+			_colorsDirty = true;
+		}
+		const math::Mat4f &model = state.model(idx);
+		const float det = math::det3x3(model);
+		if (!math::isfinite(det) || math::abs(det) < 1e-8f || !math::all(math::isfinite(state.mins(idx))) ||
+			!math::all(math::isfinite(state.maxs(idx)))) {
+			return false;
+		}
+		const Placement placement{model, idx, id, state.opacity(idx), state.grayed(idx), state.locked(idx)};
+		if (numInstances >= _placements.size()) {
+			_placements.push_back(placement);
+			_treeDirty = true;
+		} else if (!(_placements[numInstances] == placement)) {
+			_placements[numInstances] = placement;
+			_treeDirty = true;
+		}
+		++numInstances;
+	}
+	if (_placements.size() != numInstances) {
+		_placements.resize(numInstances);
+		_treeDirty = true;
+	}
+	if (!numInstances || !upload()) {
+		return false;
+	}
+	if (!_treeDirty) {
+		// Reorder near and far children only after a significant change of viewpoint.
+		const math::Vec3f size = math::Vec3f(_nodes[1]) - math::Vec3f(_nodes[0]);
+		if (math::length(eye - _eye) <= 0.125f * math::length(size)) {
+			return (_tiles && _tileProjection == projection) || prepareTiles(projection);
+		}
+	}
+	_eye = eye;
+	_instances.clear();
+	for (const Placement &placement : _placements) {
+		math::Vec3f mins, maxs;
+		_sources[placement.source].bounds.transformArvo(placement.model, mins, maxs);
+		_instances.push_back({mins, maxs, placement.idx, placement.source});
+	}
+	const int height = (10 * (int)_instances.size() + PageWidth - 1) / PageWidth;
+	if (height > limit) {
+		return false;
+	}
+	_nodes.resize(height * PageWidth);
+	_nodeCount = 0;
+	build(state, 0, (int)_instances.size(), eye);
+	if (!_tree || _tree->height() != height) {
+		_tree = table("bvh-nodes", PageWidth, height);
+	}
+	_tree->upload((const uint8_t *)_nodes.data());
+	_treeDirty = _tree->handle() == video::InvalidId;
+	return !_treeDirty && prepareTiles(projection);
+}
+
+void VoxelBVH::bind(const math::Mat4f &projection, bool binary) {
+	alignas(16) shader::BvhData::TreeData tree{};
+	tree.unproject = math::inverse(projection);
+	tree.project = projection;
+	tree.nodeCount = _nodeCount;
+	tree.binary = binary ? 1 : 0;
+	core_assert_always(_data.update(tree));
+	bindShadowTextures();
+}
+
+void VoxelBVH::bindShadowTextures() const {
+	core_assert_always(video::bindTexture(_shader.getBoundNodesTexUnit(), _tree));
+	core_assert_always(video::bindTexture(_shader.getBoundAtlasTexUnit(), _atlas));
+}
+
+// Bin projected leaf bounds in traversal order. Overlapping instances can fill a tile,
+// in which case its rays walk the complete tree instead of a truncated list.
+bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
+	constexpr int width = shader::BvhShaderConstants::getTileWidth();
+	constexpr int height = shader::BvhShaderConstants::getTileHeight();
+	constexpr int stride = shader::BvhShaderConstants::getTileStride();
+	constexpr int count = stride * 4;
+	if (!_tiles) {
+		_tiles = table("bvh-tiles", width * stride, height);
+		_bins.resize(width * height * stride);
+	}
+	for (int i = 0; i < width * height; ++i) {
+		_bins[i * stride].x = 0;
+	}
+	for (int i = 0; i < _nodeCount; ++i) {
+		const math::Vec4f &lo = _nodes[2 * i];
+		const math::Vec4f &hi = _nodes[2 * i + 1];
+		if (hi.w <= 0.0f) {
+			continue;
+		}
+		float minX = 1.0f, minY = 1.0f, maxX = -1.0f, maxY = -1.0f;
+		bool front = false;
+		for (int j = 0; j < 8; ++j) {
+			const math::Vec4f corner(j & 1 ? hi.x : lo.x, j & 2 ? hi.y : lo.y, j & 4 ? hi.z : lo.z, 1.0f);
+			const math::Vec4f v = projection * corner;
+			if (v.w <= 0.0f) {
+				// A corner behind the eye can extend a clipped edge to the viewport boundary.
+				if (v.x <= -v.w) {
+					minX = -1.0f;
+				}
+				if (v.x >= v.w) {
+					maxX = 1.0f;
+				}
+				if (v.y <= -v.w) {
+					minY = -1.0f;
+				}
+				if (v.y >= v.w) {
+					maxY = 1.0f;
+				}
+				continue;
+			}
+			front = true;
+			const float rw = 1.0f / v.w;
+			minX = core_min(minX, v.x * rw);
+			maxX = core_max(maxX, v.x * rw);
+			minY = core_min(minY, v.y * rw);
+			maxY = core_max(maxY, v.y * rw);
+		}
+		if (!front || minX >= 1.0f || minY >= 1.0f || maxX <= -1.0f || maxY <= -1.0f) {
+			continue;
+		}
+		const int x0 = (int)core_max(0.0f, (1.0f + minX) * (width / 2) - 0.001f);
+		const int x1 = (int)core_min(width - 1.0f, (1.0f + maxX) * (width / 2) + 0.001f);
+		const int y0 = (int)core_max(0.0f, (1.0f + minY) * (height / 2) - 0.001f);
+		const int y1 = (int)core_min(height - 1.0f, (1.0f + maxY) * (height / 2) + 0.001f);
+		for (int y = y0; y <= y1; ++y) {
+			for (int x = x0; x <= x1; ++x) {
+				math::Vec4f *bin = &_bins[(y * width + x) * stride];
+				int n = (int)bin->x;
+				if (n < count - 1) {
+					++n;
+					bin[n / 4][n % 4] = (float)(i * 2);
+				} else {
+					n = count;
+				}
+				bin->x = (float)n;
+			}
+		}
+	}
+	_tiles->upload((const uint8_t *)_bins.data());
+	if (_tiles->handle() == video::InvalidId) {
+		_tiles = nullptr;
+		return false;
+	}
+	_tileProjection = projection;
+	return true;
+}
+
+void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting, bool binary) {
+	video::ScopedShader scoped(_shader);
+	video::ScopedState cull(video::State::CullFace, false);
+	video::ScopedBuffer buffer(_quad);
+	core_assert_always(buffer.success());
+	bind(projection, binary);
+	core_assert_always(video::bindTexture(_shader.getBoundTilesTexUnit(), _tiles));
+	core_assert_always(_shader.setTree(_data.getTreeUniformBuffer()));
+	core_assert_always(_shader.setVert(palette));
+	core_assert_always(_shader.setFrag(lighting));
+	core_assert_always(video::bindTexture(_shader.getBoundPalettesTexUnit(), _palettes));
+	video::drawArrays(video::Primitive::Triangles, 6);
+}
+
+void VoxelBVH::drawShadow(const math::Mat4f &projection) {
+	video::ScopedShader scoped(_shadow);
+	video::ScopedState cull(video::State::CullFace, false);
+	video::ScopedBuffer buffer(_quad);
+	core_assert_always(buffer.success());
+	bind(projection, false);
+	core_assert_always(_shadow.setTree(_data.getTreeUniformBuffer()));
+	video::drawArrays(video::Primitive::Triangles, 6);
+}
+
+} // namespace voxelrender

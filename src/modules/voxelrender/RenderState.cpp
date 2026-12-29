@@ -26,7 +26,7 @@ video::Buffer &RenderState::opaqueBuffer(int lod) {
 }
 
 bool RenderState::hasData() const {
-	return indices(voxel::MeshType_Opaque) > 0 || indices(voxel::MeshType_Transparency) > 0;
+	return opaqueIndices() > 0 || indices(voxel::MeshType_Transparency) > 0;
 }
 
 } // namespace voxelrender

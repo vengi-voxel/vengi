@@ -13,6 +13,9 @@
 #include "math/Vec3f.h"
 #include "ShadowmapData.h"
 #include "BuildviewShader.h"
+#include "BvhShader.h"
+#include "BvhoitShader.h"
+#include "BvhshadowShader.h"
 #include "VoxelShader.h"
 #include "VoxeldepthShader.h"
 #include "VoxelnormShader.h"
@@ -25,6 +28,18 @@ namespace voxelrender {
 
 class VoxelRenderShaderTest : public video::AbstractShaderTest {
 };
+
+TEST_P(VoxelRenderShaderTest, testBVHShaders) {
+	shader::BvhShader shader;
+	EXPECT_TRUE(shader.setup());
+	shader.shutdown();
+	shader::BvhshadowShader depth;
+	EXPECT_TRUE(depth.setup());
+	depth.shutdown();
+	shader::BvhoitShader oit;
+	EXPECT_TRUE(oit.setup());
+	oit.shutdown();
+}
 
 TEST_P(VoxelRenderShaderTest, testBuildviewShader) {
 	shader::BuildviewShader shader;

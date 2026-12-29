@@ -27,11 +27,14 @@ enum class RenderMode : uint8_t {
 	Edit, Scene, Max
 };
 
+class VoxelBVH;
+
 // Borrowed from the voxel renderer for subsequent passes in the same frame.
 struct SceneLighting {
 	const video::UniformBuffer *uniforms = nullptr;
 	const video::FrameBuffer *shadowMap = nullptr;
 	const video::FrameBuffer *localShadowMap = nullptr;
+	const VoxelBVH *sunBVH = nullptr;
 };
 
 struct RenderContext : public core::NonCopyable {
