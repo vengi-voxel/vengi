@@ -10,35 +10,19 @@
 
 namespace core {
 
-// TODO: rename to DynamicQueue
 /**
- * A queue class based on a ring buffer implementation.
+ * A queue based on a ring buffer. INCREASE sets the initial capacity.
  * @ingroup Collections
  */
 template<class TYPE, size_t INCREASE = 32u>
 class Queue {
 private:
+	static_assert(INCREASE > 0, "Queue capacity must be positive");
 	TYPE *_buffer = nullptr;
 	size_t _capacity = 0;
 	size_t _head = 0;
 	size_t _tail = 0;
 	size_t _size = 0;
-
-	void grow() {
-		size_t newCapacity = (_capacity == 0) ? INCREASE : _capacity + INCREASE;
-		TYPE *newBuffer = new TYPE[newCapacity];
-
-		// Copy elements from old buffer to new one
-		for (size_t i = 0; i < _size; ++i) {
-			newBuffer[i] = core::move(_buffer[(_head + i) % _capacity]);
-		}
-
-		delete[] _buffer;
-		_buffer = newBuffer;
-		_capacity = newCapacity;
-		_head = 0;
-		_tail = _size;
-	}
 
 public:
 	Queue() = default;
@@ -74,7 +58,7 @@ public:
 
 	void push(const TYPE &value) {
 		if (_size == _capacity) {
-			grow();
+			reserve(core_max(INCREASE, _capacity * 2));
 		}
 		_buffer[_tail] = value;
 		_tail = (_tail + 1) % _capacity;
@@ -83,7 +67,7 @@ public:
 
 	void push(TYPE &&value) {
 		if (_size == _capacity) {
-			grow();
+			reserve(core_max(INCREASE, _capacity * 2));
 		}
 		_buffer[_tail] = core::move(value);
 		_tail = (_tail + 1) % _capacity;
@@ -93,7 +77,7 @@ public:
 	template<typename... Args>
 	void emplace(Args &&...args) {
 		if (_size == _capacity) {
-			grow();
+			reserve(core_max(INCREASE, _capacity * 2));
 		}
 		new (&_buffer[_tail]) TYPE(core::forward<Args>(args)...);
 		_tail = (_tail + 1) % _capacity;
