@@ -693,6 +693,13 @@ TEST_P(ForwardRendererTest, testGameDepthPrepassOnlyForMeshes) {
 		model.setPalette(palette);
 		scene.emplace(core::move(model));
 	}
+	// A second palette shares the packed geometry buffer and overlaps both meshes.
+	scenegraph::SceneGraphNode back(scenegraph::SceneGraphNodeType::Model);
+	back.createVolume(voxel::Region(-5, -4, 0, 5, 4, 0));
+	back.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	back.palette().setColor(1, color::RGBA(40, 40, 220));
+	back.transform().setLocalTranslation({0, 0, -2});
+	scene.emplace(core::move(back));
 	for (int i = 0; i < 4; ++i) {
 		scenegraph::SceneGraphNodeLight light;
 		light.setLightType(scenegraph::LightType::Point);

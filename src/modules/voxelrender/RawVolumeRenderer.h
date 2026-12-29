@@ -218,7 +218,7 @@ protected:
 	void submitMultiDraw(video::Buffer &geometry);
 	void renderOpaque(const voxel::MeshStatePtr &meshState, const video::Camera &camera,
 					  const core::Buffer<int> &sorted, bool depthPrepass);
-	void drawOpaque(const voxel::MeshStatePtr &meshState);
+	void drawOpaque(const voxel::MeshStatePtr &meshState, const core::Buffer<LodDrawItem> &draws, bool depthOnly);
 	bool prepareShadowLayer(const voxel::MeshStatePtr &meshState, int layer, const math::Mat4f &projection);
 	void renderShadowVolumes(const voxel::MeshStatePtr &meshState, const math::Mat4f &projection);
 	void renderTransparency(const voxel::MeshStatePtr &meshState, RenderContext &renderContext, const video::Camera &camera,

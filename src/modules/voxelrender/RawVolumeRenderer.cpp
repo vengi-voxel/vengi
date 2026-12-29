@@ -1315,34 +1315,46 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 		}
 	}
 
-	// Reuse the color pass draw list and transforms so depth matches exactly.
+	// Draw near occluders first without disturbing the palette batches or coplanar ties in the color pass.
 	if (depthPrepass) {
 		core_trace_scoped(OpaqueDepthPrepass);
+		_depthDrawScratch.clear();
+		_depthDrawScratch.append(_lodDrawScratch);
+		const math::Vec3f forward = camera.forward();
+		const auto depth = [&meshState, forward](int idx) {
+			return math::dot(meshState->centerPos(idx, false), forward);
+		};
+		core::sort(_depthDrawScratch.begin(), _depthDrawScratch.end(), [&depth](const LodDrawItem &a, const LodDrawItem &b) {
+			return depth(a.idx) < depth(b.idx);
+		});
 		_depthShader.activate();
 		core_assert_always(_depthShader.setVert(_voxelData.getVertUniformBuffer()));
 		video::colorMask(false, false, false, false);
-		drawOpaque(meshState);
+		drawOpaque(meshState, _depthDrawScratch, true);
 		video::colorMask(true, true, true, true);
 		_depthShader.deactivate();
 		video::useProgram(_voxelNormShader.isActive() ? _voxelNormShader.handle() : _voxelShader.handle());
 	}
-	drawOpaque(meshState);
+	drawOpaque(meshState, _lodDrawScratch, false);
 	video::cullFace(oldCullFace);
 }
 
-void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState) {
+void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState, const core::Buffer<LodDrawItem> &draws,
+								   bool depthOnly) {
 	uint64_t lastPaletteHash = _paletteHash;
 	uint32_t lastNormalsHash = _normalsPaletteHash;
 
-	core_trace_value_scoped(OpaqueDrawLoop, _lodDrawScratch.size());
+	core_trace_value_scoped(OpaqueDrawLoop, draws.size());
 	if (!_useMultiDraw) {
-		for (const LodDrawItem &item : _lodDrawScratch) {
+		for (const LodDrawItem &item : draws) {
 			const int idx = item.idx;
 			const int bufferIndex = item.bufferIndex;
 			const int lod = item.lod;
 			const uint32_t indices = _state[bufferIndex].lodIndices(lod);
 
-			updatePalette(meshState, bufferIndex);
+			if (!depthOnly) {
+				updatePalette(meshState, bufferIndex);
+			}
 			const bool paletteChanged = lastPaletteHash != _paletteHash || lastNormalsHash != _normalsPaletteHash;
 			lastPaletteHash = _paletteHash;
 			lastNormalsHash = _normalsPaletteHash;
@@ -1366,33 +1378,35 @@ void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState) {
 		return !_hasNormals && item.lod == 0 && (size_t)item.bufferIndex < _geometryRanges.size() &&
 			   _geometryRanges[item.bufferIndex].baseVertex >= 0;
 	};
-	const int n = (int)_lodDrawScratch.size();
+	const int n = (int)draws.size();
 	int i = 0;
 	while (i < n) {
-		const LodDrawItem &first = _lodDrawScratch[i];
+		const LodDrawItem &first = draws[i];
 		const int firstIdx = first.idx;
 		const int bufferIndex = first.bufferIndex;
 		const int lod = first.lod;
 		const uint32_t indexCount = first.count;
 		const video::Face cullFace = first.cullFace;
-		const uint64_t runPaletteHash = meshState->palette(bufferIndex).hash();
-		const uint32_t runNormalsHash = meshState->normalsPalette(bufferIndex).hash();
+		const uint64_t runPaletteHash = depthOnly ? 0 : meshState->palette(bufferIndex).hash();
+		const uint32_t runNormalsHash = depthOnly ? 0 : meshState->normalsPalette(bufferIndex).hash();
 
 		int j = i + 1;
 		for (; j < n; ++j) {
-			const LodDrawItem &it = _lodDrawScratch[j];
+			const LodDrawItem &it = draws[j];
 			if (it.cullFace != cullFace || it.lod != lod ||
 				(it.bufferIndex != bufferIndex && !(packed(first) && packed(it)))) {
 				break;
 			}
-			if (meshState->palette(it.bufferIndex).hash() != runPaletteHash ||
-				meshState->normalsPalette(it.bufferIndex).hash() != runNormalsHash) {
+			if (!depthOnly && (meshState->palette(it.bufferIndex).hash() != runPaletteHash ||
+							   meshState->normalsPalette(it.bufferIndex).hash() != runNormalsHash)) {
 				break;
 			}
 		}
 		const int batchCount = j - i;
 
-		updatePalette(meshState, bufferIndex);
+		if (!depthOnly) {
+			updatePalette(meshState, bufferIndex);
+		}
 		const bool paletteChanged = lastPaletteHash != _paletteHash || lastNormalsHash != _normalsPaletteHash;
 		lastPaletteHash = _paletteHash;
 		lastNormalsHash = _normalsPaletteHash;
@@ -1419,7 +1433,7 @@ void RawVolumeRenderer::drawOpaque(const voxel::MeshStatePtr &meshState) {
 				_indirectScratch.clear();
 				_indirectScratch.reserve(batchCount);
 				for (int k = i; k < j; ++k) {
-					const LodDrawItem &item = _lodDrawScratch[k];
+					const LodDrawItem &item = draws[k];
 					const int idx = item.idx;
 					video::DrawElementsIndirectCommand cmd;
 					cmd.count = item.count;
