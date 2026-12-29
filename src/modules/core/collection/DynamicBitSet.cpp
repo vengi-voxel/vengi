@@ -3,7 +3,7 @@
  */
 
 #include "DynamicBitSet.h"
-#include "core/Common.h"
+#include "core/Assert.h"
 #include "core/StandardLib.h"
 
 namespace core {
@@ -63,23 +63,19 @@ void DynamicBitSet::resize(size_t newSize) {
 	if (newSize == _size) {
 		return;
 	}
-	if (newSize > 0) {
-		const size_t newElements = requiredElements(newSize);
-		const size_t elements = requiredElements(_size);
-		Type *newBuffer = (Type *)core_malloc(newElements * sizeof(Type));
-		const size_t toCopy = core_min(elements, newElements);
-		core_memcpy(newBuffer, _buffer, toCopy * sizeof(Type));
-		for (size_t i = toCopy; i < newElements; ++i) {
-			newBuffer[i] = Type(0);
-		}
+	const size_t elements = requiredElements(_size);
+	const size_t newElements = requiredElements(newSize);
+	if (newElements == 0) {
 		core_free(_buffer);
+		_buffer = nullptr;
+	} else if (newElements != elements) {
+		Type *newBuffer = (Type *)core_realloc(_buffer, newElements * sizeof(Type));
+		core_assert_always(newBuffer != nullptr);
 		_buffer = newBuffer;
-		_size = newSize;
-		return;
+		for (size_t i = elements; i < newElements; ++i) {
+			_buffer[i] = Type(0);
+		}
 	}
-
-	core_free(_buffer);
-	_buffer = nullptr;
 	_size = newSize;
 }
 
@@ -100,33 +96,6 @@ void DynamicBitSet::clear() {
 size_t DynamicBitSet::bytes() const {
 	return requiredElements(_size) * sizeof(Type);
 }
-
-bool DynamicBitSet::operator[](size_t idx) const {
-	if (idx >= _size) {
-		return false;
-	}
-	const size_t arrayIdx = idx / bitsPerValue;
-	const size_t elementIdx = idx % bitsPerValue;
-	const Type &ref = _buffer[arrayIdx];
-	const Type mask = (Type(1) << elementIdx);
-	const bool val = (ref & mask) != 0;
-	return val;
-}
-
-void DynamicBitSet::set(size_t idx, bool value) {
-	if (idx >= _size) {
-		return;
-	}
-	const size_t arrayIdx = idx / bitsPerValue;
-	const size_t elementIdx = idx % bitsPerValue;
-	Type &ref = _buffer[arrayIdx];
-	if (value) {
-		ref |= (Type(1) << elementIdx);
-	} else {
-		ref &= ~(Type(1) << elementIdx);
-	}
-}
-
 
 bool DynamicBitSet::hasBitsSet() const {
 	// TODO: PERF: use core::memchr_not

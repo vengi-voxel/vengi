@@ -22,7 +22,7 @@ private:
 	static constexpr size_t bitsPerValue = sizeof(Type) * CHAR_BIT;
 
 	static size_t requiredElements(size_t bits) {
-		return bits == 0 ? 0 : (bits + bitsPerValue - 1) / bitsPerValue;
+		return bits / bitsPerValue + (bits % bitsPerValue != 0);
 	}
 
 	Type *_buffer = nullptr;
@@ -52,9 +52,23 @@ public:
 
 	size_t bytes() const;
 
-	void set(size_t idx, bool value);
+	void set(size_t idx, bool value) {
+		if (idx >= _size) {
+			return;
+		}
+		Type &word = _buffer[idx / bitsPerValue];
+		const Type mask = Type(1) << (idx % bitsPerValue);
+		if (value) {
+			word |= mask;
+		} else {
+			word &= ~mask;
+		}
+	}
 
-	bool operator[](size_t idx) const;
+	bool operator[](size_t idx) const {
+		return idx < _size && (_buffer[idx / bitsPerValue] & (Type(1) << (idx % bitsPerValue))) != 0;
+	}
+
 	bool operator==(const DynamicBitSet &other) const;
 	bool operator!=(const DynamicBitSet &other) const;
 };

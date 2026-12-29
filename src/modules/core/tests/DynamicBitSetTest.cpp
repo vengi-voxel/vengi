@@ -8,6 +8,25 @@
 
 namespace core {
 
+TEST(DynamicBitSetTest, testResizeAcrossWordBoundaries) {
+	DynamicBitSet bits;
+	for (size_t size = 1; size <= 130; ++size) {
+		bits.resize(size);
+		EXPECT_FALSE(bits[size - 1]);
+		bits.set(size - 1, true);
+	}
+	bits.resize(64);
+	EXPECT_TRUE(bits[63]);
+	EXPECT_FALSE(bits[64]);
+	bits.resize(65);
+	EXPECT_TRUE(bits[63]);
+	EXPECT_FALSE(bits[64]);
+	bits.resize(0);
+	EXPECT_EQ(0u, bits.bytes());
+	bits.resize(1);
+	EXPECT_FALSE(bits[0]);
+}
+
 TEST(DynamicBitSetTest, testSetGet) {
 	DynamicBitSet bitset(512);
 	ASSERT_EQ(64u, bitset.bytes());
