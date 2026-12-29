@@ -187,11 +187,13 @@ void RenderContext::applyBloom() {
 		return;
 	}
 	const math::Vec2i &dim = display.dimension();
-	const video::Id prev = video::bindFramebuffer(display.handle());
+	// Keep the emission texture detached while combining it with the blurred glow.
+	const video::Id target = display.primaryColorHandle();
+	const video::Id prev = video::bindFramebuffer(target != video::InvalidId ? target : display.handle());
 	int viewport[4];
 	video::getViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 	video::viewport(0, 0, dim.x, dim.y);
-	bloomRenderer.render(color0, color1, true);
+	bloomRenderer.render(color0, color1, target != video::InvalidId);
 	video::bindFramebuffer(prev);
 	video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }

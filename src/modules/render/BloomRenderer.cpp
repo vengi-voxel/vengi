@@ -231,62 +231,50 @@ void BloomRenderer::render(const video::TexturePtr& srcTexture, const video::Tex
 
 	apply(_frameBuffers0, _frameBuffers1, passCount);
 
-	{
+	const auto combine = [&](const video::TexturePtr &first, const video::TexturePtr &second) {
 		video::ScopedShader scoped(_combine2Shader);
+		core_assert_always(video::bindTexture(video::TextureUnit::Zero, first));
+		core_assert_always(video::bindTexture(video::TextureUnit::One, second));
+		video::statsFullscreenPass();
+		video::drawArrays(video::Primitive::Triangles, 6);
+	};
+	if (!sceneInTarget) {
 		_bloom[0].bind(true);
-		video::bindTexture(video::TextureUnit::Zero, glowTexture);
-		video::bindTexture(video::TextureUnit::One, _frameBuffers1[0].texture());
+		combine(glowTexture, _frameBuffers1[0].texture());
+
+		// Copy the scene before drawing back to a potentially shared target.
+		video::ScopedShader scoped(_textureShader);
+		_bloom[1].bind(true);
+		core_assert_always(video::bindTexture(video::TextureUnit::Zero, srcTexture));
 		video::statsFullscreenPass();
 		video::drawArrays(video::Primitive::Triangles, 6);
 	}
 
-	{
-		// A separate scene texture needs a copy before combining it with the glow.
-		if (!sceneInTarget) {
-			video::ScopedShader scoped(_textureShader);
-			_bloom[1].bind(true);
-			core_assert_always(video::bindTexture(video::TextureUnit::Zero, srcTexture));
-			video::drawArrays(video::Primitive::Triangles, 6);
-		}
-		video::bindFramebuffer(oldFB);
-		video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-		video::scissor(scissorRect[0], scissorRect[1], scissorRect[2], scissorRect[3]);
-		if (oldFB == video::InvalidId) {
-			// bloom[1] is an FBO texture. Sampling it onto the default
-			// framebuffer needs framebufferUV() (FBO textures might be inverted)
-			// Buffer::update requires the VAO unbound.
-			_vbo.unbind();
-			_vbo.createFullscreenTextureBufferForFramebuffer(_texBufferIndex);
-			_uvBufferReady = false;
-			core_assert_always(_vbo.bind());
-		}
-		{
-			const video::FrameBufferAttachment color0[] = {video::FrameBufferAttachment::Color0};
-			const video::FrameBufferAttachment color01[] = {video::FrameBufferAttachment::Color0,
-															video::FrameBufferAttachment::Color1};
-			// Default FB (e.g. testbloom) rejects COLOR_ATTACHMENT draw buffers.
-			if (oldFB != video::InvalidId) {
-				video::drawBuffers(1, color0);
-			}
-			if (sceneInTarget) {
-				video::ScopedShader scoped(_textureShader);
-				video::ScopedBlendMode add(video::BlendMode::One, video::BlendMode::One, video::BlendEquation::Add);
-				core_assert_always(video::bindTexture(video::TextureUnit::Zero, _bloom[0].texture()));
-				video::statsFullscreenPass();
-				video::drawArrays(video::Primitive::Triangles, 6);
-			} else {
-				video::ScopedShader scoped(_combine2Shader);
-				video::bindTexture(video::TextureUnit::Zero, _bloom[1].texture());
-				video::bindTexture(video::TextureUnit::One, _bloom[0].texture());
-				video::statsFullscreenPass();
-				video::drawArrays(video::Primitive::Triangles, 6);
-			}
-			if (oldFB != video::InvalidId) {
-				video::drawBuffers(2, color01);
-			}
-		}
+	video::bindFramebuffer(oldFB);
+	video::viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+	video::scissor(scissorRect[0], scissorRect[1], scissorRect[2], scissorRect[3]);
+	if (oldFB == video::InvalidId) {
+		// Drawing FBO textures to the default framebuffer may require flipped UVs.
 		_vbo.unbind();
+		_vbo.createFullscreenTextureBufferForFramebuffer(_texBufferIndex);
+		_uvBufferReady = false;
+		core_assert_always(_vbo.bind());
 	}
+	if (sceneInTarget) {
+		video::ScopedBlendMode add(video::BlendMode::One, video::BlendMode::One, video::BlendEquation::Add);
+		combine(glowTexture, _frameBuffers1[0].texture());
+	} else {
+		const video::FrameBufferAttachment colors[] = {video::FrameBufferAttachment::Color0,
+													  video::FrameBufferAttachment::Color1};
+		if (oldFB != video::InvalidId) {
+			video::drawBuffers(1, colors);
+		}
+		combine(_bloom[1].texture(), _bloom[0].texture());
+		if (oldFB != video::InvalidId) {
+			video::drawBuffers(2, colors);
+		}
+	}
+	_vbo.unbind();
 }
 
 video::TexturePtr BloomRenderer::texture() const {

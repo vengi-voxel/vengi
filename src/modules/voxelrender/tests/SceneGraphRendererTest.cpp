@@ -1165,7 +1165,9 @@ TEST_F(SceneGraphRendererTest, testBloomAddsEmissionAndPreservesGlowAttachment) 
 		context.beginFrame();
 		const math::Vec4f colors[] = {math::Vec4f(0.25f, 0.0f, 0.0f, 1.0f), math::Vec4f(0.0f, 0.0625f, 0.0f, 0.0f)};
 		video::clear(video::ClearFlag::Color, colors, 2);
+		const uint64_t before = video::renderStats().fullscreenPasses;
 		context.applyBloom();
+		EXPECT_EQ(before + 6u * passes, video::renderStats().fullscreenPasses);
 		context.endFrame();
 		const image::ImagePtr color = context.frameBuffer.image("bloom");
 		const image::ImagePtr glow = context.frameBuffer.image("emission", video::FrameBufferAttachment::Color1);

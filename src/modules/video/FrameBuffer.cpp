@@ -143,22 +143,34 @@ Id FrameBuffer::colorOnlyHandle() const {
 		!_colorAttachments[core::enumVal(FrameBufferAttachment::Color0)]) {
 		return InvalidId;
 	}
+	_colorOnly = createColorView(FrameBufferAttachment::Max);
+	return _colorOnly;
+}
+
+Id FrameBuffer::primaryColorHandle() const {
+	if (_primaryColor == InvalidId && _colorAttachments[core::enumVal(FrameBufferAttachment::Color0)]) {
+		_primaryColor = createColorView(FrameBufferAttachment::Color1);
+	}
+	return _primaryColor;
+}
+
+Id FrameBuffer::createColorView(FrameBufferAttachment end) const {
 	TexturePtr colors[core::enumVal(FrameBufferAttachment::Max)];
 	RenderBufferPtr buffers[core::enumVal(FrameBufferAttachment::Max)];
-	for (int i = core::enumVal(FrameBufferAttachment::Color0); i < lengthof(colors); ++i) {
+	for (int i = core::enumVal(FrameBufferAttachment::Color0); i < core::enumVal(end); ++i) {
 		if (_colorAttachments[i] && _colorAttachments[i]->type() != TextureType::Texture2D) {
 			return InvalidId;
 		}
 		colors[i] = _colorAttachments[i];
 	}
-	_colorOnly = genFramebuffer();
-	if (_colorOnly != InvalidId) {
-		const ScopedFrameBuffer scoped(_colorOnly);
-		if (!setupFramebuffer(_colorOnly, colors, buffers)) {
-			deleteFramebuffer(_colorOnly);
+	Id view = genFramebuffer();
+	if (view != InvalidId) {
+		const ScopedFrameBuffer scoped(view);
+		if (!setupFramebuffer(view, colors, buffers)) {
+			deleteFramebuffer(view);
 		}
 	}
-	return _colorOnly;
+	return view;
 }
 
 void FrameBuffer::resolveTo(const FrameBuffer &target) const {
@@ -188,6 +200,8 @@ void FrameBuffer::resolveTo(const FrameBuffer &target) const {
 void FrameBuffer::shutdown() {
 	video::deleteFramebuffer(_colorOnly);
 	video::deleteFramebuffer(_backColorOnly);
+	video::deleteFramebuffer(_primaryColor);
+	video::deleteFramebuffer(_backPrimaryColor);
 	_backColor = TexturePtr();
 	for (int i = 0; i < lengthof(_colorAttachments); ++i) {
 		if (_colorAttachments[i]) {
@@ -282,6 +296,7 @@ bool FrameBuffer::swapColorBuffer() {
 	}
 	core::exchange(color, _backColor);
 	core::exchange(_colorOnly, _backColorOnly);
+	core::exchange(_primaryColor, _backPrimaryColor);
 	return true;
 }
 

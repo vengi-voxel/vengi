@@ -138,6 +138,9 @@ TEST_F(FrameBufferTest, testSwapPreservesPreviousFrameAndEmission) {
 		FrameBufferConfig cfg = twoColorConfig(math::Vec2i(size));
 		ASSERT_TRUE(fb.init(cfg.depthTexture(true).depthTextureFormat(TextureFormat::D32F)));
 		const Id firstColorOnly = fb.colorOnlyHandle();
+		const Id primary = fb.primaryColorHandle();
+		ASSERT_NE(InvalidId, primary);
+		ASSERT_NE(firstColorOnly, primary);
 		ASSERT_NE(InvalidId, firstColorOnly);
 		const Id first = fb.texture()->handle();
 		const Id glow = fb.texture(FrameBufferAttachment::Color1)->handle();
@@ -146,6 +149,7 @@ TEST_F(FrameBufferTest, testSwapPreservesPreviousFrameAndEmission) {
 		ASSERT_TRUE(fb.swapColorBuffer());
 		EXPECT_NE(first, fb.texture()->handle());
 		EXPECT_NE(firstColorOnly, fb.colorOnlyHandle());
+		EXPECT_NE(primary, fb.primaryColorHandle());
 		EXPECT_EQ(size, fb.texture()->width());
 		EXPECT_EQ(glow, fb.texture(FrameBufferAttachment::Color1)->handle());
 		fb.unbind();
@@ -155,6 +159,7 @@ TEST_F(FrameBufferTest, testSwapPreservesPreviousFrameAndEmission) {
 		fb.unbind();
 		EXPECT_EQ(first, fb.texture()->handle());
 		EXPECT_EQ(firstColorOnly, fb.colorOnlyHandle());
+		EXPECT_EQ(primary, fb.primaryColorHandle());
 		const image::ImagePtr previous = fb.image("previous");
 		ASSERT_TRUE(previous);
 		EXPECT_EQ(color::RGBA(255, 0, 0, 255), previous->colorAt(size - 1, size - 1));

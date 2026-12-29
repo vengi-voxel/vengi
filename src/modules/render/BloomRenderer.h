@@ -65,7 +65,7 @@ public:
 	 * @param srcTexture The video::TexturePtr of the original texture
 	 * @param glowTexture The video::TexturePtr of the glow texture that should get blurred and combined with
 	 * the original texture
-	 * @param sceneInTarget Add bloom directly when the bound framebuffer already contains the scene.
+	 * @param sceneInTarget Add bloom directly to a framebuffer containing only the scene color attachment.
 	 * @note The result is put into a texture that can get queried to continue to use it
 	 * @see texture()
 	 */

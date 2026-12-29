@@ -28,10 +28,12 @@ private:
 	ClearFlag _clearFlag = ClearFlag::None;
 	Id _fbo = video::InvalidId;
 	mutable Id _colorOnly = video::InvalidId;
+	mutable Id _primaryColor = video::InvalidId;
 	Id _oldFramebuffer = video::InvalidId;
 	TexturePtr _colorAttachments[core::enumVal(FrameBufferAttachment::Max)];
 	TexturePtr _backColor;
 	Id _backColorOnly = video::InvalidId;
+	Id _backPrimaryColor = video::InvalidId;
 	RenderBufferPtr _bufferAttachments[core::enumVal(FrameBufferAttachment::Max)];
 
 	math::Vec2i _dimension { 0 };
@@ -45,6 +47,7 @@ private:
 	void addBufferAttachment(FrameBufferAttachment attachment, const RenderBufferPtr& renderBuffer);
 	bool hasBufferAttachment(FrameBufferAttachment attachment);
 
+	Id createColorView(FrameBufferAttachment end) const;
 	bool prepareAttachments(const FrameBufferConfig& cfg);
 public:
 	~FrameBuffer();
@@ -65,6 +68,8 @@ public:
 	 * Returns InvalidId if the target has no sampleable single-sample depth texture.
 	 */
 	Id colorOnlyHandle() const;
+	/** Draw only to Color0 while sampling the other attachments. */
+	Id primaryColorHandle() const;
 	/** Resolve color and depth to a single-sample target with matching dimensions and color attachments. */
 	void resolveTo(const FrameBuffer &target) const;
 	TexturePtr texture(FrameBufferAttachment attachment = FrameBufferAttachment::Color0) const;
