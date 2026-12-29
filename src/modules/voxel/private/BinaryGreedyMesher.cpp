@@ -343,9 +343,10 @@ static const uint64_t BORDER_MASK = (1ULL | (1ULL << (CS_P - 1)));
  * @param ambientOcclusion Whether to calculate ambient occlusion
  * @param voxels Raw voxel data pointer in XYZ order (X innermost)
  * @param mesh Output mesh to populate with geometry
+ * @return Whether the opaque pass encountered transparent voxels
  */
 template<int MeshType>
-CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMeshType(const math::Vec3i &translate, bool ambientOcclusion,
+CORE_NO_SANITIZE_ADDRESS bool extractBinaryGreedyMeshType(const math::Vec3i &translate, bool ambientOcclusion,
 														  VoxelData voxels, Mesh &mesh) {
 	core_trace_scoped(ExtractBinaryGreedyMeshType);
 
@@ -376,6 +377,7 @@ CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMeshType(const math::Vec3i &tra
 	// Iterates through voxels in XYZ order (X innermost, matching RawVolume's
 	// native memory layout) to build 64-bit occupancy columns and cull faces.
 
+	bool hasTransparent = false;
 	auto p = voxels;
 	for (int z = 0; z < CS_P; z++) {
 		// Temporary storage for Y-axis columns, indexed by [x], bits = Y positions
@@ -386,6 +388,9 @@ CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMeshType(const math::Vec3i &tra
 
 			// Build X column by checking each voxel and setting corresponding bit
 			for (int x = 0; x < CS_P; ++x) {
+				if (MeshType == 0) {
+					hasTransparent |= isTransparent(p->getMaterial());
+				}
 				if (solid_check<MeshType>(*p)) {
 					z_axis_cols[x + (y * CS_P)] |= 1ULL << z;
 					y_axis_cols[x] |= 1ULL << y;
@@ -676,6 +681,7 @@ CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMeshType(const math::Vec3i &tra
 			}
 		}
 	}
+	return hasTransparent;
 }
 
 core::DynamicArray<voxel::Region> getBinaryMesherRegions(const voxel::Region &region) {
@@ -748,11 +754,9 @@ CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMesh(const voxel::RawVolume *vo
 	}
 	VoxelData voxels = copy.voxels();
 
-	// Extract opaque geometry (MeshType = 0)
-	extractBinaryGreedyMeshType<0>(translate, ambientOcclusion, voxels, result->mesh[0]);
-
-	// Extract transparent geometry (MeshType = 1)
-	extractBinaryGreedyMeshType<1>(translate, ambientOcclusion, voxels, result->mesh[1]);
+	if (extractBinaryGreedyMeshType<0>(translate, ambientOcclusion, voxels, result->mesh[0])) {
+		extractBinaryGreedyMeshType<1>(translate, ambientOcclusion, voxels, result->mesh[1]);
+	}
 }
 
 } // namespace voxel

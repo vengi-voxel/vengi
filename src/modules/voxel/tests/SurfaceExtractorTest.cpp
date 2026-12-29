@@ -632,6 +632,23 @@ TEST_F(SurfaceExtractorTest, testBinaryGreedyMesherTransparentVoxels) {
 	}
 }
 
+TEST_F(SurfaceExtractorTest, testBinaryTransparentOnlyAtChunkEnd) {
+	const Region region(0, 0, 0, 61, 61, 61);
+	RawVolume volume(region);
+	volume.setVoxel(61, 61, 61, createVoxel(VoxelType::Transparent, 42));
+
+	ChunkMesh mesh;
+	SurfaceExtractionContext ctx = buildBinaryContext(&volume, region, mesh);
+	extractSurface(ctx);
+	EXPECT_TRUE(mesh.mesh[0].isEmpty());
+	EXPECT_EQ(36u, mesh.mesh[1].getNoOfIndices());
+
+	volume.setVoxel(61, 61, 61, createVoxel(VoxelType::Generic, 42));
+	extractSurface(ctx);
+	EXPECT_EQ(36u, mesh.mesh[0].getNoOfIndices());
+	EXPECT_TRUE(mesh.mesh[1].isEmpty());
+}
+
 TEST_F(SurfaceExtractorTest, testBinaryGreedyMesherEmptyRegion) {
 	// Test empty region doesn't crash and produces no geometry
 	const Region region(0, 0, 0, 10, 10, 10);
