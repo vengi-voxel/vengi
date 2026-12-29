@@ -2349,9 +2349,9 @@
         {
             // the imap chunk maps from display index to actual index.
             // generate an inverse index map (maps from actual index to display index)
-            uint8_t index_map_inverse[256];
+            uint8_t index_map_inverse[256] = {};
             for (uint32_t i = 0; i < 256; i++) {
-                index_map_inverse[index_map[i]] = (uint8_t)i;
+                index_map_inverse[index_map[i]] = (uint8_t)(i + 1);
             }
 
             // reorder colors in the palette so the palette contains colors in display order
@@ -2375,8 +2375,20 @@
                 if (model) {
                     uint32_t num_voxels = model->size_x * model->size_y * model->size_z;
                     uint8_t* voxels = (uint8_t*)&model[1];
-                    for (uint32_t j = 0; j < num_voxels; j++)
-                        voxels[j] = 1 + index_map_inverse[voxels[j]];
+                    uint32_t j = 0;
+                    // Empty runs can be left untouched if the map preserves air.
+                    if (index_map_inverse[0] == 0) {
+                        for (; num_voxels - j >= 8; j += 8) {
+                            uint64_t block;
+                            memcpy(&block, voxels + j, sizeof(block));
+                            if (block == 0)
+                                continue;
+                            for (uint32_t k = 0; k < 8; k++)
+                                voxels[j + k] = index_map_inverse[voxels[j + k]];
+                        }
+                    }
+                    for (; j < num_voxels; j++)
+                        voxels[j] = index_map_inverse[voxels[j]];
                 }
             }
         }

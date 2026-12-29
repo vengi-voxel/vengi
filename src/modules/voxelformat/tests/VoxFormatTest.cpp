@@ -106,6 +106,34 @@ TEST_F(VoxFormatTest, testLoad) {
 	testLoad("magicavoxel.vox");
 }
 
+TEST_F(VoxFormatTest, testIndexMapAcrossEmptyBlocks) {
+	// Two complete blocks and a partial block. Swap palette indices 1 and 2.
+	uint8_t bytes[340] = {
+		'V', 'O', 'X', ' ', 150, 0, 0, 0,
+		'M', 'A', 'I', 'N', 0, 0, 0, 0, 64, 1, 0, 0,
+		'S', 'I', 'Z', 'E', 12, 0, 0, 0, 0, 0, 0, 0,
+		19, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+		'X', 'Y', 'Z', 'I', 16, 0, 0, 0, 0, 0, 0, 0,
+		3, 0, 0, 0, 0, 0, 0, 1, 7, 0, 0, 2, 18, 0, 0, 1,
+		'I', 'M', 'A', 'P', 0, 1, 0, 0, 0, 0, 0, 0
+	};
+	uint8_t *map = bytes + sizeof(bytes) - 256;
+	for (int i = 0; i < 256; ++i) {
+		map[i] = (uint8_t)(i + 1);
+	}
+	map[0] = 2;
+	map[1] = 1;
+	const ogt_vox_scene *scene = ogt_vox_read_scene(bytes, sizeof(bytes));
+	ASSERT_NE(nullptr, scene);
+	ASSERT_EQ(1u, scene->num_models);
+	const uint8_t *data = scene->models[0]->voxel_data;
+	for (int i = 0; i < 19; ++i) {
+		const int expected = (i == 0 || i == 18) ? 2 : (i == 7 ? 1 : 0);
+		EXPECT_EQ(expected, data[i]) << i;
+	}
+	ogt_vox_destroy_scene(scene);
+}
+
 TEST_F(VoxFormatTest, testBakeSparseRows) {
 	uint8_t colors[19 * 2 * 5]{};
 	colors[0] = 1;
