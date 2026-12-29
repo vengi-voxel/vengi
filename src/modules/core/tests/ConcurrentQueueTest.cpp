@@ -5,12 +5,32 @@
 #include <future>
 #include <gtest/gtest.h>
 #include "core/collection/ConcurrentQueue.h"
+#include "core/collection/DynamicArray.h"
 #include <thread>
 
 namespace collection {
 
 class ConcurrentQueueTest : public testing::Test {
 };
+
+TEST_F(ConcurrentQueueTest, testWrappedBatch) {
+	core::ConcurrentQueue<int> queue(5);
+	queue.pushAll(core::DynamicArray<int>{1, 2, 3, 4});
+	core::DynamicArray<int> output{0};
+	ASSERT_TRUE(queue.pop(output, 3));
+	queue.pushAll(core::DynamicArray<int>{5, 6, 7, 8});
+	ASSERT_TRUE(queue.popAll(output));
+	EXPECT_FALSE(queue.popAll(output));
+	ASSERT_EQ(9u, output.size());
+	for (int i = 0; i <= 8; ++i) {
+		EXPECT_EQ(i, output[i]);
+	}
+	queue.release();
+	queue.emplace(9);
+	ASSERT_TRUE(queue.pop(output, 100));
+	EXPECT_EQ(9, output.back());
+	EXPECT_TRUE(queue.empty());
+}
 
 TEST_F(ConcurrentQueueTest, testPushPop) {
 	core::ConcurrentQueue<int> queue;
