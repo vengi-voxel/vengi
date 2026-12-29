@@ -12,10 +12,31 @@
 #include "video/tests/AbstractGLTest.h"
 #include "math/Vec4f.h"
 #include "math/Vec2i.h"
+#ifdef USE_GL_RENDERER
+#include "video/gl/flextGL.h"
+#endif
 
 namespace video {
 
 class FrameBufferTest : public AbstractGLTest {};
+
+#ifdef USE_GL_RENDERER
+TEST_F(FrameBufferTest, testDeleteBoundFramebuffer) {
+	if (IsSkipped() || isVulkanRenderer()) {
+		GTEST_SKIP();
+	}
+	const Id previous = currentFramebuffer();
+	Id handle = genFramebuffer();
+	bindFramebuffer(handle);
+	const Id original = handle;
+	EXPECT_TRUE(glIsFramebuffer(original));
+	deleteFramebuffers(1, &handle);
+	EXPECT_EQ(InvalidId, handle);
+	EXPECT_EQ(InvalidId, currentFramebuffer());
+	EXPECT_FALSE(glIsFramebuffer(original));
+	bindFramebuffer(previous);
+}
+#endif
 
 TEST_F(FrameBufferTest, testResolveWithMultisampledDepthRenderbuffer) {
 	if (IsSkipped() || supportedSamples(4) != 4) {

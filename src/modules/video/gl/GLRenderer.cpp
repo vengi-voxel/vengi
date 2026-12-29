@@ -1720,7 +1720,6 @@ void _priv::GLRenderer::deleteFramebuffers(uint8_t amount, Id *ids) {
 		if (ids[i] == currentFramebuffer()) {
 			bindFramebuffer(InvalidId);
 		}
-		ids[i] = InvalidId;
 	}
 	static_assert(sizeof(Id) == sizeof(GLuint), "Unexpected sizes");
 	core_assert(glDeleteFramebuffers != nullptr);
