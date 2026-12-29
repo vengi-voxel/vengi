@@ -30,6 +30,8 @@ private:
 	mutable Id _colorOnly = video::InvalidId;
 	Id _oldFramebuffer = video::InvalidId;
 	TexturePtr _colorAttachments[core::enumVal(FrameBufferAttachment::Max)];
+	TexturePtr _backColor;
+	Id _backColorOnly = video::InvalidId;
 	RenderBufferPtr _bufferAttachments[core::enumVal(FrameBufferAttachment::Max)];
 
 	math::Vec2i _dimension { 0 };
@@ -52,6 +54,8 @@ public:
 	void shutdown();
 
 	bool bindTextureAttachment(FrameBufferAttachment attachment, int layerIndex, bool clear);
+	/** Alternate the bound framebuffer's 2D Color0 textures before clearing a new frame. */
+	bool swapColorBuffer();
 	void bind(bool clear);
 	void unbind();
 

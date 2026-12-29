@@ -109,9 +109,10 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		const voxel::Region region(0, 0, 0, 15, 15, 15);
 		voxel::RawVolume *volume = new voxel::RawVolume(region);
 		const bool glass = hasArg("--glass-cube");
+		const voxel::VoxelType type = glass ? voxel::VoxelType::Transparent : voxel::VoxelType::Generic;
 		voxelgenerator::shape::createCubeNoCenter(*volume, region.getLowerCorner(), region.getWidthInVoxels(),
 												  region.getHeightInVoxels(), region.getDepthInVoxels(),
-												  voxel::createVoxel(glass ? voxel::VoxelType::Transparent : voxel::VoxelType::Generic, 2));
+												  voxel::createVoxel(type, 2));
 
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 		node.setVolume(volume);
@@ -198,6 +199,14 @@ app::AppState TestSceneGraphRenderer::onInit() {
 
 	const voxel::Region sceneRegion = _sceneGraph.sceneRegion();
 	voxelrender::configureCamera(camera(), sceneRegion, voxelrender::SceneCameraMode::Free, 500.0f);
+	if (hasArg("--glass-cube")) {
+		setRenderPlane(false);
+		setRenderAxis(false);
+		_renderContext.gameView = true;
+		camera().setRotationType(video::CameraRotationType::Eye);
+		camera().setWorldPosition({110, 30, 55});
+		camera().lookAt({24, 14, 14});
+	}
 	if (hasArg("--shadow-close") || shadowLod) {
 		setRenderPlane(false);
 		setRenderAxis(false);
@@ -269,7 +278,7 @@ void TestSceneGraphRenderer::doRender() {
 	video::ScopedState scopedDepthMask(video::State::DepthMask, true);
 	video::ScopedState scopedBlend(video::State::Blend, true);
 
-	if (!hasArg("--decal") && !hasArg("--game-lights")) {
+	if (!hasArg("--decal") && !hasArg("--game-lights") && !hasArg("--glass-cube")) {
 		_renderer.render(_meshState, _renderContext, camera(), true, true);
 		return;
 	}

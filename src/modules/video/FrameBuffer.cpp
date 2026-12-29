@@ -9,6 +9,7 @@
 #include "core/Log.h"
 #include "core/Assert.h"
 #include "core/ArrayLength.h"
+#include "core/Common.h"
 #include "Renderer.h"
 #include "image/Image.h"
 #include "math/Vec4f.h"
@@ -186,6 +187,8 @@ void FrameBuffer::resolveTo(const FrameBuffer &target) const {
 
 void FrameBuffer::shutdown() {
 	video::deleteFramebuffer(_colorOnly);
+	video::deleteFramebuffer(_backColorOnly);
+	_backColor = TexturePtr();
 	for (int i = 0; i < lengthof(_colorAttachments); ++i) {
 		if (_colorAttachments[i]) {
 			_colorAttachments[i]->shutdown();
@@ -260,6 +263,26 @@ bool FrameBuffer::bindTextureAttachment(FrameBufferAttachment attachment, int la
 		return false;
 	}
 	return video::bindFrameBufferAttachment(_fbo, tex->handle(), attachment, layerIndex, clear);
+}
+
+bool FrameBuffer::swapColorBuffer() {
+	TexturePtr &color = _colorAttachments[core::enumVal(FrameBufferAttachment::Color0)];
+	if (video::currentFramebuffer() != _fbo || !color || color->type() != TextureType::Texture2D) {
+		return false;
+	}
+	if (!_backColor) {
+		_backColor = createTexture(color->config(), _dimension.x, _dimension.y);
+		if (!_backColor) {
+			return false;
+		}
+	}
+	if (!video::bindFrameBufferAttachment(_fbo, _backColor->handle(), FrameBufferAttachment::Color0, 0, false)) {
+		bindTextureAttachment(FrameBufferAttachment::Color0, 0, false);
+		return false;
+	}
+	core::exchange(color, _backColor);
+	core::exchange(_colorOnly, _backColorOnly);
+	return true;
 }
 
 void FrameBuffer::unbind() {

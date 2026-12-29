@@ -132,7 +132,7 @@ bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
 	}
 	// OIT tests against resolved opaque depth without writing it.
 	const video::FrameBuffer *depthSource = enableMultisampling ? &resolveFrameBuffer : nullptr;
-	if (!video::renderState().preferSortedTransparency && !initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
+	if (!initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
 		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
 	return true;
@@ -208,6 +208,10 @@ void RenderContext::applyBloom() {
 
 void RenderContext::beginFrame() {
 	frameBuffer.bind(false);
+	// Keep the previous frame available to the UI while GLES renders and composites the next one.
+	if (gameView && core::isAndroidPlatform() && !video::isVulkanRenderer() && !enableMultisampling) {
+		core_assert_always(frameBuffer.swapColorBuffer());
+	}
 	const video::FrameBufferAttachment outputs[] = {video::FrameBufferAttachment::Color0,
 												  video::FrameBufferAttachment::Color1};
 	video::drawBuffers(2, outputs);

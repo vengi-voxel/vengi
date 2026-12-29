@@ -129,6 +129,39 @@ static FrameBufferConfig twoColorConfig(const math::Vec2i &size) {
 	return cfg;
 }
 
+TEST_F(FrameBufferTest, testSwapPreservesPreviousFrameAndEmission) {
+	if (IsSkipped()) {
+		return;
+	}
+	FrameBuffer fb;
+	for (int size : {8, 16}) {
+		FrameBufferConfig cfg = twoColorConfig(math::Vec2i(size));
+		ASSERT_TRUE(fb.init(cfg.depthTexture(true).depthTextureFormat(TextureFormat::D32F)));
+		const Id firstColorOnly = fb.colorOnlyHandle();
+		ASSERT_NE(InvalidId, firstColorOnly);
+		const Id first = fb.texture()->handle();
+		const Id glow = fb.texture(FrameBufferAttachment::Color1)->handle();
+		fillAttachment(fb, FrameBufferAttachment::Color0, math::Vec4f(1, 0, 0, 1));
+		fb.bind(false);
+		ASSERT_TRUE(fb.swapColorBuffer());
+		EXPECT_NE(first, fb.texture()->handle());
+		EXPECT_NE(firstColorOnly, fb.colorOnlyHandle());
+		EXPECT_EQ(size, fb.texture()->width());
+		EXPECT_EQ(glow, fb.texture(FrameBufferAttachment::Color1)->handle());
+		fb.unbind();
+		fillAttachment(fb, FrameBufferAttachment::Color0, math::Vec4f(0, 1, 0, 1));
+		fb.bind(false);
+		ASSERT_TRUE(fb.swapColorBuffer());
+		fb.unbind();
+		EXPECT_EQ(first, fb.texture()->handle());
+		EXPECT_EQ(firstColorOnly, fb.colorOnlyHandle());
+		const image::ImagePtr previous = fb.image("previous");
+		ASSERT_TRUE(previous);
+		EXPECT_EQ(color::RGBA(255, 0, 0, 255), previous->colorAt(size - 1, size - 1));
+		fb.shutdown();
+	}
+}
+
 TEST_F(FrameBufferTest, testPerAttachmentClearAndUniformClear) {
 	if (IsSkipped()) {
 		return;
