@@ -7,14 +7,19 @@
 #pragma once
 
 #include "core/Common.h"
+#include "core/collection/Array.h"
 #include "core/collection/DynamicArray.h"
 #include "math/Vec3i.h"
+#include "voxel/Voxel.h"
 
 namespace voxel {
 
 class RawVolume;
 class Region;
 struct ChunkMesh;
+
+static constexpr int BinaryMesherSide = 64;
+using BinaryMesherBuffer = core::Array<Voxel, BinaryMesherSide * BinaryMesherSide * BinaryMesherSide>;
 
 /**
  * @brief Extracts mesh geometry from a voxel volume using binary greedy meshing
@@ -44,6 +49,7 @@ struct ChunkMesh;
  * @param offset World space offset applied to all vertex positions
  * @param result Output chunk mesh containing opaque and transparent geometry
  * @param translate World space offset applied to all vertex positions
+ * @param scratch Padded voxel data reused across chunks of this extraction
  * @param ambientOcclusion If true, calculates per-vertex AO based on neighboring voxels.
  *                         Disabling AO allows more aggressive quad merging but reduces
  *                         visual quality.
@@ -55,7 +61,8 @@ struct ChunkMesh;
  */
 CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMesh(const voxel::RawVolume *volData, const math::Vec3i &offset,
 													  ChunkMesh *result, const math::Vec3i &translate,
-													  bool ambientOcclusion = true, bool preserveVoxelNormals = true);
+													  BinaryMesherBuffer &scratch, bool ambientOcclusion = true,
+													  bool preserveVoxelNormals = true);
 
 bool exceedsBinaryMesherRegion(const voxel::Region &region);
 core::DynamicArray<voxel::Region> getBinaryMesherRegions(const voxel::Region &region);

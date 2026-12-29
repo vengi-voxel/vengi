@@ -632,6 +632,19 @@ TEST_F(SurfaceExtractorTest, testBinaryGreedyMesherTransparentVoxels) {
 	}
 }
 
+TEST_F(SurfaceExtractorTest, testBinaryChunkPaddingIsAir) {
+	const Region region(-62, 0, 0, 63, 2, 2);
+	RawVolume volume(region);
+	volume.setBorderValue(createVoxel(VoxelType::Generic, 1));
+	volume.setVoxel(-62, 0, 0, createVoxel(VoxelType::Generic, 2));
+	volume.setVoxel(63, 2, 2, createVoxel(VoxelType::Transparent, 3));
+	ChunkMesh mesh;
+	SurfaceExtractionContext ctx = buildBinaryContext(&volume, region, mesh);
+	extractSurface(ctx);
+	EXPECT_EQ(36u, mesh.mesh[0].getNoOfIndices());
+	EXPECT_EQ(36u, mesh.mesh[1].getNoOfIndices());
+}
+
 TEST_F(SurfaceExtractorTest, testBinaryTransparentOnlyAtChunkEnd) {
 	const Region region(0, 0, 0, 61, 61, 61);
 	RawVolume volume(region);

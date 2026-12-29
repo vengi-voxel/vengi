@@ -65,7 +65,7 @@ namespace voxel {
  */
 
 /// Chunk size in voxels (maximum 62 due to 64-bit mask constraints)
-static constexpr int CS = 62;
+static constexpr int CS = BinaryMesherSide - 2;
 
 /// Padded chunk size - includes 1-voxel border on each side for neighbor sampling
 /// This is 64, which is a power of 2 for efficient index calculation
@@ -669,7 +669,7 @@ bool exceedsBinaryMesherRegion(const voxel::Region &region) {
  */
 CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMesh(const voxel::RawVolume *volData, const math::Vec3i &offset,
 													  ChunkMesh *result, const math::Vec3i &translate,
-													  bool ambientOcclusion, bool preserveVoxelNormals) {
+													  BinaryMesherBuffer &scratch, bool ambientOcclusion, bool preserveVoxelNormals) {
 	core_trace_scoped(ExtractBinaryGreedyMesh);
 
 	// Set the offset for the chunk mesh
@@ -687,15 +687,13 @@ CORE_NO_SANITIZE_ADDRESS void extractBinaryGreedyMesh(const voxel::RawVolume *vo
 	 */
 	const math::Vec3i chunkPos = offset - 1;
 	const voxel::Region copyRegion(chunkPos, chunkPos + math::Vec3i(CS_P - 1));
-	voxel::RawVolume copy(copyRegion);
-	copy.copyInto(*volData, copyRegion);
+	Voxel *voxels = scratch.data();
+	volData->readRegion(copyRegion, voxels, Voxel());
 	if (!preserveVoxelNormals) {
-		Voxel *voxels = copy.voxels();
-		for (int i = 0; i < CS_P * CS_P * CS_P; ++i) {
-			voxels[i].setNormal(NO_NORMAL);
+		for (Voxel &v : scratch) {
+			v.setNormal(NO_NORMAL);
 		}
 	}
-	VoxelData voxels = copy.voxels();
 
 	if (extractBinaryGreedyMeshType<0>(translate, ambientOcclusion, voxels, result->mesh[0])) {
 		extractBinaryGreedyMeshType<1>(translate, ambientOcclusion, voxels, result->mesh[1]);

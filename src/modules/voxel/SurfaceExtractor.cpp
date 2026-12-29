@@ -5,6 +5,7 @@
 #include "SurfaceExtractor.h"
 #include "core/ConfigVar.h"
 #include "core/Log.h"
+#include "core/ScopedPtr.h"
 #include "core/Var.h"
 #include "palette/Palette.h"
 #include "voxel/ChunkMesh.h"
@@ -73,17 +74,19 @@ void extractSurface(voxel::SurfaceExtractionContext &ctx) {
 	} else if (ctx.type == voxel::SurfaceExtractionType::GreedyTexture) {
 		voxel::extractTextureMesh(ctx);
 	} else if (ctx.type == voxel::SurfaceExtractionType::Binary) {
+		core::ScopedPtr<BinaryMesherBuffer> scratch(new BinaryMesherBuffer);
 		if (voxel::exceedsBinaryMesherRegion(ctx.region)) {
 			const auto &regions = getBinaryMesherRegions(ctx.region);
 			for (const voxel::Region &r : regions) {
 				Log::debug("extract region %s", r.toString().c_str());
 				voxel::extractBinaryGreedyMesh(ctx.volume, r.getLowerCorner(), &ctx.mesh,
 											   ctx.translate + r.getLowerCorner() - ctx.region.getLowerCorner(),
-											   ctx.ambientOcclusion, ctx.preserveVoxelNormals);
+											   *scratch, ctx.ambientOcclusion, ctx.preserveVoxelNormals);
 			}
 			ctx.mesh.setOffset(ctx.region.getLowerCorner());
 		} else {
-			voxel::extractBinaryGreedyMesh(ctx.volume, ctx.region.getLowerCorner(), &ctx.mesh, ctx.translate, ctx.ambientOcclusion, ctx.preserveVoxelNormals);
+			voxel::extractBinaryGreedyMesh(ctx.volume, ctx.region.getLowerCorner(), &ctx.mesh, ctx.translate, *scratch,
+										   ctx.ambientOcclusion, ctx.preserveVoxelNormals);
 		}
 	} else {
 		voxel::extractCubicMesh(ctx.volume, ctx.region, &ctx.mesh, ctx.translate, ctx.ambientOcclusion, ctx.mergeQuads,
