@@ -20,11 +20,7 @@ public:
 	 * @return @c false if the key already exists
 	 */
 	bool insert(const T& key) {
-		if (has(key)) {
-			return false;
-		}
-		this->put(key, true);
-		return true;
+		return this->putIfAbsent(key, true);
 	}
 
 	template<class ITER>

@@ -14,11 +14,7 @@ private:
 	using Super = DynamicMap<T, bool, BUCKETSIZE, HASHER, COMPARE, BLOCK_SIZE>;
 public:
 	bool insert(const T& key) {
-		if (has(key)) {
-			return false;
-		}
-		this->put(key, true);
-		return true;
+		return this->putIfAbsent(key, true);
 	}
 
 	template<class ITER>

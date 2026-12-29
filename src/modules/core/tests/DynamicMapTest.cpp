@@ -8,8 +8,26 @@
 #include "core/String.h"
 #include "core/StringUtil.h"
 #include "core/collection/DynamicStringMap.h"
+#include "core/collection/DynamicSet.h"
 
 namespace core {
+
+TEST(DynamicMapTest, testInsertWithCollisions) {
+	DynamicMap<int, int, 1> map;
+	EXPECT_TRUE(map.putIfAbsent(1, 10));
+	EXPECT_TRUE(map.putIfAbsent(2, 20));
+	EXPECT_FALSE(map.putIfAbsent(2, 30));
+	ASSERT_NE(map.end(), map.find(2));
+	EXPECT_EQ(20, map.find(2)->value);
+	map.emplace(2, 40);
+	EXPECT_EQ(40, map.find(2)->value);
+	EXPECT_EQ(2u, map.size());
+	DynamicSet<int, 1> keys;
+	EXPECT_TRUE(keys.insert(1));
+	EXPECT_TRUE(keys.insert(2));
+	EXPECT_FALSE(keys.insert(2));
+	EXPECT_EQ(2u, keys.size());
+}
 
 TEST(DynamicMapTest, testPutGet) {
 	core::DynamicMap<int64_t, int64_t, 11, std::hash<int64_t>> map;

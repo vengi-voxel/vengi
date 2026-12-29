@@ -279,73 +279,36 @@ public:
 		return end();
 	}
 
-	void emplace(const KEYTYPE& key, VALUETYPE&& value) {
+private:
+	template<bool REPLACE, typename V>
+	bool insert(const KEYTYPE &key, V &&value) {
 		const size_t hashValue = (size_t)_hasher(key);
-		KeyValue *prev = nullptr;
-		KeyValue *entry = _buckets[hashValue % BUCKETSIZE];
-
-		while (entry != nullptr && !COMPARE()(entry->key, key)) {
-			prev = entry;
-			entry = entry->next;
-		}
-
-		if (entry == nullptr) {
-			entry = allocateNode(key, core::forward<VALUETYPE>(value));
-			if (prev == nullptr) {
-				_buckets[hashValue % BUCKETSIZE] = entry;
-			} else {
-				prev->next = entry;
+		KeyValue **link = &_buckets[hashValue % BUCKETSIZE];
+		while (*link != nullptr) {
+			if (COMPARE()((*link)->key, key)) {
+				if constexpr (REPLACE) {
+					(*link)->value = core::forward<V>(value);
+				}
+				return false;
 			}
-			++_size;
-		} else {
-			entry->value = core::forward<VALUETYPE>(value);
+			link = &(*link)->next;
 		}
+		*link = allocateNode(key, core::forward<V>(value));
+		++_size;
+		return true;
+	}
+
+public:
+	void emplace(const KEYTYPE& key, VALUETYPE&& value) {
+		insert<true>(key, core::move(value));
 	}
 
 	bool putIfAbsent(const KEYTYPE& key, const VALUETYPE& value) {
-		const size_t hashValue = (size_t)_hasher(key);
-		KeyValue *prev = nullptr;
-		KeyValue *entry = _buckets[hashValue % BUCKETSIZE];
-
-		while (entry != nullptr && !COMPARE()(entry->key, key)) {
-			prev = entry;
-			entry = entry->next;
-		}
-
-		if (entry == nullptr) {
-			entry = allocateNode(key, value);
-			if (prev == nullptr) {
-				_buckets[hashValue % BUCKETSIZE] = entry;
-			} else {
-				prev->next = entry;
-			}
-			++_size;
-			return true;
-		}
-		return false;
+		return insert<false>(key, value);
 	}
 
 	void put(const KEYTYPE& key, const VALUETYPE& value) {
-		const size_t hashValue = (size_t)_hasher(key);
-		KeyValue *prev = nullptr;
-		KeyValue *entry = _buckets[hashValue % BUCKETSIZE];
-
-		while (entry != nullptr && !COMPARE()(entry->key, key)) {
-			prev = entry;
-			entry = entry->next;
-		}
-
-		if (entry == nullptr) {
-			entry = allocateNode(key, value);
-			if (prev == nullptr) {
-				_buckets[hashValue % BUCKETSIZE] = entry;
-			} else {
-				prev->next = entry;
-			}
-			++_size;
-		} else {
-			entry->value = value;
-		}
+		insert<true>(key, value);
 	}
 
 	iterator begin() const {

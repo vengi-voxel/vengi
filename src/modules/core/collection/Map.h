@@ -227,52 +227,36 @@ public:
 		return end();
 	}
 
-	void emplace(const KEYTYPE& key, VALUETYPE&& value) {
+private:
+	template<bool REPLACE, typename V>
+	bool insert(const KEYTYPE &key, V &&value) {
 		const size_t hashValue = (size_t)_hasher(key);
-		const size_t bucketIdx = hashValue % BUCKETSIZE;
-		KeyValue *prev = nullptr;
-		KeyValue *entry = _buckets[bucketIdx];
-
-		while (entry != nullptr && !COMPARE()(entry->key, key)) {
-			prev = entry;
-			entry = entry->next;
-		}
-
-		if (entry == nullptr) {
-			entry = _allocator.alloc(key, core::forward<VALUETYPE>(value));
-			core_assert_msg(entry != nullptr, "Failed to allocate for hash: %i (size: %i/%i)", (int)hashValue, (int)size(), (int)capacity());
-			if (prev == nullptr) {
-				_buckets[bucketIdx] = entry;
-			} else {
-				prev->next = entry;
+		KeyValue **link = &_buckets[hashValue % BUCKETSIZE];
+		while (*link != nullptr) {
+			if (COMPARE()((*link)->key, key)) {
+				if constexpr (REPLACE) {
+					(*link)->value = core::forward<V>(value);
+				}
+				return false;
 			}
-		} else {
-			entry->value = core::forward<VALUETYPE>(value);
+			link = &(*link)->next;
 		}
+		*link = _allocator.alloc(key, core::forward<V>(value));
+		core_assert_msg(*link != nullptr, "Failed to allocate for hash: %i (size: %i/%i)", (int)hashValue, (int)size(), (int)capacity());
+		return *link != nullptr;
+	}
+
+public:
+	void emplace(const KEYTYPE& key, VALUETYPE&& value) {
+		insert<true>(key, core::move(value));
+	}
+
+	bool putIfAbsent(const KEYTYPE& key, const VALUETYPE& value) {
+		return insert<false>(key, value);
 	}
 
 	void put(const KEYTYPE& key, const VALUETYPE& value) {
-		const size_t hashValue = (size_t)_hasher(key);
-		const size_t bucketIdx = hashValue % BUCKETSIZE;
-		KeyValue *prev = nullptr;
-		KeyValue *entry = _buckets[bucketIdx];
-
-		while (entry != nullptr && !COMPARE()(entry->key, key)) {
-			prev = entry;
-			entry = entry->next;
-		}
-
-		if (entry == nullptr) {
-			entry = _allocator.alloc(key, value);
-			core_assert_msg(entry != nullptr, "Failed to allocate for hash: %i (size: %i/%i)", (int)hashValue, (int)size(), (int)capacity());
-			if (prev == nullptr) {
-				_buckets[bucketIdx] = entry;
-			} else {
-				prev->next = entry;
-			}
-		} else {
-			entry->value = value;
-		}
+		insert<true>(key, value);
 	}
 
 	iterator begin() const {
