@@ -18,6 +18,15 @@ class AbstractGLBenchmark : public app::AbstractBenchmark {
 	bool _ready = false;
 
 protected:
+	/** Submit offscreen work without waiting for the GPU between frames. */
+	void submitOffscreenFrame() {
+		if (video::isVulkanRenderer()) {
+			video::endFrame(_window);
+		} else {
+			video::flush();
+		}
+	}
+
 	bool onInitApp() override {
 		core::Var::registerVar(core::VarDef(cfg::ClientOpenGLVersion, "4.3", "", ""));
 		core::Var::registerVar(core::VarDef(cfg::ClientMultiSampleBuffers, 0, "", ""));

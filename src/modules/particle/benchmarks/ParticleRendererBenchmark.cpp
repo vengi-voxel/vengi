@@ -13,7 +13,11 @@
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
 
-class ParticleRendererBenchmark : public video::AbstractGLBenchmark {};
+class ParticleRendererBenchmark : public video::AbstractGLBenchmark {
+protected:
+	enum class WeatherMode { Static, Frame, Scene };
+	void renderWeather(benchmark::State &state, WeatherMode mode);
+};
 
 BENCHMARK_DEFINE_F(ParticleRendererBenchmark, MixedBatches)(benchmark::State &state) {
 	if (!ready()) {
@@ -77,15 +81,16 @@ BENCHMARK_DEFINE_F(ParticlePreparationBenchmark, Coplanar)(benchmark::State &sta
 	camera.setWorldPosition(math::Vec3f(0, 0, 10));
 	camera.lookAt(math::Vec3f(0));
 	camera.update(0);
-	core::DynamicArray<particle::Particle> particles, batch;
+	core::DynamicArray<particle::Particle> particles;
+	particle::ParticleBatch batch;
 	for (int i = 0; i < state.range(0); ++i) {
 		particle::Particle p;
 		p.blend = i % 2 ? particle::Blend::Alpha : particle::Blend::Additive;
 		particles.push_back(p);
 	}
 	for (auto _ : state) {
-		particle::prepare(particles, camera, batch);
-		benchmark::DoNotOptimize(batch.data());
+		batch.prepare(particles, camera);
+		benchmark::DoNotOptimize(batch);
 	}
 }
 
@@ -203,10 +208,10 @@ BENCHMARK_DEFINE_F(ParticlePreparationBenchmark, WeatherPrepare)(benchmark::Stat
 		state.SkipWithError("Weather emitter failed to reach steady state");
 		return;
 	}
-	core::DynamicArray<particle::Particle> batch;
+	particle::ParticleBatch batch;
 	for (auto _ : state) {
-		particle::prepare(weather.system.particles(), weather.camera, batch);
-		benchmark::DoNotOptimize(batch.data());
+		batch.prepare(weather.system.particles(), weather.camera);
+		benchmark::DoNotOptimize(batch);
 	}
 	state.counters["visible"] = batch.size();
 }
@@ -214,7 +219,7 @@ BENCHMARK_DEFINE_F(ParticlePreparationBenchmark, WeatherPrepare)(benchmark::Stat
 BENCHMARK_REGISTER_F(ParticlePreparationBenchmark, WeatherPrepare)->ArgNames({"rain", "density"})
 	->Args({0, 4})->Args({1, 4})->Args({0, 16})->Args({1, 16});
 
-BENCHMARK_DEFINE_F(ParticleRendererBenchmark, WeatherRender)(benchmark::State &state) {
+void ParticleRendererBenchmark::renderWeather(benchmark::State &state, WeatherMode mode) {
 	if (!ready()) {
 		state.SkipWithError("A working GPU context is required");
 		return;
@@ -225,39 +230,115 @@ BENCHMARK_DEFINE_F(ParticleRendererBenchmark, WeatherRender)(benchmark::State &s
 		return;
 	}
 	particle::ParticleRenderer renderer;
-	video::FrameBuffer target;
-	video::FrameBufferConfig cfg;
-	cfg.dimension({1280, 720}).depthTexture(true).depthTextureFormat(video::TextureFormat::D32F);
-	cfg.addTextureAttachment(video::createDefaultTextureConfig(), video::FrameBufferAttachment::Color0);
-	cfg.addTextureAttachment(video::createDefaultTextureConfig(), video::FrameBufferAttachment::Color1);
-	if (!target.init(cfg) || !renderer.init()) {
+	const bool simulate = mode != WeatherMode::Static;
+	const int framesPerSync = simulate ? (int)state.range(2) : 1;
+	const bool soft = simulate || state.range(2) != 0;
+	voxelrender::RenderContext context;
+	if (!context.init({1280, 720}) || !renderer.init()) {
 		renderer.shutdown();
-		target.shutdown();
+		context.shutdown();
 		state.SkipWithError("Renderer initialization failed");
 		return;
 	}
-	for (auto _ : state) {
-		video::uploadRingBeginFrame();
-		target.bind(true);
-		target.unbind();
-		const bool ok = renderer.render(weather.system.particles(), weather.camera, target, true, state.range(2) != 0);
-		video::uploadRingEndFrame();
-		video::finish();
-		if (!ok) {
-			state.SkipWithError("Weather rendering failed");
-			break;
+	shader::ParticleData uniforms;
+	if (mode == WeatherMode::Scene) {
+		alignas(16) shader::ParticleData::FragData light{};
+		light.gamma = 1.0f;
+		light.camerapos = math::Vec4f(weather.camera.eye(), 1);
+		light.lightdir = math::Vec3f(0, 1, 0);
+		light.ambientcolor = math::Vec3f(0.28f);
+		light.sceneLightCount = 2;
+		for (int i = 0; i < 2; ++i) {
+			light.sceneLightData[i * 3] = math::Vec4f(i == 0 ? -13 : 13, 10, 14, 22);
+			light.sceneLightData[i * 3 + 1] = math::Vec4f(0, 0, 0, -1);
+			light.sceneLightData[i * 3 + 2] = i == 0 ? math::Vec4f(450, 180, 40, 0) : math::Vec4f(40, 220, 450, 0);
 		}
+		if (!uniforms.create(light)) {
+			renderer.shutdown();
+			context.shutdown();
+			state.SkipWithError("Weather lighting initialization failed");
+			return;
+		}
+		context.lighting.uniforms = &uniforms.getFragUniformBuffer();
+	}
+	const auto run = [&]() {
+		if (simulate && !weather.system.update(particle::ParticleSystem::FixedTimeStep)) {
+			return false;
+		}
+		video::uploadRingBeginFrame();
+		bool ok;
+		if (mode == WeatherMode::Scene) {
+			context.beginFrame();
+			context.sceneHasGlow = false;
+			context.resolveMultisampling();
+			ok = renderer.render(weather.system.particles(), weather.camera, context);
+			context.applyBloom();
+			context.beginOverlays();
+			context.endFrame();
+		} else {
+			video::FrameBuffer &target = context.displayFrameBuffer();
+			target.bind(true);
+			target.unbind();
+			ok = renderer.render(weather.system.particles(), weather.camera, target, true, soft);
+		}
+		video::uploadRingEndFrame();
+		submitOffscreenFrame();
+		return ok;
+	};
+	// Warm up shader compilation before measuring steady-state throughput.
+	if (simulate) {
+		for (int i = 0; i < 60; ++i) {
+			if (!run()) {
+				state.SkipWithError("Weather warmup failed");
+				break;
+			}
+		}
+		video::waitDeviceIdle();
+	}
+	while (!state.skipped() && state.KeepRunningBatch(framesPerSync)) {
+		for (int i = 0; i < framesPerSync; ++i) {
+			if (!run()) {
+				state.SkipWithError("Weather rendering failed");
+				break;
+			}
+		}
+		// Include all GPU work, including the final frame of the batch.
+		video::waitDeviceIdle();
 	}
 	state.counters["draws"] = renderer.stats().draws;
 	state.counters["particles"] = renderer.stats().visible;
 	renderer.shutdown();
-	target.shutdown();
+	context.shutdown();
+}
+
+BENCHMARK_DEFINE_F(ParticleRendererBenchmark, WeatherRender)(benchmark::State &state) {
+	renderWeather(state, WeatherMode::Static);
 }
 
 BENCHMARK_REGISTER_F(ParticleRendererBenchmark, WeatherRender)->ArgNames({"rain", "density", "soft"})
 	->Args({0, 4, 1})->Args({1, 4, 1})
 	->Args({0, 16, 0})->Args({1, 16, 0})
 	->Args({0, 16, 1})->Args({1, 16, 1})
+	->UseRealTime();
+
+BENCHMARK_DEFINE_F(ParticleRendererBenchmark, WeatherFrame)(benchmark::State &state) {
+	renderWeather(state, WeatherMode::Frame);
+}
+
+BENCHMARK_REGISTER_F(ParticleRendererBenchmark, WeatherFrame)->ArgNames({"rain", "density", "framesPerSync"})
+	->Args({0, 16, 1})->Args({1, 16, 1})
+	->Args({0, 16, 60})->Args({1, 16, 60})
+	->UseRealTime();
+
+BENCHMARK_DEFINE_F(ParticleRendererBenchmark, WeatherScene)(benchmark::State &state) {
+	renderWeather(state, WeatherMode::Scene);
+}
+
+BENCHMARK_REGISTER_F(ParticleRendererBenchmark, WeatherScene)->ArgNames({"rain", "density", "framesPerSync"})
+	->Args({0, 4, 60})->Args({1, 4, 60})
+	->Args({0, 8, 60})->Args({1, 8, 60})
+	->Args({0, 12, 60})->Args({1, 12, 60})
+	->Args({0, 16, 60})->Args({1, 16, 60})
 	->UseRealTime();
 
 BENCHMARK_MAIN();

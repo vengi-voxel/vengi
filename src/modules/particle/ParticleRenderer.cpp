@@ -153,14 +153,12 @@ bool ParticleRenderer::draw(size_t first, size_t count, Blend blend) {
 		Instance instance;
 		instance.centerSize = math::Vec4f(p.position, math::clamp(p.size, 0.01f, 256.0f));
 		instance.color = p.color;
-		float rotation;
-		if (p.shape == Shape::Spark) {
-			rotation = math::atan(math::dot(p.velocity, _up), math::dot(p.velocity, _right));
-		} else {
-			rotation = p.rotation;
-		}
-		instance.style = math::Vec4f(rotation, math::clamp(p.aspect, 0.05f, 20.0f), (int)p.shape, p.softness);
-		instance.effect = math::Vec4f(p.emission, p.age, p.seed, (int)blend);
+		// Sparks use projected velocity for orientation. Only fire and smoke need a noise seed.
+		const bool spark = p.shape == Shape::Spark;
+		const float x = spark ? math::dot(p.velocity, _right) : p.rotation;
+		const float y = spark ? math::dot(p.velocity, _up) : p.seed;
+		instance.style = math::Vec4f(x, math::clamp(p.aspect, 0.05f, 20.0f), (int)p.shape, p.softness);
+		instance.effect = math::Vec4f(p.emission, p.age, y, (int)blend);
 		_upload.push_back(instance);
 	}
 	video::BlendMode source = video::BlendMode::SourceAlpha;
@@ -213,14 +211,32 @@ bool ParticleRenderer::draw(size_t first, size_t count, Blend blend) {
 }
 
 bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
+							  voxelrender::RenderContext &context) {
+	_batch.prepare(particles, camera);
+	_stats.submitted = particles.size();
+	// Non-emissive particles still occlude existing glow behind them.
+	const bool glow = context.sceneHasGlow || _batch.hasEmission();
+	if (!renderBatch(camera, context.displayFrameBuffer(), glow, true, context.lighting)) {
+		return false;
+	}
+	context.sceneHasGlow = glow;
+	return true;
+}
+
+bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
 							  const video::FrameBuffer &target, bool glowAttachment, bool softIntersections,
 							  const voxelrender::SceneLighting &lighting) {
-	_stats = {};
+	_batch.prepare(particles, camera);
 	_stats.submitted = particles.size();
+	return renderBatch(camera, target, glowAttachment, softIntersections, lighting);
+}
+
+bool ParticleRenderer::renderBatch(const video::Camera &camera, const video::FrameBuffer &target, bool glowAttachment,
+								   bool softIntersections, const voxelrender::SceneLighting &lighting) {
+	_stats.draws = 0;
 	_stats.instanced = _instanced;
-	prepare(particles, camera, _batch);
 	_stats.visible = _batch.size();
-	if (_batch.empty()) {
+	if (_batch.size() == 0) {
 		_sprites.clear();
 		return true;
 	}
@@ -230,17 +246,11 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 	const math::Vec2i dimensions = target.dimension();
 	video::Id colorOnly = video::InvalidId;
 	if (softIntersections) {
-		bool anySoft = false;
-		bool allSoft = true;
-		for (const Particle &p : _batch) {
-			anySoft |= p.softness > 0.0f;
-			allSoft &= p.softness > 0.0f && !(p.shape == Shape::Voxel && p.blend == Blend::Opaque);
-		}
-		softIntersections = anySoft;
+		softIntersections = _batch.hasSoftParticles();
 		// The soft fade discards fragments at or behind scene depth. No depth attachment
 		// is needed unless a hard particle tests it or an opaque voxel writes it.
 		const video::CompareFunc func = video::getDepthFunc();
-		if (allSoft && (func == video::CompareFunc::Less || func == video::CompareFunc::LessEqual) &&
+		if (!_batch.needsDepthAttachment() && (func == video::CompareFunc::Less || func == video::CompareFunc::LessEqual) &&
 			!video::currentState(video::State::StencilTest)) {
 			colorOnly = target.colorOnlyHandle();
 		}

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "core/collection/Buffer.h"
 #include "core/collection/DynamicArray.h"
 #include "image/Image.h"
 #include "math/Vec3f.h"
@@ -41,6 +42,37 @@ struct Particle {
 	image::ImagePtr sprite;
 
 	bool isValid() const;
+};
+
+/** Sorted view. The input must remain alive and unchanged while drawing. */
+class ParticleBatch {
+private:
+	struct SortKey {
+		const Particle *particle;
+		uint32_t order;
+	};
+	core::Buffer<SortKey> _keys;
+	bool _emissive = false;
+	bool _soft = false;
+	bool _needsDepth = false;
+
+public:
+	void prepare(const core::DynamicArray<Particle> &particles, const video::Camera &camera);
+	bool hasEmission() const {
+		return _emissive;
+	}
+	bool hasSoftParticles() const {
+		return _soft;
+	}
+	bool needsDepthAttachment() const {
+		return _needsDepth;
+	}
+	size_t size() const {
+		return _keys.size();
+	}
+	const Particle &operator[](size_t index) const {
+		return *_keys[index].particle;
+	}
 };
 
 /** Cull invalid/behind-camera particles; depth-sort composited particles, then append additive particles. */

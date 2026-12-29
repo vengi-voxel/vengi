@@ -53,18 +53,22 @@ private:
 	int _instances = -1;
 	bool _initialized = false;
 	bool _instanced = false;
-	core::DynamicArray<Particle> _batch;
+	ParticleBatch _batch;
 	core::Buffer<Instance> _upload;
 	core::Buffer<Vertex> _fallback;
 	RendererStats _stats;
 	math::Vec3f _right{1, 0, 0};
 	math::Vec3f _up{0, 1, 0};
 	bool draw(size_t first, size_t count, Blend blend);
+	bool renderBatch(const video::Camera &camera, const video::FrameBuffer &target, bool glowAttachment,
+					 bool softIntersections, const voxelrender::SceneLighting &lighting);
 
 public:
 	ParticleRenderer();
 	bool init();
 	void shutdown();
+	bool render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
+				voxelrender::RenderContext &context);
 	bool render(const core::DynamicArray<Particle> &particles, const video::Camera &camera,
 				const video::FrameBuffer &target, bool glowAttachment = true, bool softIntersections = true,
 				const voxelrender::SceneLighting &lighting = {});

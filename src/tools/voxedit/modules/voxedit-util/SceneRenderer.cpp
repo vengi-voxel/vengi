@@ -673,16 +673,14 @@ void SceneRenderer::renderParticles(voxelrender::RenderContext &renderContext, c
 									const core::DynamicArray<particle::Particle> &particles) {
 	if (particles.empty()) {
 		if (_particleRenderer.stats().visible > 0) {
-			_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer());
+			_particleRenderer.render(particles, camera, renderContext);
 		}
 		return;
 	}
 	if (!_particleRenderer.init()) {
 		return;
 	}
-	if (_particleRenderer.render(particles, camera, renderContext.displayFrameBuffer(), true, true, renderContext.lighting)) {
-		renderContext.sceneHasGlow |= _particleRenderer.stats().visible > 0;
-	}
+	_particleRenderer.render(particles, camera, renderContext);
 }
 
 void SceneRenderer::renderScene(voxelrender::RenderContext &renderContext, const video::Camera &camera) {

@@ -445,9 +445,8 @@ private:
 		_renderer.render(_mesh, _target, _camera, true, waitPending);
 		_target.resolveMultisampling();
 		_target.renderDecals(_camera);
-		if (!_particles.particles().empty() && _particleRenderer.init() &&
-			_particleRenderer.render(_particles.particles(), _camera, _target.displayFrameBuffer(), true, true, _target.lighting)) {
-			_target.sceneHasGlow |= _particleRenderer.stats().visible > 0;
+		if (!_particles.particles().empty() && _particleRenderer.init()) {
+			_particleRenderer.render(_particles.particles(), _camera, _target);
 		}
 		_target.applyBloom();
 		_target.beginOverlays();

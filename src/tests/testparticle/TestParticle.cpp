@@ -146,8 +146,9 @@ public:
 			sprite.shape = particle::Shape::Sprite;
 			sprite.sprite = _sprite;
 			particles.push_back(sprite);
-			_particles.render(particles, _camera, target, true, true, {&_lights.getFragUniformBuffer(), nullptr});
-			_context.sceneHasGlow = true;
+			_context.lighting = {&_lights.getFragUniformBuffer(), nullptr};
+			_context.sceneHasGlow = false;
+			_particles.render(particles, _camera, _context);
 			_context.applyBloom();
 			_context.beginOverlays();
 			_context.endFrame();

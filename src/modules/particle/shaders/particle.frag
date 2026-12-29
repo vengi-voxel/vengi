@@ -7,9 +7,9 @@ layout(std140, binding = 3) uniform u_params {
 };
 
 in vec2 v_uv;
-in vec4 v_color;
-in vec4 v_style;
-in vec4 v_effect;
+flat in vec4 v_color;
+flat in vec4 v_style;
+flat in vec4 v_effect;
 #include "_sharedfrag.glsl"
 
 float hash(vec2 p) {
@@ -30,26 +30,30 @@ float depthDistance(float depth, vec2 uv) {
 }
 
 void main() {
-	float r = length(v_uv);
-	if (v_style.z < 3.5 && r >= 1.0) {
+	float r2 = dot(v_uv, v_uv);
+	if (v_style.z < 3.5 && r2 >= 1.0) {
 		discard;
 	}
-	float n = noise(v_uv * 4.0 + v_effect.z * 17.0 + vec2(v_effect.y * 1.7, -v_effect.y * 2.1));
-	n = n * 0.65 + noise(v_uv * 9.0 - v_effect.z * 11.0 - v_effect.y) * 0.35;
+	float n = 0.0;
+	if (v_style.z < 1.5) {
+		n = noise(v_uv * 4.0 + v_effect.z * 17.0 + vec2(v_effect.y * 1.7, -v_effect.y * 2.1));
+		n = n * 0.65 + noise(v_uv * 9.0 - v_effect.z * 11.0 - v_effect.y) * 0.35;
+	}
 	float alpha;
 	vec3 color = v_color.rgb;
 	bool lit = u_lit != 0 && v_effect.x <= 0.0 && int(v_effect.w + 0.5) != 1;
 	vec3 normal = vec3(0.0, 1.0, 0.0);
 	if (v_style.z < 0.5) {
-		float flame = max(0.0, 1.0 - r * r);
+		float flame = max(0.0, 1.0 - r2);
 		alpha = smoothstep(0.05, 0.65, flame * (0.45 + n));
 		color += vec3(1.2, 0.65, 0.15) * pow(flame, 4.0) * (1.0 - v_effect.y);
 	} else if (v_style.z < 1.5) {
-		alpha = (1.0 - smoothstep(0.2, 1.0, r + n * 0.24)) * mix(0.45, 1.0, n);
+		alpha = (1.0 - smoothstep(0.2, 1.0, sqrt(r2) + n * 0.24)) * mix(0.45, 1.0, n);
 		color *= mix(0.65, 1.2, n);
 	} else if (v_style.z < 2.5) {
-		alpha = pow(max(0.0, 1.0 - r * r), 2.0);
+		alpha = (1.0 - r2) * (1.0 - r2);
 	} else if (v_style.z < 3.5) {
+		float r = sqrt(r2);
 		float width = max(fwidth(r), 0.025);
 		alpha = 1.0 - smoothstep(0.035, 0.035 + width, abs(r - 0.76));
 	} else if (v_style.z > 4.5) {
