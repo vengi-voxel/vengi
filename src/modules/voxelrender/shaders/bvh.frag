@@ -1,4 +1,4 @@
-#define BVH_PALETTE
+#define BVHPALETTE
 #define RAYCAST
 #include "_bvh.glsl"
 #include "_shared.glsl"
@@ -32,20 +32,20 @@ bool occupied(ivec3 cell, uint mask) {
 
 #include "_rayao.glsl"
 
-#define TILE_WIDTH 64
-#define TILE_HEIGHT 36
-#pragma constant TileWidth TILE_WIDTH
-#pragma constant TileHeight TILE_HEIGHT
-#define TILE_STRIDE 8
-#pragma constant TileStride TILE_STRIDE
+#define TILEWIDTH 64
+#define TILEHEIGHT 36
+#pragma constant TileWidth TILEWIDTH
+#pragma constant TileHeight TILEHEIGHT
+#define TILESTRIDE 8
+#pragma constant TileStride TILESTRIDE
 layout(binding = 4) uniform sampler2D u_tiles;
 
 bool traceView(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
-	ivec2 size = ivec2(TILE_WIDTH, TILE_HEIGHT);
+	ivec2 size = ivec2(TILEWIDTH, TILEHEIGHT);
 	ivec2 tile = clamp(ivec2((v_ndc * 0.5 + 0.5) * vec2(size)), ivec2(0), size - 1);
-	tile.x *= TILE_STRIDE;
+	tile.x *= TILESTRIDE;
 	int count = int(texelFetch(u_tiles, tile, 0).x);
-	if (count >= TILE_STRIDE * 4) {
+	if (count >= TILESTRIDE * 4) {
 		return traceScene(origin, dir, closest, hit);
 	}
 	vec3 inv = reciprocal(dir);

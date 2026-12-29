@@ -31,7 +31,7 @@ float sampleShadow(in int cascade, in vec3 uv, in vec2 sampleUV, in vec2 depthGr
 	return textureGrad(u_shadowmaptex, vec4(sampleUV, cascade, min(compare, 1.0 - 0.000002)), vec2(0.0), vec2(0.0));
 }
 
-#if defined(BVH_PALETTE) || defined(BVH_RECEIVER)
+#if defined(BVHPALETTE) || defined(BVHRECEIVER)
 float traceShadowFilter(mat3 rows, vec3 worldpos, vec3 uv, vec2 base, vec2 texel, vec2 fraction, vec2 depthGradient) {
 	// Invert the orthogonal cascade axes and sample at the same four texel centers.
 	vec3 stepX = rows[0] * (2.0 / dot(rows[0], rows[0]));
@@ -132,7 +132,7 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	vec2 base = (floor(texelPosition) + 0.5) / size;
 	vec2 fraction = fract(texelPosition);
 	vec2 texel = 1.0 / size;
-#if defined(BVH_PALETTE) || defined(BVH_RECEIVER)
+#if defined(BVHPALETTE) || defined(BVHRECEIVER)
 	if (u_shadowmap == 2) {
 		return traceShadowFilter(rows, worldpos, uv, base, texel, fraction, depthGradient);
 	}
@@ -142,7 +142,7 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	float s01 = sampleShadow(cascade, uv, base + vec2(0.0, texel.y), depthGradient);
 	float s11 = sampleShadow(cascade, uv, base + texel, depthGradient);
 	float visibility = mix(mix(s00, s10, fraction.x), mix(s01, s11, fraction.x), fraction.y);
-#if defined(RAYCAST) && !defined(BVH_PALETTE)
+#if defined(RAYCAST) && !defined(BVHPALETTE)
 	if (u_sceneShadowLight >= 0 && u_debugshadow == 0 && u_debugcascade == 0) {
 		float cosine = u_sceneLightData[u_sceneShadowLight * 3 + 2].w;
 		float radius = min(2.5, 120.0 * sqrt(max(0.0, 1.0 - cosine * cosine)));

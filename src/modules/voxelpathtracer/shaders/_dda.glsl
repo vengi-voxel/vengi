@@ -1,4 +1,4 @@
-#define SHIFT_ATLAS 1
+#define SHIFTATLAS 1
 #include "_brick.glsl"
 
 bool indexTransmits(uint index) {

@@ -1,4 +1,4 @@
-#define BVH_SHADOW
+#define BVHSHADOW
 #include "_bvh.glsl"
 
 void main() {

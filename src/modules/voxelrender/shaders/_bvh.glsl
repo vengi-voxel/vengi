@@ -1,4 +1,4 @@
-#ifndef BVH_RECEIVER
+#ifndef BVHRECEIVER
 in vec2 v_ndc;
 #endif
 layout(binding = 9) uniform usampler3D u_atlas;
@@ -93,7 +93,7 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 	return false;
 }
 
-#ifndef BVH_RECEIVER
+#ifndef BVHRECEIVER
 bool traceScene(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	vec3 inv = reciprocal(dir);
 	bool found = false;
@@ -108,7 +108,7 @@ bool traceScene(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 		}
 		++index;
 		if (hi.w != 0.0) {
-#ifndef BVH_SHADOW
+#ifndef BVHSHADOW
 			if (hi.w < 0.0) {
 				continue;
 			}

@@ -5,7 +5,7 @@
 
 ivec3 atlasOrigin(uint entry) {
 	int index = int(entry - 4u);
-#ifdef SHIFT_ATLAS
+#ifdef SHIFTATLAS
 	if (u_atlasshift >= 0) {
 		int mask = (1 << u_atlasshift) - 1;
 		int row = index >> u_atlasshift;
