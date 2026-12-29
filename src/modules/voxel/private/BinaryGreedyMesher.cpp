@@ -220,63 +220,8 @@ CORE_FORCE_INLINE bool compare_ao(VoxelData voxels, int axis, int forward, int r
 	return true;
 }
 
-/**
- * @brief Inserts a quad (two triangles) into the mesh with AO-aware triangulation
- *
- * The quad is triangulated based on ambient occlusion values to avoid the
- * "anisotropy" artifact where different diagonal splits produce visually
- * different results due to AO interpolation.
- *
- * The optimal split is along the diagonal where the AO values are most similar.
- * This is determined by comparing: ao_LB + ao_RF vs ao_RB + ao_LF
- *
- * Visual representation:
- * @code
- * Normal triangulation:       Flipped triangulation:
- *   v1----v2                    v1----v2
- *   | \   |                     |   / |
- *   |  \  |                     |  /  |
- *   |   \ |                     | /   |
- *   v4----v3                    v4----v3
- * Triangles: (v1,v2,v4),(v4,v2,v3)  Triangles: (v1,v2,v3),(v3,v4,v1)
- * @endcode
- *
- * @param mesh The mesh to add triangles to
- * @param v1 First vertex index (top-left)
- * @param v2 Second vertex index (top-right)
- * @param v3 Third vertex index (bottom-right)
- * @param v4 Fourth vertex index (bottom-left)
- * @param flipped If true, split along v1-v3 diagonal; if false, split along v2-v4
- *
- * @note The flipped parameter is typically calculated as:
- *       flipped = (ao_LB + ao_RF > ao_RB + ao_LF)
- *       This chooses the diagonal that produces smoother AO gradients.
- */
-CORE_FORCE_INLINE void insert_quad(Mesh &mesh, uint32_t v1, uint32_t v2, uint32_t v3, uint32_t v4, bool flipped) {
-	if (flipped) {
-		mesh.addTriangle(v1, v2, v3);
-		mesh.addTriangle(v3, v4, v1);
-	} else {
-		mesh.addTriangle(v1, v2, v4);
-		mesh.addTriangle(v4, v2, v3);
-	}
-}
-
-/**
- * @brief Creates or retrieves a vertex for the mesh
- *
- * @param mesh The mesh to add the vertex to
- * @param x X coordinate in chunk space
- * @param y Y coordinate in chunk space
- * @param z Z coordinate in chunk space
- * @param voxel The voxel data for color and flags
- * @param norm Normal vector identifier (face direction)
- * @param ao Ambient occlusion value for this vertex
- * @param translate World space translation offset
- * @return Index of the vertex in the mesh
- */
-CORE_FORCE_INLINE uint32_t get_vertex(Mesh &mesh, int32_t x, int32_t y, int32_t z, const voxel::Voxel &voxel,
-									  uint32_t norm, uint32_t ao, const math::Vec3i &translate) {
+CORE_FORCE_INLINE VoxelVertex makeVertex(int32_t x, int32_t y, int32_t z, const voxel::Voxel &voxel, uint32_t ao,
+										 const math::Vec3i &translate) {
 	VoxelVertex vertex;
 	vertex.position = math::Vec3f(x - 1 + translate.x, y - 1 + translate.y, z - 1 + translate.z);
 	vertex.ambientOcclusion = ao;
@@ -285,9 +230,7 @@ CORE_FORCE_INLINE uint32_t get_vertex(Mesh &mesh, int32_t x, int32_t y, int32_t 
 	vertex.normalIndex = voxel.getNormal();
 	vertex.padding = 0u; // Voxel::_unused
 	vertex.padding2 = 0u;
-	IndexType index = mesh.addVertex(vertex);
-	// mesh.setNormal(index, norm);
-	return index;
+	return vertex;
 }
 
 /**
@@ -636,37 +579,37 @@ CORE_NO_SANITIZE_ADDRESS bool extractBinaryGreedyMeshType(const math::Vec3i &tra
 					 * Face pairs (0/1, 2/3, 4/5) share an axis but have opposite
 					 * vertex orderings to flip the face normal direction.
 					 */
-					uint32_t v1, v2, v3, v4;
+					VoxelVertex vertices[4];
 					if (face == 0) {
-						v1 = get_vertex(mesh, mesh_left, mesh_up, mesh_back, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_right, mesh_up, mesh_back, type, face, ao_RB, translate);
-						v3 = get_vertex(mesh, mesh_right, mesh_up, mesh_front, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_left, mesh_up, mesh_front, type, face, ao_LF, translate);
+						vertices[0] = makeVertex(mesh_left, mesh_up, mesh_back, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_right, mesh_up, mesh_back, type, ao_RB, translate);
+						vertices[2] = makeVertex(mesh_right, mesh_up, mesh_front, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_left, mesh_up, mesh_front, type, ao_LF, translate);
 					} else if (face == 1) {
-						v1 = get_vertex(mesh, mesh_left, mesh_up, mesh_back, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_left, mesh_up, mesh_front, type, face, ao_LF, translate);
-						v3 = get_vertex(mesh, mesh_right, mesh_up, mesh_front, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_right, mesh_up, mesh_back, type, face, ao_RB, translate);
+						vertices[0] = makeVertex(mesh_left, mesh_up, mesh_back, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_left, mesh_up, mesh_front, type, ao_LF, translate);
+						vertices[2] = makeVertex(mesh_right, mesh_up, mesh_front, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_right, mesh_up, mesh_back, type, ao_RB, translate);
 					} else if (face == 2) {
-						v1 = get_vertex(mesh, mesh_up, mesh_back, mesh_left, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_up, mesh_back, mesh_right, type, face, ao_RB, translate);
-						v3 = get_vertex(mesh, mesh_up, mesh_front, mesh_right, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_up, mesh_front, mesh_left, type, face, ao_LF, translate);
+						vertices[0] = makeVertex(mesh_up, mesh_back, mesh_left, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_up, mesh_back, mesh_right, type, ao_RB, translate);
+						vertices[2] = makeVertex(mesh_up, mesh_front, mesh_right, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_up, mesh_front, mesh_left, type, ao_LF, translate);
 					} else if (face == 3) {
-						v1 = get_vertex(mesh, mesh_up, mesh_back, mesh_left, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_up, mesh_front, mesh_left, type, face, ao_LF, translate);
-						v3 = get_vertex(mesh, mesh_up, mesh_front, mesh_right, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_up, mesh_back, mesh_right, type, face, ao_RB, translate);
+						vertices[0] = makeVertex(mesh_up, mesh_back, mesh_left, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_up, mesh_front, mesh_left, type, ao_LF, translate);
+						vertices[2] = makeVertex(mesh_up, mesh_front, mesh_right, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_up, mesh_back, mesh_right, type, ao_RB, translate);
 					} else if (face == 4) {
-						v1 = get_vertex(mesh, mesh_back, mesh_left, mesh_up, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_back, mesh_right, mesh_up, type, face, ao_RB, translate);
-						v3 = get_vertex(mesh, mesh_front, mesh_right, mesh_up, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_front, mesh_left, mesh_up, type, face, ao_LF, translate);
+						vertices[0] = makeVertex(mesh_back, mesh_left, mesh_up, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_back, mesh_right, mesh_up, type, ao_RB, translate);
+						vertices[2] = makeVertex(mesh_front, mesh_right, mesh_up, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_front, mesh_left, mesh_up, type, ao_LF, translate);
 					} else {
-						v1 = get_vertex(mesh, mesh_back, mesh_left, mesh_up, type, face, ao_LB, translate);
-						v2 = get_vertex(mesh, mesh_front, mesh_left, mesh_up, type, face, ao_LF, translate);
-						v3 = get_vertex(mesh, mesh_front, mesh_right, mesh_up, type, face, ao_RF, translate);
-						v4 = get_vertex(mesh, mesh_back, mesh_right, mesh_up, type, face, ao_RB, translate);
+						vertices[0] = makeVertex(mesh_back, mesh_left, mesh_up, type, ao_LB, translate);
+						vertices[1] = makeVertex(mesh_front, mesh_left, mesh_up, type, ao_LF, translate);
+						vertices[2] = makeVertex(mesh_front, mesh_right, mesh_up, type, ao_RF, translate);
+						vertices[3] = makeVertex(mesh_back, mesh_right, mesh_up, type, ao_RB, translate);
 					}
 
 					/**
@@ -676,7 +619,7 @@ CORE_NO_SANITIZE_ADDRESS bool extractBinaryGreedyMeshType(const math::Vec3i &tra
 					 * If ao_LB + ao_RF > ao_RB + ao_LF, we flip the triangulation
 					 * to split along the other diagonal.
 					 */
-					insert_quad(mesh, v1, v2, v3, v4, ao_LB + ao_RF > ao_RB + ao_LF);
+					mesh.addQuad(vertices, ao_LB + ao_RF > ao_RB + ao_LF);
 				}
 			}
 		}

@@ -166,6 +166,27 @@ TEST_F(MeshTest, testOptimizeWithoutSimplificationKeepsIndexCount) {
 	simplifyRatio->setVal(previousRatio);
 }
 
+TEST_F(MeshTest, testAddQuadDiagonalsAndGrowth) {
+	Mesh mesh(Mesh::Growth{0, 0});
+	VoxelVertex vertices[4]{};
+	for (int i = 0; i < 4; ++i) {
+		vertices[i].colorIndex = (uint8_t)i;
+	}
+	const IndexType expected[] = {0, 1, 3, 3, 1, 2, 4, 5, 6, 6, 7, 4};
+	for (IndexType i = 0; i < 300; ++i) {
+		mesh.addQuad(vertices, false);
+		mesh.addQuad(vertices, true);
+		for (IndexType j = 0; j < 12; ++j) {
+			EXPECT_EQ(8 * i + expected[j], mesh.getIndex(12 * i + j));
+		}
+		for (IndexType j = 0; j < 8; ++j) {
+			EXPECT_EQ(j % 4, mesh.getVertex(8 * i + j).colorIndex);
+		}
+	}
+	EXPECT_EQ(2400u, mesh.getNoOfVertices());
+	EXPECT_EQ(3600u, mesh.getNoOfIndices());
+}
+
 TEST_F(MeshTest, testExtractReusesBuffers) {
 	const Region region(0, 1);
 	RawVolume volume(region);

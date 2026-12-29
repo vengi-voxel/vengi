@@ -83,6 +83,8 @@ public:
 	IndexType addVertex(const VoxelVertex& vertex);
 	IndexType addVertex(const VoxelVertex& vertex, const math::Vec2f &uv);
 	void addTriangle(IndexType index0, IndexType index1, IndexType index2);
+	/** Append four vertices in winding order, splitting along 0-2 if flipped, otherwise 1-3. */
+	void addQuad(const VoxelVertex (&vertices)[4], bool flipped);
 	void setNormal(IndexType index, const math::Vec3f &normal);
 
 	void optimize();

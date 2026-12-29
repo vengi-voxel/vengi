@@ -241,6 +241,27 @@ void Mesh::addTriangle(IndexType index0, IndexType index1, IndexType index2) {
 	_vecIndices.push_back(index2);
 }
 
+void Mesh::addQuad(const VoxelVertex (&vertices)[4], bool flipped) {
+	const size_t base = _vecVertices.size();
+	core_assert(base <= (std::numeric_limits<IndexType>::max)() - 3u);
+	core_assert(_mayGetResized || (base + 4 <= _vecVertices.capacity() && _vecIndices.size() + 6 <= _vecIndices.capacity()));
+	if (base + 4 > _vecVertices.capacity()) {
+		_vecVertices.reserve(nextMeshCapacity(_vecVertices.capacity(), _initialVertices));
+	}
+	if (_vecIndices.size() + 6 > _vecIndices.capacity()) {
+		_vecIndices.reserve(nextMeshCapacity(_vecIndices.capacity(), _initialIndices));
+	}
+	_vecVertices.append(vertices, 4);
+	const IndexType i = (IndexType)base;
+	if (flipped) {
+		const IndexType indices[] = {i, i + 1, i + 2, i + 2, i + 3, i};
+		_vecIndices.append(indices, 6);
+	} else {
+		const IndexType indices[] = {i, i + 1, i + 3, i + 3, i + 1, i + 2};
+		_vecIndices.append(indices, 6);
+	}
+}
+
 IndexType Mesh::addVertex(const VoxelVertex &vertex) {
 	// We should not add more vertices than our chosen index type will let us index.
 	core_assert_msg(_vecVertices.size() < (std::numeric_limits<IndexType>::max)(),
