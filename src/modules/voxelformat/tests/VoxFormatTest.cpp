@@ -106,6 +106,36 @@ TEST_F(VoxFormatTest, testLoad) {
 	testLoad("magicavoxel.vox");
 }
 
+TEST_F(VoxFormatTest, testBakeSparseRows) {
+	uint8_t colors[19 * 2 * 5]{};
+	colors[0] = 1;
+	colors[7] = 2;
+	colors[18] = 3;
+	colors[19 + 8] = 4;
+	colors[sizeof(colors) - 1] = 5;
+	const ogt_vox_model model{19, 2, 5, 0, colors};
+	palette::Palette palette;
+	voxel::Voxel lut[256]{};
+	for (uint8_t i = 1; i <= 5; ++i) {
+		lut[i] = voxel::createVoxel(voxel::VoxelType::Generic, i);
+	}
+	const math::Mat4f rotation(math::Vec4f(0, 1, 0, 0), math::Vec4f(0, 0, -1, 0), math::Vec4f(-1, 0, 0, 0),
+							   math::Vec4f(3.5f, -2.5f, 8.0f, 1.0f));
+	for (const math::Mat4f &transform : {math::Mat4f(1.0f), rotation}) {
+		math::Vec3i shift;
+		core::ScopedPtr<voxel::RawVolume> volume(bakeOgtModel(&model, transform, palette, shift, true, lut));
+		for (int z = 0; z < 5; ++z) {
+			for (int y = 0; y < 2; ++y) {
+				for (int x = 0; x < 19; ++x) {
+					const math::Vec3i pos = calcTransform(transform, math::Vec3f(x, y, z));
+					const math::Vec3i local = math::Vec3i(-pos.x - 1, pos.z, pos.y) - shift;
+					EXPECT_EQ(lut[colors[x + 19 * y + 38 * z]], volume->voxel(local));
+				}
+			}
+		}
+	}
+}
+
 TEST_F(VoxFormatTest, testExtractBakeAffineMatchesCalcTransform) {
 	const math::Mat4f rot = math::Mat4f(math::Vec4f(0, 1, 0, 0), math::Vec4f(0, 0, -1, 0), math::Vec4f(-1, 0, 0, 0),
 									math::Vec4f(3.5f, -2.5f, 8.0f, 1.0f));

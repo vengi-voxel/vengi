@@ -208,12 +208,24 @@ CORE_NO_SANITIZE_ADDRESS static void bakeOgtAffineSlices(const ogt_vox_model *mo
 		const int64_t kBase = idxBase + (int64_t)k * dK;
 		for (uint32_t j = 0; j < model->size_y; ++j) {
 			int64_t idx = kBase + (int64_t)j * dJ;
-			for (uint32_t i = 0; i < model->size_x; ++i, ++ogtVoxel, idx += dI) {
-				const uint8_t color = ogtVoxel[0];
-				if (color == 0) {
+			uint32_t i = 0;
+			for (; i + 8 <= model->size_x; i += 8, ogtVoxel += 8, idx += 8 * dI) {
+				uint64_t block;
+				core_memcpy(&block, ogtVoxel, sizeof(block));
+				if (block == 0) {
 					continue;
 				}
-				data[idx].overwrite(lut[color]);
+				for (int b = 0; b < 8; ++b) {
+					const uint8_t color = ogtVoxel[b];
+					if (color != 0) {
+						data[idx + b * dI].overwrite(lut[color]);
+					}
+				}
+			}
+			for (; i < model->size_x; ++i, ++ogtVoxel, idx += dI) {
+				if (*ogtVoxel != 0) {
+					data[idx].overwrite(lut[*ogtVoxel]);
+				}
 			}
 		}
 	}
