@@ -58,4 +58,16 @@ void buildEmptySpaceHierarchy(T *coarse, const math::Vec3i &size) {
 	}
 }
 
+// BVH leaves store 2x2x2 voxels per brick. Encode empty spans in voxel units
+// so every ray can use the width directly. Occupied bricks have an address in the high 24 bits.
+inline void buildBVHBrickGrid(uint32_t *grid, const math::Vec3i &size) {
+	buildEmptySpaceHierarchy(grid, size);
+	const size_t cells = (size_t)size.x * size.y * size.z;
+	for (size_t i = 0; i < cells; ++i) {
+		if (grid[i] < BrickIdBias) {
+			grid[i] = 2u << grid[i];
+		}
+	}
+}
+
 } // namespace voxelrender

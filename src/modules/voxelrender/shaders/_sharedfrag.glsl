@@ -156,14 +156,10 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos, vec3 receiver
 	return visibility >= 0.0 && visibility <= 1.0 ? visibility : 1.0;
 }
 
-vec3 shadow(vec3 color, vec3 diffuse, vec3 ambient, vec3 receiverNormal) {
+vec3 applyShadow(vec3 color, vec3 diffuse, vec3 ambient, int cascade, float visibility) {
 	if (u_shadowmap == 0) {
 		return color * (ambient + diffuse);
 	}
-	int cascade = shadowCascade(v_lightspacepos);
-
-	vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
-	float shadow = filteredShadow(cascade, uv, v_lightspacepos, receiverNormal);
 	if (u_debugcascade != 0) {
 		if (cascade == 0) {
 			color.r = 0.0;
@@ -187,11 +183,11 @@ vec3 shadow(vec3 color, vec3 diffuse, vec3 ambient, vec3 receiverNormal) {
 	}
 	if (u_debugshadow != 0) {
 		// shadow only rendering
-		return vec3(shadow);
+		return vec3(visibility);
 	}
 	// Apply the map to all incoming light. Key-only modulation was invisible
 	// when ambient dominated (and in Unlit: diffuse is 0).
-	vec3 lightvalue = (ambient + diffuse) * mix(0.25, 1.0, shadow);
+	vec3 lightvalue = (ambient + diffuse) * mix(0.25, 1.0, visibility);
 	return color * lightvalue;
 }
 
@@ -266,6 +262,13 @@ float localVisibility(int slot, vec3 delta, float range, vec3 normal) {
 
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
 vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion, in vec3 receiverNormal) {
+	int cascade = 0;
+	float visibility = 1.0;
+	if (u_shadowmap != 0) {
+		cascade = shadowCascade(v_lightspacepos);
+		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
+		visibility = filteredShadow(cascade, uv, v_lightspacepos, receiverNormal);
+	}
 	vec3 n = normalize(normal);
 	vec3 sun = normalize(u_lightdir);
 	float key = max(dot(n, sun), 0.0);
@@ -278,16 +281,8 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion, in vec3 rec
 	vec3 fillDiffuse = u_diffusecolor * fill * 0.35 * lit;
 	bool debugShadow = u_shadowmap != 0 && (u_debugshadow != 0 || u_debugcascade != 0);
 	bool sceneShadow = u_shadowmap != 0 && u_sceneShadowLight >= 0;
-	float visibility = 1.0;
-	vec3 shaded;
-	if (sceneShadow && !debugShadow) {
-		int cascade = shadowCascade(v_lightspacepos);
-		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
-		visibility = filteredShadow(cascade, uv, v_lightspacepos, receiverNormal);
-		shaded = color * ambient;
-	} else {
-		shaded = shadow(color, keyDiffuse, ambient + fillDiffuse, receiverNormal);
-	}
+	vec3 shaded = sceneShadow && !debugShadow ? color * ambient :
+		applyShadow(color, keyDiffuse, ambient + fillDiffuse, cascade, visibility);
 	if (debugShadow) {
 		return shaded;
 	}

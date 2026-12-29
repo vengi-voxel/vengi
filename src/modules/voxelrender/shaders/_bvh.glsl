@@ -80,13 +80,13 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 			return true;
 		}
 		inside = solid;
-		int width = entry < 256u ? 2 << int(entry) : 1;
+		int width = entry < 256u ? int(entry) : 1;
 		vec3 plane = vec3(cell & -width) + float(width) * forward;
 		vec3 dist = (plane - o) * inv;
 		t = min(min(dist.x, dist.y), dist.z);
 		vec3 next = floor(o + d * t);
 		cell = ivec3(mix(next, plane + forward - 1.0, lessThanEqual(dist, vec3(t))));
-		if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(size)))) {
+		if (any(greaterThanEqual(uvec3(cell), uvec3(size)))) {
 			break;
 		}
 	}

@@ -54,6 +54,24 @@ TEST(BrickGridTest, testPartialBlocksAndAtlasLayers) {
 	EXPECT_EQ(3u, cells[12]);
 }
 
+TEST(BrickGridTest, testBVHSkipWidthsPreserveOccupiedBricks) {
+	uint32_t cells[13] = {};
+	cells[0] = 0x180u;
+	cells[12] = 0x201u;
+	buildBVHBrickGrid(cells, {13, 1, 1});
+	EXPECT_EQ(0x180u, cells[0]);
+	EXPECT_EQ(2u, cells[1]);
+	EXPECT_EQ(4u, cells[2]);
+	EXPECT_EQ(8u, cells[7]);
+	EXPECT_EQ(8u, cells[11]);
+	EXPECT_EQ(0x201u, cells[12]);
+	uint32_t partial[9] = {};
+	partial[8] = 0x101u;
+	buildBVHBrickGrid(partial, {1, 1, 9});
+	EXPECT_EQ(16u, partial[7]);
+	EXPECT_EQ(0x101u, partial[8]);
+}
+
 class TestableSceneGraphRenderer : public SceneGraphRenderer {
 public:
 	TestableSceneGraphRenderer(const core::TimeProviderPtr &timeProvider) : SceneGraphRenderer(timeProvider) {
@@ -261,6 +279,17 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 		}
 		EXPECT_GT(intermediate, 10);
 		EXPECT_EQ(errors, 0);
+	}
+	// Debug views use the shadow map even when the scene sun normally uses traced shadows.
+	{
+		util::ScopedVarChange debugShadow(cfg::ClientDebugShadow, true);
+		const image::ImagePtr mesh = draw(0);
+		const image::ImagePtr bvh = draw(2);
+		ASSERT_TRUE(mesh && bvh);
+		EXPECT_GT(bvh->colorAt(40, 64).r, bvh->colorAt(64, 64).r + 20);
+		for (int x = 40; x <= 88; ++x) {
+			EXPECT_NEAR(mesh->colorAt(x, 64).r, bvh->colorAt(x, 64).r, 2);
+		}
 	}
 	context.shutdown();
 }

@@ -123,7 +123,7 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 		return true;
 	}
 	src.bounds = voxel::Region(mins, maxs + 1);
-	buildEmptySpaceHierarchy(data.data(), size);
+	buildBVHBrickGrid(data.data(), size);
 	const uint32_t count = ((uint32_t)data.size() + PageWidth - 1) & ~(PageWidth - 1u);
 	if (count > src.capacity) {
 		// When an edit outgrows its slot, compact the other sources instead of
