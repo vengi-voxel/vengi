@@ -21,6 +21,9 @@ layout(std140, binding = 1) uniform u_frag {
 	int u_sceneLightCount;
 	int u_sceneShadowLight;
 	uint u_localShadowMask;
+	vec4 u_lightOrigin;
+	vec4 u_lightScale;
+	uvec4 u_lightMasks[32];
 };
 
 vec3 calculateShadowUVZ(in vec4 lightspacepos, in int cascade) {

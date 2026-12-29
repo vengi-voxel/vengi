@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/NonCopyable.h"
+#include "math/Vec4f.h"
 #include "video/Buffer.h"
 #include "voxel/MeshState.h"
 
@@ -18,6 +19,7 @@ struct RenderState : public core::NonCopyable {
 		math::Vec3f maxs;
 		uint32_t first;
 		uint32_t count;
+		math::Vec4f plane{0.0f};
 	};
 	core::Buffer<ChunkRange> _opaqueChunks;
 

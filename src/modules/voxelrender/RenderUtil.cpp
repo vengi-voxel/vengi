@@ -14,6 +14,7 @@
 #include "math/Vec2i.h"
 #include "math/Vec2f.h"
 #include "math/Scalar.h"
+#include "math/Constants.h"
 
 namespace voxelrender {
 
@@ -70,6 +71,54 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 		data[slot * 3 + 2] = math::Vec4f(radiance, innerCos);
 	}
 	return count;
+}
+
+void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int bins,
+					 math::Vec4f &origin, math::Vec4f &scale) {
+	core_assert(count <= 32 && bins > 0);
+	origin = scale = math::Vec4f(0.0f);
+	if (count < 4) {
+		return;
+	}
+	math::Vec3f mins(math::MaxFloat);
+	math::Vec3f maxs(-math::MaxFloat);
+	uint32_t global = 0;
+	for (int i = 0; i < count; ++i) {
+		const math::Vec4f &light = lights[i * 3];
+		if (light.w <= 0.0f) {
+			global |= 1u << i;
+			continue;
+		}
+		mins = math::min(mins, math::Vec3f(light) - light.w);
+		maxs = math::max(maxs, math::Vec3f(light) + light.w);
+	}
+	if (mins.x > maxs.x) {
+		return;
+	}
+	const math::Vec3f extent = maxs - mins;
+	if (!math::all(math::isfinite(extent))) {
+		return;
+	}
+	origin = math::Vec4f(mins, 0.0f);
+	const math::Vec3f factor = (float)bins / math::max(extent, 0.001f);
+	scale = math::Vec4f(factor, (float)(bins - 1));
+	for (int j = 0; j < bins; ++j) {
+		masks[j] = math::Vec4u(global);
+	}
+	for (int i = 0; i < count; ++i) {
+		if (global & (1u << i)) {
+			continue;
+		}
+		const math::Vec4f &light = lights[i * 3];
+		const math::Vec3f pos(light);
+		const math::Vec3f lower = math::clamp((pos - light.w - mins) * factor - 0.001f, 0.0f, scale.w);
+		const math::Vec3f upper = math::clamp((pos + light.w - mins) * factor + 0.001f, 0.0f, scale.w);
+		for (int axis = 0; axis < 3; ++axis) {
+			for (int j = (int)lower[axis]; j <= (int)upper[axis]; ++j) {
+				masks[j][axis] |= 1u << i;
+			}
+		}
+	}
 }
 
 uint32_t localShadowMask(const math::Vec4f *lights, int count, const video::Camera &camera, int limit) {

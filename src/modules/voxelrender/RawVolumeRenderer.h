@@ -12,6 +12,7 @@
 #include "ShadowmapData.h"
 #include "ShadowmapShader.h"
 #include "VoxelShader.h"
+#include "VoxeldepthShader.h"
 #include "VoxelnormShader.h"
 #include "VoxeloitShader.h"
 #include "VoxelnormoitShader.h"
@@ -71,10 +72,11 @@ protected:
 
 	shader::VoxelData _voxelData;
 
-	alignas(16) shader::VoxelData::FragData _voxelShaderFragData;
+	alignas(16) shader::VoxelData::FragData _voxelShaderFragData{};
 	alignas(16) shader::VoxelData::VertData _voxelShaderVertData;
 
 	shader::VoxelShader &_voxelShader;
+	shader::VoxeldepthShader &_depthShader;
 	shader::VoxelnormShader &_voxelNormShader;
 	shader::VoxeloitShader &_voxelOitShader;
 	shader::VoxelnormoitShader &_voxelNormOitShader;

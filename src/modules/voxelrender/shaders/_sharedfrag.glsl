@@ -235,13 +235,30 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 		return shaded;
 	}
 	vec3 irradiance = vec3(0.0);
+#if __VERSION__ >= 400 || (defined(GL_ES) && __VERSION__ >= 310)
+#define LIGHTMASKS
+	uint mask = (1u << uint(min(u_sceneLightCount, 31))) - 1u;
+	if (u_sceneLightCount == 32) {
+		mask = 0xffffffffu;
+	}
+	if (u_lightScale.w > 0.0) {
+		vec3 cell = (v_lightspacepos - u_lightOrigin.xyz) * u_lightScale.xyz;
+		ivec3 bin = ivec3(clamp(cell, 0.0, u_lightScale.w));
+		mask = u_lightMasks[bin.x].x & u_lightMasks[bin.y].y & u_lightMasks[bin.z].z;
+	}
+	while (mask != 0u) {
+		int i = findLSB(mask);
+		mask &= mask - 1u;
+#else
 	int slot = 0;
 	for (int i = 0; i < u_sceneLightCount; ++i) {
+#endif
 		vec4 positionRange = u_sceneLightData[i * 3];
 		vec3 delta = positionRange.xyz - v_lightspacepos;
 		if (positionRange.w > 0.0 && dot(delta, delta) > positionRange.w * positionRange.w) {
-			// Shadow layers are packed in light order, including lights skipped at this pixel.
+#ifndef LIGHTMASKS
 			slot += int((u_localShadowMask & (1u << uint(i))) != 0u);
+#endif
 			continue;
 		}
 		vec3 lightDir;
@@ -251,9 +268,15 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 		float cosine = max(dot(n, lightDir), 0.0);
 		if ((u_localShadowMask & (1u << uint(i))) != 0u) {
 			if (cosine > 0.0 && any(greaterThan(incoming, vec3(0.0)))) {
+#ifdef LIGHTMASKS
+				// Shadow layers are packed by original light index, including culled lights.
+				int slot = bitCount(u_localShadowMask & ((1u << uint(i)) - 1u));
+#endif
 				lightVisibility = localVisibility(slot, -lightDir * distanceToLight, u_sceneLightData[i * 3].w, n);
 			}
+#ifndef LIGHTMASKS
 			++slot;
+#endif
 		}
 		irradiance += incoming * (lightVisibility * cosine);
 	}

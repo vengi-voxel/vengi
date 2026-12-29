@@ -15,6 +15,42 @@ namespace voxelrender {
 
 class RenderUtilTest : public app::AbstractTest {};
 
+TEST_F(RenderUtilTest, testLightMasksCoverRangeBoundariesAndUnboundedLights) {
+	math::Vec4f lights[32 * 3]{};
+	for (int i = 0; i < 32; ++i) {
+		lights[i * 3] = math::Vec4f((float)i * 8.0f - 120.0f, 4, -10, 2);
+	}
+	lights[0].w = -1;
+	lights[3].w = 0;
+	math::Vec4u masks[32];
+	math::Vec4f origin, scale;
+	buildLightMasks(lights, 32, masks, lengthof(masks), origin, scale);
+	ASSERT_GT(scale.w, 0.0f);
+	const auto mask = [&](const math::Vec3f &pos) {
+		const math::Vec3f cell = math::clamp((pos - math::Vec3f(origin)) * math::Vec3f(scale), 0.0f, scale.w);
+		return masks[(int)cell.x].x & masks[(int)cell.y].y & masks[(int)cell.z].z;
+	};
+	for (int i = 2; i < 32; ++i) {
+		const math::Vec4f &light = lights[i * 3];
+		for (int axis = 0; axis < 3; ++axis) {
+			math::Vec3f offset(0);
+			offset[axis] = light.w;
+			const uint32_t expected = 3u | (1u << i);
+			EXPECT_EQ(expected, mask(math::Vec3f(light) - offset) & expected);
+			EXPECT_EQ(expected, mask(math::Vec3f(light) + offset) & expected);
+		}
+	}
+	EXPECT_EQ(0u, mask(math::Vec3f(lights[6])) & (1u << 31));
+	EXPECT_EQ(0u, mask(math::Vec3f(lights[93])) & (1u << 2));
+	buildLightMasks(lights, 4, masks, lengthof(masks), origin, scale);
+	EXPECT_GT(scale.w, 0.0f);
+	lights[6].w = lights[9].w = 0;
+	buildLightMasks(lights, 4, masks, lengthof(masks), origin, scale);
+	EXPECT_EQ(0.0f, scale.w);
+	buildLightMasks(lights, 1, masks, lengthof(masks), origin, scale);
+	EXPECT_EQ(0.0f, scale.w);
+}
+
 TEST_F(RenderUtilTest, testCullFiniteSceneLights) {
 	video::Camera camera;
 	camera.setSize({640, 480});

@@ -7,6 +7,7 @@
 #include "video/UniformBuffer.h"
 #include "math/Mat4f.h"
 #include "math/Vec2f.h"
+#include "math/Vec4u.h"
 
 namespace $namespace$ {
 

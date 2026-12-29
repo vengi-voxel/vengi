@@ -14,6 +14,7 @@
 #include "ShadowmapData.h"
 #include "BuildviewShader.h"
 #include "VoxelShader.h"
+#include "VoxeldepthShader.h"
 #include "VoxelnormShader.h"
 #include "VoxeloitShader.h"
 #include "VoxelnormoitShader.h"
@@ -33,6 +34,12 @@ TEST_P(VoxelRenderShaderTest, testBuildviewShader) {
 
 TEST_P(VoxelRenderShaderTest, testVoxelShader) {
 	shader::VoxelShader shader;
+	EXPECT_TRUE(shader.setup());
+	shader.shutdown();
+}
+
+TEST_P(VoxelRenderShaderTest, testVoxelDepthShader) {
+	shader::VoxeldepthShader shader;
 	EXPECT_TRUE(shader.setup());
 	shader.shutdown();
 }

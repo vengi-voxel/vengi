@@ -92,7 +92,8 @@ struct VolumeDistanceSort {
 } // namespace
 
 RawVolumeRenderer::RawVolumeRenderer(const core::TimeProviderPtr &timeProvider)
-	: _voxelShader(shader::VoxelShader::getInstance()), _voxelNormShader(shader::VoxelnormShader::getInstance()),
+	: _voxelShader(shader::VoxelShader::getInstance()), _depthShader(shader::VoxeldepthShader::getInstance()),
+	  _voxelNormShader(shader::VoxelnormShader::getInstance()),
 	  _voxelOitShader(shader::VoxeloitShader::getInstance()),
 	  _voxelNormOitShader(shader::VoxelnormoitShader::getInstance()), _oitShader(shader::OitShader::getInstance()),
 	  _shadowMapShader(shader::ShadowmapShader::getInstance()), _timeProvider(timeProvider) {
@@ -257,6 +258,7 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	if (_useMultiDraw) {
 		if (!_voxelShader.isInitialized()) {
 			_voxelShader.addDefine("USEDRAWPARAMETERS", "1");
+			_depthShader.addDefine("USEDRAWPARAMETERS", "1");
 			_voxelNormShader.addDefine("USEDRAWPARAMETERS", "1");
 			_voxelOitShader.addDefine("USEDRAWPARAMETERS", "1");
 			_voxelNormOitShader.addDefine("USEDRAWPARAMETERS", "1");
@@ -274,6 +276,10 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 
 	if (!_voxelShader.setup()) {
 		Log::error("Failed to initialize the voxel shader");
+		return false;
+	}
+	if (!_depthShader.setup()) {
+		Log::error("Failed to initialize the voxel depth shader");
 		return false;
 	}
 	if (!_voxelNormShader.setup()) {
@@ -383,6 +389,7 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 		video::setUniformBufferPushOverlay(_voxelData.getVertUniformBuffer().handle(), fields,
 										  (int)lengthof(fields));
 		video::setProgramPushConstantSize(_voxelShader.handle(), pcSize);
+		video::setProgramPushConstantSize(_depthShader.handle(), pcSize);
 		video::setProgramPushConstantSize(_voxelNormShader.handle(), pcSize);
 		video::setProgramPushConstantSize(_voxelOitShader.handle(), pcSize);
 		video::setProgramPushConstantSize(_voxelNormOitShader.handle(), pcSize);
@@ -507,6 +514,38 @@ bool RawVolumeRenderer::updateIndexBufferForVolume(const voxel::MeshStatePtr &me
 	return true;
 }
 
+// The binary mesher emits runs of parallel faces. Keep their index order so visible
+// neighbors can still be submitted together. Fall back to the whole chunk for mixed meshes.
+static bool appendFaceRanges(core::Buffer<RenderState::ChunkRange> &ranges, const voxel::VertexArray &vertices,
+							 const voxel::IndexArray &indices, uint32_t first) {
+	const size_t start = ranges.size();
+	for (uint32_t i = 0; i < indices.size(); i += 3) {
+		const math::Vec3f &a = vertices[indices[i]].position;
+		const math::Vec3f &b = vertices[indices[i + 1]].position;
+		const math::Vec3f &c = vertices[indices[i + 2]].position;
+		const math::Vec3f n = math::cross(b - a, c - a);
+		const int axis = n.x != 0.0f ? 0 : n.y != 0.0f ? 1 : 2;
+		if (n[axis] == 0.0f || a[axis] != b[axis] || a[axis] != c[axis]) {
+			return false;
+		}
+		const float sign = math::sign(n[axis]);
+		if (ranges.size() == start || ranges.back().plane[axis] != sign) {
+			if (ranges.size() - start >= 6) {
+				return false;
+			}
+			ranges.push_back({a, a, first + i, 0});
+			ranges.back().plane[axis] = sign;
+		}
+		RenderState::ChunkRange &range = ranges.back();
+		range.mins = math::min(range.mins, math::min(a, math::min(b, c)));
+		range.maxs = math::max(range.maxs, math::max(a, math::max(b, c)));
+		range.count += 3;
+		// Cull only if the eye is behind every plane in this run.
+		range.plane.w = sign > 0.0f ? -range.mins[axis] : range.maxs[axis];
+	}
+	return true;
+}
+
 CORE_NO_SANITIZE_ADDRESS bool RawVolumeRenderer::updateBufferForVolume(const voxel::MeshStatePtr &meshState, int idx, voxel::MeshType type, UpdateBufferFlags flags) {
 	if (idx < 0) {
 		return false;
@@ -572,7 +611,15 @@ CORE_NO_SANITIZE_ADDRESS bool RawVolumeRenderer::updateBufferForVolume(const vox
 		const voxel::VertexArray &vertexVector = mesh->getVertexVector();
 		const voxel::NormalArray &normalVector = mesh->getNormalVector();
 		const voxel::IndexArray &indexVector = mesh->getIndexVector();
-		if (type == voxel::MeshType_Opaque && _useMultiDraw && indexVector.size() != indCount) {
+		bool split = false;
+		if (type == voxel::MeshType_Opaque && _useMultiDraw && !_hasNormals && indexVector.size() >= 3u * 256u) {
+			const size_t start = state._opaqueChunks.size();
+			split = appendFaceRanges(state._opaqueChunks, vertexVector, indexVector, (uint32_t)(indicesPos - indicesBuf));
+			if (!split) {
+				state._opaqueChunks.resize(start);
+			}
+		}
+		if (!split && type == voxel::MeshType_Opaque && _useMultiDraw && indexVector.size() != indCount) {
 			math::Vec3f mins = vertexVector[0].position;
 			math::Vec3f maxs = mins;
 			for (const voxel::VoxelVertex &v : vertexVector) {
@@ -1167,10 +1214,18 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 			continue;
 		}
 		math::Frustum local;
-		local.updatePlanes(meshState->model(idx), camera.viewProjectionMatrix(), video::clipDepthZeroToOne());
+		const math::Mat4f &model = meshState->model(idx);
+		local.updatePlanes(model, camera.viewProjectionMatrix(), video::clipDepthZeroToOne());
+		math::Vec4f localEye(0.0f);
+		const float det = math::det3x3(model);
+		if (mode == video::PolygonMode::Solid && math::abs(det) > 1e-8f &&
+			face == (det < 0.0f ? video::Face::Front : video::Face::Back)) {
+			const math::Vec4f eye = camera.isOrthographic() ? math::Vec4f(-camera.forward(), 0.0f) : math::Vec4f(camera.eye(), 1.0f);
+			localEye = math::inverse(model) * eye;
+		}
 		const size_t start = _lodDrawScratch.size();
 		for (const RenderState::ChunkRange &chunk : state._opaqueChunks) {
-			if (!local.isVisible(chunk.mins, chunk.maxs)) {
+			if (math::dot(chunk.plane, localEye) < -0.001f || !local.isVisible(chunk.mins, chunk.maxs)) {
 				continue;
 			}
 			if (_lodDrawScratch.size() > start && _lodDrawScratch.back().firstIndex + _lodDrawScratch.back().count == chunk.first) {
@@ -1213,12 +1268,16 @@ void RawVolumeRenderer::renderOpaque(const voxel::MeshStatePtr &meshState, const
 		}
 	}
 
-	// Reuse exactly the same geometry, LODs and vertex shader in both passes.
+	// Reuse the color pass draw list and transforms so depth matches exactly.
 	if (depthPrepass) {
 		core_trace_scoped(OpaqueDepthPrepass);
+		_depthShader.activate();
+		core_assert_always(_depthShader.setVert(_voxelData.getVertUniformBuffer()));
 		video::colorMask(false, false, false, false);
 		drawOpaque(meshState);
 		video::colorMask(true, true, true, true);
+		_depthShader.deactivate();
+		video::useProgram(_voxelNormShader.isActive() ? _voxelNormShader.handle() : _voxelShader.handle());
 	}
 	drawOpaque(meshState);
 	video::cullFace(oldCullFace);
@@ -1951,6 +2010,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 	_voxelShaderFragData.sceneLightCount = renderContext.enableSceneLights && renderContext.sceneGraph != nullptr
 		? packSceneLights(*renderContext.sceneGraph, renderContext.frame, lightData, lengthof(lightData), &camera.frustum())
 		: 0;
+	buildLightMasks(lightData, _voxelShaderFragData.sceneLightCount, _voxelShaderFragData.lightMasks,
+					lengthof(_voxelShaderFragData.lightMasks), _voxelShaderFragData.lightOrigin, _voxelShaderFragData.lightScale);
 	const bool sceneShadows = shadow && renderContext.shadowSceneLight && _shadowMap->boolVal() &&
 							  _renderFrames[_submitFrameIdx].anyVisible;
 	_voxelShaderFragData.localShadowMask = sceneShadows
@@ -2286,6 +2347,7 @@ void RawVolumeRenderer::shutdown() {
 	setRaycast(false);
 	_useRaycast = false;
 	_voxelShader.shutdown();
+	_depthShader.shutdown();
 	_voxelNormShader.shutdown();
 	_voxelOitShader.shutdown();
 	_voxelNormOitShader.shutdown();

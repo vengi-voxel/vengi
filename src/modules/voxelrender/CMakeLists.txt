@@ -27,6 +27,7 @@ set(SHADERS
 	decal
 	buildview
 	voxel
+	voxeldepth
 	voxelnorm
 	voxeloit
 	voxelnormoit
@@ -48,6 +49,7 @@ set(SRCS_SHADERS
 	shaders/_palette.glsl
 	shaders/_shared.glsl
 	shaders/_sharedvert.glsl
+	shaders/_voxeltransform.glsl
 	shaders/_sharedfrag.glsl
 	shaders/_scenelights.glsl
 	shaders/_tonemapping.glsl

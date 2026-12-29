@@ -10,6 +10,7 @@
 #include "video/Camera.h"
 #include "voxel/Region.h"
 #include "math/Vec3f.h"
+#include "math/Vec4u.h"
 #include "math/Vec2i.h"
 
 namespace scenegraph {
@@ -21,6 +22,10 @@ namespace voxelrender {
 /** Pack visible analytic lights for the shared voxel and path tracing shaders. */
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
 					size_t capacity, const math::Frustum *frustum = nullptr);
+
+/** Conservative light masks for world-space intervals along each axis. */
+void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int bins,
+					 math::Vec4f &origin, math::Vec4f &scale);
 
 /** Prioritize visible light sources, then fill spare slots with lights reaching into the frustum. */
 uint32_t localShadowMask(const math::Vec4f *lights, int count, const video::Camera &camera, int limit);

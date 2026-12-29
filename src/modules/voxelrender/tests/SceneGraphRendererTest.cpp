@@ -710,6 +710,59 @@ TEST_P(ForwardRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitting
 	EXPECT_EQ(0, core_memcmp(shadow->data(), culled->data(), bytes));
 }
 
+TEST_F(SceneGraphRendererTest, testFaceCullingPreservesMirroredAndOrthographicViews) {
+	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	util::ScopedVarChange lod(cfg::RenderLod, false);
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	model.createVolume(voxel::Region(-4, -4, -4, 3, 3, 3));
+	palette::Palette palette;
+	palette.setColor(1, color::RGBA(180, 90, 40));
+	model.setPalette(palette);
+	for (int z = -4; z < 4; ++z) {
+		for (int y = -4; y < 4; ++y) {
+			for (int x = -4; x < 4; ++x) {
+				if ((x + y + z) % 2 == 0) {
+					model.volume()->setVoxel(x, y, z, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+				}
+			}
+		}
+	}
+	const int id = scene.emplace(core::move(model));
+	RenderContext context;
+	ASSERT_TRUE(context.init({96, 96}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	context.onlyModels = true;
+	video::Camera camera;
+	camera.setSize({96, 96});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(100.0f);
+	const auto draw = [&](bool cull) {
+		util::ScopedVarChange culling(cfg::RenderCullNodes, cull);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		return context.frameBuffer.image("face ranges");
+	};
+	for (float sign : {1.0f, -1.0f}) {
+		scene.node(id).transform().setLocalScale({sign, 1, 1});
+		scene.updateTransforms();
+		for (video::CameraMode mode : {video::CameraMode::Perspective, video::CameraMode::Orthogonal}) {
+			camera.setMode(mode);
+			camera.setWorldPosition({11, sign * 9, sign * 13});
+			camera.lookAt({0, 0, 0});
+			camera.update(0);
+			const image::ImagePtr full = draw(false);
+			const image::ImagePtr culled = draw(true);
+			ASSERT_TRUE(full && culled);
+			EXPECT_GT(full->colorAt(48, 48).r, 10);
+			EXPECT_EQ(0, core_memcmp(full->data(), culled->data(), full->width() * full->height() * full->components()));
+		}
+	}
+	context.shutdown();
+}
+
 TEST_P(ForwardRendererTest, testBinaryTerrainAcrossMultipleChunksCoversItsWorldPosition) {
 	core::getVar(cfg::VoxelMeshMode)->setVal((int)voxel::SurfaceExtractionType::Binary);
 	core::getVar(cfg::ClientShadowMap)->setVal(false);
