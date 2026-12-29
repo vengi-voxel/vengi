@@ -65,6 +65,7 @@ void setup() {
 	Shader::vulkan = isVulkanRenderer();
 	renderState().clipDepthZeroToOne = isVulkanRenderer();
 	renderState().clipOriginLowerLeft = !isVulkanRenderer();
+	renderState().preferSortedTransparency = false;
 	_rendererImpl->setup();
 }
 

@@ -1201,8 +1201,15 @@ TEST_P(ForwardRendererTest, testGlassLayersStopAtOpaqueDepthAndRefreshAfterEdit)
 	EXPECT_GT(oit.r, 10);
 	EXPECT_GT(oit.g, 10);
 	EXPECT_EQ(0, oit.b);
-	context.oitFrameBuffer.shutdown();
+	video::RenderState &state = video::renderState();
+	const bool previous = state.preferSortedTransparency;
+	state.preferSortedTransparency = true;
+	const bool resized = context.resize({65, 65}) && context.resize({64, 64});
+	state.preferSortedTransparency = previous;
+	ASSERT_TRUE(resized);
+	ASSERT_FALSE(context.hasOit());
 	const color::RGBA sorted = draw();
+	EXPECT_EQ(sorted, draw());
 	EXPECT_GT(sorted.r, 10);
 	EXPECT_GT(sorted.g, 10);
 	EXPECT_EQ(0, sorted.b);

@@ -36,6 +36,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setRenderAxis(true);
 	registerArg("--decal").setDescription("Project a translucent color pattern onto the sphere").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--glass-cube").setDescription("Render a translucent cube over the background").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--toggle-raycast").setDescription("Switch voxel renderers at frames 3 and 8").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--game-lights").setDescription("Render the game view with overlapping point lights").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
@@ -107,15 +108,19 @@ app::AppState TestSceneGraphRenderer::onInit() {
 	{
 		const voxel::Region region(0, 0, 0, 15, 15, 15);
 		voxel::RawVolume *volume = new voxel::RawVolume(region);
+		const bool glass = hasArg("--glass-cube");
 		voxelgenerator::shape::createCubeNoCenter(*volume, region.getLowerCorner(), region.getWidthInVoxels(),
 												  region.getHeightInVoxels(), region.getDepthInVoxels(),
-												  voxel::createVoxel(voxel::VoxelType::Generic, 2));
+												  voxel::createVoxel(glass ? voxel::VoxelType::Transparent : voxel::VoxelType::Generic, 2));
 
 		scenegraph::SceneGraphNode node(scenegraph::SceneGraphNodeType::Model);
 		node.setVolume(volume);
 		node.setName("cube");
 		palette::Palette pal;
 		pal.nippon();
+		if (glass) {
+			pal.setColor(2, color::RGBA(40, 160, 255, 128));
+		}
 		node.setPalette(pal);
 		scenegraph::SceneGraphTransform transform;
 		transform.setLocalTranslation(math::Vec3f(40.0f, 0.0f, 0.0f));

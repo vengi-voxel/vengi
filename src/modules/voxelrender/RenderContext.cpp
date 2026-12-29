@@ -132,7 +132,7 @@ bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
 	}
 	// OIT tests against resolved opaque depth without writing it.
 	const video::FrameBuffer *depthSource = enableMultisampling ? &resolveFrameBuffer : nullptr;
-	if (!initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
+	if (!video::renderState().preferSortedTransparency && !initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
 		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
 	return true;

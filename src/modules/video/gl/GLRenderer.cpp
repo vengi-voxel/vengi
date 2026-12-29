@@ -3216,6 +3216,11 @@ bool _priv::GLRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 	Log::debug("GL_VENDOR: %s", glvendor);
 	Log::debug("GL_RENDERER: %s", glrenderer);
 	Log::debug("GL_VERSION: %s", glversion);
+	// Weighted OIT flickers even with a stationary camera on the Pixel 7 GLES driver.
+	if (core::isAndroidPlatform() && glrenderer && core::string::startsWith(glrenderer, "Mali-G710")) {
+		renderState().preferSortedTransparency = true;
+		Log::info("Using sorted transparency on %s", glrenderer);
+	}
 	if (glvendor != nullptr) {
 		const core::String vendor(glvendor);
 		for (int i = 0; i < core::enumVal(Vendor::Max); ++i) {

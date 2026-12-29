@@ -107,6 +107,7 @@ struct RenderState {
 	}
 	bool clipOriginLowerLeft = true;
 	bool clipDepthZeroToOne = false;
+	bool preferSortedTransparency = false;
 };
 
 RenderState &renderState();
