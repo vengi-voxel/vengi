@@ -283,7 +283,9 @@ core::DynamicArray<FilesystemEntry> fs_scandir(const core::Path &path) {
 	struct dirent **files = nullptr;
 	const int n = scandir(path.c_str(), &files, fs_scandir_filter, alphasort);
 	core::DynamicArray<FilesystemEntry> entries;
-	entries.reserve(n);
+	if (n > 0) {
+		entries.reserve((size_t)n);
+	}
 	for (int i = 0; i < n; ++i) {
 		const struct dirent *ent = files[i];
 		FilesystemEntry entry;

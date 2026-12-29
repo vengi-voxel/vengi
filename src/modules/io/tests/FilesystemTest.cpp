@@ -9,6 +9,7 @@
 #include "core/Enum.h"
 #include "core/StringUtil.h"
 #include "io/FormatDescription.h"
+#include "io/system/System.h"
 #include <gtest/gtest.h>
 
 namespace io {
@@ -42,6 +43,14 @@ TEST_F(FilesystemTest, RenameReplacesFilesAndPreservesDestinationOnFailure) {
 	EXPECT_FALSE(Filesystem::sysExists(directory));
 	EXPECT_TRUE(Filesystem::sysIsReadableDir(moved));
 	EXPECT_TRUE(Filesystem::sysRemoveDir(moved));
+}
+
+TEST_F(FilesystemTest, testScanMissingDirectory) {
+	const core::Path path(_testApp->filesystem()->homeWritePath("missing-scandir-directory"));
+	ASSERT_FALSE(Filesystem::sysExists(path));
+	const core::DynamicArray<FilesystemEntry> entries = fs_scandir(path);
+	EXPECT_TRUE(entries.empty());
+	EXPECT_EQ(0u, entries.capacity());
 }
 
 TEST_F(FilesystemTest, testListDirectory) {
