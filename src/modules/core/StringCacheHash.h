@@ -19,7 +19,7 @@ public:
 	StringCacheHash(const core::String &str);
 
 	size_t operator()(const core::StringCacheHash &p) const {
-		return _hash;
+		return (size_t)p.hash();
 	}
 
 	inline uint64_t hash() const {

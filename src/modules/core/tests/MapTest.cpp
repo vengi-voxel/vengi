@@ -5,8 +5,20 @@
 #include <gtest/gtest.h>
 #include "core/collection/StringMap.h"
 #include "core/SharedPtr.h"
+#include "core/collection/StringSet.h"
 
 namespace core {
+
+TEST(HashMapTest, testCachedStringHash) {
+	const StringCacheHash hasher;
+	const StringCacheHash key("key");
+	EXPECT_NE(hasher.hash(), key.hash());
+	EXPECT_EQ(key.hash(), hasher(key));
+	StringSet strings;
+	EXPECT_TRUE(strings.insert(key));
+	EXPECT_FALSE(strings.insert("key"));
+	EXPECT_TRUE(strings.has(String("key")));
+}
 
 TEST(HashMapTest, testPutGet) {
 	core::Map<int64_t, int64_t> map;
