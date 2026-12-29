@@ -681,6 +681,47 @@ TEST_P(ForwardRendererTest, testDecalProjectsOnlyInsideVisibleBox) {
 	EXPECT_EQ(hidden->colorAt(15, 32), painted->colorAt(15, 32));
 }
 
+TEST_P(ForwardRendererTest, testLocalLightBehindSurface) {
+	_renderer.setAmbientColor(math::Vec3f(0.1f));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode wall(scenegraph::SceneGraphNodeType::Model);
+	wall.createVolume(voxel::Region(-4, -4, 0, 3, 3, 0));
+	wall.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	wall.palette().setColor(1, color::RGBA(220, 220, 220));
+	scene.emplace(core::move(wall));
+	scenegraph::SceneGraphNodeLight light;
+	light.setLightType(scenegraph::LightType::Point);
+	light.setIntensity(100.0f);
+	light.setRange(20.0f);
+	const int lamp = scene.emplace(core::move(light));
+	RenderContext context;
+	ASSERT_TRUE(context.init({64, 64}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({64, 64});
+	camera.setWorldPosition({0, 0, 12});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&](float z, bool visible) {
+		scene.node(lamp).setVisible(visible);
+		scene.node(lamp).transform().setLocalTranslation({0, 0, z});
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		return context.frameBuffer.image("wall");
+	};
+	const image::ImagePtr behind = draw(-4, true);
+	const image::ImagePtr front = draw(6, true);
+	const image::ImagePtr unlit = draw(6, false);
+	context.shutdown();
+	ASSERT_TRUE(behind && front && unlit);
+	EXPECT_EQ(unlit->colorAt(32, 32), behind->colorAt(32, 32));
+	EXPECT_GT(front->colorAt(32, 32).r, behind->colorAt(32, 32).r);
+}
+
 TEST_P(ForwardRendererTest, testGameDepthPrepassOnlyForMeshes) {
 	scenegraph::SceneGraph scene;
 	palette::Palette palette;

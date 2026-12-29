@@ -323,7 +323,9 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 #endif
 		vec4 positionRange = u_sceneLightData[i * 3];
 		vec3 delta = positionRange.xyz - v_lightspacepos;
-		if (positionRange.w > 0.0 && dot(delta, delta) > positionRange.w * positionRange.w) {
+		// Reject back-facing local lights before normalization. Keep grazing angles within rounding error.
+		if (positionRange.w > 0.0 && (dot(delta, delta) > positionRange.w * positionRange.w ||
+									 dot(delta, n) < -1.0e-6 * positionRange.w)) {
 #ifndef LIGHTMASKS
 			slot += int((u_localShadowMask & (1u << uint(i))) != 0u);
 #endif
