@@ -3340,6 +3340,11 @@ bool _priv::GLRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		Log::warn("Unknown profile: %i", profile);
 	}
 
+	// UIKit creates and binds a nonzero framebuffer for the window.
+	GLint framebuffer;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+	rs.framebufferHandle = (Id)framebuffer;
+
 	// default state
 	// https://www.glprogramming.com/red/appendixb.html
 	rs.states.set(core::enumVal(video::State::DepthMask), true);

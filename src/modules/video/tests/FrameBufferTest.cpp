@@ -21,6 +21,26 @@ namespace video {
 class FrameBufferTest : public AbstractGLTest {};
 
 #ifdef USE_GL_RENDERER
+TEST_F(FrameBufferTest, testInitPreservesWindowFramebuffer) {
+	if (IsSkipped() || isVulkanRenderer()) {
+		GTEST_SKIP();
+	}
+	const Id previous = currentFramebuffer();
+	Id window = genFramebuffer();
+	glBindFramebuffer(GL_FRAMEBUFFER, window);
+	ASSERT_TRUE(video::init(640, 480, 1.0f));
+	EXPECT_EQ(window, currentFramebuffer());
+	Id target = genFramebuffer();
+	const Id restore = bindFramebuffer(target);
+	bindFramebuffer(restore);
+	GLint bound;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+	EXPECT_EQ(window, (Id)bound);
+	bindFramebuffer(previous);
+	deleteFramebuffers(1, &target);
+	deleteFramebuffers(1, &window);
+}
+
 TEST_F(FrameBufferTest, testDeleteBoundFramebuffer) {
 	if (IsSkipped() || isVulkanRenderer()) {
 		GTEST_SKIP();
