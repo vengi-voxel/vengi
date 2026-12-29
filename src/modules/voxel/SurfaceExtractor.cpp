@@ -61,7 +61,11 @@ void extractSurface(voxel::SurfaceExtractionContext &ctx) {
 	const math::Vec3i &maxs = ctx.region.getUpperCorner();
 	Log::debug("Extracting surface with mode %i in region [%d, %d, %d] - [%d, %d, %d]", (int)ctx.type, mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z);
 
-	ctx.mesh.clear();
+	if (ctx.reuseMeshBuffers) {
+		ctx.mesh.reset();
+	} else {
+		ctx.mesh.clear();
+	}
 	if (ctx.type == voxel::SurfaceExtractionType::MarchingCubes) {
 		voxel::extractMarchingCubesMesh(ctx.volume, ctx.palette, ctx.region, &ctx.mesh);
 	} else if (ctx.type == SurfaceExtractionType::DualContouring) {

@@ -166,6 +166,34 @@ TEST_F(MeshTest, testOptimizeWithoutSimplificationKeepsIndexCount) {
 	simplifyRatio->setVal(previousRatio);
 }
 
+TEST_F(MeshTest, testExtractReusesBuffers) {
+	const Region region(0, 1);
+	RawVolume volume(region);
+	volume.setVoxel(0, 0, 0, createVoxel(VoxelType::Generic, 1));
+	ChunkMesh chunk(Mesh::Growth{128, 128});
+	SurfaceExtractionContext ctx = buildBinaryContext(&volume, region, chunk);
+	ctx.reuseMeshBuffers = true;
+	extractSurface(ctx);
+	Mesh &mesh = chunk.mesh[0];
+	ASSERT_FALSE(mesh.isEmpty());
+	mesh.compressIndices();
+	const size_t vertices = mesh.getVertexVector().capacity();
+	const size_t indices = mesh.getIndexVector().capacity();
+
+	volume.clear();
+	extractSurface(ctx);
+	EXPECT_TRUE(mesh.isEmpty());
+	EXPECT_EQ(vertices, mesh.getVertexVector().capacity());
+	EXPECT_EQ(indices, mesh.getIndexVector().capacity());
+	EXPECT_EQ(nullptr, mesh.compressedIndices());
+	EXPECT_EQ(0u, mesh.compressedIndexSize());
+
+	SurfaceExtractionContext fresh = buildBinaryContext(&volume, region, chunk);
+	extractSurface(fresh);
+	EXPECT_EQ(0u, mesh.getVertexVector().capacity());
+	EXPECT_EQ(0u, mesh.getIndexVector().capacity());
+}
+
 TEST_F(MeshTest, testClearReleasesCapacity) {
 	ChunkMesh chunk(Mesh::Growth{1024, 2048});
 	EXPECT_EQ(chunk.mesh[0].getVertexVector().capacity(), 0u);

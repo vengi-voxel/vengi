@@ -23,6 +23,11 @@ struct ChunkMesh {
 			mesh[i].setOffset(offset);
 		}
 	}
+	void reset() {
+		for (Mesh &m : mesh) {
+			m.reset();
+		}
+	}
 	void clear() {
 		for (int i = 0; i < Meshes; ++i) {
 			mesh[i].clear();

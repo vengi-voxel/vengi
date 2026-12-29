@@ -44,6 +44,8 @@ struct SurfaceExtractionContext {
 	const bool textureDedupe;	 // used only for GreedyTexture
 	// Cubic and Binary retain normal boundaries for rendering by default.
 	bool preserveVoxelNormals = true;
+	// Keep the output buffers when extracting multiple models into the same mesh.
+	bool reuseMeshBuffers = false;
 
 	// used only for GreedyTexture
 	int textureWidth = 0;

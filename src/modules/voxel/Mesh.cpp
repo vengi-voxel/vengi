@@ -188,12 +188,25 @@ void Mesh::setOffset(const math::Vec3i &offset) {
 	_offset = offset;
 }
 
+void Mesh::reset() {
+	_vecVertices.clear();
+	_vecIndices.clear();
+	_normals.clear();
+	_uvs.clear();
+	core_free(_compressedIndices);
+	_compressedIndices = nullptr;
+	_compressedIndexSize = 0u;
+	_offset = math::Vec3i(0);
+	_mins = _maxs = math::Vec3f(0.0f);
+	_lastCameraPos = math::Vec3f(0.0f);
+}
+
 void Mesh::clear() {
+	reset();
 	_vecVertices.release();
 	_vecIndices.release();
 	_normals.release();
 	_uvs.release();
-	_offset = math::Vec3i(0);
 }
 
 bool Mesh::isEmpty() const {

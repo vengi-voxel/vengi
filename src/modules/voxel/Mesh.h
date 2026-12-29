@@ -87,6 +87,8 @@ public:
 
 	void optimize();
 
+	/** Discard geometry and retain the buffers for another extraction. */
+	void reset();
 	void clear();
 	bool isEmpty() const;
 	void removeUnusedVertices();
