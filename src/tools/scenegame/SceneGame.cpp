@@ -57,6 +57,9 @@ EM_JS(void, sceneQuit, (), {
 });
 #endif
 
+#ifdef SDL_PLATFORM_IOS
+#define SDL_MAIN_USE_CALLBACKS 1
+#endif
 #undef SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 
@@ -546,7 +549,21 @@ public:
 		_showTestEngine = false;
 		_persistUISettings = false;
 		_deferMetrics = true;
+#ifdef SDL_PLATFORM_IOS
+		// UIKit suspends the display link while the window is hidden.
+		_powerSaveMode = false;
+#endif
 	}
+
+#ifdef SDL_PLATFORM_IOS
+	SDL_AppResult iterate() {
+		onFrame();
+		if (state() != app::AppState::InvalidAppState) {
+			return SDL_APP_CONTINUE;
+		}
+		return _exitCode == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+	}
+#endif
 
 	app::AppState onConstruct() override {
 		const app::AppState state = Super::onConstruct();
@@ -739,9 +756,45 @@ public:
 	}
 };
 
+#ifdef SDL_PLATFORM_IOS
+SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
+	SceneGame *player = new SceneGame(core::make_shared<io::Filesystem>(), core::make_shared<core::TimeProvider>());
+	*appstate = player;
+	player->setArgs(argc, argv);
+	// Create the window before SDL hands control back to UIKit.
+	while (player->state() < app::AppState::Running) {
+		player->onFrame();
+	}
+	return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppIterate(void *appstate) {
+	return ((SceneGame *)appstate)->iterate();
+}
+
+SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
+	SceneGame *player = (SceneGame *)appstate;
+	if (player->state() == app::AppState::Running && player->handleSDLEvent(*event)) {
+		player->requestQuit();
+	}
+	return SDL_APP_CONTINUE;
+}
+
+void SDL_AppQuit(void *appstate, SDL_AppResult) {
+	SceneGame *player = (SceneGame *)appstate;
+	if (player->state() == app::AppState::Running) {
+		player->requestQuit();
+	}
+	while (player->shouldQuit()) {
+		player->onFrame();
+	}
+	delete player;
+}
+#else
 int main(int argc, char *argv[]) {
 	const io::FilesystemPtr filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr timeProvider = core::make_shared<core::TimeProvider>();
 	const core::SharedPtr<SceneGame> app = core::make_shared<SceneGame>(filesystem, timeProvider);
 	return app->startMainLoop(argc, argv);
 }
+#endif
