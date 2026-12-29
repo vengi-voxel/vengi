@@ -35,6 +35,21 @@ template<size_t SIZE>
 	return ostream;
 }
 
+TEST(DynamicArrayTest, testAutomaticGrowthAndReserve) {
+	DynamicArray<DynamicArrayStruct> data;
+	data.setIncrease(4);
+	for (int i = 0; i < 65; ++i) {
+		data.emplace_back("value", i);
+	}
+	EXPECT_EQ(128u, data.capacity());
+	data.reserve(129);
+	EXPECT_EQ(132u, data.capacity());
+	for (int i = 0; i < 65; ++i) {
+		EXPECT_EQ(i, data[i]._bar);
+		EXPECT_EQ("value", data[i]._foo);
+	}
+}
+
 TEST(DynamicArrayTest, testEmplaceBack) {
 	DynamicArray<DynamicArrayStruct> array;
 	array.emplace_back("", 0);

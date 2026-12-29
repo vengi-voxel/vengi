@@ -32,8 +32,8 @@ namespace core {
 /**
  * @brief Dynamically growing continuous storage buffer
  *
- * @note This array does not have an upper size limit. Each time the capacity is reached, it will
- * allocate new slots given by the @c INCREASE template parameter.
+ * @note Automatic growth doubles the capacity, rounded up in units of @c INCREASE.
+ * Use reserve() to request a specific capacity with the same rounding.
  *
  * @note Use a fixed size array to prevent memory allocations - where possible
  * @sa Array
@@ -54,17 +54,9 @@ private:
 	}
 
 	void checkBufferSize(size_t newSize) {
-		if (_capacity >= newSize) {
-			return;
+		if (newSize > _capacity) {
+			reserve(core_max(newSize, _capacity * 2u));
 		}
-		_capacity = align(newSize);
-		TYPE* newBuffer = (TYPE*)core_aligned_malloc(_capacity * sizeof(TYPE));
-		for (size_t i = 0u; i < _size; ++i) {
-			new ((void*)&newBuffer[i]) TYPE(core::move(_buffer[i]));
-			_buffer[i].~TYPE();
-		}
-		core_aligned_free(_buffer);
-		_buffer = newBuffer;
 	}
 
 	void destroyFrom(size_t newSize) {
@@ -397,8 +389,21 @@ public:
 		return _buffer[_size - 1u];
 	}
 
-	void reserve(size_t size) {
-		checkBufferSize(size);
+	void reserve(size_t newSize) {
+		if (_capacity >= newSize) {
+			return;
+		}
+		const size_t newCapacity = align(newSize);
+		core_assert_always(newCapacity >= newSize && newCapacity <= SIZE_MAX / sizeof(TYPE));
+		TYPE *newBuffer = (TYPE *)core_aligned_malloc(newCapacity * sizeof(TYPE));
+		core_assert_always(newBuffer != nullptr);
+		_capacity = newCapacity;
+		for (size_t i = 0u; i < _size; ++i) {
+			new ((void*)&newBuffer[i]) TYPE(core::move(_buffer[i]));
+			_buffer[i].~TYPE();
+		}
+		core_aligned_free(_buffer);
+		_buffer = newBuffer;
 	}
 
 	void insert(size_t size, const TYPE& type) {

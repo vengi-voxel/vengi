@@ -32,6 +32,19 @@ template<size_t SIZE>
 	return ostream;
 }
 
+TEST(BufferTest, testAutomaticGrowthAndReserve) {
+	Buffer<int, 4> data;
+	for (int i = 0; i < 65; ++i) {
+		data.push_back(i);
+	}
+	EXPECT_EQ(128u, data.capacity());
+	data.reserve(129);
+	EXPECT_EQ(132u, data.capacity());
+	for (int i = 0; i < 65; ++i) {
+		EXPECT_EQ(i, data[i]);
+	}
+}
+
 TEST(BufferTest, testEmplaceBack) {
 	Buffer<BufferStruct> array;
 	array.emplace_back(0);
