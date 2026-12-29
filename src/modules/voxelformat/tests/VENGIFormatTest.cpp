@@ -39,6 +39,20 @@ namespace voxelformat {
 
 class VENGIFormatTest : public AbstractFormatTest {};
 
+TEST_F(VENGIFormatTest, testLoadVengiScene) {
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeLight light;
+	const core::UUID uuid = light.uuid();
+	scene.emplace(core::move(light));
+	io::BufferedReadWriteStream stream;
+	VENGIFormat format;
+	ASSERT_TRUE(format.saveGroups(scene, "light.vengi", io::openStreamArchive((io::SeekableWriteStream *)&stream), {}));
+	stream.seek(0);
+	scenegraph::SceneGraph loaded;
+	ASSERT_TRUE(loadVengi("light.vengi", io::openStreamArchive((io::SeekableReadStream *)&stream), loaded, {}));
+	EXPECT_NE(nullptr, loaded.findNodeByUUID(uuid));
+}
+
 TEST_F(VENGIFormatTest, testParticleEmitterNodeRoundTripPreservesTypeAndDefinition) {
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNodeParticleEmitter emitter;

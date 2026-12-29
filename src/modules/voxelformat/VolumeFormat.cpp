@@ -459,20 +459,12 @@ size_t loadPalette(const core::String &filename, const io::ArchivePtr &archive, 
 	return 0;
 }
 
-bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archive,
-				scenegraph::SceneGraph &newSceneGraph, const LoadContext &ctx, io::FormatDescription *loadedFormat) {
-	core_trace_scoped(LoadVolumeFormat);
-	const uint32_t magic = loadMagic(fileDesc.name, archive);
-	const io::FormatDescription *desc = io::getDescription(fileDesc, magic, voxelLoad());
-	if (desc == nullptr) {
-		return false;
-	}
+static bool loadScene(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &newSceneGraph,
+					  const LoadContext &ctx, const core::SharedPtr<Format> &f) {
 	const core::TimeProviderPtr &timeProvider = app::App::getInstance()->timeProvider();
 	const uint64_t msStart = timeProvider->systemMillis();
-	const core::String &filename = fileDesc.name;
 	ctx.setProgressText("load");
 	ctx.setProgress(0.0f);
-	const core::SharedPtr<Format> &f = getFormat(*desc, magic);
 	if (f) {
 		const bool loaded = f->load(filename, archive, newSceneGraph, ctx);
 		if (ctx.progressRef().cancelled()) {
@@ -509,6 +501,23 @@ bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archi
 	const core::String &ext = core::string::extractExtension(filename);
 	if (!ext.empty()) {
 		metric::count("load", 1, {{"type", ext.toLower()}});
+	}
+	return true;
+}
+
+bool loadVengi(const core::String &filename, const io::ArchivePtr &archive, scenegraph::SceneGraph &sceneGraph,
+			   const LoadContext &ctx) {
+	core_trace_scoped(LoadVengi);
+	return loadScene(filename, archive, sceneGraph, ctx, core::make_shared<VENGIFormat>());
+}
+
+bool loadFormat(const io::FileDescription &fileDesc, const io::ArchivePtr &archive,
+				scenegraph::SceneGraph &newSceneGraph, const LoadContext &ctx, io::FormatDescription *loadedFormat) {
+	core_trace_scoped(LoadVolumeFormat);
+	const uint32_t magic = loadMagic(fileDesc.name, archive);
+	const io::FormatDescription *desc = io::getDescription(fileDesc, magic, voxelLoad());
+	if (desc == nullptr || !loadScene(fileDesc.name, archive, newSceneGraph, ctx, getFormat(*desc, magic))) {
+		return false;
 	}
 	if (loadedFormat) {
 		*loadedFormat = *desc;

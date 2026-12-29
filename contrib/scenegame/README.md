@@ -31,3 +31,22 @@ can handle a successful exit through `Module.onSceneQuit`.
 
 Run `node --test contrib/scenegame/test_navigation.cjs` to check the web
 shell's navigation callbacks.
+
+## Optional SceneGame builds
+
+The following CMake options default to `OFF`. They affect only the
+`scenegame` executable. VoxConvert, including its Lua import bindings,
+keeps the general format registry in the same build tree.
+
+| Option | Effect when enabled |
+| --- | --- |
+| `VENGI_SCENEGAME_VENGI_ONLY` | Load scenes directly with the VENGI reader. Use this for players that only need `.vengi` input. |
+| `VENGI_SCENEGAME_EXTERNAL_FONTS` | On Emscripten, fetch Arimo, Lucide and the shared font before startup. |
+| `VENGI_SCENEGAME_EXTERNAL_PO` | On Emscripten, fetch the player translation catalogs before startup. |
+
+Use a separate build directory for the infrastructure player. When
+external files are enabled, publish the generated `scene-assets/` directory
+beside the HTML, even if the player script lives under `/player/`. The
+loader resolves these URLs relative to the document. Their content hashes
+allow long-lived immutable caching. Keep files referenced by older player
+versions. The distribution and SFTP targets gzip these files like WASM.

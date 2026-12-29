@@ -1,0 +1,14 @@
+Module['preRun'] = Module['preRun'] || [];
+Module['preRun'].push(function () {
+	const files = {
+@SCENE_ASSETS@	};
+	addRunDependency('scene-assets');
+	FS.mkdirTree('/po');
+	Promise.all(Object.entries(files).map(async ([path, url]) => {
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(url + ' (HTTP ' + response.status + ')');
+		}
+		FS.writeFile(path, new Uint8Array(await response.arrayBuffer()));
+	})).then(() => removeRunDependency('scene-assets')).catch(error => Module['onAbort'](String(error)));
+});

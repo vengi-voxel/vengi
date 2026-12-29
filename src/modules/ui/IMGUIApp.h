@@ -19,6 +19,8 @@
 #endif
 
 struct SDL_Cursor;
+struct ImFontAtlas;
+struct ImFontConfig;
 
 namespace ui {
 
@@ -33,6 +35,9 @@ private:
 	using Super = video::WindowedApp;
 	bool initRendererBackend();
 	void shutdownRendererBackend();
+	using FontLoader = void (*)(ImFontAtlas &, const ImFontConfig &);
+	static void loadEmbeddedFonts(ImFontAtlas &fonts, const ImFontConfig &icons);
+	FontLoader _fontLoader;
 	void loadFonts();
 	ImFont* _monospace = nullptr;
 
@@ -150,7 +155,8 @@ protected:
 	void renderFPSDialog();
 	void renderCommandDialog();
 public:
-	IMGUIApp(const io::FilesystemPtr& filesystem, const core::TimeProviderPtr& timeProvider, size_t threadPoolSize = 1);
+	IMGUIApp(const io::FilesystemPtr& filesystem, const core::TimeProviderPtr& timeProvider, size_t threadPoolSize = 1,
+			 FontLoader fontLoader = loadEmbeddedFonts);
 	virtual ~IMGUIApp();
 
 	virtual void beforeUI();

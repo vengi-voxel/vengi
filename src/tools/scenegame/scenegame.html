@@ -99,12 +99,15 @@
 			}
 			return url;
 		}
+		// A parallel asset request can fail before the scene download finishes.
+		let startupFailed = false;
 		var Module = {
 			canvas: document.getElementById("canvas"),
 			arguments: ["--scene", "/scene.vengi"],
 			preRun: [function () {
 				addRunDependency("scene-file");
 				function loadScene(bytes, name, source) {
+					if (startupFailed) return;
 					const base = name.split(/[\\/]/).pop();
 					const path = "/" + (/^.+[.]vengi$/i.test(base) && !base.includes(String.fromCharCode(0)) ? base : "scene.vengi");
 					FS.writeFile(path, new Uint8Array(bytes));
@@ -122,6 +125,7 @@
 					removeRunDependency("scene-file");
 				}
 				function chooseFile(error) {
+					if (startupFailed) return;
 					document.getElementById("track").hidden = true;
 					statusLine.textContent = params.has("scene") ? error.message : "Open a VENGI scene";
 					fileInput.hidden = false;
@@ -164,6 +168,8 @@
 				if (hosted) location.replace(home.href);
 			},
 			onAbort: function (message) {
+				startupFailed = true;
+				fileInput.hidden = true;
 				loader.hidden = false;
 				document.getElementById("track").hidden = true;
 				statusLine.textContent = "Game failed to start: " + message;

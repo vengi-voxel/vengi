@@ -75,8 +75,8 @@
 namespace ui {
 
 IMGUIApp::IMGUIApp(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider,
-				   size_t threadPoolSize)
-	: Super(filesystem, timeProvider, threadPoolSize), _panels(), _fileDialog(this) {
+				   size_t threadPoolSize, FontLoader fontLoader)
+	: Super(filesystem, timeProvider, threadPoolSize), _fontLoader(fontLoader), _panels(), _fileDialog(this) {
 }
 
 IMGUIApp::~IMGUIApp() {
@@ -263,6 +263,11 @@ core::String IMGUIApp::windowTitle() const {
 	return windowTitle;
 }
 
+void IMGUIApp::loadEmbeddedFonts(ImFontAtlas &fonts, const ImFontConfig &icons) {
+	fonts.AddFontFromMemoryCompressedTTF(ArimoRegular_compressed_data, ArimoRegular_compressed_size);
+	fonts.AddFontFromMemoryCompressedTTF(FontLucide_compressed_data, FontLucide_compressed_size, 0.0f, &icons);
+}
+
 void IMGUIApp::loadFonts() {
 	ImGuiIO &io = ImGui::GetIO();
 	io.Fonts->Clear();
@@ -281,9 +286,7 @@ void IMGUIApp::loadFonts() {
 	fontIconCfg.FontLoaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;
 #endif
 
-	io.Fonts->AddFontFromMemoryCompressedTTF(ArimoRegular_compressed_data, ArimoRegular_compressed_size);
-	io.Fonts->AddFontFromMemoryCompressedTTF(FontLucide_compressed_data, FontLucide_compressed_size, 0.0f,
-											&fontIconCfg);
+	_fontLoader(*io.Fonts, fontIconCfg);
 
 	core::String language = _languageVar ? _languageVar->strVal() : core::String::Empty;
 	if (language.empty()) {

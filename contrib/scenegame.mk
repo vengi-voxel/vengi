@@ -83,8 +83,8 @@ scenegame-deploy scenegame-deploy-web:
 	{ echo 'cd "$(DEPLOY_DIR)"'; index=build/web/index.html; \
 		upload() { \
 			src=$$1; dest=$$2; \
-			case "$$dest" in *.wasm|*.js|*.vengi) \
-				dest="$$dest.gz"; gzip -9nc -- "$$src" >"$$stage/$$dest"; src="$$stage/$$dest";; \
+			case "$$dest" in *.wasm|*.js|*.vengi|scene-assets/*.ttf|scene-assets/*.po) \
+				dest="$$dest.gz"; gzip -9nc -- "$$src" >"$$stage/$${dest##*/}"; src="$$stage/$${dest##*/}";; \
 			esac; \
 			tmp=".upload-$$$$-$${dest##*/}"; \
 			printf '%s\n' "put \"$$src\" $$tmp" "chmod 644 $$tmp" "rename $$tmp \"$$dest\""; \
@@ -97,8 +97,9 @@ scenegame-deploy scenegame-deploy-web:
 				echo "-mkdir \"$(DEPLOY_ROOT)/player/$$version\""; \
 				echo '-mkdir "$(DEPLOY_ROOT)/player-support"'; \
 			fi; \
+			if test -d build/web/scene-assets; then echo '-mkdir scene-assets'; fi; \
 			echo '-mkdir po'; \
-			for file in vengi-scenegame.js vengi-scenegame.wasm coi-serviceworker.js font.ttf $(wildcard build/web/po/*.po); do \
+			for file in vengi-scenegame.js vengi-scenegame.wasm coi-serviceworker.js font.ttf $(wildcard build/web/po/*.po build/web/scene-assets/*.ttf build/web/scene-assets/*.po); do \
 				file=$${file#build/web/}; \
 				if test -n "$(DEPLOY_ROOT)" && test "$$file" = "$${file##*/}"; then \
 					case "$$file" in vengi-scenegame.*) dir="player/$$version";; *) dir=player-support;; esac; \

@@ -503,9 +503,20 @@ private:
 		return recreateUIContext() && (_aiClient || initGraphics());
 	}
 
+#ifdef VENGI_SCENEGAME_EXTERNAL_FONTS
+	static void loadExternalFonts(ImFontAtlas &fonts, const ImFontConfig &icons) {
+		fonts.AddFontFromFileTTF("/Arimo-Regular.ttf");
+		fonts.AddFontFromFileTTF("/lucide.ttf", 0.0f, &icons);
+	}
+#endif
+
 public:
 	SceneGame(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
+#ifdef VENGI_SCENEGAME_EXTERNAL_FONTS
+		: Super(filesystem, timeProvider, core::mostcpus(), loadExternalFonts), _renderer(timeProvider) {
+#else
 		: Super(filesystem, timeProvider, core::mostcpus()), _renderer(timeProvider) {
+#endif
 		init(ORGANISATION, "scenegame");
 		_showConsole = false;
 		_showTestEngine = false;
@@ -568,10 +579,16 @@ public:
 			Log::error("Expected a VENGI scene. Use vengi-scenegame --scene path/to/scene.vengi");
 			return app::AppState::InitFailure;
 		}
+		const io::ArchivePtr &archive = io::openFilesystemArchive(filesystem());
+		voxelformat::LoadContext loadContext;
+#ifdef VENGI_SCENEGAME_VENGI_ONLY
+		const bool loaded = voxelformat::loadVengi(path, archive, _scene, loadContext);
+#else
 		io::FileDescription file;
 		file.set(path);
-		voxelformat::LoadContext loadContext;
-		if (!voxelformat::loadFormat(file, io::openFilesystemArchive(filesystem()), _scene, loadContext)) {
+		const bool loaded = voxelformat::loadFormat(file, archive, _scene, loadContext);
+#endif
+		if (!loaded) {
 			Log::error("Could not load scene '%s'", path.c_str());
 			return app::AppState::InitFailure;
 		}

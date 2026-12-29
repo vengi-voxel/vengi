@@ -15,7 +15,8 @@ def stage(source, output):
             continue
         target = output / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        if path.suffix in ('.js', '.wasm', '.vengi'):
+        asset = path.parent.name == 'scene-assets' and path.suffix in ('.ttf', '.po')
+        if asset or path.suffix in ('.js', '.wasm', '.vengi'):
             target = target.with_name(target.name + '.gz')
             with target.open('wb') as stream:
                 subprocess.run(['gzip', '-9nc', '--', path], stdout=stream, check=True)

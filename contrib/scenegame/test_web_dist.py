@@ -35,17 +35,20 @@ class DeploymentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, dst = Path(tmp) / 'site', Path(tmp) / 'deployment'
             (src / 'play').mkdir(parents=True)
-            files = ['play/map.vengi', 'activity.js', 'play/runtime.wasm', 'index.html', 'preview.webp']
+            (src / 'play/scene-assets').mkdir()
+            compressed = ['play/map.vengi', 'activity.js', 'play/runtime.wasm',
+                          'play/scene-assets/123-font.ttf', 'play/scene-assets/456-de_DE.po']
+            files = compressed + ['index.html', 'preview.webp', 'font.ttf', 'de_DE.po']
             for name in files:
                 (src / name).write_bytes(name.encode())
             stage(src, dst)
-            for name in files[:3]:
+            for name in compressed:
                 data = (dst / (name + '.gz')).read_bytes()
                 self.assertEqual(data[8], 2)  # gzip maximum compression
                 self.assertEqual(gzip.decompress(data), (src / name).read_bytes())
                 self.assertFalse((dst / name).exists())
-            self.assertEqual((dst / 'index.html').read_bytes(), b'index.html')
-            self.assertEqual((dst / 'preview.webp').read_bytes(), b'preview.webp')
+            for name in files[len(compressed):]:
+                self.assertEqual((dst / name).read_bytes(), name.encode())
             with self.assertRaises(ValueError):
                 stage(src, src / 'play')
 
@@ -76,6 +79,15 @@ class DeploymentTest(unittest.TestCase):
                 self.assertEqual('/site/player/' in batch, bool(shared))
                 self.assertIn('"demo.vengi.gz"', batch)
                 self.assertNotRegex(batch, r'\.(?:vengi|wasm|js)"')
+            (player / 'scene-assets').mkdir()
+            for asset in ('123-font.ttf', '456-de_DE.po'):
+                (player / 'scene-assets' / asset).write_bytes(b'data')
+            subprocess.run(args + ['deploy-web', 'DEPLOY_ROOT=/site'], cwd=path, check=True,
+                           stdout=subprocess.DEVNULL, env=dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH']))
+            batch = (path / 'batch').read_text()
+            self.assertIn('-mkdir scene-assets', batch)
+            self.assertIn('"scene-assets/123-font.ttf.gz"', batch)
+            self.assertIn('"scene-assets/456-de_DE.po.gz"', batch)
 
 
 if __name__ == '__main__':

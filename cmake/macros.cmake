@@ -88,6 +88,10 @@ function(engine_install TARGET FILE DESTINATION INSTALL_DATA)
 		if (DESTINATION)
 			set(VFS_PATH "/${DESTINATION}/${filename}")
 		endif()
+		get_property(external TARGET ${TARGET} PROPERTY ENGINE_EXTERNAL_FILES)
+		if (VFS_PATH IN_LIST external OR "/${DESTINATION}" IN_LIST external)
+			return()
+		endif()
 		target_link_options(${TARGET} PRIVATE "SHELL:--embed-file \"${FILEPATH}@${VFS_PATH}\"")
 		set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${FILEPATH}")
 	endif()
@@ -652,6 +656,8 @@ function(engine_add_module)
 	set_property(GLOBAL PROPERTY ${_LIB_TARGET}_DEPENDENCIES ${_LIB_DEPENDENCIES})
 endfunction()
 
+set(ENGINE_PO_FILES de_DE.po ja_JP.po)
+
 #
 # This function will install all the target files and lua scripts. The target
 # must not have the global target property <TARGET>_INSTALL disabled of course.
@@ -702,22 +708,18 @@ function(engine_install_deps TARGET)
 		endforeach()
 	endforeach()
 
-	set(PO_FILES
-		de_DE.po
-		ja_JP.po
-	)
-
-	foreach (PO_FILE ${PO_FILES})
+	foreach (PO_FILE ${ENGINE_PO_FILES})
 		configure_file(${DATA_DIR}/shared/${PO_FILE} ${CMAKE_BINARY_DIR}/${PROJECT_NAME}/po/${PO_FILE} COPYONLY)
 	endforeach()
-	if (PO_FILES AND EMSCRIPTEN)
+	get_property(external TARGET ${TARGET} PROPERTY ENGINE_EXTERNAL_FILES)
+	if (ENGINE_PO_FILES AND EMSCRIPTEN AND NOT "/po" IN_LIST external)
 		target_link_options(${TARGET} PRIVATE "SHELL:--embed-file ${CMAKE_BINARY_DIR}/${PROJECT_NAME}/po@/po")
 	endif()
 
 	if (INSTALL_FILES)
 		list(REMOVE_DUPLICATES INSTALL_FILES)
 		list(REVERSE INSTALL_FILES)
-		foreach (PO_FILE ${PO_FILES})
+		foreach (PO_FILE ${ENGINE_PO_FILES})
 			string(MAKE_C_IDENTIFIER "${INSTALL_DATA_DIR}/po/${PO_FILE}" _install_id)
 			get_property(_already_installed GLOBAL PROPERTY _ENGINE_INSTALLED_${_install_id})
 			if (NOT _already_installed)
