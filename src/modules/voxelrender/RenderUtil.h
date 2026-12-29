@@ -23,8 +23,11 @@ namespace voxelrender {
 int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex frame, math::Vec4f *data,
 					size_t capacity, const math::Frustum *frustum = nullptr);
 
-/** Conservative light masks for world-space intervals along each axis. */
-void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int bins,
+/**
+ * Three equal sets of world-space bins for arbitrary, positive-axis and negative-axis normals.
+ * Each component stores the lights that may contribute along that axis.
+ */
+void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int maskCount,
 					 math::Vec4f &origin, math::Vec4f &scale);
 
 /** Prioritize visible light sources, then fill spare slots with lights reaching into the frustum. */

@@ -689,7 +689,7 @@ TEST_P(ForwardRendererTest, testLocalLightBehindSurface) {
 	wall.createVolume(voxel::Region(-4, -4, 0, 3, 3, 0));
 	wall.volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 1));
 	wall.palette().setColor(1, color::RGBA(220, 220, 220));
-	scene.emplace(core::move(wall));
+	const int wallId = scene.emplace(core::move(wall));
 	scenegraph::SceneGraphNodeLight light;
 	light.setLightType(scenegraph::LightType::Point);
 	light.setIntensity(100.0f);
@@ -704,20 +704,37 @@ TEST_P(ForwardRendererTest, testLocalLightBehindSurface) {
 	camera.setWorldPosition({0, 0, 12});
 	camera.lookAt({0, 0, 0});
 	camera.update(0);
-	const auto draw = [&](float z, bool visible) {
+	const auto draw = [&](const math::Vec3f &position, bool visible) {
 		scene.node(lamp).setVisible(visible);
-		scene.node(lamp).transform().setLocalTranslation({0, 0, z});
+		scene.node(lamp).transform().setLocalTranslation(position);
 		scene.updateTransforms();
 		context.beginFrame();
 		_renderer.render(_meshState, context, camera, false, true);
 		context.endFrame();
 		return context.frameBuffer.image("wall");
 	};
-	const image::ImagePtr behind = draw(-4, true);
-	const image::ImagePtr front = draw(6, true);
-	const image::ImagePtr unlit = draw(6, false);
+	const image::ImagePtr behind = draw({0, 0, -4}, true);
+	const image::ImagePtr front = draw({0, 0, 6}, true);
+	const image::ImagePtr unlit = draw({0, 0, 6}, false);
+
+	// A tilted wall receives light from negative Z when the source is far enough to the right.
+	scene.node(wallId).transform().setLocalOrientation(math::angleAxis(math::radians(45.0f), math::Vec3f(0, 1, 0)));
+	const math::Vec3f side(6, 0, -2);
+	const image::ImagePtr tilted = draw(side, true);
+	// Enable the light masks with three additional lights behind the wall.
+	for (int i = 0; i < 3; ++i) {
+		scenegraph::SceneGraphNodeLight extra;
+		extra.setLightType(scenegraph::LightType::Point);
+		extra.setIntensity(100.0f);
+		extra.setRange(20.0f);
+		extra.transform().setLocalTranslation({-4, (float)i, -4});
+		scene.emplace(core::move(extra));
+	}
+	const image::ImagePtr masked = draw(side, true);
 	context.shutdown();
-	ASSERT_TRUE(behind && front && unlit);
+	ASSERT_TRUE(behind && front && unlit && tilted && masked);
+	EXPECT_GT(tilted->colorAt(32, 32).r, unlit->colorAt(32, 32).r);
+	EXPECT_EQ(tilted->colorAt(32, 32), masked->colorAt(32, 32));
 	EXPECT_EQ(unlit->colorAt(32, 32), behind->colorAt(32, 32));
 	EXPECT_GT(front->colorAt(32, 32).r, behind->colorAt(32, 32).r);
 }

@@ -16,7 +16,6 @@ in vec3 v_lightspacepos;
 flat in vec3 v_nm0;
 flat in vec3 v_nm1;
 flat in vec3 v_nm2;
-vec3 cubicWorldNormal(vec3 pos);
 #endif
 #endif
 
@@ -94,13 +93,7 @@ float traceShadowFilter(mat3 rows, vec3 worldpos, vec3 uv, vec2 base, vec2 texel
 }
 #endif
 
-float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
-#if defined(CUBICSHADOWRECEIVER) || defined(RAYCAST)
-	// World-position derivatives lose precision on close, oblique cube faces.
-	vec3 receiverNormal = cubicWorldNormal(v_pos);
-#else
-	vec3 receiverNormal = cross(dFdx(worldpos), dFdy(worldpos));
-#endif
+float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos, vec3 receiverNormal) {
 	vec3 toCamera = u_cameradir.w != 0.0 ? -u_cameradir.xyz : u_camerapos.xyz - worldpos;
 	if (dot(receiverNormal, toCamera) < 0.0) {
 		receiverNormal = -receiverNormal;
@@ -163,14 +156,14 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos) {
 	return visibility >= 0.0 && visibility <= 1.0 ? visibility : 1.0;
 }
 
-vec3 shadow(in vec4 lightspacepos, vec3 color, in vec3 diffuse, in vec3 ambient) {
+vec3 shadow(vec3 color, vec3 diffuse, vec3 ambient, vec3 receiverNormal) {
 	if (u_shadowmap == 0) {
 		return color * (ambient + diffuse);
 	}
-	int cascade = shadowCascade(lightspacepos.xyz);
+	int cascade = shadowCascade(v_lightspacepos);
 
-	vec3 uv = calculateShadowUVZ(lightspacepos, cascade);
-	float shadow = filteredShadow(cascade, uv, lightspacepos.xyz);
+	vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
+	float shadow = filteredShadow(cascade, uv, v_lightspacepos, receiverNormal);
 	if (u_debugcascade != 0) {
 		if (cascade == 0) {
 			color.r = 0.0;
@@ -200,10 +193,6 @@ vec3 shadow(in vec4 lightspacepos, vec3 color, in vec3 diffuse, in vec3 ambient)
 	// when ambient dominated (and in Unlit: diffuse is 0).
 	vec3 lightvalue = (ambient + diffuse) * mix(0.25, 1.0, shadow);
 	return color * lightvalue;
-}
-
-vec3 shadow(vec3 color, in vec3 diffuse, in vec3 ambient) {
-	return shadow(vec4(v_lightspacepos, 1.0), color, diffuse, ambient);
 }
 
 #ifdef CUBICSHADOWRECEIVER
@@ -276,7 +265,7 @@ float localVisibility(int slot, vec3 delta, float range, vec3 normal) {
 }
 
 // One sun (key) is shadowed. Back faces get fill + sky, not a fake opposite sun.
-vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
+vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion, in vec3 receiverNormal) {
 	vec3 n = normalize(normal);
 	vec3 sun = normalize(u_lightdir);
 	float key = max(dot(n, sun), 0.0);
@@ -294,10 +283,10 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	if (sceneShadow && !debugShadow) {
 		int cascade = shadowCascade(v_lightspacepos);
 		vec3 uv = calculateShadowUVZ(vec4(v_lightspacepos, 1.0), cascade);
-		visibility = filteredShadow(cascade, uv, v_lightspacepos);
+		visibility = filteredShadow(cascade, uv, v_lightspacepos, receiverNormal);
 		shaded = color * ambient;
 	} else {
-		shaded = shadow(color, keyDiffuse, ambient + fillDiffuse);
+		shaded = shadow(color, keyDiffuse, ambient + fillDiffuse, receiverNormal);
 	}
 	if (debugShadow) {
 		return shaded;
@@ -312,6 +301,10 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	if (u_lightScale.w > 0.0) {
 		vec3 cell = (v_lightspacepos - u_lightOrigin.xyz) * u_lightScale.xyz;
 		ivec3 bin = ivec3(clamp(cell, 0.0, u_lightScale.w));
+		// Only an axis-aligned shading normal allows rejecting a whole half-space.
+		ivec3 zero = ivec3(equal(n, vec3(0.0)));
+		ivec3 side = ivec3(greaterThan(n, vec3(0.0))) + 2 * ivec3(lessThan(n, vec3(0.0)));
+		bin += (zero.yzx & zero.zxy) * side * (u_lightMasks.length() / 3);
 		mask = u_lightMasks[bin.x].x & u_lightMasks[bin.y].y & u_lightMasks[bin.z].z;
 	}
 	while (mask != 0u) {
@@ -354,6 +347,11 @@ vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
 	const float invPi = 0.31830988618;
 	vec3 linearLight = srgbToLinear(shaded) + srgbToLinear(color) * irradiance * invPi;
 	return linearToSrgb(tonemapping(linearLight * ambientOcclusion, u_tonemapping));
+}
+
+vec3 shadeLit(in vec3 normal, in vec3 color, float ambientOcclusion) {
+	vec3 receiverNormal = cross(dFdx(v_lightspacepos), dFdy(v_lightspacepos));
+	return shadeLit(normal, color, ambientOcclusion, receiverNormal);
 }
 
 // https://thebookofshaders.com

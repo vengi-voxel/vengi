@@ -1,11 +1,8 @@
 vec4 calcColor(void) {
-	vec3 normal;
-	if ((v_flags & FLAGHASNORMALPALETTECOLOR) != 0u) {
-		normal = v_normal;
-	} else {
-		normal = cubicWorldNormal(v_pos);
-	}
-	vec3 shaded = shadeLit(normal, v_color.rgb, v_ambientocclusion);
+	// Shadows follow the geometric face even when the palette supplies a shading normal.
+	vec3 receiverNormal = cubicWorldNormal(v_pos);
+	vec3 normal = (v_flags & FLAGHASNORMALPALETTECOLOR) != 0u ? v_normal : receiverNormal;
+	vec3 shaded = shadeLit(normal, v_color.rgb, v_ambientocclusion, receiverNormal);
 	vec3 color = checkerBoardColor(normal, v_pos, shaded);
 	vec4 ocolor = vec4(color, v_color.a);
 	if ((v_flags & FLAGOUTLINE) != 0u) {

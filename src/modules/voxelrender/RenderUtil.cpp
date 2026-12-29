@@ -73,9 +73,10 @@ int packSceneLights(const scenegraph::SceneGraph &graph, scenegraph::FrameIndex 
 	return count;
 }
 
-void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int bins,
+void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, int maskCount,
 					 math::Vec4f &origin, math::Vec4f &scale) {
-	core_assert(count <= 32 && bins > 0);
+	const int bins = maskCount / 3;
+	core_assert(count <= 32 && bins > 0 && maskCount == bins * 3);
 	origin = scale = math::Vec4f(0.0f);
 	if (count < 4) {
 		return;
@@ -102,8 +103,25 @@ void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, i
 	origin = math::Vec4f(mins, 0.0f);
 	const math::Vec3f factor = (float)bins / math::max(extent, 0.001f);
 	scale = math::Vec4f(factor, (float)(bins - 1));
+	// Directional lights arrive from the opposite of their forward vector.
+	math::Vec4u positive(global), negative(global);
+	for (int i = 0; i < count; ++i) {
+		if (lights[i * 3].w < 0.0f) {
+			const math::Vec4f &forward = lights[i * 3 + 1];
+			for (int axis = 0; axis < 3; ++axis) {
+				if (forward[axis] >= 0.0f) {
+					positive[axis] &= ~(1u << i);
+				}
+				if (forward[axis] <= 0.0f) {
+					negative[axis] &= ~(1u << i);
+				}
+			}
+		}
+	}
 	for (int j = 0; j < bins; ++j) {
 		masks[j] = math::Vec4u(global);
+		masks[bins + j] = positive;
+		masks[2 * bins + j] = negative;
 	}
 	for (int i = 0; i < count; ++i) {
 		if (global & (1u << i)) {
@@ -113,9 +131,17 @@ void buildLightMasks(const math::Vec4f *lights, int count, math::Vec4u *masks, i
 		const math::Vec3f pos(light);
 		const math::Vec3f lower = math::clamp((pos - light.w - mins) * factor - 0.001f, 0.0f, scale.w);
 		const math::Vec3f upper = math::clamp((pos + light.w - mins) * factor + 0.001f, 0.0f, scale.w);
+		// Keep the bin containing the light in both sets, including either side of a bin boundary.
+		const math::Vec3f center = (pos - mins) * factor;
 		for (int axis = 0; axis < 3; ++axis) {
 			for (int j = (int)lower[axis]; j <= (int)upper[axis]; ++j) {
 				masks[j][axis] |= 1u << i;
+				if (j <= (int)(center[axis] + 0.001f)) {
+					masks[bins + j][axis] |= 1u << i;
+				}
+				if (j >= (int)(center[axis] - 0.001f)) {
+					masks[2 * bins + j][axis] |= 1u << i;
+				}
 			}
 		}
 	}

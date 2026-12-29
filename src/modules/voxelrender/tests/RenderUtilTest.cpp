@@ -22,7 +22,7 @@ TEST_F(RenderUtilTest, testLightMasksCoverRangeBoundariesAndUnboundedLights) {
 	}
 	lights[0].w = -1;
 	lights[3].w = 0;
-	math::Vec4u masks[32];
+	math::Vec4u masks[96];
 	math::Vec4f origin, scale;
 	buildLightMasks(lights, 32, masks, lengthof(masks), origin, scale);
 	ASSERT_GT(scale.w, 0.0f);
@@ -49,6 +49,31 @@ TEST_F(RenderUtilTest, testLightMasksCoverRangeBoundariesAndUnboundedLights) {
 	EXPECT_EQ(0.0f, scale.w);
 	buildLightMasks(lights, 1, masks, lengthof(masks), origin, scale);
 	EXPECT_EQ(0.0f, scale.w);
+}
+
+TEST_F(RenderUtilTest, testLightMasksForAxisAlignedNormals) {
+	constexpr int bins = 16;
+	math::Vec4u masks[3 * bins];
+	for (int axis = 0; axis < 3; ++axis) {
+		math::Vec4f lights[4 * 3]{};
+		lights[0].w = lights[3].w = 6.0f;
+		lights[0][axis] = -2.0f;
+		lights[3][axis] = 2.0f;
+		lights[6].w = -1.0f;
+		lights[7][axis] = 1.0f;
+		// The fourth light has unlimited range and must remain in every set.
+		math::Vec4f origin, scale;
+		buildLightMasks(lights, 4, masks, lengthof(masks), origin, scale);
+		ASSERT_EQ(1.0f, scale[axis]);
+		ASSERT_EQ(-8.0f, origin[axis]);
+		EXPECT_EQ(15u, masks[8][axis]);
+		EXPECT_EQ(2u | 8u, masks[bins + 8][axis]);
+		EXPECT_EQ(1u | 4u | 8u, masks[2 * bins + 8][axis]);
+		for (int bin : {5, 6}) {
+			EXPECT_NE(0u, masks[bins + bin][axis] & 1u);
+			EXPECT_NE(0u, masks[2 * bins + bin][axis] & 1u);
+		}
+	}
 }
 
 TEST_F(RenderUtilTest, testCullFiniteSceneLights) {

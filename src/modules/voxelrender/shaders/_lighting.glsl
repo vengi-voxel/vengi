@@ -23,7 +23,7 @@ layout(std140, binding = 1) uniform u_frag {
 	uint u_localShadowMask;
 	vec4 u_lightOrigin;
 	vec4 u_lightScale;
-	uvec4 u_lightMasks[32];
+	uvec4 u_lightMasks[96];
 };
 
 vec3 calculateShadowUVZ(in vec4 lightspacepos, in int cascade) {
