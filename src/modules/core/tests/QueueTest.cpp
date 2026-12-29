@@ -31,6 +31,33 @@ TEST(QueueTest, testWrappedGrowth) {
 	for (int i = 1; i <= 4; ++i) {
 		EXPECT_EQ(i, queue.pop());
 	}
+	queue.release();
+	EXPECT_EQ(0u, queue.capacity());
+	queue.push(5);
+	EXPECT_EQ(5, queue.front());
+}
+
+TEST(QueueTest, testSlotLifetime) {
+	struct Item {
+		int &live;
+		explicit Item(int &count) : live(count) { ++live; }
+		Item(Item &&other) : live(other.live) { ++live; }
+		~Item() { --live; }
+	};
+	int live = 0;
+	{
+		Queue<Item, 2> queue;
+		queue.emplace(live);
+		queue.emplace(live);
+		queue.emplace(live);
+		EXPECT_EQ(3, live);
+		queue.pop();
+		EXPECT_EQ(2, live);
+		queue.clear();
+		EXPECT_EQ(0, live);
+		queue.emplace(live);
+	}
+	EXPECT_EQ(0, live);
 }
 
 TEST(QueueTest, testPush) {

@@ -6,6 +6,9 @@
 
 #include "core/Assert.h"
 #include "core/Common.h"
+#include "core/NonCopyable.h"
+#include <SDL3/SDL_stdinc.h>
+#include <new>
 #include <stddef.h>
 
 namespace core {
@@ -15,9 +18,10 @@ namespace core {
  * @ingroup Collections
  */
 template<class TYPE, size_t INCREASE = 32u>
-class Queue {
+class Queue : public NonCopyable {
 private:
 	static_assert(INCREASE > 0, "Queue capacity must be positive");
+	// Only occupied slots contain a live value.
 	TYPE *_buffer = nullptr;
 	size_t _capacity = 0;
 	size_t _head = 0;
@@ -38,11 +42,15 @@ private:
 		return pos >= _capacity ? pos - _capacity : pos;
 	}
 
-public:
-	Queue() = default;
+	void popFront() {
+		_buffer[_head].~TYPE();
+		_head = next(_head);
+		--_size;
+	}
 
+public:
 	~Queue() {
-		delete[] _buffer;
+		release();
 	}
 
 	bool empty() const {
@@ -50,42 +58,48 @@ public:
 	}
 
 	void clear() {
+		if constexpr (!core::is_trivially_destructible<TYPE>::value) {
+			while (!empty()) {
+				popFront();
+			}
+		}
 		_size = 0;
 		_head = 0;
 		_tail = 0;
 	}
 
+	void release() {
+		clear();
+		SDL_aligned_free(_buffer);
+		_buffer = nullptr;
+		_capacity = 0;
+	}
+
 	void reserve(size_t size) {
-		if (size > _capacity) {
-			size_t newCapacity = size;
-			TYPE *newBuffer = new TYPE[newCapacity];
-			for (size_t i = 0; i < _size; ++i) {
-				newBuffer[i] = core::move((*this)[i]);
-			}
-			delete[] _buffer;
-			_buffer = newBuffer;
-			_capacity = newCapacity;
-			_head = 0;
-			_tail = _size;
+		if (size <= _capacity) {
+			return;
 		}
+		core_assert_always(size <= SIZE_MAX / sizeof(TYPE));
+		TYPE *newBuffer = (TYPE *)SDL_aligned_alloc(alignof(TYPE), size * sizeof(TYPE));
+		core_assert_always(newBuffer != nullptr);
+		for (size_t i = 0; i < _size; ++i) {
+			TYPE &value = (*this)[i];
+			new (&newBuffer[i]) TYPE(core::move(value));
+			value.~TYPE();
+		}
+		SDL_aligned_free(_buffer);
+		_buffer = newBuffer;
+		_capacity = size;
+		_head = 0;
+		_tail = _size;
 	}
 
 	void push(const TYPE &value) {
-		if (_size == _capacity) {
-			reserve(core_max(INCREASE, _capacity * 2));
-		}
-		_buffer[_tail] = value;
-		_tail = next(_tail);
-		++_size;
+		emplace(value);
 	}
 
 	void push(TYPE &&value) {
-		if (_size == _capacity) {
-			reserve(core_max(INCREASE, _capacity * 2));
-		}
-		_buffer[_tail] = core::move(value);
-		_tail = next(_tail);
-		++_size;
+		emplace(core::move(value));
 	}
 
 	template<typename... Args>
@@ -100,9 +114,8 @@ public:
 
 	TYPE pop() {
 		core_assert_msg(!empty(), "Cannot pop from empty queue");
-		TYPE result = core::move(_buffer[_head]);
-		_head = next(_head);
-		--_size;
+		TYPE result = core::move(front());
+		popFront();
 		return result;
 	}
 
@@ -110,9 +123,8 @@ public:
 		if (empty()) {
 			return false;
 		}
-		out = core::move(_buffer[_head]);
-		_head = next(_head);
-		--_size;
+		out = core::move(front());
+		popFront();
 		return true;
 	}
 
