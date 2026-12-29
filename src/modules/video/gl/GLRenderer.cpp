@@ -545,7 +545,10 @@ GLenum checkFramebufferStatus(video::Id fbo) {
 void setupLimitsAndSpecs() {
 	core_assert(glGetIntegerv != nullptr);
 	glGetIntegerv(GL_MAX_SAMPLES, &renderState().limits[core::enumVal(Limit::MaxSamples)]);
-	renderState().sampleCounts = ~0u;
+	// GLES 3.0 can multisample renderbuffers without supporting multisample textures.
+	const bool multisampleTextures = useFeature(Feature::DirectStateAccess) ? glTextureStorage2DMultisample != nullptr
+																			: glTexImage2DMultisample != nullptr;
+	renderState().sampleCounts = multisampleTextures ? ~0u : 0u;
 	checkError();
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &renderState().limits[core::enumVal(Limit::MaxTextureSize)]);
 	checkError();

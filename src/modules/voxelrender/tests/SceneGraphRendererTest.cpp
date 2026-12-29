@@ -8,6 +8,7 @@
 #include "color/RGBA.h"
 #include "core/ConfigVar.h"
 #include "core/Platform.h"
+#include "core/ScopedValue.h"
 #include "core/SharedPtr.h"
 #include "core/TimeProvider.h"
 #include "core/UUID.h"
@@ -1355,7 +1356,7 @@ TEST_P(ForwardRendererTest, testBlackEmissionDoesNotTintTheSceneWhenBloomIsEnabl
 }
 
 TEST_F(SceneGraphRendererTest, testMultisamplingChangesWithoutResizing) {
-	const int maxSamples = video::limiti(video::Limit::MaxSamples);
+	const int maxSamples = video::supportedSamples(video::limiti(video::Limit::MaxSamples));
 	if (maxSamples < 2 || core::isWebPlatform() || core::isAndroidPlatform()) {
 		GTEST_SKIP() << "Scene multisampling unavailable";
 	}
@@ -1388,15 +1389,14 @@ TEST_F(SceneGraphRendererTest, testMultisamplingChangesWithoutResizing) {
 }
 
 TEST_F(SceneGraphRendererTest, testUnsupportedMultisamplingStaysOffAfterUpdateAndResize) {
-	if (video::limiti(video::Limit::MaxSamples) >= 2) {
-		GTEST_SKIP() << "The renderer supports multisampling";
-	}
+	core::ScopedValue<uint32_t> samples(video::renderState().sampleCounts, 0u);
 	util::ScopedVarChange scopedVar(cfg::ClientMultiSampleSamples, 4);
 	RenderContext context;
 	ASSERT_TRUE(context.init(math::Vec2i(32)));
 	EXPECT_TRUE(context.updateMultisampling());
 	EXPECT_FALSE(context.enableMultisampling);
 	EXPECT_TRUE(context.resize(math::Vec2i(64)));
+	EXPECT_FALSE(context.enableMultisampling);
 	EXPECT_TRUE(context.displayFrameBuffer().texture());
 	context.shutdown();
 }
