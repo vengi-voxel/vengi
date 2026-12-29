@@ -181,6 +181,7 @@ gtest_suite_end(tests-${LIB})
 if (USE_BENCHMARKS)
 	set(BENCHMARK_SRCS
 		benchmarks/CollectionBenchmark.cpp
+		benchmarks/CollectionOperationsBenchmark.cpp
 		benchmarks/StringBenchmark.cpp
 		benchmarks/UUIDBenchmark.cpp
 	)

@@ -2,7 +2,9 @@
 #include "core/Assert.h"
 #include "core/collection/DynamicArray.h"
 #include "core/collection/DynamicMultiMap.h"
+#include "core/collection/DynamicParallelMap.h"
 #include "core/collection/Map.h"
+#include "core/collection/ParallelMap.h"
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -156,5 +158,35 @@ BENCHMARK_DEFINE_F(DynamicArrayBenchmark, DynamicArrayPushBack)(benchmark::State
 
 BENCHMARK_REGISTER_F(DynamicArrayBenchmark, StdVectorPushBack)->RangeMultiplier(2)->Range(8, 8 << 10);
 BENCHMARK_REGISTER_F(DynamicArrayBenchmark, DynamicArrayPushBack)->RangeMultiplier(2)->Range(8, 8 << 10);
+
+class ParallelMapBenchmark : public app::AbstractBenchmark {
+protected:
+	ParallelMapBenchmark() : AbstractBenchmark(2) {
+	}
+
+	template<class MAP>
+	void visit(benchmark::State &state) {
+		MAP map;
+		core::Array<int, 4096> output;
+		for (int i = 0; i < (int)output.size(); ++i) {
+			map.put(i, i);
+		}
+		for (auto _ : state) {
+			map.for_parallel([&output](const int &key, const int &value) { output[key] = value; });
+			benchmark::DoNotOptimize(output);
+		}
+	}
+};
+
+BENCHMARK_DEFINE_F(ParallelMapBenchmark, Visit)(benchmark::State &state) {
+	visit<core::ParallelMap<int, int, 1024>>(state);
+}
+
+BENCHMARK_DEFINE_F(ParallelMapBenchmark, VisitDynamic)(benchmark::State &state) {
+	visit<core::DynamicParallelMap<int, int, 1024>>(state);
+}
+
+BENCHMARK_REGISTER_F(ParallelMapBenchmark, Visit)->MeasureProcessCPUTime()->UseRealTime();
+BENCHMARK_REGISTER_F(ParallelMapBenchmark, VisitDynamic)->MeasureProcessCPUTime()->UseRealTime();
 
 BENCHMARK_MAIN();
