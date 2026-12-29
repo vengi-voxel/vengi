@@ -6499,3 +6499,57 @@ msgstr "Verbunden"
 
 msgid "reconnecting"
 msgstr "Verbindung wird wiederhergestellt"
+
+msgctxt "Leaderboard"
+msgid "Sign in and choose a gamertag on vengi-voxel.de."
+msgstr "Auf vengi-voxel.de anmelden und Gamertag wählen."
+
+msgctxt "Leaderboard"
+msgid "Show global"
+msgstr "Weltweit anzeigen"
+
+msgctxt "Leaderboard"
+msgid "Show friends"
+msgstr "Freunde anzeigen"
+
+msgctxt "Leaderboard"
+msgid "Friends"
+msgstr "Freunde"
+
+msgctxt "Leaderboard"
+msgid "Global"
+msgstr "Weltweit"
+
+msgctxt "Leaderboard"
+msgid "Best score synced."
+msgstr "Bestwert gespeichert."
+
+msgctxt "Leaderboard"
+msgid "Publishing..."
+msgstr "Speichere ..."
+
+msgctxt "Leaderboard"
+msgid "Loading..."
+msgstr "Lade ..."
+
+msgctxt "Leaderboard"
+msgid "Invalid leaderboard response."
+msgstr "Ungültige Rangliste."
+
+msgctxt "Leaderboard"
+msgid "Please wait before retrying."
+msgstr "Bitte kurz warten."
+
+msgctxt "Leaderboard"
+msgid "Offline. Try again."
+msgstr "Offline. Erneut versuchen."
+
+#, c-format
+msgctxt "Leaderboard"
+msgid "You passed %s!"
+msgstr "Du hast %s überholt!"
+
+#, c-format
+msgctxt "Leaderboard"
+msgid "%s passed you!"
+msgstr "%s hat dich überholt!"

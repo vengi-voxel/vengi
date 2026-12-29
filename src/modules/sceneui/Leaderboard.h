@@ -11,24 +11,27 @@ namespace sceneui {
 class Leaderboard {
 private:
 	http::Client _client;
-	json::Json _rows;
+	json::Json _payload;
+	core::String _notice;
+	double _noticeUntil = 0.0;
 	core::String _key;
 	core::String _endpoint;
-	core::String _profile;
-	core::String _uuid;
-	char _name[17] = {};
-	bool _keyboard = false;
+	bool _friends = false;
+	bool _signedIn = false;
 	bool _pending = false;
 	double _nextLoad = 0.0;
 	double _nextPublish = 0.0;
 	int _lastFrame = -1;
 	const char *_message = nullptr;
 
+	static core::String eventText(const json::Json &event);
 	void request(int score);
-	void keyboard();
+	http::Request buildRequest(int score) const;
+	friend class LeaderboardTest;
 
 public:
-	void init(const core::String &source);
+	void init();
+	bool renderNotice();
 	void publish(const core::String &key, int score);
 	void render(const core::String &key);
 };

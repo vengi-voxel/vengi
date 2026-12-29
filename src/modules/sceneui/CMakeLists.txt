@@ -8,7 +8,7 @@ engine_add_module(TARGET ${LIB} SRCS SceneUI.h SceneUI.cpp SceneTouch.h SceneTou
 engine_generate_shaders(${LIB} scenefog)
 
 gtest_suite_begin(tests-${LIB} TEMPLATE ${ROOT_DIR}/src/modules/core/tests/main.cpp.in)
-gtest_suite_sources(tests-${LIB} tests/GameCameraTest.cpp tests/SceneQualityTest.cpp)
+gtest_suite_sources(tests-${LIB} tests/LeaderboardTest.cpp tests/GameCameraTest.cpp tests/SceneQualityTest.cpp)
 gtest_suite_files(tests-${LIB} shared/font.ttf)
 gtest_suite_deps(tests-${LIB} ${LIB} test-app)
 gtest_suite_end(tests-${LIB})

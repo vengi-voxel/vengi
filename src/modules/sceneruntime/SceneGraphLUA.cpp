@@ -8910,7 +8910,7 @@ int uiUseGameMenu_jsonhelp(lua_State *s) {
 int uiLeaderboard_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "leaderboard",
-		"summary": "Show the public top ten and a name field for automatic score sharing in a Scene Player window.",
+		"summary": "Show the public top ten and signed-in friend rankings in a Scene Player window.",
 		"parameters": [
 			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."}
 		]})");
@@ -8920,10 +8920,10 @@ int uiLeaderboard_jsonhelp(lua_State *s) {
 int uiPublishScore_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "publishScore",
-		"summary": "Send a personal best at game end if the player set a public name for this scene. No window is required.",
+		"summary": "Send the current result at game end if signed in with a gamertag. No window is required.",
 		"parameters": [
 			{"name": "key", "type": "string", "description": "Board ID used by leaderboard."},
-			{"name": "value", "type": "integer", "description": "Personal best from 1 to 2147483647."}
+			{"name": "value", "type": "integer", "description": "Round score from 1 to 2147483647."}
 		]})");
 	return 1;
 }

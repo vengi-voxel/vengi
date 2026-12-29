@@ -342,30 +342,6 @@ msgctxt "Leaderboard"
 msgid "Publishing..."
 msgstr ""
 
-msgctxt "Leaderboard name keyboard"
-msgid "BACKSPACE"
-msgstr ""
-
-msgctxt "Leaderboard name keyboard"
-msgid "DONE"
-msgstr ""
-
-msgctxt "Leaderboard"
-msgid "Public name"
-msgstr ""
-
-msgctxt "Leaderboard"
-msgid "Auto-share on. Clear to stop."
-msgstr ""
-
-msgctxt "Leaderboard"
-msgid "Name enables auto-share."
-msgstr ""
-
-msgctxt "Leaderboard"
-msgid "Cannot save player profile."
-msgstr ""
-
 msgid "Share scene name & metrics"
 msgstr ""
 
@@ -7086,4 +7062,34 @@ msgid "Max connections"
 msgstr ""
 
 msgid "The maximum number of clients that can connect to the server"
+msgstr ""
+
+msgctxt "Leaderboard"
+msgid "Sign in and choose a gamertag on vengi-voxel.de."
+msgstr ""
+
+msgctxt "Leaderboard"
+msgid "Show global"
+msgstr ""
+
+msgctxt "Leaderboard"
+msgid "Show friends"
+msgstr ""
+
+msgctxt "Leaderboard"
+msgid "Friends"
+msgstr ""
+
+msgctxt "Leaderboard"
+msgid "Global"
+msgstr ""
+
+#, c-format
+msgctxt "Leaderboard"
+msgid "You passed %s!"
+msgstr ""
+
+#, c-format
+msgctxt "Leaderboard"
+msgid "%s passed you!"
 msgstr ""

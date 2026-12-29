@@ -531,16 +531,18 @@ inside a window when users open the rankings. The Scene Player fetches the
 top ten for that key. Use a stable, distinct key for each board and draw
 only one board per frame. Opening the leaderboard never submits a score.
 
-Call `g_ui.publishScore("example", best)` once at the end of a game with
-a positive personal best. It works outside a window. Only one leaderboard
+Call `g_ui.publishScore("example", score)` once for each eligible round with
+its positive score, even if a different player set a higher local record.
+The API keeps the highest result for each account and board. Never submit
+a previous player's saved record. This works outside a window. Only one leaderboard
 command is allowed per frame. The Scene Player sends at most one score per
-second and ignores automatic submissions when the public name is blank.
-
-Entering a public name enables automatic sharing for this scene. The player
-stores the name and UUID locally and keeps both private from the script.
-Each submission sends the board key, score, name and UUID to the Vengi API.
-Clearing the name disables automatic sharing. The metrics checkbox is independent.
-Resetting local scores leaves online entries intact.
+second. Sign in on the website and choose a gamertag to share scores.
+The same-origin browser session identifies the account. The player sends
+only the board key and score. Friends mode filters the board to the player
+and accepted friends. Guests and native clients can read public rankings.
+Resetting local scores leaves online entries intact. The hosted player handles
+friend overtake notices and sound automatically on registered boards. Lua
+cannot specify messages or recipients.
 
 The host CVar `g_scriptmaxchangednodes` limits how many distinct nodes a scene
 script can change or create per update. It defaults to 32 and accepts values

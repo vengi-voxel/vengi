@@ -5,39 +5,20 @@
 #include "Leaderboard.h"
 #include "app/I18N.h"
 #include "core/ConfigVar.h"
-#include "core/MD5.h"
-#include "core/StringUtil.h"
-#include "core/UUID.h"
 #include "core/Var.h"
-#include "io/Filesystem.h"
 #include "math/Scalar.h"
 #include "ui/IMGUIEx.h"
 
 namespace sceneui {
 
-void Leaderboard::init(const core::String &source) {
+void Leaderboard::init() {
 	const core::VarDef highscoreUrl(cfg::HighscoreUrl, "https://vengi-voxel.de/api/highscore", N_("Highscore URL"),
 									N_("The URL to load and publish high scores"));
 	_endpoint = core::Var::registerVar(highscoreUrl)->strVal();
-	_profile = "leaderboard-player-" + core::md5sum((const uint8_t *)source.c_str(), (uint32_t)source.size());
-	// A URL override must not send a saved player identity to a different server.
-	if (_endpoint != highscoreUrl.value) {
-		_profile += "-" + core::md5sum((const uint8_t *)_endpoint.c_str(), (uint32_t)_endpoint.size());
-	}
-	const core::String saved = io::filesystem()->load(_profile);
-	if (!saved.empty()) {
-		const json::Json profile = json::Json::parseStrict(saved);
-		_uuid = core::UUID(profile.strVal("uuid", "")).str();
-		const core::String name = profile.strVal("name", "");
-		core::string::strncpyz(name.c_str(), name.size(), _name, sizeof(_name));
-	}
-	if (_uuid.empty()) {
-		_uuid = core::UUID::generate().str();
-	}
 }
 
 void Leaderboard::publish(const core::String &key, int score) {
-	if (!core::string::isAlphaNum(_name[0]) || ImGui::GetTime() < _nextPublish) {
+	if (ImGui::GetTime() < _nextPublish) {
 		return;
 	}
 	if (_pending) {
@@ -45,80 +26,152 @@ void Leaderboard::publish(const core::String &key, int score) {
 	}
 	if (_key != key) {
 		_key = key;
-		_rows = json::Json();
+		_payload = json::Json();
 	}
+	_nextPublish = ImGui::GetTime() + 1.0;
 	request(score);
 }
 
-void Leaderboard::request(int score) {
-	const bool publish = score > 0;
-	http::Request req(publish ? _endpoint : _endpoint + (_endpoint.contains("?") ? "&key=" : "?key=") + _key,
-					  publish ? http::RequestType::POST : http::RequestType::GET);
-	if (publish) {
-		json::Json data = json::Json::object();
-		data.set("uuid", _uuid);
-		data.set("name", _name);
-		_nextPublish = ImGui::GetTime() + 1.0;
-		data.set("key", _key);
-		data.set("value", score);
-		req.addHeader("Content-Type", "application/json");
-		req.setBody(data.dump());
+http::Request Leaderboard::buildRequest(int score) const {
+	core::String url = _endpoint;
+	const char *separator = url.contains("?") ? "&" : "?";
+	if (_friends) {
+		url += separator;
+		url += "scope=friends";
+		separator = "&";
 	}
+	if (score <= 0) {
+		url += separator;
+		url += "key=";
+		url += _key;
+		return http::Request(url, http::RequestType::GET);
+	}
+	url += separator;
+	url += "events=1";
+	http::Request req(url, http::RequestType::POST);
+	json::Json data = json::Json::object();
+	data.set("key", _key);
+	data.set("value", score);
+	req.addHeader("Content-Type", "application/json");
+	req.setBody(data.dump());
+	return req;
+}
+
+void Leaderboard::request(int score) {
+	// Games can submit before opening a board. Check the browser session first.
+	const bool publish = score > 0 && _signedIn;
+	const http::Request req = buildRequest(publish ? score : 0);
 	_nextLoad = ImGui::GetTime() + 1.0;
-	_pending = _client.execute(req, [this, publish](const http::Response &response) {
+	_pending = _client.execute(req, [this, publish, score](const http::Response &response) {
 		_pending = false;
+		if (response.statusCode == 401 || response.statusCode == 403) {
+			_signedIn = _friends = false;
+			_payload = json::Json();
+			_message = NC_("Leaderboard", "Sign in and choose a gamertag on vengi-voxel.de.");
+			return;
+		}
 		if (!response.success || response.statusCode != 200) {
 			_message = response.statusCode == 429 ? NC_("Leaderboard", "Please wait before retrying.")
 												  : NC_("Leaderboard", "Offline. Try again.");
 			return;
 		}
 		json::Json list = json::Json::parseStrict(response.text());
-		if (!list.isArray() || list.size() > 10) {
+		const json::Json scores = list.get("scores");
+		const json::Json &rows = publish && list.isObject() ? scores : list;
+		if (!rows.isArray() || rows.size() > 10) {
 			_message = NC_("Leaderboard", "Invalid leaderboard response.");
 			return;
 		}
-		_rows = core::move(list);
+		core::String player;
+		_signedIn = response.headers.get("x-vengi-player", player) && player == "1";
+		const json::Json events = list.get("events");
+		if (publish && _signedIn && events.isArray() && events.size() <= 2) {
+			core::String text;
+			for (const json::Json event : events) {
+				const core::String line = eventText(event);
+				if (!line.empty()) {
+					if (!text.empty()) {
+						text += "\n";
+					}
+					text += line;
+				}
+			}
+			if (!text.empty()) {
+				_notice = text;
+				_noticeUntil = 0.0;
+			}
+		}
+		_payload = core::move(list);
+		if (score > 0 && !publish && _signedIn) {
+			request(score);
+			return;
+		}
 		_message = publish ? NC_("Leaderboard", "Best score synced.") : nullptr;
 	}) != 0;
 	_message = _pending ? (publish ? NC_("Leaderboard", "Publishing...") : NC_("Leaderboard", "Loading..."))
 						: NC_("Leaderboard", "Offline. Try again.");
 }
 
-void Leaderboard::keyboard() {
-	const float width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 8) / 9;
-	const float height =
-		math::clamp(ImGui::GetContentRegionAvail().y / 5.0f - ImGui::GetStyle().ItemSpacing.y, 22.0f, 60.0f);
-	for (const char *row : {"ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ0", "123456789"}) {
-		for (int i = 0; i < 9; ++i) {
-			if (i > 0) {
-				ImGui::SameLine();
-			}
-			const char key[] = {row[i], 0};
-			if (ImGui::Button(key, {width, height})) {
-				const size_t n = core::string::len(_name);
-				if (n < sizeof(_name) - 1) {
-					_name[n] = row[i];
-					_name[n + 1] = 0;
-				}
-			}
+core::String Leaderboard::eventText(const json::Json &event) {
+	const core::String name = event.strVal("name", "");
+	const int count = event.intVal("count", 0);
+	if (!event.isObject() || event.size() != 3 || count < 1 || event.doubleVal("count", 0.0) != count ||
+		name.size() < 3 || name.size() > 16) {
+		return {};
+	}
+	for (char c : name) {
+		if (!(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9')) {
+			return {};
 		}
 	}
-	if (ImGui::Button(C_("Leaderboard name keyboard", "BACKSPACE"), {width * 5, height}) && _name[0]) {
-		_name[core::string::len(_name) - 1] = 0;
+	const core::String type = event.strVal("type", "");
+	core::String text;
+	if (type == "passed") {
+		text = core::String::format(C_("Leaderboard", "You passed %s!"), name.c_str());
+	} else if (type == "passed_by") {
+		text = core::String::format(C_("Leaderboard", "%s passed you!"), name.c_str());
+	} else {
+		return {};
 	}
-	ImGui::SameLine();
-	if (ImGui::Button(C_("Leaderboard name keyboard", "DONE"), {-1, height})) {
-		_keyboard = false;
+	if (count > 1) {
+		text += core::String::format(" (+%d)", count - 1);
 	}
+	return text;
+}
+
+bool Leaderboard::renderNotice() {
+	if (_notice.empty()) {
+		return false;
+	}
+	const bool first = _noticeUntil == 0.0;
+	if (first) {
+		_noticeUntil = ImGui::GetTime() + 4.0;
+	} else if (ImGui::GetTime() >= _noticeUntil) {
+		_notice.clear();
+		return false;
+	}
+	const ImGuiViewport *view = ImGui::GetMainViewport();
+	const float pad = ImGui::GetFontSize() * 0.65f;
+	const float wrap = math::max(1.0f, view->WorkSize.x - 4.0f * pad);
+	const ImVec2 size = ImGui::CalcTextSize(_notice.c_str(), nullptr, false, wrap);
+	const float y = math::max(pad, view->WorkSize.y - size.y - 6.0f * pad);
+	const ImVec2 pos(view->GetWorkCenter().x - size.x * 0.5f, view->WorkPos.y + y);
+	ImDrawList *draw = ImGui::GetForegroundDrawList();
+	const ImVec2 start(pos.x - pad, pos.y - pad);
+	const ImVec2 end(pos.x + size.x + pad, pos.y + size.y + pad);
+	draw->AddRectFilled(start, end, IM_COL32(13, 26, 38, 245), pad);
+	draw->AddRect(start, end, IM_COL32(255, 216, 92, 180), pad);
+	draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, IM_COL32(255, 216, 92, 255), _notice.c_str(),
+				  nullptr, wrap);
+	return first;
 }
 
 void Leaderboard::render(const core::String &key) {
 	const int frame = ImGui::GetFrameCount();
 	if (_lastFrame != frame - 1 || _key != key) {
-		_keyboard = false;
 		if (!_pending && ImGui::GetTime() >= _nextLoad) {
 			_key = key;
-			_rows = json::Json();
+			_payload = json::Json();
 			request(0);
 		}
 	}
@@ -127,32 +180,30 @@ void Leaderboard::render(const core::String &key) {
 		ImGui::TextUnformatted(C_("Leaderboard", "Loading..."));
 		return;
 	}
-	const core::String previousName(_name);
 	ImGui::PushID(key.c_str());
-	ImGui::SetNextItemWidth(-1.0f);
-	const auto filter = [](ImGuiInputTextCallbackData *data) {
-		const int c = data->EventChar;
-		return (c < 128 && (core::string::isAlphaNum(c) || c == ' ' || c == '.' || c == '_' || c == '-')) ? 0 : 1;
-	};
-	if (ImGui::InputTextWithHint("##name", C_("Leaderboard", "Public name"), _name, sizeof(_name),
-								 ImGuiInputTextFlags_CallbackCharFilter, filter)) {
-		_message = nullptr;
+	if (_signedIn) {
+		if (ImGui::Button(_friends ? C_("Leaderboard", "Show global") : C_("Leaderboard", "Show friends")) && !_pending) {
+			_friends = !_friends;
+			_payload = json::Json();
+			request(0);
+		}
+		ImGui::SameLine();
 	}
-	if (ImGui::IsItemClicked() && ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen) {
-		_keyboard = true;
+	if (_message) {
+		ImGui::TextUnformatted(C_("Leaderboard", _message));
+	} else if (!_signedIn) {
+		ImGui::TextWrapped("%s", C_("Leaderboard", "Sign in and choose a gamertag on vengi-voxel.de."));
+	} else {
+		ImGui::TextUnformatted(_friends ? C_("Leaderboard", "Friends") : C_("Leaderboard", "Global"));
 	}
-	ImGui::TextUnformatted(_message ? C_("Leaderboard", _message)
-									: (core::string::isAlphaNum(_name[0])
-										   ? C_("Leaderboard", "Auto-share on. Clear to stop.")
-										   : C_("Leaderboard", "Name enables auto-share.")));
-	if (_keyboard) {
-		keyboard();
-	} else if (_rows.isArray()) {
+	const json::Json scores = _payload.get("scores");
+	const json::Json &rows = _payload.isObject() ? scores : _payload;
+	if (rows.isArray()) {
 		const float line = math::max(ImGui::GetTextLineHeight(), ImGui::GetContentRegionAvail().y / 10.0f);
 		const float top = ImGui::GetCursorPosY();
 		for (int i = 0; i < 10; ++i) {
 			ImGui::SetCursorPosY(top + i * line);
-			const json::Json row = _rows.get(i);
+			const json::Json row = rows.get(i);
 			const bool empty = !row.isObject();
 			const ImVec4 color = empty ? ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)
 									   : (i == 0 ? ImVec4(1, 0.8f, 0.2f, 1) : ImGui::GetStyleColorVec4(ImGuiCol_Text));
@@ -165,14 +216,6 @@ void Leaderboard::render(const core::String &key) {
 				ImGui::TextColored(color, "%s", value.c_str());
 			}
 		}
-	}
-	if (previousName != _name) {
-		json::Json profile = json::Json::object();
-		profile.set("uuid", _uuid);
-		profile.set("name", _name);
-		_message = io::filesystem()->homeWrite(_profile, profile.dump())
-					   ? nullptr
-					   : NC_("Leaderboard", "Cannot save player profile.");
 	}
 	ImGui::PopID();
 }

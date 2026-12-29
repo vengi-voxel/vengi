@@ -306,6 +306,27 @@ private:
 		}
 	}
 
+	void playNotice() {
+		if (_voices.size() >= 32) {
+			return;
+		}
+		// 200 ms rising ping, mono unsigned PCM at 8 kHz.
+		uint8_t wav[44 + 1600] = {'R', 'I', 'F', 'F', 100, 6, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+								  16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0,
+								  'd', 'a', 't', 'a', 64, 6, 0, 0};
+		for (int i = 0; i < 1600; ++i) {
+			const float t = (float)i / 8000.0f;
+			const float gain = math::min(1.0f, (float)i / 40.0f) * (1.0f - (float)i / 1600.0f);
+			wav[44 + i] = (uint8_t)(128 + 100 * gain * gain * math::sin(6.2831853f * (720 + 650 * t) * t));
+		}
+		const sound::SoundHandle voice = _sound.loadSound(wav, sizeof(wav), true);
+		if (_sound.playSound(voice, 0.5f)) {
+			_voices.push_back(voice);
+		} else {
+			_sound.freeSound(voice);
+		}
+	}
+
 	void updateQuality(const math::Vec2i &view) {
 		const bool visible = !(SDL_GetWindowFlags(_window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
 		// Apply the preset on the first frame of a toggle, then respect renderer fallbacks.
@@ -461,6 +482,9 @@ private:
 		const sceneui::MetricsSettings previousMetrics = _metrics;
 		sceneui::render(_runtime, _scene, _sceneAssets, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
 						&_metrics, &_leaderboard);
+		if (_leaderboard.renderNotice()) {
+			playNotice();
+		}
 		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
 #ifdef __EMSCRIPTEN__
 		if (_webStartup) {
@@ -611,7 +635,7 @@ public:
 		const core::String source = filesystem()->sysAbsolutePath(path);
 #endif
 		_runtime.setScriptEnabled(_scene, true, source);
-		_leaderboard.init(source);
+		_leaderboard.init();
 		_sceneName = core::Path(path).basename().str();
 		_metrics.enabled = filesystem()->load("scene-metrics") != "off";
 		setRelativeMouseMode(false);

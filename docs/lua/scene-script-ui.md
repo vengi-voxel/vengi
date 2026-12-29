@@ -13,7 +13,7 @@ Global: `g_ui`
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch, keyboardPan, orbitSeconds)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `image(name, width, height, fit, x, y, opacity, overlay)` | Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space. |
-| `leaderboard(key)` | Show the public top ten and a name field for automatic score sharing in a Scene Player window. |
+| `leaderboard(key)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
 | `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
@@ -22,7 +22,7 @@ Global: `g_ui`
 | `popStyleColor()` | Restore the previous style color. |
 | `popStyleVar()` | Restore the previous style variable. |
 | `progressBar(fraction, width, height, label)` | Display a read-only bar using the PlotHistogram and FrameBg colors. |
-| `publishScore(key, value)` | Send a personal best at game end if the player set a public name for this scene. No window is required. |
+| `publishScore(key, value)` | Send the current result at game end if signed in with a gamertag. No window is required. |
 | `pushStyleColor(name, r, g, b, a)` | Push a color by name without the ImGuiCol_ prefix. Components are in [0, 1]. Alpha defaults to 1. |
 | `pushStyleVar(name, x, y)` | Push an ImGui style variable by name without the ImGuiStyleVar_ prefix. Supply y only for vector variables. |
 | `sameLine()` | Place the next widget on the same line. |
@@ -132,7 +132,7 @@ Draw an embedded image in the current window layout or at canvas coordinates wit
 
 ### leaderboard
 
-Show the public top ten and a name field for automatic score sharing in a Scene Player window.
+Show the public top ten and signed-in friend rankings in a Scene Player window.
 
 **Parameters:**
 
@@ -205,14 +205,14 @@ Display a read-only bar using the PlotHistogram and FrameBg colors.
 
 ### publishScore
 
-Send a personal best at game end if the player set a public name for this scene. No window is required.
+Send the current result at game end if signed in with a gamertag. No window is required.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `key` | `string` | Board ID used by leaderboard. |
-| `value` | `integer` | Personal best from 1 to 2147483647. |
+| `value` | `integer` | Round score from 1 to 2147483647. |
 
 ### pushStyleColor
 

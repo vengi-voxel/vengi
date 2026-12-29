@@ -55,7 +55,7 @@ accepts personal bests via POST. The default is
 `-set highscore_url http://127.0.0.1:5000/highscore` with a local API.
 
 The web player accepts `highscore_url` as a URL parameter for the current
-visit. Each endpoint has its own public name and player UUID per scene.
+visit. The web player uses the same-origin account session for sharing.
 Changing endpoints keeps local scores intact.
 
 ### Commandline
