@@ -4,6 +4,9 @@
 
 #include "scenegraph/JsonExporter.h"
 #include "app/tests/AbstractTest.h"
+#include "core/ConfigVar.h"
+#include "core/Var.h"
+#include "voxel/SurfaceExtractor.h"
 #include "io/BufferedReadWriteStream.h"
 #include "scenegraph/SceneGraph.h"
 #include "scenegraph/SceneGraphNodeParticleEmitter.h"
@@ -61,6 +64,21 @@ protected:
 		return std::string((const char *)stream.getBuffer(), (size_t)stream.size());
 	}
 };
+
+TEST_F(JsonExporterFlagsTest, testMeshStatsDoNotAccumulateBetweenNodes) {
+	core::registerVar(core::VarDef(cfg::VoxformatMergequads, "true", 0));
+	core::registerVar(core::VarDef(cfg::VoxformatReusevertices, "true", 0));
+	core::registerVar(core::VarDef(cfg::VoxformatAmbientocclusion, "false", 0));
+	core::registerVar(core::VarDef(cfg::VoxformatMeshMode, (int)voxel::SurfaceExtractionType::Binary, "", ""));
+	_parentVolume->setVoxel(0, 0, 0, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	_childVolume->setVoxel(1, 1, 1, voxel::createVoxel(voxel::VoxelType::Transparent, 2));
+	io::BufferedReadWriteStream stream;
+	const uint32_t flags = JSONEXPORTER_CHILDREN | JSONEXPORTER_NODEDETAILS | JSONEXPORTER_MESHDETAILS;
+	const NodeStats stats = sceneGraphNodeJson(_sceneGraph, _sceneGraph.root().id(), stream, flags);
+	EXPECT_EQ(2, stats.voxels);
+	EXPECT_EQ(48, stats.vertices);
+	EXPECT_EQ(72, stats.indices);
+}
 
 TEST_F(JsonExporterFlagsTest, testSkipNodedetails) {
 	uint32_t flags = JSONEXPORTER_NODEDETAILS | JSONEXPORTER_CHILDREN;

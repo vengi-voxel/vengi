@@ -38,8 +38,8 @@ NodeStats &NodeStats::operator+=(const NodeStats &other) {
 	return *this;
 }
 
-NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeId, io::WriteStream &stream,
-							 uint32_t flags) {
+static NodeStats writeNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeId, io::WriteStream &stream,
+							 uint32_t flags, voxel::ChunkMesh &mesh) {
 	const scenegraph::SceneGraphNode &node = sceneGraph.node(nodeId);
 
 	const scenegraph::SceneGraphNodeType type = node.type();
@@ -163,11 +163,11 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 			if (meshType == voxel::SurfaceExtractionType::DualContouring) {
 				region.shiftUpperCorner(1, 1, 1);
 			}
-			voxel::ChunkMesh mesh;
 			voxel::SurfaceExtractionContext ctx =
 				voxel::createContext(meshType, node.volume(), region, node.palette(), mesh, {0, 0, 0},
 									 mergeQuads, reuseVertices, ambientOcclusion);
 
+			ctx.reuseMeshBuffers = true;
 			voxel::extractSurface(ctx);
 			const size_t vertices = mesh.mesh[0].getNoOfVertices() + mesh.mesh[1].getNoOfVertices();
 			const size_t indices = mesh.mesh[0].getNoOfIndices() + mesh.mesh[1].getNoOfIndices();
@@ -274,12 +274,18 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 				stream.writeStringFormat(false, ",");
 			}
 			firstChild = false;
-			stats += sceneGraphNodeJson(sceneGraph, child->id(), stream, flags);
+			stats += writeNodeJson(sceneGraph, child->id(), stream, flags, mesh);
 		}
 		stream.writeStringFormat(false, "]");
 	}
 	stream.writeStringFormat(false, "}");
 	return stats;
+}
+
+NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeId, io::WriteStream &stream,
+							 uint32_t flags) {
+	voxel::ChunkMesh mesh(voxel::Mesh::Growth{128, 128});
+	return writeNodeJson(sceneGraph, nodeId, stream, flags, mesh);
 }
 
 void sceneGraphNodeStatsJson(const NodeStats &stats, io::WriteStream &stream, uint32_t flags) {
