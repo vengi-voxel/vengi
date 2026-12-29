@@ -215,4 +215,44 @@ TEST_F(ParticleSystemTest, testCustomSettingsAndAutomaticEmissionWorkWithoutLua)
 	EXPECT_EQ(5u, preview.particles().size());
 }
 
+TEST_F(ParticleSystemTest, testCatchUpMatchesIndividualTicks) {
+	using Param = scenegraph::SceneGraphNodeParticleEmitter::Parameter;
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNodeParticleEmitter emitter;
+	emitter.setAutoEmit(true);
+	emitter.setRate(60.0f);
+	emitter.setCount(8);
+	emitter.setLife(0.08f);
+	emitter.setParameter(Param::Drag, 4.0f);
+	emitter.setParameter(Param::MidTime, 0.3f);
+	const int id = scene.emplace(core::move(emitter));
+	scene.updateTransforms();
+
+	ParticleSystem stepped, batched;
+	ASSERT_TRUE(stepped.start(scene));
+	ASSERT_TRUE(batched.start(scene));
+	ASSERT_TRUE(stepped.emit(id));
+	ASSERT_TRUE(batched.emit(id, true));
+	ASSERT_EQ(8u, batched.particles().size());
+	EXPECT_FLOAT_EQ(0.0f, batched.particles().front().age);
+	for (int ticks : {1, 4, 15, 2}) {
+		for (int i = 0; i < ticks; ++i) {
+			ASSERT_TRUE(stepped.update(ParticleSystem::FixedTimeStep));
+		}
+		ASSERT_TRUE(batched.update(ticks * ParticleSystem::FixedTimeStep));
+		ASSERT_FALSE(stepped.particles().empty());
+		ASSERT_EQ(stepped.particles().size(), batched.particles().size());
+		for (size_t i = 0; i < stepped.particles().size(); ++i) {
+			const Particle &a = stepped.particles()[i];
+			const Particle &b = batched.particles()[i];
+			EXPECT_EQ(a.position, b.position);
+			EXPECT_EQ(a.velocity, b.velocity);
+			EXPECT_EQ(a.color, b.color);
+			EXPECT_EQ(a.size, b.size);
+			EXPECT_EQ(a.age, b.age);
+			EXPECT_EQ(a.rotation, b.rotation);
+		}
+	}
+}
+
 } // namespace particle

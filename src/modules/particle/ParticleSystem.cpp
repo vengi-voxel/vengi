@@ -5,6 +5,7 @@
 #include "ParticleSystem.h"
 #include "scenegraph/SceneGraphNodeData.h"
 #include "io/FormatDescription.h"
+#include "math/Easing.h"
 #include "math/Scalar.h"
 #include "app/I18N.h"
 
@@ -21,13 +22,6 @@ constexpr size_t MaxLiveParticles = 4096;
 Shape particleShape(const SceneGraphNodeParticleEmitter::Settings &settings) {
 	const float value = settings.value(Param::Shape);
 	return math::isfinite(value) ? (Shape)(int)math::clamp(value, 0.0f, (float)Shape::Voxel) : Shape::Max;
-}
-
-float evaluateCurve(float a, float b, float c, float t, float mid) {
-	if (t <= mid) {
-		return a + (b - a) * t / mid;
-	}
-	return b + (c - b) * (t - mid) / (1.0f - mid);
 }
 
 math::Vec3f safeNormalize(const math::Vec3f &v) {
@@ -95,7 +89,16 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 		return false;
 	}
 	const core::SharedPtr<ParticleSpec> spec = core::make_shared<ParticleSpec>();
+	// Clamp the shared snapshot once per burst.
 	spec->settings = settings;
+	spec->settings.setValue(Param::Gravity, math::clamp(settings.value(Param::Gravity), -100.0f, 100.0f));
+	spec->settings.setValue(Param::MidTime, math::clamp(settings.value(Param::MidTime), 0.05f, 0.95f));
+	spec->settings.setValue(Param::Aspect, math::clamp(settings.value(Param::Aspect), 0.05f, 20.0f));
+	spec->settings.setValue(Param::Emission, math::clamp(settings.value(Param::Emission), 0.0f, 8.0f));
+	spec->settings.setValue(Param::Softness, math::clamp(settings.value(Param::Softness), 0.0f, 8.0f));
+	spec->stepDrag = expf(-math::clamp(settings.value(Param::Drag), 0.0f, 20.0f) * (float)FixedTimeStep);
+	spec->shape = shape;
+	spec->blend = (Blend)blendInt;
 	spec->sprite = sprite;
 
 	const math::Vec3f d = safeNormalize(direction);
@@ -116,6 +119,10 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 	const float radius = math::clamp(settings.value(Param::Radius), 0.0f, 64.0f);
 	const int distribution = (int)math::floor(settings.value(Param::Distribution) + 0.5f);
 
+	const size_t needed = core_min(MaxLiveParticles, _live.size() + (size_t)count);
+	if (needed > _live.capacity()) {
+		_live.reserve(core_min(MaxLiveParticles, core_max(needed, _live.capacity() * 2)));
+	}
 	for (int i = 0; i < count; ++i) {
 		if (_live.size() >= MaxLiveParticles) {
 			break;
@@ -158,7 +165,7 @@ bool ParticleSystem::burst(const SceneGraphNodeParticleEmitter::Settings &settin
 		p.spin = baseSpin * (spinRand * 2.0f - 1.0f);
 		p.seed = seedRand;
 		p.spec = spec;
-		_live.push_back(core::move(p));
+		_live.emplace_back(core::move(p));
 	}
 
 	if (allowLayers && (int)math::floor(settings.value(Param::Layers) + 0.5f) == 1) {
@@ -215,8 +222,11 @@ bool ParticleSystem::emitNode(int nodeId) {
 	return true;
 }
 
-void ParticleSystem::simulate(float dt) {
+void ParticleSystem::simulate(float dt, bool publish) {
 	_particles.clear();
+	if (publish && _particles.capacity() < _live.size()) {
+		_particles.reserve(core_max(_live.size(), _particles.capacity() * 2));
+	}
 	size_t i = _live.size();
 	while (i > 0) {
 		--i;
@@ -230,37 +240,38 @@ void ParticleSystem::simulate(float dt) {
 			continue;
 		}
 		const SceneGraphNodeParticleEmitter::Settings &s = p.spec->settings;
-		const float drag = expf(-math::clamp(s.value(Param::Drag), 0.0f, 20.0f) * dt);
-		const float gravity = math::clamp(s.value(Param::Gravity), -100.0f, 100.0f);
+		const float drag = dt == 0.0f ? 1.0f : p.spec->stepDrag;
 		p.velocity.x *= drag;
-		p.velocity.y = (p.velocity.y - gravity * dt) * drag;
+		p.velocity.y = (p.velocity.y - s.value(Param::Gravity) * dt) * drag;
 		p.velocity.z *= drag;
 		p.position += p.velocity * dt;
 		p.rotation += p.spin * dt;
 
+		// During catch-up only the last tick is visible.
+		if (!publish) {
+			continue;
+		}
 		const float t = p.age / p.life;
-		const float mid = math::clamp(s.value(Param::MidTime), 0.05f, 0.95f);
-
+		const float mid = s.value(Param::MidTime);
 		Particle out;
 		out.position = p.position;
 		out.velocity = p.velocity;
-		out.color.x = evaluateCurve(s.value(Param::Red), s.value(Param::RedMid), s.value(Param::RedEnd), t, mid);
-		out.color.y = evaluateCurve(s.value(Param::Green), s.value(Param::GreenMid), s.value(Param::GreenEnd), t, mid);
-		out.color.z = evaluateCurve(s.value(Param::Blue), s.value(Param::BlueMid), s.value(Param::BlueEnd), t, mid);
-		out.color.w = evaluateCurve(s.value(Param::Alpha), s.value(Param::AlphaMid), s.value(Param::AlphaEnd), t, mid);
-		out.size = math::max(0.01f, p.size * evaluateCurve(s.value(Param::SizeStart), s.value(Param::SizeMid),
-														   s.value(Param::SizeEnd), t, mid));
+		out.color =
+			util::easing::piecewiseLinear(s.color(Param::Red), s.color(Param::RedMid), s.color(Param::RedEnd), t, mid);
+		const float size = util::easing::piecewiseLinear(s.value(Param::SizeStart), s.value(Param::SizeMid),
+														 s.value(Param::SizeEnd), t, mid);
+		out.size = math::max(0.01f, p.size * size);
 		out.rotation = p.rotation;
-		out.aspect = math::clamp(s.value(Param::Aspect), 0.05f, 20.0f);
-		out.shape = particleShape(s);
-		out.blend = (Blend)(int)math::floor(math::clamp(s.value(Param::Blend), 0.0f, 4.0f));
-		out.emission = math::clamp(s.value(Param::Emission), 0.0f, 8.0f);
+		out.aspect = s.value(Param::Aspect);
+		out.shape = p.spec->shape;
+		out.blend = p.spec->blend;
+		out.emission = s.value(Param::Emission);
 		out.age = t;
-		out.softness = math::clamp(s.value(Param::Softness), 0.0f, 8.0f);
+		out.softness = s.value(Param::Softness);
 		out.seed = p.seed;
 		out.sprite = p.spec->sprite;
 		if (_particles.size() < MaxParticles && out.isValid()) {
-			_particles.push_back(core::move(out));
+			_particles.emplace_back(core::move(out));
 		}
 	}
 }
@@ -306,7 +317,7 @@ bool ParticleSystem::emit(int nodeId, bool immediate) {
 		return false;
 	}
 	if (immediate) {
-		simulate(0.0f);
+		simulate(0.0f, true);
 	}
 	return true;
 }
@@ -350,7 +361,7 @@ bool ParticleSystem::update(double seconds, bool autoEmit) {
 		if (autoEmit && !emitAutomaticBursts()) {
 			return false;
 		}
-		simulate((float)FixedTimeStep);
+		simulate((float)FixedTimeStep, _accumulator + 1e-9 < FixedTimeStep);
 	}
 	return true;
 }

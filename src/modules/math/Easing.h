@@ -19,6 +19,18 @@ inline constexpr double linear(double current, double start, double end) {
 	return (current - start) / (end - start);
 }
 
+/**
+ * Linearly interpolate three values at normalized times 0, midTime and 1.
+ * @pre 0 < midTime < 1
+ */
+template<typename T, typename Time>
+inline constexpr T piecewiseLinear(const T &start, const T &mid, const T &end, Time t, Time midTime) {
+	if (t <= midTime) {
+		return start + (mid - start) * t / midTime;
+	}
+	return mid + (end - mid) * (t - midTime) / (Time(1) - midTime);
+}
+
 inline double full(double current, double start, double end) {
 	return math::round(linear(current, start, end));
 }

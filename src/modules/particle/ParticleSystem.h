@@ -23,6 +23,9 @@ class ParticleSystem {
 private:
 	struct ParticleSpec {
 		scenegraph::SceneGraphNodeParticleEmitter::Settings settings;
+		float stepDrag;
+		Shape shape;
+		Blend blend;
 		image::ImagePtr sprite;
 	};
 	struct LiveParticle {
@@ -59,7 +62,7 @@ private:
 			   const math::Vec3f &direction, bool allowLayers = true, const image::ImagePtr &sprite = {});
 	bool emitNode(int nodeId);
 	bool emitAutomaticBursts();
-	void simulate(float dt);
+	void simulate(float dt, bool publish);
 
 public:
 	static constexpr double FixedTimeStep = 1.0 / 60.0;

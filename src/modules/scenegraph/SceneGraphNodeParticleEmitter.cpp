@@ -306,28 +306,12 @@ void SceneGraphNodeParticleEmitter::setRate(float rate) {
 	setParameter(Parameter::Rate, rate);
 }
 
-float SceneGraphNodeParticleEmitter::Settings::value(Parameter parameter) const {
-	const int index = (int)parameter;
-	if (index < 0 || index >= (int)Parameter::Max) {
-		return 0.0f;
-	}
-	return _values[index];
-}
-
 void SceneGraphNodeParticleEmitter::Settings::setValue(Parameter parameter, float value) {
 	const int index = (int)parameter;
 	if (index < 0 || index >= (int)Parameter::Max) {
 		return;
 	}
 	_values[index] = value;
-}
-
-math::Vec4f SceneGraphNodeParticleEmitter::Settings::color(Parameter redChannel) const {
-	const int index = (int)redChannel;
-	if (index < 0 || index + 3 >= (int)Parameter::Max) {
-		return math::Vec4f(0.0f);
-	}
-	return math::Vec4f(_values[index], _values[index + 1], _values[index + 2], _values[index + 3]);
 }
 
 void SceneGraphNodeParticleEmitter::Settings::setColor(Parameter redChannel, const math::Vec4f &color) {

@@ -68,9 +68,17 @@ public:
 		math::Vec3f direction{0, 1, 0};
 		int seed = 1;
 
-		float value(Parameter parameter) const;
+		float value(Parameter parameter) const {
+			return parameter < Parameter::Max ? _values[(int)parameter] : 0.0f;
+		}
 		void setValue(Parameter parameter, float value);
-		math::Vec4f color(Parameter redChannel) const;
+		math::Vec4f color(Parameter redChannel) const {
+			const int index = (int)redChannel;
+			if (index + 3 >= (int)Parameter::Max) {
+				return math::Vec4f(0.0f);
+			}
+			return math::Vec4f(_values[index], _values[index + 1], _values[index + 2], _values[index + 3]);
+		}
 		void setColor(Parameter redChannel, const math::Vec4f &color);
 		SceneGraphNodeProperties properties() const;
 		bool operator==(const Settings &other) const;

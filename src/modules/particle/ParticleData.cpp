@@ -4,6 +4,7 @@
  */
 
 #include "Particle.h"
+#include "math/Constants.h"
 
 namespace particle {
 
@@ -14,13 +15,11 @@ bool Particle::isValid() const {
 	if (shape == Shape::Sprite && (!sprite || !sprite->isLoaded() || sprite->width() <= 0 || sprite->height() <= 0)) {
 		return false;
 	}
-	if (!math::isfinite(size) || !math::isfinite(rotation) || !math::isfinite(aspect) || aspect <= 0 ||
-		!math::isfinite(age) || !math::isfinite(seed) || !math::isfinite(softness) ||
-		!math::isfinite(emission)) {
-		return false;
-	}
-	return math::all(math::isfinite(position)) && math::all(math::isfinite(velocity)) &&
-		   math::all(math::isfinite(color)) && color.a > 0;
+	const auto finite = [](float v) { return v >= -math::MaxFloat && v <= math::MaxFloat; };
+	return finite(size) && finite(rotation) && finite(aspect) && aspect > 0 && finite(age) && finite(seed) &&
+		   finite(softness) && finite(emission) && finite(position.x) && finite(position.y) && finite(position.z) &&
+		   finite(velocity.x) && finite(velocity.y) && finite(velocity.z) && finite(color.x) && finite(color.y) &&
+		   finite(color.z) && finite(color.w) && color.a > 0;
 }
 
 } // namespace particle

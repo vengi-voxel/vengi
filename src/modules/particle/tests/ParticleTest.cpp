@@ -7,9 +7,13 @@
 #include "image/Image.h"
 #include "particle/ParticleRenderer.h"
 #include "render/ShapeRenderer.h"
+#include "util/VarUtil.h"
 #include "video/Camera.h"
+#include "video/Renderer.h"
+#include "video/RenderStats.h"
 #include "video/ScopedState.h"
 #include "video/tests/AbstractGLTest.h"
+#include "voxelrender/RenderContext.h"
 #include "math/Vec3f.h"
 #include "math/Vec4f.h"
 #include "math/Vec2i.h"
@@ -19,7 +23,22 @@ namespace particle {
 
 class ParticleTest : public app::AbstractTest {};
 
-TEST_F(ParticleTest, AlphaSortsBackToFrontAndAdditiveUsesASeparateBatch) {
+TEST_F(ParticleTest, testRejectsNonFiniteAttributes) {
+	Particle p;
+	ASSERT_TRUE(p.isValid());
+	for (float *field : {&p.size, &p.rotation, &p.aspect, &p.age, &p.seed, &p.softness, &p.emission,
+						 &p.position.x, &p.position.y, &p.position.z, &p.velocity.x, &p.velocity.y, &p.velocity.z,
+						 &p.color.x, &p.color.y, &p.color.z, &p.color.w}) {
+		const float original = *field;
+		for (float invalid : {NAN, INFINITY, -INFINITY}) {
+			*field = invalid;
+			EXPECT_FALSE(p.isValid());
+		}
+		*field = original;
+	}
+}
+
+TEST_F(ParticleTest, testAlphaSortsBackToFrontAndAdditiveUsesASeparateBatch) {
 	video::Camera camera;
 	camera.setSize(math::Vec2i(64));
 	camera.setNearPlane(0.1f);
@@ -49,7 +68,7 @@ TEST_F(ParticleTest, AlphaSortsBackToFrontAndAdditiveUsesASeparateBatch) {
 	EXPECT_EQ(Blend::Additive, batch[2].blend);
 }
 
-TEST_F(ParticleTest, MixedCompositingModesKeepDepthOrderBeforeAdditiveParticles) {
+TEST_F(ParticleTest, testMixedCompositingModesKeepDepthOrderBeforeAdditiveParticles) {
 	video::Camera camera;
 	camera.setSize(math::Vec2i(64));
 	camera.setNearPlane(0.1f);
@@ -87,7 +106,7 @@ TEST_F(ParticleTest, MixedCompositingModesKeepDepthOrderBeforeAdditiveParticles)
 
 class ParticleShaderTest : public video::AbstractShaderTest {};
 
-TEST_F(ParticleTest, CoplanarCloudsKeepStableOrderAndRespectTheParticleLimit) {
+TEST_F(ParticleTest, testCoplanarCloudsKeepStableOrderAndRespectTheParticleLimit) {
 	video::Camera camera;
 	camera.setSize(math::Vec2i(64));
 	camera.setNearPlane(0.1f);
@@ -123,7 +142,7 @@ TEST_F(ParticleTest, CoplanarCloudsKeepStableOrderAndRespectTheParticleLimit) {
 	EXPECT_EQ(0.0f, batch[4095].seed);
 }
 
-TEST_P(ParticleShaderTest, Compiles) {
+TEST_P(ParticleShaderTest, testCompiles) {
 	shader::ParticleShader shader;
 	EXPECT_TRUE(shader.setup());
 	shader.shutdown();
@@ -173,7 +192,7 @@ protected:
 	}
 };
 
-TEST_F(ParticleRendererTest, VoxelShowsThreeShadedFacesFromAnObliqueCamera) {
+TEST_F(ParticleRendererTest, testVoxelShowsThreeShadedFacesFromAnObliqueCamera) {
 	ASSERT_TRUE(initRenderer());
 	_camera.setWorldPosition(math::Vec3f(6, 6, 6));
 	_camera.lookAt(math::Vec3f(0));
@@ -204,7 +223,7 @@ TEST_F(ParticleRendererTest, VoxelShowsThreeShadedFacesFromAnObliqueCamera) {
 	EXPECT_GT(side, 20);
 }
 
-TEST_F(ParticleRendererTest, SceneLightsAffectVoxelsAndPreserveGlowingParticles) {
+TEST_F(ParticleRendererTest, testSceneLightsAffectVoxelsAndPreserveGlowingParticles) {
 	ASSERT_TRUE(initRenderer());
 	Particle cube;
 	cube.shape = Shape::Voxel;
@@ -247,7 +266,7 @@ TEST_F(ParticleRendererTest, SceneLightsAffectVoxelsAndPreserveGlowingParticles)
 	EXPECT_GT(sample().r, 200);
 }
 
-TEST_F(ParticleRendererTest, CustomSpritesPreserveCornersTransparencyAndSeparateTextures) {
+TEST_F(ParticleRendererTest, testCustomSpritesPreserveCornersTransparencyAndSeparateTextures) {
 	ASSERT_TRUE(initRenderer());
 	uint8_t pixels[8 * 8 * 4];
 	for (size_t i = 0; i < lengthof(pixels); i += 4) {
@@ -299,7 +318,7 @@ TEST_F(ParticleRendererTest, CustomSpritesPreserveCornersTransparencyAndSeparate
 	EXPECT_EQ(0, _renderer.stats().draws);
 }
 
-TEST_F(ParticleRendererTest, CompositingModesProduceExpectedFramebufferColors) {
+TEST_F(ParticleRendererTest, testCompositingModesProduceExpectedFramebufferColors) {
 	ASSERT_TRUE(initRenderer());
 	const math::Vec3f expected[] = {
 		{.45f, .35f, .5f}, {.65f, .6f, .8f}, {.5f, .2f, .4f}, {.3f, .3f, .42f}, {.15f, .4f, .4f}};
@@ -329,7 +348,7 @@ TEST_F(ParticleRendererTest, CompositingModesProduceExpectedFramebufferColors) {
 	}
 }
 
-TEST_F(ParticleRendererTest, MixedInstancedBatchesKeepSeparateColorsAndSkipEmptyDraws) {
+TEST_F(ParticleRendererTest, testMixedInstancedBatchesKeepSeparateColorsAndSkipEmptyDraws) {
 	ASSERT_TRUE(initRenderer());
 	core::DynamicArray<Particle> input;
 	Particle p;
@@ -368,7 +387,81 @@ TEST_F(ParticleRendererTest, MixedInstancedBatchesKeepSeparateColorsAndSkipEmpty
 	EXPECT_EQ(0, _renderer.stats().draws);
 }
 
-TEST_F(ParticleRendererTest, RendersColorAndEmissionAndRespectsSceneDepth) {
+TEST_F(ParticleRendererTest, testCopiesDepthOnlyWhenNeeded) {
+	ASSERT_TRUE(initRenderer(true));
+	Particle p;
+	p.shape = Shape::Spark;
+	core::DynamicArray<Particle> particles;
+	particles.push_back(p);
+	_target.bind(true);
+	const auto blits = [&]() {
+		const uint64_t before = video::renderStats().blits;
+		EXPECT_TRUE(_renderer.render(particles, _camera, _target, true, true));
+		EXPECT_EQ(_target.handle(), video::currentFramebuffer());
+		return video::renderStats().blits - before;
+	};
+	EXPECT_EQ(0u, blits());
+	particles[0].softness = 0.0f;
+	EXPECT_EQ(0u, blits());
+	particles.push_back(p);
+	EXPECT_EQ(1u, blits());
+	particles[0] = p;
+	particles[0].shape = Shape::Voxel;
+	particles[0].blend = Blend::Opaque;
+	EXPECT_EQ(1u, blits());
+	_target.unbind();
+}
+
+TEST_F(ParticleRendererTest, testSoftParticlesSampleSharedResolvedDepth) {
+	if (video::supportedSamples(4) < 2) {
+		GTEST_SKIP() << "MSAA unavailable";
+	}
+	ASSERT_TRUE(initRenderer(true));
+	util::ScopedVarChange msaa(cfg::ClientMultiSampleSamples, 4);
+	voxelrender::RenderContext context;
+	ASSERT_TRUE(context.init(_target.dimension()));
+	if (!context.enableMultisampling || !context.hasOit()) {
+		context.shutdown();
+		GTEST_SKIP() << "Requires multisampling and OIT";
+	}
+
+	video::clearColor(math::Vec4f(0));
+	core::DynamicArray<Particle> particles;
+	Particle p;
+	p.shape = Shape::Voxel;
+	p.blend = Blend::Opaque;
+	p.color = math::Vec4f(0, 0, 0, 1);
+	p.position.z = 2.0f;
+	p.size = 2.0f;
+	particles.push_back(p);
+	context.beginFrame();
+	EXPECT_TRUE(_renderer.render(particles, _camera, context.frameBuffer, true, false));
+	context.resolveMultisampling();
+	context.beginOverlays();
+	context.endFrame();
+
+	p.shape = Shape::Spark;
+	p.blend = Blend::Alpha;
+	p.color.r = 1.0f;
+	p.position.z = 0.0f;
+	particles[0] = p;
+	const auto sample = [&]() {
+		const uint64_t before = video::renderStats().blits;
+		EXPECT_TRUE(_renderer.render(particles, _camera, context.displayFrameBuffer()));
+		EXPECT_EQ(before, video::renderStats().blits);
+		const image::ImagePtr image = context.displayFrameBuffer().image("resolved depth");
+		EXPECT_TRUE(image);
+		return image ? image->colorAt(32, 32).r : 0;
+	};
+	EXPECT_EQ(0, sample());
+	// Clearing through the borrower must update the owner's depth texture.
+	context.oitFrameBuffer.bind(true);
+	context.oitFrameBuffer.unbind();
+	EXPECT_GT(sample(), 100);
+	context.shutdown();
+}
+
+TEST_F(ParticleRendererTest, testRendersColorAndEmissionAndRespectsSceneDepth) {
 	ASSERT_TRUE(initRenderer(true));
 	core::DynamicArray<Particle> particles;
 	Particle p;
@@ -403,6 +496,24 @@ TEST_F(ParticleRendererTest, RendersColorAndEmissionAndRespectsSceneDepth) {
 	_target.unbind();
 	color = _target.image("occluded");
 	EXPECT_EQ(0, color->colorAt(32, 32).r);
+
+	// Place the spark halfway through its fade in front of the cube.
+	particles[0].position.z = 3.25f;
+	particles[0].softness = 0.5f;
+	const auto sample = [&]() {
+		_target.bind(true);
+		EXPECT_TRUE(occluder.render(mesh, _camera));
+		EXPECT_TRUE(_renderer.render(particles, _camera, _target));
+		_target.unbind();
+		return _target.image("soft fade")->colorAt(32, 32).r;
+	};
+	const uint8_t faded = sample();
+	EXPECT_GT(faded, 80);
+	EXPECT_LT(faded, 160);
+	// A hard particle behind the cube forces the depth copy.
+	p.softness = 0.0f;
+	particles.push_back(p);
+	EXPECT_EQ(faded, sample());
 	occluder.shutdown();
 }
 

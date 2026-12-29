@@ -38,6 +38,27 @@ TEST_F(FrameBufferTest, testDeleteBoundFramebuffer) {
 }
 #endif
 
+TEST_F(FrameBufferTest, testColorOnlyHandle) {
+	if (IsSkipped()) {
+		GTEST_SKIP();
+	}
+	FrameBufferConfig cfg;
+	cfg.dimension(math::Vec2i(16)).colorTexture(true).depthTexture(true).depthTextureFormat(TextureFormat::D32F);
+	FrameBuffer fb;
+	ASSERT_TRUE(fb.init(cfg));
+	fb.bind(true);
+	const Id colorOnly = fb.colorOnlyHandle();
+	EXPECT_NE(InvalidId, colorOnly);
+	EXPECT_NE(fb.handle(), colorOnly);
+	EXPECT_EQ(colorOnly, fb.colorOnlyHandle());
+	EXPECT_EQ(fb.handle(), currentFramebuffer());
+	fb.unbind();
+	fb.shutdown();
+	ASSERT_TRUE(fb.init(cfg.depthTexture(false).depthBuffer(true).depthBufferFormat(TextureFormat::D32F)));
+	EXPECT_EQ(InvalidId, fb.colorOnlyHandle());
+	fb.shutdown();
+}
+
 TEST_F(FrameBufferTest, testResolveWithMultisampledDepthRenderbuffer) {
 	if (IsSkipped() || supportedSamples(4) != 4) {
 		GTEST_SKIP() << "4x MSAA unavailable";

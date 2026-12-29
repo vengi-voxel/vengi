@@ -228,16 +228,32 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 		return false;
 	}
 	const math::Vec2i dimensions = target.dimension();
-	const video::Id previous = video::currentFramebuffer();
+	video::Id colorOnly = video::InvalidId;
 	if (softIntersections) {
+		bool anySoft = false;
+		bool allSoft = true;
+		for (const Particle &p : _batch) {
+			anySoft |= p.softness > 0.0f;
+			allSoft &= p.softness > 0.0f && !(p.shape == Shape::Voxel && p.blend == Blend::Opaque);
+		}
+		softIntersections = anySoft;
+		// The soft fade discards fragments at or behind scene depth. No depth attachment
+		// is needed unless a hard particle tests it or an opaque voxel writes it.
+		const video::CompareFunc func = video::getDepthFunc();
+		if (allSoft && (func == video::CompareFunc::Less || func == video::CompareFunc::LessEqual) &&
+			!video::currentState(video::State::StencilTest)) {
+			colorOnly = target.colorOnlyHandle();
+		}
+	}
+	const bool sampleScene = colorOnly != video::InvalidId;
+	if (softIntersections && !sampleScene) {
+		const video::Id previous = video::currentFramebuffer();
 		if (_depth.dimension() != dimensions) {
 			_depth.shutdown();
 			video::FrameBufferConfig cfg;
-			cfg.dimension(dimensions)
-				.colorTexture(true)
-				.depthTexture(true)
-				.depthTextureFormat(video::TextureFormat::D32F);
+			cfg.dimension(dimensions).depthTexture(true).depthTextureFormat(video::TextureFormat::D32F);
 			if (!_depth.init(cfg)) {
+				_depth.shutdown();
 				Log::error("Failed to initialize depth framebuffer for soft intersections");
 				return false;
 			}
@@ -245,9 +261,9 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 		video::blitFramebuffer(target.handle(), _depth.handle(), video::ClearFlag::Depth, dimensions.x, dimensions.y);
 		video::bindFramebuffer(previous);
 	}
-	video::ScopedFrameBuffer framebuffer(target);
+	video::ScopedFrameBuffer framebuffer(sampleScene ? colorOnly : target.handle());
 	video::ScopedViewPort viewport(0, 0, dimensions.x, dimensions.y);
-	video::ScopedState depthTest(video::State::DepthTest, true);
+	video::ScopedState depthTest(video::State::DepthTest, !sampleScene);
 	const video::FrameBufferAttachment attachments[] = {video::FrameBufferAttachment::Color0,
 														video::FrameBufferAttachment::Color1};
 	video::drawBuffers(glowAttachment ? 2 : 1, attachments);
@@ -274,7 +290,8 @@ bool ParticleRenderer::render(const core::DynamicArray<Particle> &particles, con
 					   video::FrameBufferAttachment::Depth);
 	video::bindTexture(_shader.getBoundSpriteTexUnit(), _whiteTexture);
 	if (softIntersections) {
-		video::bindTexture(_shader.getBoundDepthTexUnit(), _depth, video::FrameBufferAttachment::Depth);
+		video::bindTexture(_shader.getBoundDepthTexUnit(), sampleScene ? target : _depth,
+						   video::FrameBufferAttachment::Depth);
 	} else {
 		video::bindTexture(_shader.getBoundDepthTexUnit(), _whiteTexture);
 	}

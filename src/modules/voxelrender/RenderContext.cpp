@@ -105,13 +105,7 @@ static bool initSceneBuffer(video::FrameBuffer &buffer, const math::Vec2i &size,
 	color.samples(samples);
 	cfg.addTextureAttachment(color, video::FrameBufferAttachment::Color0);
 	cfg.addTextureAttachment(color, video::FrameBufferAttachment::Color1);
-	if (samples) {
-		video::TextureConfig depth = color;
-		depth.format(video::TextureFormat::D32F);
-		cfg.addTextureAttachment(depth, video::FrameBufferAttachment::Depth);
-	} else {
-		addDepthBuffer(cfg);
-	}
+	cfg.depthTexture(true).depthTextureFormat(video::TextureFormat::D32F);
 	return buffer.init(cfg);
 }
 
@@ -137,7 +131,7 @@ bool RenderContext::initSceneBuffers(const math::Vec2i &size, int samples) {
 		return false;
 	}
 	// OIT tests against resolved opaque depth without writing it.
-	const video::FrameBuffer *depthSource = enableMultisampling && video::isVulkanRenderer() ? &resolveFrameBuffer : nullptr;
+	const video::FrameBuffer *depthSource = enableMultisampling ? &resolveFrameBuffer : nullptr;
 	if (!initOitFrameBuffer(oitFrameBuffer, size, depthSource)) {
 		Log::warn("Weighted OIT disabled: falling back to sorted transparency");
 	}
@@ -180,31 +174,10 @@ bool RenderContext::updateMultisampling() {
 	return initSceneBuffers(size, samples);
 }
 
-static void restoreColorDrawBuffers(video::Id handle) {
-	if (handle == video::InvalidId) {
-		return;
-	}
-	const video::Id prev = video::bindFramebuffer(handle);
-	const video::FrameBufferAttachment color01[] = {video::FrameBufferAttachment::Color0,
-													video::FrameBufferAttachment::Color1};
-	video::drawBuffers(2, color01);
-	video::bindFramebuffer(prev);
-}
-
 void RenderContext::resolveMultisampling() {
-	if (!enableMultisampling) {
-		return;
+	if (enableMultisampling) {
+		frameBuffer.resolveTo(resolveFrameBuffer);
 	}
-	const math::Vec2i &dim = frameBuffer.dimension();
-	const video::Id src = frameBuffer.handle();
-	const video::Id dst = resolveFrameBuffer.handle();
-	video::blitFramebuffer(src, dst, video::FrameBufferAttachment::Color0, dim.x, dim.y);
-	video::blitFramebuffer(src, dst, video::FrameBufferAttachment::Color1, dim.x, dim.y);
-	if (!video::isVulkanRenderer()) {
-		restoreColorDrawBuffers(dst);
-		restoreColorDrawBuffers(src);
-	}
-	video::blitFramebuffer(src, dst, video::ClearFlag::Depth, dim.x, dim.y);
 }
 
 void RenderContext::renderDecals(const video::Camera &camera) {

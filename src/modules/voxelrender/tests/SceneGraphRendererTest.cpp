@@ -797,6 +797,7 @@ TEST_F(SceneGraphRendererTest, testMultisamplingChangesWithoutResizing) {
 	RenderContext context;
 	ASSERT_TRUE(context.init(math::Vec2i(32)));
 	EXPECT_FALSE(context.enableMultisampling);
+	EXPECT_NE(video::InvalidId, context.displayFrameBuffer().colorOnlyHandle());
 	{
 		util::ScopedVarChange enabled(cfg::ClientMultiSampleSamples, maxSamples + 1);
 		ASSERT_TRUE(context.updateMultisampling());
@@ -808,6 +809,7 @@ TEST_F(SceneGraphRendererTest, testMultisamplingChangesWithoutResizing) {
 		ASSERT_TRUE(context.resize(math::Vec2i(64)));
 		context.beginFrame();
 		context.resolveMultisampling();
+		EXPECT_NE(video::InvalidId, context.displayFrameBuffer().colorOnlyHandle());
 		context.beginOverlays();
 		context.endFrame();
 		EXPECT_EQ(math::Vec2i(64), context.displayFrameBuffer().dimension());

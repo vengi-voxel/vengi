@@ -5,6 +5,7 @@
 #include "FrameBuffer.h"
 #include "Texture.h"
 #include "RenderBuffer.h"
+#include "ScopedFrameBuffer.h"
 #include "core/Log.h"
 #include "core/Assert.h"
 #include "core/ArrayLength.h"
@@ -104,19 +105,21 @@ bool FrameBuffer::init(const FrameBufferConfig& cfg, const FrameBuffer *depthSou
 	Id prev = video::bindFramebuffer(_fbo);
 	bool retVal = prepareAttachments(cfg);
 	const bool hasDepthOrStencil = (_clearFlag & (ClearFlag::Depth | ClearFlag::Stencil)) != ClearFlag::None;
-	if (depthSource && (!depthSource->_bufferAttachments[depth] || depthSource->_dimension != _dimension ||
-						depthSource->_samples != _samples || hasDepthOrStencil)) {
-		Log::error("Cannot share a depth renderbuffer with this framebuffer");
+	if (depthSource && (hasDepthOrStencil || depthSource->_dimension != _dimension || depthSource->_samples != _samples ||
+						(!depthSource->_colorAttachments[depth] && !depthSource->_bufferAttachments[depth]))) {
+		Log::error("Cannot share a depth attachment with this framebuffer");
 		retVal = false;
 	}
 	if (retVal) {
 		if (depthSource) {
+			_colorAttachments[depth] = depthSource->_colorAttachments[depth];
 			_bufferAttachments[depth] = depthSource->_bufferAttachments[depth];
 			_clearFlag |= ClearFlag::Depth;
 		}
 		retVal = video::setupFramebuffer(_fbo, _colorAttachments, _bufferAttachments);
 		if (depthSource) {
-			// Only the owner shuts down the renderbuffer.
+			// Only the owner shuts down the borrowed attachment.
+			_colorAttachments[depth] = TexturePtr();
 			_bufferAttachments[depth] = RenderBufferPtr();
 		}
 	}
@@ -128,7 +131,61 @@ math::Vec4f FrameBuffer::uv() const {
 	return video::framebufferUV();
 }
 
+Id FrameBuffer::colorOnlyHandle() const {
+	if (_colorOnly != InvalidId) {
+		return _colorOnly;
+	}
+	const TexturePtr &depth = _colorAttachments[core::enumVal(FrameBufferAttachment::Depth)];
+	if (!depth || depth->type() != TextureType::Texture2D ||
+		depth->config().compareMode() == TextureCompareMode::RefToTexture ||
+		depth->config().filterMin() != TextureFilter::Nearest || depth->config().filterMag() != TextureFilter::Nearest ||
+		!_colorAttachments[core::enumVal(FrameBufferAttachment::Color0)]) {
+		return InvalidId;
+	}
+	TexturePtr colors[core::enumVal(FrameBufferAttachment::Max)];
+	RenderBufferPtr buffers[core::enumVal(FrameBufferAttachment::Max)];
+	for (int i = core::enumVal(FrameBufferAttachment::Color0); i < lengthof(colors); ++i) {
+		if (_colorAttachments[i] && _colorAttachments[i]->type() != TextureType::Texture2D) {
+			return InvalidId;
+		}
+		colors[i] = _colorAttachments[i];
+	}
+	_colorOnly = genFramebuffer();
+	if (_colorOnly != InvalidId) {
+		const ScopedFrameBuffer scoped(_colorOnly);
+		if (!setupFramebuffer(_colorOnly, colors, buffers)) {
+			deleteFramebuffer(_colorOnly);
+		}
+	}
+	return _colorOnly;
+}
+
+void FrameBuffer::resolveTo(const FrameBuffer &target) const {
+	core_assert(_dimension == target._dimension);
+	core_assert(_samples > 1 && target._samples <= 1);
+	FrameBufferAttachment colors[core::enumVal(FrameBufferAttachment::Max)];
+	uint8_t count = 0;
+	for (int i = core::enumVal(FrameBufferAttachment::Color0); i < lengthof(_colorAttachments); ++i) {
+		core_assert((bool)_colorAttachments[i] == (bool)target._colorAttachments[i]);
+		if (_colorAttachments[i]) {
+			colors[count++] = (FrameBufferAttachment)i;
+			blitFramebuffer(_fbo, target._fbo, (FrameBufferAttachment)i, _dimension.x, _dimension.y);
+		}
+	}
+	// OpenGL selects individual draw buffers during a color blit.
+	if (count > 0 && !isVulkanRenderer()) {
+		const ScopedFrameBuffer scoped(target);
+		drawBuffers(count, colors);
+		bindFramebuffer(_fbo);
+		drawBuffers(count, colors);
+	}
+	if ((_clearFlag & target._clearFlag & ClearFlag::Depth) != ClearFlag::None) {
+		blitFramebuffer(_fbo, target._fbo, ClearFlag::Depth, _dimension.x, _dimension.y);
+	}
+}
+
 void FrameBuffer::shutdown() {
+	video::deleteFramebuffer(_colorOnly);
 	for (int i = 0; i < lengthof(_colorAttachments); ++i) {
 		if (_colorAttachments[i]) {
 			_colorAttachments[i]->shutdown();

@@ -27,6 +27,7 @@ class FrameBuffer : public core::NonCopyable {
 private:
 	ClearFlag _clearFlag = ClearFlag::None;
 	Id _fbo = video::InvalidId;
+	mutable Id _colorOnly = video::InvalidId;
 	Id _oldFramebuffer = video::InvalidId;
 	TexturePtr _colorAttachments[core::enumVal(FrameBufferAttachment::Max)];
 	RenderBufferPtr _bufferAttachments[core::enumVal(FrameBufferAttachment::Max)];
@@ -46,7 +47,7 @@ private:
 public:
 	~FrameBuffer();
 
-	/** An optional depth renderbuffer is borrowed from depthSource, which must outlive this framebuffer. */
+	/** An optional depth attachment is borrowed from depthSource, which must outlive this framebuffer. */
 	bool init(const FrameBufferConfig& cfg, const FrameBuffer *depthSource = nullptr);
 	void shutdown();
 
@@ -55,6 +56,13 @@ public:
 	void unbind();
 
 	video::Id handle() const;
+	/**
+	 * Draw target sharing the color attachments while the depth texture is sampled.
+	 * Returns InvalidId if the target has no sampleable single-sample depth texture.
+	 */
+	Id colorOnlyHandle() const;
+	/** Resolve color and depth to a single-sample target with matching dimensions and color attachments. */
+	void resolveTo(const FrameBuffer &target) const;
 	TexturePtr texture(FrameBufferAttachment attachment = FrameBufferAttachment::Color0) const;
 	image::ImagePtr image(const core::String &name, FrameBufferAttachment attachment = FrameBufferAttachment::Color0) const;
 
