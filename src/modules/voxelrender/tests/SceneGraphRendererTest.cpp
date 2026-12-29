@@ -926,6 +926,84 @@ TEST_P(ForwardRendererTest, testOffscreenCasterShadowsVisibleFloorWithoutFitting
 	EXPECT_EQ(0, core_memcmp(shadow->data(), culled->data(), bytes));
 }
 
+TEST_F(SceneGraphRendererTest, testMovingCasterRestoresLocalDepth) {
+	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
+	util::ScopedVarChange local(cfg::ClientLocalShadows, 1);
+	util::ScopedVarChange lod(cfg::RenderLod, false);
+	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
+	_renderer.setAmbientColor({0.1f, 0.1f, 0.1f});
+	scenegraph::SceneGraph scene;
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	scenegraph::SceneGraphNode floor(scenegraph::SceneGraphNodeType::Model);
+	floor.createVolume(voxel::Region(-12, -6, -12, 11, 0, 11));
+	// Enough fixed geometry to exercise depth reuse on the downward cube face.
+	for (int z = -12; z < 12; ++z) {
+		for (int x = -12; x < 12; ++x) {
+			for (int y = -6; y <= 0; ++y) {
+				if (y == 0 || (x + y + z) % 2 == 0) {
+					floor.volume()->setVoxel(x, y, z, solid);
+				}
+			}
+		}
+	}
+	floor.palette().setColor(1, color::RGBA(220, 220, 220));
+	const int base = scene.emplace(core::move(floor));
+	scenegraph::SceneGraphNode cube(scenegraph::SceneGraphNodeType::Model);
+	cube.createVolume(voxel::Region(-2, 1));
+	cube.volume()->fill(solid);
+	cube.setPalette(scene.node(base).palette());
+	const int caster = scene.emplace(core::move(cube));
+	scenegraph::SceneGraphNodeLight light;
+	light.setLightType(scenegraph::LightType::Point);
+	light.setIntensity(600.0f);
+	light.setRange(40.0f);
+	light.transform().setLocalTranslation({0, 14, 0});
+	const int lamp = scene.emplace(core::move(light));
+	RenderContext context;
+	context.shadowSceneLight = true;
+	ASSERT_TRUE(context.init({128, 128}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({128, 128});
+	camera.setNearPlane(0.1f);
+	camera.setFarPlane(100);
+	camera.setWorldPosition({0, 20, 25});
+	camera.lookAt({0, 0, 0});
+	camera.update(0);
+	const auto draw = [&](float x) {
+		scene.node(caster).transform().setLocalTranslation({x, 5, 0});
+		scene.updateTransforms();
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, true, true);
+		context.endFrame();
+		return context.frameBuffer.image("moving caster");
+	};
+	draw(-4);
+	const image::ImagePtr initial = draw(-4);
+	const image::ImagePtr moved = draw(4);
+	const uint64_t before = video::renderStats().blits;
+	const image::ImagePtr reused = draw(-4);
+	EXPECT_GT(video::renderStats().blits, before);
+	scene.node(base).transform().setLocalTranslation({0, -2, 0});
+	const image::ImagePtr lowered = draw(-4);
+	scene.node(lamp).transform().setLocalTranslation({5, 14, 0});
+	const image::ImagePtr shifted = draw(-4);
+	_renderer.clear(_meshState);
+	const image::ImagePtr fresh = draw(-4);
+	scene.node(lamp).transform().setLocalTranslation({0, 14, 0});
+	_renderer.clear(_meshState);
+	const image::ImagePtr freshLowered = draw(-4);
+	context.shutdown();
+	ASSERT_TRUE(initial && moved && reused && lowered && shifted && fresh && freshLowered);
+	const size_t bytes = (size_t)initial->width() * initial->height() * initial->components();
+	EXPECT_NE(0, core_memcmp(initial->data(), moved->data(), bytes));
+	EXPECT_EQ(0, core_memcmp(initial->data(), reused->data(), bytes));
+	EXPECT_NE(0, core_memcmp(shifted->data(), lowered->data(), bytes));
+	EXPECT_EQ(0, core_memcmp(shifted->data(), fresh->data(), bytes));
+	EXPECT_EQ(0, core_memcmp(lowered->data(), freshLowered->data(), bytes));
+}
+
 TEST_F(SceneGraphRendererTest, testFaceCullingPreservesMirroredAndOrthographicViews) {
 	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
 	util::ScopedVarChange lod(cfg::RenderLod, false);

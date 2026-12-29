@@ -129,10 +129,14 @@ protected:
 		int source;
 		uint8_t lod;
 		video::Face face;
+		bool cached;
 	};
 	struct ShadowLayer {
 		math::Mat4f projection;
 		core::Buffer<ShadowCaster> casters;
+		core::ScopedPtr<video::FrameBuffer> background;
+		enum class Background { None, Build, Restore };
+		Background action = Background::None;
 		bool valid = false;
 	};
 	static constexpr int SunLayers = shader::VoxelShaderConstants::getMaxDepthBuffers();
@@ -140,7 +144,9 @@ protected:
 	core::Array<ShadowLayer, SunLayers + LocalLayers> _shadowLayers;
 	video::FrameBuffer _localDepth;
 	core::VarPtr _localShadows;
-	void renderLocalShadows(const voxel::MeshStatePtr &meshState, const Shadow::funcRender &draw);
+	void renderLocalShadows(const voxel::MeshStatePtr &meshState);
+	void renderShadowLayer(const voxel::MeshStatePtr &meshState, int layer, const math::Mat4f &projection);
+	core::Buffer<LodDrawItem> _depthDrawScratch;
 	core::Buffer<LodDrawItem> _lodDrawScratch;
 	video::ShaderStorageBuffer _drawInstanceSSBO{video::BufferMode::Stream};
 	video::Buffer _indirectDrawBuffer;

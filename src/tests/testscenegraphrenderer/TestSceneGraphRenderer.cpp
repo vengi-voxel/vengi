@@ -43,6 +43,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	registerArg("--shadow-close").setDescription("Inspect contact shadows close to the first casters").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-lod").setDescription("Check shadows on a thin patterned floor").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-grid").setDescription("Render a grid of shadow casters (side length, up to 32)");
+	registerArg("--shadow-motion").setDescription("Move a caster across the shadow grid").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--shadow-outlier").setDescription("Add a voxel far below the shadow receivers").addFlag(ARGUMENT_FLAG_BOOL);
 }
 
@@ -275,6 +276,10 @@ app::AppState TestSceneGraphRenderer::onInit() {
 }
 
 void TestSceneGraphRenderer::doRender() {
+	if (hasArg("--shadow-motion")) {
+		_sceneGraph.node(1).transform().setLocalTranslation({50.0f + (float)(_frameCounter % 60), 10.0f, 65.0f});
+		_sceneGraph.updateTransforms();
+	}
 	if (hasArg("--toggle-raycast") && (_frameCounter == 3 || _frameCounter == 8)) {
 		const core::VarPtr &raycast = core::getVar(cfg::RenderRaycast);
 		raycast->setVal(!raycast->boolVal());

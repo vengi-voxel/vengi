@@ -1530,7 +1530,7 @@ void RawVolumeRenderer::prepareSharedGeometry(const voxel::MeshStatePtr &meshSta
 	}
 }
 
-void RawVolumeRenderer::renderLocalShadows(const voxel::MeshStatePtr &meshState, const Shadow::funcRender &draw) {
+void RawVolumeRenderer::renderLocalShadows(const voxel::MeshStatePtr &meshState) {
 	if (_localDepth.handle() == video::InvalidId) {
 		if (!_localDepth.init(video::defaultDepthBufferConfig(math::Vec2i(256), LocalLayers))) {
 			_localDepth.shutdown();
@@ -1558,6 +1558,10 @@ void RawVolumeRenderer::renderLocalShadows(const voxel::MeshStatePtr &meshState,
 	}
 	const auto prepare = [this, &meshState](int layer, const math::Mat4f &projection) {
 		return prepareShadowLayer(meshState, SunLayers + layer, projection);
+	};
+	const auto draw = [this, &meshState](int layer, const math::Mat4f &projection) {
+		renderShadowLayer(meshState, SunLayers + layer, projection);
+		return true;
 	};
 	Shadow::renderLayers(_localDepth, projections, layers, draw, true, prepare);
 }
@@ -1608,21 +1612,89 @@ bool RawVolumeRenderer::prepareShadowLayer(const voxel::MeshStatePtr &meshState,
 		_lodDrawScratch.push_back({idx, bufferIndex, (uint8_t)lod, meshState->cullFace(idx)});
 	}
 	ShadowLayer &cache = _shadowLayers[layer];
-	bool changed = !cache.valid || cache.projection != lightViewProjection || cache.casters.size() != _lodDrawScratch.size();
+	const bool sameProjection = cache.valid && cache.projection == lightViewProjection;
+	const size_t previous = sameProjection ? cache.casters.size() : 0;
+	bool changed = !sameProjection || previous != _lodDrawScratch.size();
+	const bool hasBackground = cache.action != ShadowLayer::Background::None;
+	bool reusable = !changed && hasBackground;
 	cache.casters.resize(_lodDrawScratch.size());
 	for (size_t i = 0; i < _lodDrawScratch.size(); ++i) {
 		const LodDrawItem &item = _lodDrawScratch[i];
 		const math::Mat4f &model = meshState->model(item.idx);
 		ShadowCaster &prev = cache.casters[i];
-		if (changed || prev.source != item.bufferIndex || prev.lod != item.lod ||
+		if (i >= previous || prev.source != item.bufferIndex || prev.lod != item.lod ||
 			prev.face != item.cullFace || prev.model != model) {
-			prev = {model, item.bufferIndex, item.lod, item.cullFace};
+			if (i < previous && prev.cached) {
+				reusable = false;
+			}
+			prev = {model, item.bufferIndex, item.lod, item.cullFace, false};
 			changed = true;
+		} else if (!hasBackground) {
+			// Once built, the background must keep exactly the same set of casters.
+			prev.cached = true;
 		}
 	}
 	cache.projection = lightViewProjection;
 	cache.valid = true;
-	return changed;
+	if (!changed) {
+		return false;
+	}
+	cache.action = reusable ? ShadowLayer::Background::Restore : ShadowLayer::Background::None;
+	if (!reusable && sameProjection && !_useRaycast && !_useBVH) {
+		// Estimate the cost of a full depth copy against the number of unchanged triangles.
+		uint64_t indices = 0;
+		for (const ShadowCaster &caster : cache.casters) {
+			if (caster.cached) {
+				indices += _state[caster.source].lodIndices(caster.lod);
+			}
+		}
+		const math::Vec2i dim = layer < SunLayers ? shadowDim : _localDepth.dimension();
+		constexpr uint64_t texelsPerTriangle = 24;
+		if (indices / 3 * texelsPerTriangle > (uint64_t)dim.x * dim.y) {
+			cache.action = ShadowLayer::Background::Build;
+		}
+	}
+	return true;
+}
+
+void RawVolumeRenderer::renderShadowLayer(const voxel::MeshStatePtr &meshState, int layer, const math::Mat4f &projection) {
+	ShadowLayer &cache = _shadowLayers[layer];
+	if (cache.action != ShadowLayer::Background::None) {
+		video::FrameBuffer &target = layer < SunLayers ? _shadow.depthBuffer() : _localDepth;
+		const math::Vec2i dim = target.dimension();
+		if (!cache.background) {
+			cache.background = new video::FrameBuffer();
+			video::FrameBufferConfig config;
+			config.dimension(dim).depthTexture(true).depthTextureFormat(video::TextureFormat::D32F);
+			if (!cache.background->init(config)) {
+				cache.background->shutdown();
+				cache.background = nullptr;
+				cache.action = ShadowLayer::Background::None;
+				renderShadowVolumes(meshState, projection);
+				return;
+			}
+		}
+		// Restore the unchanged casters first, then depth-test the remaining casters against them.
+		_depthDrawScratch.clear();
+		size_t fixed = 0;
+		for (size_t i = 0; i < _lodDrawScratch.size(); ++i) {
+			if (!cache.casters[i].cached) {
+				_depthDrawScratch.push_back(_lodDrawScratch[i]);
+			} else if (cache.action == ShadowLayer::Background::Build) {
+				_lodDrawScratch[fixed++] = _lodDrawScratch[i];
+			}
+		}
+		if (cache.action == ShadowLayer::Background::Build) {
+			_lodDrawScratch.resize(fixed);
+			renderShadowVolumes(meshState, projection);
+			video::blitFramebuffer(target.handle(), cache.background->handle(), video::ClearFlag::Depth, dim.x, dim.y);
+		} else {
+			video::blitFramebuffer(cache.background->handle(), target.handle(), video::ClearFlag::Depth, dim.x, dim.y);
+		}
+		_lodDrawScratch.clear();
+		_lodDrawScratch.append(_depthDrawScratch);
+	}
+	renderShadowVolumes(meshState, projection);
 }
 
 void RawVolumeRenderer::renderShadowVolumes(const voxel::MeshStatePtr &meshState,
@@ -2196,8 +2268,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			const auto prepareLayer = [this, &meshState](int layer, const math::Mat4f &projection) {
 				return prepareShadowLayer(meshState, layer, projection);
 			};
-			const auto renderLayer = [this, &meshState](int, const math::Mat4f &projection) {
-				renderShadowVolumes(meshState, projection);
+			const auto renderLayer = [this, &meshState](int layer, const math::Mat4f &projection) {
+				renderShadowLayer(meshState, layer, projection);
 				return true;
 			};
 			if (traceSun) {
@@ -2208,7 +2280,7 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 				_shadow.render(renderLayer, true, prepareLayer);
 			}
 			if (_voxelShaderFragData.localShadowMask) {
-				renderLocalShadows(meshState, renderLayer);
+				renderLocalShadows(meshState);
 			}
 		}
 
@@ -2433,6 +2505,11 @@ void RawVolumeRenderer::shutdownStateBuffers() {
 	for (ShadowLayer &layer : _shadowLayers) {
 		layer.valid = false;
 		layer.casters.release();
+		layer.action = ShadowLayer::Background::None;
+		if (layer.background) {
+			layer.background->shutdown();
+			layer.background = nullptr;
+		}
 	}
 	_geometryRanges.release();
 	_geometryUpdates = 0u;
@@ -2501,6 +2578,7 @@ void RawVolumeRenderer::shutdown() {
 	_drawInstanceScratch.release();
 	_indirectScratch.release();
 	_lodDrawScratch.release();
+	_depthDrawScratch.release();
 	_submitFrameIdx = 0;
 	_useMultiDraw = false;
 }

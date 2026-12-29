@@ -5197,19 +5197,21 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 												 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 		const VkAccessFlags depthReadAccess = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
 		cmdImageBarrier(cmd, srcDepth->image, srcOldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, depthReadAccess,
-							VK_ACCESS_TRANSFER_READ_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
+							VK_ACCESS_TRANSFER_READ_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect, srcDepth->layers);
 		cmdImageBarrier(cmd, dstDepth->image, dstOldLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 							dstOldLayout == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : depthReadAccess,
-							VK_ACCESS_TRANSFER_WRITE_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect);
+							VK_ACCESS_TRANSFER_WRITE_BIT, depthStages, VK_PIPELINE_STAGE_TRANSFER_BIT, aspect, dstDepth->layers);
 
 		VkImageBlit region;
 		core_memset(&region, 0, sizeof(region));
 		region.srcSubresource.aspectMask = aspect;
+		region.srcSubresource.baseArrayLayer = srcFb->depthLayer;
 		region.srcSubresource.layerCount = 1;
 		region.srcOffsets[1].x = core_min(width, srcDepth->width);
 		region.srcOffsets[1].y = core_min(height, srcDepth->height);
 		region.srcOffsets[1].z = 1;
 		region.dstSubresource.aspectMask = aspect;
+		region.dstSubresource.baseArrayLayer = dstFb->depthLayer;
 		region.dstSubresource.layerCount = 1;
 		region.dstOffsets[1].x = core_min(width, dstDepth->width);
 		region.dstOffsets[1].y = core_min(height, dstDepth->height);
@@ -5219,11 +5221,11 @@ void _priv::VkRenderer::blitFramebuffer(Id handle, Id target, ClearFlag flag, in
 
 		cmdImageBarrier(cmd, srcDepth->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
-							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
+							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect, srcDepth->layers);
 		srcDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 		cmdImageBarrier(cmd, dstDepth->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect);
+							depthReadAccess, VK_PIPELINE_STAGE_TRANSFER_BIT, depthStages, aspect, dstDepth->layers);
 		dstDepth->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 	}
 	if (resumeMain) {
