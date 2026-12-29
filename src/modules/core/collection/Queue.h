@@ -112,6 +112,26 @@ public:
 		++_size;
 	}
 
+	template<class COLLECTION>
+	void append(const COLLECTION &collection) {
+		const size_t n = collection.size();
+		if (_size + n > _capacity) {
+			reserve(core_max(_size + n, _capacity * 2));
+		}
+		const size_t first = core_min(n, _capacity - _tail);
+		for (size_t i = 0; i < first; ++i) {
+			new (&_buffer[_tail + i]) TYPE(collection[i]);
+		}
+		for (size_t i = first; i < n; ++i) {
+			new (&_buffer[i - first]) TYPE(collection[i]);
+		}
+		_tail += n;
+		if (_tail >= _capacity) {
+			_tail -= _capacity;
+		}
+		_size += n;
+	}
+
 	TYPE pop() {
 		core_assert_msg(!empty(), "Cannot pop from empty queue");
 		TYPE result = core::move(front());
