@@ -684,52 +684,43 @@ bool RawVolume::computeSolidBounds(math::Vec3i &mins, math::Vec3i &maxs) const {
 }
 
 void RawVolume::readRegion(const Region &region, Voxel *target) const {
+	readRegion(region, target, _borderVoxel);
+}
+
+void RawVolume::readRegion(const Region &region, Voxel *target, const Voxel &padding) const {
 	if (target == nullptr || !region.isValid() || !valid()) {
 		return;
 	}
 	const math::Vec3i sz = region.getDimensionsInVoxels();
-	if (_region.containsRegion(region)) {
-		const math::Vec3i lMins((int)((int64_t)region.getLowerX() - (int64_t)_region.getLowerX()),
-							   (int)((int64_t)region.getLowerY() - (int64_t)_region.getLowerY()),
-							   (int)((int64_t)region.getLowerZ() - (int64_t)_region.getLowerZ()));
-		if (_storage != nullptr) {
-			_storage->readRegion(lMins, sz, target);
+	Region overlap = region;
+	if (!_region.containsRegion(region)) {
+		const size_t total = (size_t)sz.x * (size_t)sz.y * (size_t)sz.z;
+		core_memset4((void *)target, SparseRawVolumeStorage::voxelBits(padding), total);
+		if (!overlap.cropTo(_region)) {
 			return;
 		}
-		const int64_t srcW = _region.getWidthInVoxels();
-		const int64_t srcStride = _region.stride();
-		const int64_t dstStride = (int64_t)sz.x * sz.y;
-		const size_t rowBytes = (size_t)sz.x * sizeof(Voxel);
-		for (int z = 0; z < sz.z; ++z) {
-			const int64_t srcZ = ((int64_t)lMins.z + z) * srcStride + lMins.x;
-			const int64_t dstZ = (int64_t)z * dstStride;
-			for (int y = 0; y < sz.y; ++y) {
-				core_memcpy((void *)(target + dstZ + (int64_t)y * sz.x),
-							(const void *)(_data + srcZ + ((int64_t)lMins.y + y) * srcW), rowBytes);
-			}
-		}
+	}
+	const math::Vec3i size = overlap.getDimensionsInVoxels();
+	const math::Vec3i src = overlap.getLowerCorner() - _region.getLowerCorner();
+	const math::Vec3i dst = overlap.getLowerCorner() - region.getLowerCorner();
+	if (_storage != nullptr && size == sz) {
+		_storage->readRegion(src, size, target);
 		return;
 	}
 
-	// Partial or non-overlapping region: prefill with borderValue then copy intersection
-	const size_t total = (size_t)sz.x * (size_t)sz.y * (size_t)sz.z;
-	core_memset4((void *)target, SparseRawVolumeStorage::voxelBits(_borderVoxel), total);
-	Region overlap = region;
-	if (!overlap.cropTo(_region)) {
-		return;
-	}
-	const math::Vec3i oSz = overlap.getDimensionsInVoxels();
-	const int64_t offX = (int64_t)overlap.getLowerX() - (int64_t)region.getLowerX();
-	const int64_t offY = (int64_t)overlap.getLowerY() - (int64_t)region.getLowerY();
-	const int64_t offZ = (int64_t)overlap.getLowerZ() - (int64_t)region.getLowerZ();
 	const int64_t dstStride = (int64_t)sz.x * sz.y;
-	for (int z = 0; z < oSz.z; ++z) {
-		for (int y = 0; y < oSz.y; ++y) {
-			Voxel *dst = target + (offZ + z) * dstStride + (offY + y) * sz.x + offX;
-			for (int x = 0; x < oSz.x; ++x) {
-				dst[x].overwrite(voxel((int32_t)((int64_t)overlap.getLowerX() + x),
-									   (int32_t)((int64_t)overlap.getLowerY() + y),
-									   (int32_t)((int64_t)overlap.getLowerZ() + z)));
+	const int64_t srcStride = _region.stride();
+	const int64_t srcWidth = _region.getWidthInVoxels();
+	const size_t rowBytes = (size_t)size.x * sizeof(Voxel);
+	for (int z = 0; z < size.z; ++z) {
+		const int64_t srcZ = (src.z + z) * srcStride + src.x;
+		const int64_t dstZ = (dst.z + z) * dstStride + dst.x;
+		for (int y = 0; y < size.y; ++y) {
+			Voxel *row = target + dstZ + (int64_t)(dst.y + y) * sz.x;
+			if (_storage != nullptr) {
+				_storage->readRegion(math::Vec3i(src.x, src.y + y, src.z + z), math::Vec3i(size.x, 1, 1), row);
+			} else {
+				core_memcpy((void *)row, (const void *)(_data + srcZ + (src.y + y) * srcWidth), rowBytes);
 			}
 		}
 	}

@@ -118,6 +118,8 @@ public:
 	 * @brief Read a sub-region into a tightly packed X-major buffer without materializing sparse storage
 	 */
 	void readRegion(const Region &region, Voxel *target) const;
+	/** Use an explicit padding voxel outside this volume. */
+	void readRegion(const Region &region, Voxel *target, const Voxel &padding) const;
 
 	/**
 	 * @brief Find the nearest non-air voxel behind a plane rectangle.

@@ -55,6 +55,27 @@ protected:
 	}
 };
 
+TEST_F(RawVolumeTest, testReadPaddedRegion) {
+	RawVolume volume(Region(-2, -1, 2, 1, 2, 4));
+	volume.setBorderValue(createVoxel(VoxelType::Generic, 3));
+	volume.setVoxel(-2, 1, 4, createVoxel(VoxelType::Transparent, 5));
+	const Region region(-3, 0, 3, 0, 3, 5);
+	Voxel data[4 * 4 * 3];
+	volume.readRegion(region, data);
+	for (int z = 0; z < 3; ++z) {
+		for (int y = 0; y < 4; ++y) {
+			for (int x = 0; x < 4; ++x) {
+				EXPECT_EQ(volume.voxel(x - 3, y, z + 3), data[x + y * 4 + z * 16]);
+			}
+		}
+	}
+	volume.readRegion(region, data, Voxel());
+	EXPECT_EQ(Voxel(), data[0]);
+	EXPECT_EQ(createVoxel(VoxelType::Transparent, 5), data[21]);
+	volume.readRegion(Region(10, 11), data, Voxel());
+	EXPECT_EQ(Voxel(), data[7]);
+}
+
 TEST_F(RawVolumeTest, testDenseOccupancyFollowsEdits) {
 	const Region region(-2, -3, 0, 3, 1, 2);
 	RawVolume volume(region);

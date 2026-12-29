@@ -36,6 +36,24 @@ protected:
 	}
 };
 
+TEST_F(RawVolumeSparseTest, ReadPaddedRowsAcrossChunkBoundary) {
+	RawVolume::setChunkedStorageThreshold(16);
+	RawVolume volume(Region(0, 0, 0, 257, 31, 31));
+	ASSERT_TRUE(volume.isSparse());
+	volume.setVoxel(255, 0, 0, createVoxel(VoxelType::Generic, 1));
+	volume.setVoxel(256, 0, 0, createVoxel(VoxelType::Transparent, 2));
+	const Voxel padding = createVoxel(VoxelType::Generic, 3);
+	Voxel data[6];
+	volume.readRegion(Region(254, 0, 0, 259, 0, 0), data, padding);
+	EXPECT_EQ(Voxel(), data[0]);
+	EXPECT_EQ(volume.voxel(255, 0, 0), data[1]);
+	EXPECT_EQ(volume.voxel(256, 0, 0), data[2]);
+	EXPECT_EQ(Voxel(), data[3]);
+	EXPECT_EQ(padding, data[4]);
+	EXPECT_EQ(padding, data[5]);
+	EXPECT_TRUE(volume.isSparse());
+}
+
 TEST_F(RawVolumeSparseTest, EmptyLargeVolumeMemoryFootprint) {
 	RawVolume vol(Region(0, 0, 0, 511, 511, 511));
 	ASSERT_TRUE(vol.valid());
