@@ -7,7 +7,6 @@
 #include "core/Common.h"
 #include "core/collection/Array.h"
 #include "core/collection/DynamicArray.h"
-#include "core/collection/DynamicList.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <initializer_list>
@@ -76,6 +75,7 @@ protected:
 		KeyValue *_nodes;
 		size_t _used = 0;
 		const size_t _size;
+		Block *_next = nullptr;
 
 		Block(size_t count) : _nodes(static_cast<KeyValue *>(core_malloc(sizeof(KeyValue) * count))), _size(count) {
 		}
@@ -100,7 +100,8 @@ protected:
 	HASHER _hasher;
 	size_t _size = 0;
 
-	core::DynamicList<Block> _blocks;
+	Block *_firstBlock = nullptr;
+	Block *_currentBlock = nullptr;
 	core::DynamicArray<KeyValue *> _freeList;
 
 	template<typename... Args>
@@ -111,11 +112,17 @@ protected:
 			return ::new (node) KeyValue(core::forward<Args>(args)...);
 		}
 
-		if (_blocks.empty() || _blocks.back()->full()) {
-			_blocks.emplace(BLOCK_SIZE);
+		Block *block = _currentBlock;
+		if (core_unlikely(!block || block->full())) {
+			Block *&next = block ? block->_next : _firstBlock;
+			if (!next) {
+				next = new Block(BLOCK_SIZE);
+			}
+			block = _currentBlock = next;
+			block->_used = 0;
 		}
 
-		KeyValue *node = &_blocks.back()->_nodes[_blocks.back()->_used++];
+		KeyValue *node = &block->_nodes[block->_used++];
 		return ::new (node) KeyValue(core::forward<Args>(args)...);
 	}
 
@@ -143,8 +150,9 @@ public:
 		}
 	}
 	DynamicMap(DynamicMap &&other) noexcept
-		: _buckets(other._buckets), _hasher(other._hasher), _size(other._size), _blocks(core::move(other._blocks)),
-		  _freeList(core::move(other._freeList)) {
+		: _buckets(other._buckets), _hasher(other._hasher), _size(other._size), _firstBlock(other._firstBlock),
+		  _currentBlock(other._currentBlock), _freeList(core::move(other._freeList)) {
+		other._firstBlock = other._currentBlock = nullptr;
 		other._buckets.fill(nullptr);
 		other._size = 0;
 	}
@@ -158,7 +166,9 @@ public:
 			_hasher = other._hasher;
 			_size = other._size;
 			other._size = 0;
-			_blocks = core::move(other._blocks);
+			_firstBlock = other._firstBlock;
+			_currentBlock = other._currentBlock;
+			other._firstBlock = other._currentBlock = nullptr;
 			_freeList = core::move(other._freeList);
 			other._buckets.fill(nullptr);
 		}
@@ -175,13 +185,9 @@ public:
 	}
 
 	void reserve(size_t n) {
-		if (n == 0u) {
-			return;
+		if (n > 0 && !_firstBlock) {
+			_firstBlock = _currentBlock = new Block(n);
 		}
-		if (!_blocks.empty()) {
-			return;
-		}
-		_blocks.emplace(n);
 	}
 
 	class iterator {
@@ -330,52 +336,43 @@ public:
 
 	/** Destroy entries but keep the node storage for the next update. */
 	void reset() {
-		if (_size == 0) {
+		if (_size == 0 && _freeList.empty()) {
 			return;
 		}
-		const bool single = _blocks.size() == 1;
-		// With no free slots, a single block holds all live entries contiguously.
-		if (single && _blocks.back()->_used == _size) {
-			Block *block = _blocks.back();
-			for (size_t i = 0; i < _size; ++i) {
-				block->_nodes[i].~KeyValue();
-			}
-			_buckets.fill(nullptr);
-			block->_used = 0;
-			_size = 0;
-			return;
-		}
-		for (KeyValue *&head : _buckets) {
-			while (head) {
-				KeyValue *entry = head;
-				head = entry->next;
-				if (single) {
-					entry->~KeyValue();
-				} else {
-					freeNode(entry);
+		if constexpr (!core::is_trivially_destructible<KeyValue>::value) {
+			if (_freeList.empty()) {
+				for (Block *block = _firstBlock; block != _currentBlock->_next; block = block->_next) {
+					for (size_t i = 0; i < block->_used; ++i) {
+						block->_nodes[i].~KeyValue();
+					}
+				}
+			} else {
+				// Removed nodes are already destroyed. Only visit live entries.
+				for (KeyValue *entry : _buckets) {
+					while (entry) {
+						KeyValue *next = entry->next;
+						entry->~KeyValue();
+						entry = next;
+					}
 				}
 			}
 		}
-		if (single) {
-			_freeList.clear();
-			_blocks.back()->_used = 0;
-		}
+		// Later blocks are rewound when allocation reaches them.
+		_currentBlock = _firstBlock;
+		_currentBlock->_used = 0;
+		_buckets.fill(nullptr);
+		_freeList.clear();
 		_size = 0;
 	}
 
 	void clear() {
-		if (!empty()) {
-			for (KeyValue *&head : _buckets) {
-				while (head) {
-					KeyValue *entry = head;
-					head = entry->next;
-					entry->~KeyValue();
-				}
-			}
+		reset();
+		while (_firstBlock) {
+			Block *next = _firstBlock->_next;
+			delete _firstBlock;
+			_firstBlock = next;
 		}
-		_freeList.clear();
-		_blocks.clear();
-		_size = 0;
+		_currentBlock = nullptr;
 	}
 
 	inline void erase(const iterator& iter) {

@@ -338,12 +338,13 @@ public:
 	}
 
 	void clear() {
-		for (size_t i = 0; i < BUCKETSIZE; ++i) {
-			KeyValue *entry = _buckets[i];
-			while (entry != nullptr) {
-				KeyValue *next = entry->next;
-				entry->~KeyValue();
-				entry = next;
+		if constexpr (!core::is_trivially_destructible<KeyValue>::value) {
+			for (KeyValue *head : _buckets) {
+				while (head) {
+					KeyValue *entry = head;
+					head = entry->next;
+					entry->~KeyValue();
+				}
 			}
 		}
 		_buckets.fill(nullptr);

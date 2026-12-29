@@ -29,6 +29,60 @@ TEST(DynamicMapTest, testInsertWithCollisions) {
 	EXPECT_EQ(2u, keys.size());
 }
 
+TEST(DynamicMapTest, testResetAfterRemoval) {
+	DynamicMap<int, int, 1> map;
+	map.reserve(3);
+	map.put(1, 1);
+	map.put(2, 2);
+	map.put(3, 3);
+	ASSERT_TRUE(map.remove(2));
+	map.reset();
+	for (int i = 4; i <= 6; ++i) {
+		map.put(i, i);
+	}
+	for (int i = 4; i <= 6; ++i) {
+		int value = 0;
+		EXPECT_TRUE(map.get(i, value));
+		EXPECT_EQ(i, value);
+	}
+	map.clear();
+	EXPECT_FALSE(map.hasKey(4));
+}
+
+TEST(DynamicMapTest, testReuseBlocksAfterResetAndMove) {
+	using Map = DynamicMap<int, SharedPtr<int>, 3, privdynamicmap::DefaultHasher, privdynamicmap::EqualCompare, 2>;
+	Map map;
+	const void *addresses[6];
+	for (int i = 0; i < 6; ++i) {
+		map.emplace(i, core::make_shared<int>(i));
+		addresses[i] = *map.find(i);
+	}
+	const WeakPtr<int> last(map.find(5)->value);
+	Map moved(core::move(map));
+	moved.reset();
+	EXPECT_TRUE(last.expired());
+	moved.emplace(0, core::make_shared<int>(0));
+	moved.reset();
+	map = core::move(moved);
+	for (int i = 0; i < 6; ++i) {
+		map.emplace(i, core::make_shared<int>(i));
+		ASSERT_NE(map.end(), map.find(i));
+		EXPECT_EQ(addresses[i], *map.find(i));
+		EXPECT_EQ(i, *map.find(i)->value.get());
+	}
+	const WeakPtr<int> removed(map.find(2)->value);
+	const WeakPtr<int> retained(map.find(4)->value);
+	ASSERT_TRUE(map.remove(2));
+	EXPECT_TRUE(removed.expired());
+	EXPECT_FALSE(retained.expired());
+	map.reset();
+	EXPECT_TRUE(retained.expired());
+	map.emplace(1, core::make_shared<int>(1));
+	EXPECT_EQ(addresses[0], *map.find(1));
+	moved.emplace(3, core::make_shared<int>(3));
+	EXPECT_TRUE(moved.hasKey(3));
+}
+
 TEST(DynamicMapTest, testPutGet) {
 	core::DynamicMap<int64_t, int64_t, 11, std::hash<int64_t>> map;
 	map.put(1, 1);
