@@ -16,6 +16,23 @@ struct QueueTestType {
 	}
 };
 
+TEST(QueueTest, testWrappedGrowth) {
+	Queue<int, 3> queue;
+	for (int i = 0; i < 3; ++i) {
+		queue.push(i);
+	}
+	EXPECT_EQ(2, queue.back());
+	EXPECT_EQ(0, queue.pop());
+	queue.emplace(3);
+	queue.push(4);
+	EXPECT_EQ(6u, queue.capacity());
+	EXPECT_EQ(1, queue.front());
+	EXPECT_EQ(4, queue.back());
+	for (int i = 1; i <= 4; ++i) {
+		EXPECT_EQ(i, queue.pop());
+	}
+}
+
 TEST(QueueTest, testPush) {
 	core::Queue<QueueTestType> list;
 	list.push({1, 1});
