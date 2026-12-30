@@ -337,6 +337,61 @@ TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
 	context.shutdown();
 }
 
+TEST_F(SceneGraphRendererTest, testBVHSparseTileReferences) {
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, (int)VoxelBVHMode::ForcedDirect);
+	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
+	util::ScopedVarChange outline(cfg::RenderOutline, false);
+	_renderer.update(_meshState);
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode sparse(scenegraph::SceneGraphNodeType::Model);
+	sparse.createVolume(voxel::Region(-36, 0, 0, 36, 0, 0));
+	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
+	for (int x : {-36, -1, 1, 36}) {
+		sparse.volume()->setVoxel(x, 0, 0, solid);
+	}
+	sparse.palette().setColor(1, color::RGBA(0, 255, 0));
+	const int source = scene.emplace(core::move(sparse));
+	// The ray through the hole must reach the next texels in the tile list.
+	for (int i = 1; i <= 8; ++i) {
+		const int ref = scenegraph::createNodeReference(scene, scene.node(source));
+		scene.node(ref).transform().setLocalTranslation({0, 0, (float)i * 2});
+	}
+	scenegraph::SceneGraphNode back(scenegraph::SceneGraphNodeType::Model);
+	back.createVolume(voxel::Region(0, 0, -5, 0, 0, -5));
+	back.volume()->fill(solid);
+	back.palette().setColor(1, color::RGBA(255, 0, 0));
+	scene.emplace(core::move(back));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setFarPlane(150);
+	const auto draw = [&](float x) {
+		camera.setWorldPosition({x, 0.5f, 30});
+		camera.lookAt({x, 0.5f, 0});
+		camera.update(0);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_TRUE(_renderer.usingBVH());
+		const image::ImagePtr img = context.frameBuffer.image("sparse");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	EXPECT_GT(draw(-35.5f).g, 180);
+	EXPECT_GT(draw(36.5f).g, 180);
+	EXPECT_GT(draw(0.5f).r, 180);
+	scene.node(source).volume()->setVoxel(0, 0, 0, solid);
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(source).uuid(), scene.node(source).volume()->region());
+	EXPECT_GT(draw(0.5f).g, 180);
+	context.shutdown();
+}
+
 TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 	util::ScopedVarChange local(cfg::ClientLocalShadows, 1);
 	util::ScopedVarChange cascades(cfg::ClientShadowCascades, 3);

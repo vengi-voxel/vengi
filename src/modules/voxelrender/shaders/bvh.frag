@@ -44,14 +44,21 @@ bool traceView(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	ivec2 size = ivec2(TILEWIDTH, TILEHEIGHT);
 	ivec2 tile = clamp(ivec2((v_ndc * 0.5 + 0.5) * vec2(size)), ivec2(0), size - 1);
 	tile.x *= TILESTRIDE;
-	int count = int(texelFetch(u_tiles, tile, 0).x);
+	ivec4 indices = ivec4(texelFetch(u_tiles, tile, 0));
+	int count = indices.x;
 	if (count >= TILESTRIDE * 4) {
 		return traceScene(false, origin, dir, closest, hit);
 	}
 	vec3 inv = reciprocal(dir);
 	bool found = false;
 	for (int i = 1; i <= count; ++i) {
-		int index = int(texelFetch(u_tiles, tile + ivec2(i / 4, 0), 0)[i % 4]);
+		// Consume all four entries before fetching another texel.
+		if (i % 4 == 0) {
+			indices = ivec4(texelFetch(u_tiles, tile + ivec2(i / 4, 0), 0));
+		} else {
+			indices = indices.yzwx;
+		}
+		int index = indices.x;
 		vec4 lo = nodeData(index);
 		vec4 hi = nodeData(index + 1);
 		vec2 bounds = interval((lo.xyz - origin) * inv, (hi.xyz - origin) * inv);

@@ -10,6 +10,7 @@
 #include "BvhshadowShader.h"
 #include "Shadow.h"
 #include "core/collection/Buffer.h"
+#include "core/collection/DynamicArray.h"
 #include "video/Buffer.h"
 #include "video/ShaderStorageBuffer.h"
 #include "video/Texture.h"
@@ -34,6 +35,7 @@ class VoxelBVH {
 		const voxel::RawVolume *volume = nullptr;
 		math::Vec3i size{0};
 		voxel::Region bounds = voxel::Region::InvalidRegion;
+		core::Buffer<voxel::Region, 1> blocks;
 		int paletteRow = -1;
 		uint32_t start = 0;
 		uint32_t capacity = 0;
@@ -46,8 +48,8 @@ class VoxelBVH {
 	struct Instance {
 		math::Vec3f mins;
 		math::Vec3f maxs;
-		int idx;
-		int source;
+		int placement;
+		int node;
 	};
 	struct Placement {
 		math::Mat4f model;
@@ -62,7 +64,7 @@ class VoxelBVH {
 		}
 	};
 	core::Buffer<Placement> _placements;
-	core::Buffer<Source> _sources;
+	core::DynamicArray<Source> _sources;
 	core::Buffer<int> _pendingGrids;
 	core::Buffer<Instance> _instances;
 	core::Buffer<math::Vec4f> _nodes;
@@ -108,7 +110,7 @@ class VoxelBVH {
 	bool pack(Source &src, const voxel::RawVolume &volume);
 	bool upload();
 	bool prepareTiles(const math::Mat4f &projection);
-	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye, float parentArea);
+	void build(int first, int end, const math::Vec3f &eye, float parentArea);
 	void bind(const math::Mat4f &projection, bool binary, const math::Vec4i &pages = math::Vec4i(0));
 	bool autoPages(const Shadow &shadow, bool &measuring);
 	void drawDirect(const math::Mat4f &projection, const video::UniformBuffer &palette,

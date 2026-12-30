@@ -108,14 +108,24 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 	core::Buffer<uint32_t> data(first);
 	math::Vec3i mins = volume.region().getUpperCorner();
 	math::Vec3i maxs = lower;
+	// Project occupied parts of a sparse model separately. Each block is at least
+	// eight bricks wide, and references share the same local bounds.
+	const math::Vec3i step = math::max((size * 2 + 3) / 4, math::Vec3i(16));
+	math::Vec3i blockMin[64], blockMax[64];
+	for (int i = 0; i < 64; ++i) {
+		blockMin[i] = size * 2;
+		blockMax[i] = math::Vec3i(-1);
+	}
 	bool overflow = false;
 	voxelutil::visitVolume(volume, [&](int x, int y, int z, const voxel::Voxel &v) {
 		if (voxel::isTransparent(v.getMaterial()) || overflow) {
 			return;
 		}
 		const math::Vec3i p = math::Vec3i(x, y, z) - lower;
-		mins = math::min(mins, math::Vec3i(x, y, z));
-		maxs = math::max(maxs, math::Vec3i(x, y, z));
+		const math::Vec3i block = p / step;
+		const int b = block.x + 4 * (block.y + 4 * block.z);
+		blockMin[b] = math::min(blockMin[b], p);
+		blockMax[b] = math::max(blockMax[b], p);
 		const int i = p.x / 2 + size.x * (p.y / 2 + size.y * (p.z / 2));
 		const int bit = (p.x & 1) + 2 * (p.y & 1) + 4 * (p.z & 1);
 		if (!data[i]) {
@@ -133,13 +143,33 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 	if (overflow) {
 		return false;
 	}
+	src.blocks.clear();
 	src.empty = data.size() == first;
 	src.size = size;
 	if (src.empty) {
 		src.volume = &volume;
 		return true;
 	}
+	int64_t covered = 0;
+	int occupied = 0;
+	for (int i = 0; i < 64; ++i) {
+		if (blockMax[i].x >= 0) {
+			mins = math::min(mins, lower + blockMin[i]);
+			maxs = math::max(maxs, lower + blockMax[i]);
+			covered += voxel::Region(blockMin[i], blockMax[i]).voxels();
+			++occupied;
+		}
+	}
 	src.bounds = voxel::Region(mins, maxs + 1);
+	// If the blocks cover the entire model box, the root bounds suffice.
+	if (covered < voxel::Region(mins, maxs).voxels()) {
+		src.blocks.reserve(occupied);
+		for (int i = 0; i < 64; ++i) {
+			if (blockMax[i].x >= 0) {
+				src.blocks.push_back(voxel::Region(lower + blockMin[i], lower + blockMax[i] + 1));
+			}
+		}
+	}
 	const uint32_t count = ((uint32_t)data.size() + PageWidth - 1) & ~(PageWidth - 1u);
 	if (count > src.capacity) {
 		// When an edit outgrows its slot, compact the other sources instead of
@@ -236,10 +266,10 @@ bool VoxelBVH::upload() {
 }
 
 // Preorder plus an escape index permits stackless traversal. Visit the nearer child first.
-void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye, float parentArea) {
-	const Instance &item = _instances[first];
-	math::Vec3f mins = item.mins;
-	math::Vec3f maxs = item.maxs;
+void VoxelBVH::build(int first, int end, const math::Vec3f &eye, float parentArea) {
+	Instance &instance = _instances[first];
+	math::Vec3f mins = instance.mins;
+	math::Vec3f maxs = instance.maxs;
 	for (int i = first + 1; i < end; ++i) {
 		mins = math::min(mins, _instances[i].mins);
 		maxs = math::max(maxs, _instances[i].maxs);
@@ -257,18 +287,19 @@ void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const ma
 		_nodes[index + 1] = math::Vec4f(maxs, 0.0f);
 	}
 	if (leafNode) {
+		instance.node = index;
+		const Placement &item = _placements[instance.placement];
 		const int leaf = 2 * ((int)_instances.size() * 2 - 1) + 6 * first;
-		_nodes[index + 1].w = state.opacity(item.idx) < 1.0f - 1e-5f ? -(float)leaf : (float)leaf;
+		_nodes[index + 1].w = item.opacity < 1.0f - 1e-5f ? -(float)leaf : (float)leaf;
 		const Source &src = _sources[item.source];
-		const math::Mat4f inv = math::inverse(state.model(item.idx));
+		const math::Mat4f inv = math::inverse(item.model);
 		const math::Vec3i lower = src.volume->region().getLowerCorner();
 		for (int i = 0; i < 3; ++i) {
 			_nodes[leaf + i] = math::Vec4f(inv[0][i], inv[1][i], inv[2][i], inv[3][i] - (float)lower[i]);
 		}
 		_nodes[leaf + 3] = math::Vec4f(math::Vec3f(src.size), (float)(src.start / PageWidth));
 		_nodes[leaf + 4] = math::Vec4f(math::Vec3f(lower), (float)src.paletteRow);
-		_nodes[leaf + 5] = math::Vec4f(state.opacity(item.idx), state.grayed(item.idx) ? 1.0f : 0.0f,
-									  state.locked(item.idx) ? 1.0f : 0.0f, 0.0f);
+		_nodes[leaf + 5] = math::Vec4f(item.opacity, item.grayed ? 1.0f : 0.0f, item.locked ? 1.0f : 0.0f, 0.0f);
 	} else {
 		// Use a binned surface area heuristic to reduce overlap between siblings.
 		constexpr int Bins = 8;
@@ -335,8 +366,8 @@ void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const ma
 			mid = (first + end) / 2;
 		}
 		const float enclosingArea = emit ? area : parentArea;
-		build(state, first, mid, eye, enclosingArea);
-		build(state, mid, end, eye, enclosingArea);
+		build(first, mid, eye, enclosingArea);
+		build(mid, end, eye, enclosingArea);
 	}
 	if (emit) {
 		_nodes[index].w = (float)_nodeCount;
@@ -434,10 +465,11 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 	_paged = false;
 	_eye = eye;
 	_instances.clear();
-	for (const Placement &placement : _placements) {
+	for (int i = 0; i < (int)_placements.size(); ++i) {
+		const Placement &placement = _placements[i];
 		math::Vec3f mins, maxs;
 		_sources[placement.source].bounds.transformArvo(placement.model, mins, maxs);
-		_instances.push_back({mins, maxs, placement.idx, placement.source});
+		_instances.push_back({mins, maxs, i, -1});
 	}
 	const int height = (10 * (int)_instances.size() + PageWidth - 1) / PageWidth;
 	if (height > limit) {
@@ -445,7 +477,7 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 	}
 	_nodes.resize(height * PageWidth);
 	_nodeCount = 0;
-	build(state, 0, (int)_instances.size(), eye, 0.0f);
+	build(0, (int)_instances.size(), eye, 0.0f);
 	if (!_tree || _tree->height() != height) {
 		_tree = table("bvh-nodes", PageWidth, height);
 	}
@@ -487,12 +519,7 @@ bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
 	for (int i = 0; i < width * height; ++i) {
 		_bins[i * stride].x = 0;
 	}
-	for (int i = 0; i < _nodeCount; ++i) {
-		const math::Vec4f &lo = _nodes[2 * i];
-		const math::Vec4f &hi = _nodes[2 * i + 1];
-		if (hi.w <= 0.0f) {
-			continue;
-		}
+	const auto project = [&](const math::Vec3f &lo, const math::Vec3f &hi, math::Vec4i &rect) {
 		float minX = 1.0f, minY = 1.0f, maxX = -1.0f, maxY = -1.0f;
 		bool front = false;
 		for (int j = 0; j < 8; ++j) {
@@ -522,26 +549,63 @@ bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
 			maxY = core_max(maxY, v.y * rw);
 		}
 		if (!front || minX >= 1.0f || minY >= 1.0f || maxX <= -1.0f || maxY <= -1.0f) {
-			continue;
+			return false;
 		}
-		const int x0 = (int)core_max(0.0f, (1.0f + minX) * (width / 2) - 0.001f);
-		const int x1 = (int)core_min(width - 1.0f, (1.0f + maxX) * (width / 2) + 0.001f);
-		const int y0 = (int)core_max(0.0f, (1.0f + minY) * (height / 2) - 0.001f);
-		const int y1 = (int)core_min(height - 1.0f, (1.0f + maxY) * (height / 2) + 0.001f);
-		for (int y = y0; y <= y1; ++y) {
-			for (int x = x0; x <= x1; ++x) {
+		rect.x = (int)core_max(0.0f, (1.0f + minX) * (width / 2) - 0.001f);
+		rect.z = (int)core_min(width - 1.0f, (1.0f + maxX) * (width / 2) + 0.001f);
+		rect.y = (int)core_max(0.0f, (1.0f + minY) * (height / 2) - 0.001f);
+		rect.w = (int)core_min(height - 1.0f, (1.0f + maxY) * (height / 2) + 0.001f);
+		return true;
+	};
+	const auto append = [&](const math::Vec4i &rect, int node) {
+		for (int y = rect.y; y <= rect.w; ++y) {
+			for (int x = rect.x; x <= rect.z; ++x) {
 				math::Vec4f *bin = &_bins[(y * width + x) * stride];
 				int n = (int)bin->x;
-				_coveredTiles += n == 0;
+				// Blocks of a leaf are consecutive. Keep one entry per model in BVH order.
+				if (n == count || (n > 0 && (int)bin[n / 4][n % 4] == node)) {
+					continue;
+				}
 				if (n < count - 1) {
 					++n;
-					bin[n / 4][n % 4] = (float)(i * 2);
+					bin[n / 4][n % 4] = (float)node;
 				} else {
 					n = count;
 				}
 				bin->x = (float)n;
 			}
 		}
+	};
+
+	// Keep automatic shadow selection based on whole-model coverage. Subdividing
+	// a model must not trigger a new round of GPU timing queries.
+	bool covered[width * height]{};
+	for (const Instance &instance : _instances) {
+		math::Vec4i rect;
+		if (_nodes[instance.node + 1].w <= 0.0f || !project(instance.mins, instance.maxs, rect)) {
+			continue;
+		}
+		for (int y = rect.y; y <= rect.w; ++y) {
+			for (int x = rect.x; x <= rect.z; ++x) {
+				covered[y * width + x] = true;
+			}
+		}
+		const Placement &placement = _placements[instance.placement];
+		const Source &src = _sources[placement.source];
+		if (src.blocks.empty() || (rect.x == rect.z && rect.y == rect.w)) {
+			append(rect, instance.node);
+			continue;
+		}
+		for (const voxel::Region &block : src.blocks) {
+			math::Vec3f lo, hi;
+			block.transformArvo(placement.model, lo, hi);
+			if (project(lo, hi, rect)) {
+				append(rect, instance.node);
+			}
+		}
+	}
+	for (bool visible : covered) {
+		_coveredTiles += visible;
 	}
 	_tiles->upload((const uint8_t *)_bins.data());
 	if (_tiles->handle() == video::InvalidId) {
