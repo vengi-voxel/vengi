@@ -1342,7 +1342,9 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2, "Pick\n100%") == (step == 2))
 			g_ui.networkSetup(step == 1 and "join" or step == 2 and "create" or nil)
 			g_ui.metricsSettings(step == 1 and "Action counts" or nil)
-			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
+			if step == 1 then g_ui.leaderboard("test_1", 2147483647)
+			elseif step == 2 then g_ui.leaderboard("test_1", nil, 1000000)
+			else g_ui.leaderboard("test_1") end
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
 			assert(volume == (step == 1 and 0.25 or 0.75))
@@ -1394,7 +1396,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				metrics = true;
 			} else if (cmd.type == SceneUICommand::Type::Leaderboard) {
 				EXPECT_EQ("test_1", cmd.id);
-				EXPECT_EQ(0, cmd.value);
+				EXPECT_EQ(step[0] == '2' ? 1000000 : 0, cmd.value);
 				leaderboard = true;
 			} else if (cmd.type == SceneUICommand::Type::PushStyleColor) {
 				EXPECT_EQ(1.0f, cmd.args.w);
@@ -1552,6 +1554,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.beginWindow('test',0,0,1,1,7) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a') g_ui.endWindow() g_ui.publishScore('a',1)",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',-1) g_ui.endWindow()",
+		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',nil,-1) g_ui.endWindow()",
 		  "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a',1) g_ui.leaderboard('b',1) g_ui.endWindow()",
 		  "g_ui.pushStyleVar('Alpha',0/0)", "g_ui.beginWindow('a',0,0,1,1) g_ui.button('a','x') g_ui.endWindow()"}) {
 		SceneRuntime runtime;

@@ -166,7 +166,18 @@ bool Leaderboard::renderNotice() {
 	return first;
 }
 
-void Leaderboard::render(const core::String &key) {
+core::String Leaderboard::formatScore(int score, int timeBase) {
+	if (timeBase == 0) {
+		return core::String::format("%d", score);
+	}
+	if (score < 1 || score > timeBase) {
+		return "---";
+	}
+	const int ms = timeBase - score;
+	return core::String::format("%d:%02d.%03d%s", ms / 60000, ms / 1000 % 60, ms % 1000, score == 1 ? "+" : "");
+}
+
+void Leaderboard::render(const core::String &key, int timeBase) {
 	const int frame = ImGui::GetFrameCount();
 	if (_lastFrame != frame - 1 || _key != key) {
 		if (!_pending && ImGui::GetTime() >= _nextLoad) {
@@ -209,7 +220,7 @@ void Leaderboard::render(const core::String &key) {
 									   : (i == 0 ? ImVec4(1, 0.8f, 0.2f, 1) : ImGui::GetStyleColorVec4(ImGuiCol_Text));
 			ImGui::TextColored(color, "%02d   %s", i + 1, empty ? "---" : row.strVal("name", "").c_str());
 			if (!empty) {
-				const core::String value = core::String::format("%d", row.intVal("value", 0));
+				const core::String value = formatScore(row.intVal("value", 0), timeBase);
 				ImGui::SameLine();
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
 									 ImGui::CalcTextSize(value.c_str()).x);

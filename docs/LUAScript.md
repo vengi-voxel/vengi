@@ -531,6 +531,9 @@ To offer a public leaderboard, call `g_ui.leaderboard("example")`
 inside a window when users open the rankings. The Scene Player fetches the
 top ten for that key. Use a stable, distinct key for each board and draw
 only one board per frame. Opening the leaderboard never submits a score.
+For timed races that store `math.max(1, 1000000 - elapsedMilliseconds)`,
+use `g_ui.leaderboard("example", nil, 1000000)` to display minutes, seconds
+and milliseconds. A trailing plus indicates a time at or beyond the score cap.
 
 Call `g_ui.publishScore("example", score)` once for each eligible round with
 its positive score, even if a different player set a higher local record.

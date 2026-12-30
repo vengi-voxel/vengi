@@ -331,7 +331,7 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 			break;
 		case Type::Leaderboard:
 			if (leaderboard) {
-				leaderboard->render(cmd.id);
+				leaderboard->render(cmd.id, cmd.value);
 			} else {
 				ImGui::TextDisabled("%s", _("Open in Scene Player to view scores."));
 			}

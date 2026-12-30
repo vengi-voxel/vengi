@@ -25,6 +25,7 @@ private:
 	const char *_message = nullptr;
 
 	static core::String eventText(const json::Json &event);
+	static core::String formatScore(int score, int timeBase);
 	void request(int score);
 	http::Request buildRequest(int score) const;
 	friend class LeaderboardTest;
@@ -33,7 +34,7 @@ public:
 	void init();
 	bool renderNotice();
 	void publish(const core::String &key, int score);
-	void render(const core::String &key);
+	void render(const core::String &key, int timeBase = 0);
 };
 
 } // namespace sceneui

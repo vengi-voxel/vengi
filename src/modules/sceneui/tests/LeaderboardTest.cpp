@@ -5,6 +5,9 @@ namespace sceneui {
 
 class LeaderboardTest : public app::AbstractTest {
 protected:
+	static core::String score(int value, int timeBase = 0) {
+		return Leaderboard::formatScore(value, timeBase);
+	}
 	static core::String text(const char *event) {
 		return Leaderboard::eventText(json::Json::parseStrict(event));
 	}
@@ -16,6 +19,14 @@ protected:
 		return board.buildRequest(score);
 	}
 };
+
+TEST_F(LeaderboardTest, testRaceTimes) {
+	EXPECT_EQ("938875", score(938875));
+	EXPECT_EQ("1:01.125", score(938875, 1000000));
+	EXPECT_EQ("0:59.999", score(940001, 1000000));
+	EXPECT_EQ("16:39.999+", score(1, 1000000));
+	EXPECT_EQ("---", score(1000001, 1000000));
+}
 
 TEST_F(LeaderboardTest, testAccountScores) {
 	EXPECT_EQ("/highscore?key=race", request(0, false).url());

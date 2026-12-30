@@ -13,7 +13,7 @@ Global: `g_ui`
 | `endWindow()` | Close the current panel. Pop styles pushed inside it first. |
 | `frameCamera(node, follow, yaw, pitch, keyboardPan, orbitSeconds)` | Frame a model or group with the default Game View camera when the target or viewport size changes. Set the target each tick. |
 | `image(name, width, height, fit, x, y, opacity, overlay)` | Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space. |
-| `leaderboard(key)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
+| `leaderboard(key, legacyScore, timeBase)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings(description)` | Offer the player metrics checkbox unless the host manages consent. |
 | `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
@@ -139,6 +139,8 @@ Show the public top ten and signed-in friend rankings in a Scene Player window.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `key` | `string` | Board ID of 1 to 32 lowercase ASCII letters, digits or underscores. |
+| `legacyScore` | `integer` | Ignored for compatibility. Pass nil. |
+| `timeBase` | `integer` | Display a race time in milliseconds as timeBase minus score. Score 1 is the lower bound for clamped scores. |
 
 ### leaveGame
 

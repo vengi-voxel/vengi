@@ -8454,7 +8454,12 @@ static int leaderboardCommand(lua_State *s, UIType type) {
 		luaL_argcheck(s, other.type != UIType::Leaderboard && other.type != UIType::PublishScore, 1,
 					  "only one leaderboard command per frame");
 	}
-	const int value = type == UIType::PublishScore ? checkedInt(s, 2, 1, INT32_MAX) : 0;
+	int value = 0;
+	if (type == UIType::PublishScore) {
+		value = checkedInt(s, 2, 1, INT32_MAX);
+	} else if (!lua_isnoneornil(s, 3)) {
+		value = checkedInt(s, 3, 1, INT32_MAX);
+	}
 	SceneUICommand &cmd = uiCommand(s, type);
 	cmd.id = key;
 	cmd.value = value;
@@ -8919,7 +8924,9 @@ int uiLeaderboard_jsonhelp(lua_State *s) {
 		"name": "leaderboard",
 		"summary": "Show the public top ten and signed-in friend rankings in a Scene Player window.",
 		"parameters": [
-			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."}
+			{"name": "key", "type": "string", "description": "Board ID of 1 to 32 lowercase ASCII letters, digits or underscores."},
+			{"name": "legacyScore", "type": "integer", "description": "Ignored for compatibility. Pass nil.", "optional": true},
+			{"name": "timeBase", "type": "integer", "description": "Display a race time in milliseconds as timeBase minus score. Score 1 is the lower bound for clamped scores.", "optional": true}
 		]})");
 	return 1;
 }
