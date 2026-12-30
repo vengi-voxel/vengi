@@ -70,3 +70,9 @@ To test fullscreen rotation in Chromium, install `playwright-core`, set
 `node contrib/scenegame/test_fullscreen.cjs URL` against a served landscape
 game. The test enters fullscreen during loading and checks the canvas pixel
 size across rotations and after returning to windowed mode.
+
+Touch browsers use a focused DOM input for the system keyboard when an
+ImGui field is active. The room code requests a numeric keyboard. Run
+`node contrib/scenegame/test_keyboard.cjs <drift-dash-player-url>` with
+Playwright Core and CHROMIUM set to the Chromium executable to check entry,
+deletion and focus release without opening a real room.

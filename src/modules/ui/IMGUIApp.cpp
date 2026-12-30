@@ -71,8 +71,61 @@
 #include <SDL3/SDL_version.h>
 #include "dearimgui/backends/imgui_impl_sdl3.h"
 #include "math/Vec4f.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace ui {
+
+#ifdef __EMSCRIPTEN__
+// clang-format off
+// SDL receives hardware key events, but touch keyboards need an editable DOM target.
+EM_JS(void, webTextInput, (int id, int numeric, int password), {
+	if (!navigator.maxTouchPoints || !Module["canvas"]) return;
+	const canvas = Module["canvas"];
+	const previous = canvas.vengiInput;
+	if (previous && previous.field === id) return;
+	if (previous) {
+		canvas.removeEventListener("touchend", previous.activate);
+		if (document.activeElement === previous) canvas.focus({preventScroll:true});
+		previous.remove();
+		canvas.vengiInput = null;
+	}
+	if (!id) return;
+	const input = document.createElement("input");
+	canvas.vengiInput = input;
+	input.field = id;
+	input.type = password ? "password" : "text";
+	input.inputMode = numeric ? "numeric" : "text";
+	input.autocomplete = "off";
+	input.autocapitalize = "none";
+	input.spellcheck = false;
+	input.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;width:1px;font-size:16px";
+	// Keep one character so the IME can delete backwards even after a commit.
+	input.value = " ";
+	input.oncompositionend = input.oninput = event => {
+		if (event.isComposing) return;
+		if (event.inputType === "deleteContentBackward") {
+			for (const type of ["keydown", "keyup"]) {
+				canvas.dispatchEvent(new KeyboardEvent(type, {key:"Backspace", code:"Backspace", bubbles:true}));
+			}
+		} else {
+			for (const key of input.value.slice(1)) {
+				canvas.dispatchEvent(new KeyboardEvent("keypress", {key, bubbles:true}));
+			}
+		}
+		input.value = " ";
+	};
+	input.activate = () => {
+		input.focus({preventScroll:true});
+		input.setSelectionRange(1, 1);
+	};
+	document.body.append(input);
+	canvas.addEventListener("touchend", input.activate);
+	input.activate();
+});
+// clang-format on
+#endif
 
 IMGUIApp::IMGUIApp(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider,
 				   size_t threadPoolSize, FontLoader fontLoader)
@@ -1137,6 +1190,12 @@ app::AppState IMGUIApp::onRunning() {
 	}
 
 	ImGui::EndFrame();
+#ifdef __EMSCRIPTEN__
+	const ImGuiContext &context = *ImGui::GetCurrentContext();
+	const ImGuiInputTextState &field = context.InputTextState;
+	webTextInput(context.PlatformImeData.WantVisible ? field.ID : 0, field.Flags & ImGuiInputTextFlags_CharsDecimal,
+				 field.Flags & ImGuiInputTextFlags_Password);
+#endif
 #ifdef __ANDROID__
 	if (_window != nullptr && ImGui::GetCurrentContext() != nullptr) {
 		const ImGuiPlatformImeData &ime = ImGui::GetCurrentContext()->PlatformImeData;

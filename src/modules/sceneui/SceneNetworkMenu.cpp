@@ -76,7 +76,7 @@ void SceneNetworkMenu::renderControls(scenegraph::ISceneRuntime &runtime, const 
 #endif
 	ImGui::BeginDisabled(active);
 #ifdef __EMSCRIPTEN__
-	ImGui::InputInt(_("Room code"), &_port);
+	ImGui::InputInt(_("Room code"), &_port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
 #else
 	ImGui::InputText(_("Address"), &_address);
 	ImGui::InputInt(_("Port"), &_port);
