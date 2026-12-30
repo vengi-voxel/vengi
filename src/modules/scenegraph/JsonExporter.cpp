@@ -306,8 +306,20 @@ void sceneGraphNodeStatsJson(const NodeStats &stats, io::WriteStream &stream, ui
 	stream.writeStringFormat(false, "}");
 }
 
-void sceneGraphJson(const scenegraph::SceneGraph &sceneGraph, io::WriteStream &stream, uint32_t flags) {
+void sceneGraphJson(const scenegraph::SceneGraph &sceneGraph, io::WriteStream &stream, uint32_t flags,
+					const core::DynamicArray<io::FileDescription> &inputs) {
 	stream.writeStringFormat(false, "{");
+	if (!inputs.empty()) {
+		stream.writeString("\"inputs\":[", false);
+		for (size_t i = 0; i < inputs.size(); ++i) {
+			const io::FileDescription &input = inputs[i];
+			const core::String &filename = core::string::extractFilenameWithExtension(input.name);
+			stream.writeStringFormat(false, "%s{\"filename\":\"%s\",\"format\":\"%s\",\"mimetype\":\"%s\"}",
+									 i == 0 ? "" : ",", core::string::escape(filename).c_str(),
+									 core::string::escape(input.desc.name).c_str(), input.desc.mimeType().c_str());
+		}
+		stream.writeString("],", false);
+	}
 	stream.writeStringFormat(false, "\"root\":");
 	NodeStats stats = sceneGraphNodeJson(sceneGraph, sceneGraph.root().id(), stream, flags);
 	if ((flags & (JSONEXPORTER_NODEDETAILS | JSONEXPORTER_MESHDETAILS)) != 0u) {

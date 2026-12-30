@@ -8,6 +8,7 @@
 #include "core/IProgress.h"
 #include "core/ProgressBar.h"
 #include "io/Archive.h"
+#include "io/FormatDescription.h"
 #include "scenegraph/SceneGraph.h"
 #include "math/Vec3i.h"
 
@@ -47,6 +48,7 @@ private:
 	bool _outputJson = false;
 	bool _outputImage = false;
 	bool _resizeModels = false;
+	core::DynamicArray<io::FileDescription> _jsonInputs;
 	core::ProgressBar _progressBar;
 
 	bool convert();

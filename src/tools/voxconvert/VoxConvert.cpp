@@ -696,7 +696,7 @@ bool VoxConvert::convert() {
 		}
 
 		io::StdoutWriteStream stream;
-		scenegraph::sceneGraphJson(sceneGraph, stream, jsonFlags);
+		scenegraph::sceneGraphJson(sceneGraph, stream, jsonFlags, _jsonInputs);
 	}
 
 	if (_outputImage) {
@@ -880,9 +880,12 @@ bool VoxConvert::handleInputFile(const core::String &infile, const io::ArchivePt
 	loadCtx.osmSelection = osmSelection;
 	io::FileDescription fileDesc;
 	fileDesc.set(infile);
-	if (!voxelformat::loadFormat(fileDesc, archive, newSceneGraph, loadCtx)) {
+	if (!voxelformat::loadFormat(fileDesc, archive, newSceneGraph, loadCtx, _outputJson ? &fileDesc.desc : nullptr)) {
 		Log::error("Failed to load input file '%s'", infile.c_str());
 		return false;
+	}
+	if (_outputJson) {
+		_jsonInputs.emplace_back(core::move(fileDesc));
 	}
 
 	int parent = sceneGraph.root().id();

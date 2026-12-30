@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "io/FormatDescription.h"
 #include "io/Stream.h"
 #include <inttypes.h>
 
@@ -52,6 +53,6 @@ NodeStats sceneGraphNodeJson(const scenegraph::SceneGraph &sceneGraph, int nodeI
 void sceneGraphNodeStatsJson(const NodeStats &stats, io::WriteStream &stream, uint32_t flags);
 
 void sceneGraphJson(const scenegraph::SceneGraph &sceneGraph, io::WriteStream &stream,
-					uint32_t flags = JSONEXPORTER_ALL);
+					uint32_t flags = JSONEXPORTER_ALL, const core::DynamicArray<io::FileDescription> &inputs = {});
 
 } // namespace scenegraph
