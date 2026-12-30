@@ -57,3 +57,9 @@ beside the HTML, even if the player script lives under `/player/`. The
 loader resolves these URLs relative to the document. Their content hashes
 allow long-lived immutable caching. Keep files referenced by older player
 versions. The distribution and SFTP targets gzip these files like WASM.
+
+To test fullscreen rotation in Chromium, install `playwright-core`, set
+`CHROMIUM` to the browser executable and run
+`node contrib/scenegame/test_fullscreen.cjs URL` against a served landscape
+game. The test enters fullscreen during loading and checks the canvas pixel
+size across rotations and after returning to windowed mode.

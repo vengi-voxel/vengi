@@ -400,7 +400,8 @@ private:
 		};
 		const math::Vec2i previousSize = pixelSize(previous);
 		// Changing only the render scale must not reframe a manually navigated camera.
-		if (previous == _gameCanvas) {
+		const bool viewportChanged = previous != _gameCanvas;
+		if (!viewportChanged) {
 			_camera.setSize(previousSize);
 		}
 		const bool firstCameraFrame = !_cameraState.initialized;
@@ -456,9 +457,11 @@ private:
 			}
 		}
 		const int target = _runtime.hud().cameraTarget;
-		// Scripts can move the camera node and its subject in the same tick.
-		if (!navigable || pixels != _camera.size() || previousTarget != target || _runtime.hud().cameraFollow != InvalidNodeId) {
-			if (firstCameraFrame) {
+		// Scripts can rescale the framing target in response to the new viewport during tick().
+		const bool refitTarget = viewportChanged && target != InvalidNodeId;
+		if (refitTarget || !navigable || pixels != _camera.size() || previousTarget != target ||
+			_runtime.hud().cameraFollow != InvalidNodeId) {
+			if (firstCameraFrame || refitTarget) {
 				_cameraState.initialized = false;
 			}
 			sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(), pixels);
