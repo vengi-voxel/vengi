@@ -86,6 +86,15 @@ TEST(BrickGridTest, testDirectionalBoxLimits) {
 	}
 }
 
+TEST(BrickGridTest, testBVHShadowBoxGrowthOrder) {
+	// In XZY storage the diagonal blocker permits growth along Y or Z, but not both.
+	uint32_t cells[4] = {0, 0, 0, 0x101u};
+	buildBVHShadowGrid(cells, {1, 2, 2});
+	EXPECT_EQ(0u, (cells[0] >> 17u) & 7u); // Z
+	EXPECT_EQ(1u, (cells[0] >> 23u) & 7u); // Y
+	EXPECT_EQ(0x101u, cells[3]);
+}
+
 TEST(BrickGridTest, testDirectionalSpansStayEmpty) {
 	const math::Vec3i size(137, 13, 9);
 	const int n = size.x * size.y * size.z;
@@ -346,7 +355,8 @@ TEST_F(SceneGraphRendererTest, testBVHSparseTileReferences) {
 	_renderer.setDiffuseColor(math::Vec3f(0));
 	scenegraph::SceneGraph scene;
 	scenegraph::SceneGraphNode sparse(scenegraph::SceneGraphNodeType::Model);
-	sparse.createVolume(voxel::Region(-36, 0, 0, 36, 0, 0));
+	// Unequal Y and Z brick strides and an odd offset within each brick.
+	sparse.createVolume(voxel::Region(-36, -3, -5, 36, 4, 6));
 	const voxel::Voxel solid = voxel::createVoxel(voxel::VoxelType::Generic, 1);
 	for (int x : {-36, -1, 1, 36}) {
 		sparse.volume()->setVoxel(x, 0, 0, solid);

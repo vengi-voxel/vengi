@@ -126,7 +126,8 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 		const int b = block.x + 4 * (block.y + 4 * block.z);
 		blockMin[b] = math::min(blockMin[b], p);
 		blockMax[b] = math::max(blockMax[b], p);
-		const int i = p.x / 2 + size.x * (p.y / 2 + size.y * (p.z / 2));
+		// Keep horizontal neighbours together in the atlas. Slots inside a brick stay in XYZ order.
+		const int i = p.x / 2 + size.x * (p.z / 2 + size.z * (p.y / 2));
 		const int bit = (p.x & 1) + 2 * (p.y & 1) + 4 * (p.z & 1);
 		if (!data[i]) {
 			if (data.size() + 8 > (size_t)_limit) {
@@ -222,7 +223,7 @@ bool VoxelBVH::upload() {
 			if (!src.buildGrid || !src.volume || src.empty) {
 				continue;
 			}
-			buildBVHShadowGrid(_words.data() + src.start, src.size);
+			buildBVHShadowGrid(_words.data() + src.start, {src.size.x, src.size.z, src.size.y});
 			src.buildGrid = false;
 		}
 	});

@@ -35,7 +35,7 @@ uint wordAt(int i) {
 
 int brickIndex(ivec3 cell, ivec3 size, int base) {
 	ivec3 p = cell >> 1;
-	return base + p.x + size.x * (p.y + size.y * p.z);
+	return base + p.x + size.x * (p.z + size.z * p.y);
 }
 
 int slot(ivec3 cell) {
@@ -112,7 +112,8 @@ bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float clo
 		} else if (emptyBrick) {
 			// Each level spans eight cells per axis, starting at two voxels.
 			int width = 2 << (3 * (int(entry >> 30u) - 1));
-			uvec3 shifts = uvec3(8, 14, 20) + 3u * uvec3(forward);
+			// Box limits are packed in atlas order (X, Z, Y).
+			uvec3 shifts = uvec3(8, 20, 14) + 3u * uvec3(forward);
 			vec3 edge = vec3((uvec3(entry) >> shifts) & 7u);
 			plane = vec3(cell & -(8 * width)) + float(width) * (edge + forward);
 		}

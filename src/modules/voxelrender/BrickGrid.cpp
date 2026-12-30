@@ -45,6 +45,13 @@ struct BrickBlock {
 				rect |= rect << 1;
 				++right;
 			}
+			// Grow in model X, Y, Z order. The grid stores horizontal XZ slices.
+			if (back > 0 && !(occupied[back - 1] & rect)) {
+				mask |= occupied[--back];
+			}
+			if (front + 1 < end.z && !(occupied[front + 1] & rect)) {
+				mask |= occupied[++front];
+			}
 			if (bottom > 0 && !(mask & (rect >> 8))) {
 				rect |= rect >> 8;
 				--bottom;
@@ -52,12 +59,6 @@ struct BrickBlock {
 			if (top + 1 < end.y && !(mask & (rect << 8))) {
 				rect |= rect << 8;
 				++top;
-			}
-			if (back > 0 && !(occupied[back - 1] & rect)) {
-				mask |= occupied[--back];
-			}
-			if (front + 1 < end.z && !(occupied[front + 1] & rect)) {
-				mask |= occupied[++front];
 			}
 		} while (rect != previous || front - back != depth);
 		return (left << 8) | (right << 11) | (bottom << 14) | (top << 17) | (back << 20) | (front << 23);
