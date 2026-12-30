@@ -55,6 +55,7 @@ private:
 	video::FrameBuffer _depthBuffer;
 	ShadowParameters _parameters;
 	int _activeCascades = 0;
+	uint64_t _depthRevision = 0;
 
 public:
 	Shadow() {
@@ -83,6 +84,8 @@ public:
 	void setLightViewMatrix(const math::Mat4f& lightView);
 
 	video::FrameBuffer& depthBuffer();
+	int activeCascades() const { return _activeCascades; }
+	uint64_t depthRevision() const { return _depthRevision; }
 
 	const Cascades& cascades() const;
 	const Distances& distances() const;

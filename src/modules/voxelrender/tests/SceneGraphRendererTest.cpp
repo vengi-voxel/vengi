@@ -490,8 +490,25 @@ TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
 	for (int mode = 2; mode <= 3; ++mode) {
 		util::ScopedVarChange bvh(cfg::RenderVoxelBVH, mode);
 		scene.node(caster).transform().setLocalTranslation({42, 43, 0});
+		const uint64_t before = video::renderStats().drawCalls;
 		const int shadow = draw(1);
+		const uint64_t after = video::renderStats().drawCalls;
+		EXPECT_EQ(shadow, draw(1));
+		if (mode == 3 && context.lighting.sunBVH && context.lighting.sunBVH->usingPages()) {
+			EXPECT_LT(video::renderStats().drawCalls - after, after - before);
+		}
 		EXPECT_GT(draw(-1), shadow + 20);
+		EXPECT_EQ(draw(1), shadow);
+		EXPECT_EQ(draw(1), shadow);
+		// Moving the camera changes primary hits even if a shadow projection stays fixed.
+		camera.setWorldPosition({7, 18, 24});
+		camera.lookAt({0, 1, 0});
+		camera.update(0);
+		EXPECT_NEAR(draw(1), shadow, 2);
+		EXPECT_GT(draw(-1), shadow + 20);
+		camera.setWorldPosition({0, 18, 24});
+		camera.lookAt({0, 1, 0});
+		camera.update(0);
 		EXPECT_EQ(draw(1), shadow);
 		scene.node(caster).transform().setLocalTranslation({-42, 43, 0});
 		EXPECT_GT(draw(1), shadow + 20);

@@ -55,6 +55,7 @@ bool Shadow::init(const ShadowParameters& parameters) {
 }
 
 void Shadow::shutdown() {
+	++_depthRevision;
 	_depthBuffer.shutdown();
 	_parameters = ShadowParameters();
 }
@@ -197,6 +198,7 @@ bool Shadow::bind(video::TextureUnit unit) {
 }
 
 void Shadow::render(const funcRender& renderCallback, bool clearDepthBuffer, const funcRender &needsUpdate) {
+	++_depthRevision;
 	renderLayers(_depthBuffer, &_cascades[0], _activeCascades, renderCallback, clearDepthBuffer, needsUpdate);
 }
 

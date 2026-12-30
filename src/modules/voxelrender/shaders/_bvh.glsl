@@ -8,7 +8,7 @@ layout(std140, binding = 10) uniform u_tree {
 	mat4 u_project;
 	int u_nodeCount;
 	int u_binary;
-	// View or shadow width, page columns, frame stamp, pass (-1 request, -2 resolve, otherwise cascade).
+	// View or shadow width, page columns, frame stamp, pass (-1 trace, -2 resolve, -3 request from hits, otherwise cascade).
 	ivec4 u_pages;
 };
 
@@ -20,7 +20,8 @@ layout(std430, binding = 3) buffer PageRequests {
 };
 
 int pageIndex(ivec2 page, int layer) {
-	return (layer * u_pages.y + page.y) * u_pages.y + page.x;
+	int index = (layer * u_pages.y + page.y) * u_pages.y + page.x;
+	return index * 2 + (abs(u_pages.z) & 1);
 }
 #endif
 

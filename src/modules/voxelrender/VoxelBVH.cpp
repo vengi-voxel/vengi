@@ -66,6 +66,7 @@ void VoxelBVH::shutdown() {
 		_pageShadow.shutdown();
 	}
 	_paged = false;
+	_hitSize = math::Vec2i(0);
 	_placements.release();
 	_sources.release();
 	_pendingGrids.release();
@@ -430,6 +431,7 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 			return (_tiles && _tileProjection == projection) || prepareTiles(projection);
 		}
 	}
+	_paged = false;
 	_eye = eye;
 	_instances.clear();
 	for (const Placement &placement : _placements) {
@@ -471,6 +473,8 @@ void VoxelBVH::bindShadowTextures() const {
 // Bin projected leaf bounds in traversal order. Overlapping instances can fill a tile,
 // in which case its rays walk the complete tree instead of a truncated list.
 bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
+	// A new projection or a rebuilt tree changes the per-pixel hit records.
+	_hitSize = math::Vec2i(0);
 	constexpr int width = shader::BvhShaderConstants::getTileWidth();
 	constexpr int height = shader::BvhShaderConstants::getTileHeight();
 	constexpr int stride = shader::BvhShaderConstants::getTileStride();
@@ -561,7 +565,8 @@ bool VoxelBVH::drawPages(const math::Mat4f &projection, const video::UniformBuff
 	}
 	constexpr int pageSize = shader::BvhpagesShaderConstants::getPageSize();
 	const int columns = (dim.x + pageSize - 1) / pageSize;
-	const size_t requests = (size_t)columns * columns * shader::VoxelShaderConstants::getMaxDepthBuffers() * sizeof(uint32_t);
+	const size_t pageCount = (size_t)columns * columns * shader::VoxelShaderConstants::getMaxDepthBuffers();
+	const size_t requests = pageCount * 2 * sizeof(uint32_t);
 	const size_t hits = (size_t)width * height * 2 * sizeof(math::Vec4i);
 	const int limit = video::limiti(video::Limit::MaxShaderStorageBufferSize);
 	if (limit <= 0 || core_max(requests, hits) > (size_t)limit) {
@@ -575,8 +580,8 @@ bool VoxelBVH::drawPages(const math::Mat4f &projection, const video::UniformBuff
 		return false;
 	}
 
-	// Requests are valid for one frame. A stale match can only request an extra page.
-	const int stamp = (int)(++_pageStamp & 0x7fffffffu);
+	// Keep the previous request list available while the next view marks its pages.
+	const int stamp = (int)((_pageStamp + 1u) & 0x7fffffffu);
 	video::ScopedState cull(video::State::CullFace, false);
 	video::ScopedBuffer buffer(_quad);
 	core_assert_always(buffer.success());
@@ -592,18 +597,38 @@ bool VoxelBVH::drawPages(const math::Mat4f &projection, const video::UniformBuff
 		core_assert_always(_pages.setFrag(lighting));
 		video::drawArrays(video::Primitive::Triangles, 6);
 	};
-	// Record primary hits and the pages needed for filtering before filling the depth layers.
-	video::waitShader(video::MemoryBarrierType::FragmentStorage);
-	drawView(-1);
-	video::waitShader(video::MemoryBarrierType::FragmentStorage);
-	shadow.render([&](int layer, const math::Mat4f &lightProjection) {
-		video::ScopedShader scoped(_pageShadow);
-		video::ScopedState doubleSided(video::State::CullFace, false);
-		bind(lightProjection, false, {dim.x, columns, stamp, layer});
-		core_assert_always(_pageShadow.setTree(_data.getTreeUniformBuffer()));
-		video::drawArrays(video::Primitive::Triangles, 6);
-		return true;
-	});
+	// Camera intersections are independent of lighting. A moving sun still
+	// needs fresh page requests, but can use the existing hit distances.
+	const math::Vec2i viewport(width, height);
+	const bool reuseHits = _paged && _hitSize == viewport && _tileProjection == projection;
+	const bool sameScene = _paged && _depthRevision == shadow.depthRevision();
+	const bool reuseDepth = reuseHits && sameScene && _pageLayers == shadow.activeCascades() &&
+							core_memcmp(_pageCascades.data(), shadow.cascades().data(), sizeof(_pageCascades)) == 0 &&
+							core_memcmp(_pageDistances.data(), shadow.distances().data(), sizeof(_pageDistances)) == 0;
+	if (!reuseDepth) {
+		video::waitShader(video::MemoryBarrierType::FragmentStorage);
+		drawView(reuseHits ? -3 : -1);
+		video::waitShader(video::MemoryBarrierType::FragmentStorage);
+		_pageStamp = stamp;
+		const video::CompareFunc previous = video::getDepthFunc();
+		video::depthFunc(video::CompareFunc::Always);
+		shadow.render([&](int layer, const math::Mat4f &lightProjection) {
+			video::ScopedShader scoped(_pageShadow);
+			video::ScopedState doubleSided(video::State::CullFace, false);
+			// A negative stamp permits reusing a page rendered by the preceding view.
+			const bool keep = sameScene && stamp > 0 && layer < _pageLayers && _pageCascades[layer] == lightProjection;
+			bind(lightProjection, false, {dim.x, columns, keep ? -stamp : stamp, layer});
+			core_assert_always(_pageShadow.setTree(_data.getTreeUniformBuffer()));
+			video::drawArrays(video::Primitive::Triangles, 6);
+			return true;
+		}, !sameScene);
+		video::depthFunc(previous);
+		_hitSize = viewport;
+		_pageLayers = shadow.activeCascades();
+		_pageCascades = shadow.cascades();
+		_pageDistances = shadow.distances();
+		_depthRevision = shadow.depthRevision();
+	}
 	core_assert_always(shadow.bind(_pages.getBoundShadowmaptexTexUnit()));
 	drawView(-2);
 	return true;
@@ -668,6 +693,10 @@ void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &p
 					const video::UniformBuffer &lighting, bool binary, Shadow *pages, bool automatic) {
 	bool measuring = false;
 	const bool tryPages = pages && (!automatic || autoPages(*pages, measuring));
+	// Measure the cost of a new view even when the camera is stationary.
+	if (measuring) {
+		_paged = false;
+	}
 	_paged = tryPages && drawPages(projection, palette, lighting, binary, *pages);
 	if (!_paged) {
 		drawDirect(projection, palette, lighting, binary);

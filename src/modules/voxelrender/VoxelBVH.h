@@ -8,6 +8,7 @@
 #include "BvhpagesShader.h"
 #include "BvhpageshadowShader.h"
 #include "BvhshadowShader.h"
+#include "Shadow.h"
 #include "core/collection/Buffer.h"
 #include "video/Buffer.h"
 #include "video/ShaderStorageBuffer.h"
@@ -15,8 +16,6 @@
 #include "voxel/MeshState.h"
 
 namespace voxelrender {
-
-class Shadow;
 
 // Compare the complete opaque pass, including the cost of collecting and resolving pages.
 class BVHShadowTimings {
@@ -86,6 +85,11 @@ class VoxelBVH {
 	video::ShaderStorageBuffer _hits{video::BufferMode::GpuStorage};
 	uint32_t _pageStamp = 0;
 	bool _paged = false;
+	math::Vec2i _hitSize{0};
+	Shadow::Cascades _pageCascades{};
+	Shadow::Distances _pageDistances{};
+	uint64_t _depthRevision = 0;
+	int _pageLayers = 0;
 	BVHShadowTimings _timings;
 	video::Id _timer = video::InvalidId;
 	bool _pending = false;

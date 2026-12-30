@@ -113,6 +113,10 @@ void main() {
 	if (sampleHit.x < 0) {
 		discard;
 	}
+	if (u_pages.w == -3) {
+		requestPages(origin + dir * intBitsToFloat(sampleHit.z));
+		discard;
+	}
 	ivec4 cell = u_hits[pixel + 1];
 	hit.leaf = sampleHit.x;
 	hit.address = sampleHit.y;
