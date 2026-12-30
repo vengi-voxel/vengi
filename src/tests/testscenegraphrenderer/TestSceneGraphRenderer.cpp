@@ -15,6 +15,7 @@
 #include "scenegraph/SceneGraphNodeLight.h"
 #include "testcore/TestAppMain.h"
 #include "video/ScopedState.h"
+#include "video/Types.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxel/Voxel.h"
@@ -56,7 +57,9 @@ app::AppState TestSceneGraphRenderer::onInit() {
 
 	if (hasArg("--bvh") || hasArg("--bvh-pages")) {
 		core::getVar(cfg::RenderRaycast)->setVal(false);
-		core::getVar(cfg::RenderVoxelBVH)->setVal(hasArg("--bvh-pages") ? 3 : 2);
+		using video::VoxelBVHMode;
+		const VoxelBVHMode mode = hasArg("--bvh-pages") ? VoxelBVHMode::ForcedPages : VoxelBVHMode::ForcedDirect;
+		core::getVar(cfg::RenderVoxelBVH)->setVal((int)mode);
 	}
 
 	_meshState = core::make_shared<voxel::MeshState>();

@@ -80,6 +80,14 @@ enum class PolygonMode {
 	Max
 };
 
+/** Values of r_voxelbvh. */
+enum class VoxelBVHMode {
+	Disabled = 0,
+	Automatic = 1,
+	ForcedDirect = 2,
+	ForcedPages = 3
+};
+
 enum class StencilOp {
 	/** The current value is kept. */
 	Keep,

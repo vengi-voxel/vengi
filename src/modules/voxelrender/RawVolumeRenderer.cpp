@@ -309,7 +309,7 @@ bool RawVolumeRenderer::initRenderer(bool normals) {
 	alignas(16) shader::ShadowmapData::BlockData var{};
 	_shadowMapUniformBlock.create(var);
 
-	_bvhEnabled = core::findVar(cfg::RenderVoxelBVH);
+	_bvhMode = core::findVar(cfg::RenderVoxelBVH);
 	_raycast = core::findVar(cfg::RenderRaycast);
 	setRaycast(_raycast && _raycast->boolVal());
 	_useRaycast = _rays && !normals;
@@ -743,7 +743,7 @@ bool RawVolumeRenderer::updateBufferForVolume(const voxel::MeshStatePtr &meshSta
 	if (idx >= 0) {
 		_bvh.invalidate(meshState->resolveIdx(idx));
 	}
-	const bool defer = _bvhEnabled && _bvhEnabled->intVal() && !meshState->hasNormals();
+	const bool defer = bvhMode() != video::VoxelBVHMode::Disabled && !meshState->hasNormals();
 	if (!updateBufferForVolume(meshState, idx, voxel::MeshType_Opaque, defer ? DeferOpaque : All)) {
 		success = false;
 	}
@@ -928,12 +928,13 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 
 	const bool wasBVH = _useBVH;
 	_useBVH = false;
-	const int mode = _bvhEnabled ? _bvhEnabled->intVal() : 0;
+	const video::VoxelBVHMode mode = bvhMode();
+	const bool enabled = mode != video::VoxelBVHMode::Disabled && !_useRaycast;
 	const voxel::SurfaceExtractionType mesher = meshState->meshMode();
-	if ((!mode || _useRaycast) && _bvh.ready()) {
+	if (!enabled && _bvh.ready()) {
 		_bvh.shutdown();
 	}
-	if (mode && !_useRaycast && camera.polygonMode() == video::PolygonMode::Solid &&
+	if (enabled && camera.polygonMode() == video::PolygonMode::Solid &&
 		(mesher == voxel::SurfaceExtractionType::Binary || mesher == voxel::SurfaceExtractionType::Cubic)) {
 		// Count offscreen casters too. Turning away should not trigger a full mesh upload.
 		uint64_t triangles = 0;
@@ -943,7 +944,7 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 			}
 		}
 		const uint64_t pixels = (uint64_t)camera.size().x * camera.size().y;
-		if (mode >= 2 || triangles > (wasBVH ? pixels : 2 * pixels)) {
+		if (mode != video::VoxelBVHMode::Automatic || triangles > (wasBVH ? pixels : 2 * pixels)) {
 			_useBVH = _bvh.prepare(*meshState.get(), camera.eye(), camera.viewProjectionMatrix());
 		}
 	}
@@ -2386,10 +2387,11 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderVertData.vertrenderoutline = _renderOutline->intVal();
 			_voxelShaderVertData.shownormals = _renderNormals->intVal();
 			core_assert_always(uploadVertUniforms(true));
-			const int bvhMode = _bvhEnabled->intVal();
+			const video::VoxelBVHMode bvh = bvhMode();
 			_bvh.draw(camera.viewProjectionMatrix(), _voxelData.getVertUniformBuffer(), _voxelData.getFragUniformBuffer(),
 					  meshState->meshMode() == voxel::SurfaceExtractionType::Binary,
-					  traceSun && bvhMode != 2 ? &_shadow : nullptr, bvhMode == 1);
+					  traceSun && bvh != video::VoxelBVHMode::ForcedDirect ? &_shadow : nullptr,
+					  bvh == video::VoxelBVHMode::Automatic);
 		} else {
 			renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 		}

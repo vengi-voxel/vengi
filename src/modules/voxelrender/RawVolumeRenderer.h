@@ -23,6 +23,7 @@
 #include "core/collection/Array.h"
 #include "core/collection/DynamicArray.h"
 #include "video/Buffer.h"
+#include "video/Types.h"
 #include "voxel/RawVolume.h"
 #include "voxel/Region.h"
 #include "voxelrender/Shadow.h"
@@ -63,7 +64,10 @@ protected:
 	core::ScopedPtr<RaycastRenderer> _rays;
 	core::VarPtr _raycast;
 	VoxelBVH _bvh;
-	core::VarPtr _bvhEnabled;
+	core::VarPtr _bvhMode;
+	video::VoxelBVHMode bvhMode() const {
+		return _bvhMode ? (video::VoxelBVHMode)_bvhMode->intVal() : video::VoxelBVHMode::Disabled;
+	}
 	bool _useBVH = false;
 	bool _raycastRequested = false;
 	bool _useRaycast = false;

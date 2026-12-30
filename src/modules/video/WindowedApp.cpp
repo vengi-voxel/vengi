@@ -734,7 +734,8 @@ app::AppState WindowedApp::onConstruct() {
 	core::Var::registerVar(renderCullNodes);
 	const core::VarDef renderLod(cfg::RenderLod, true, N_("Level of detail"), _("Use screen-space voxel level of detail for distant or scaled models"));
 	core::Var::registerVar(renderLod);
-	core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, 0, 0, 3, N_("Voxel BVH"),
+	core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, (int)VoxelBVHMode::Disabled,
+									   (int)VoxelBVHMode::Disabled, (int)VoxelBVHMode::ForcedPages, N_("Voxel BVH"),
 									   _("Voxel hierarchy for opaque and shadow passes (0 off, 1 automatic, 2 forced, 3 forced with experimental shadow pages)"), core::CV_NOPERSIST));
 	const core::VarDef raycast(cfg::RenderRaycast, false, N_("Voxel ray casting"),
 							   _("Trace solid cubic volumes directly from voxel data"),

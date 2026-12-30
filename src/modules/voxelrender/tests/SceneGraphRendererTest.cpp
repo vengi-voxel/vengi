@@ -24,6 +24,7 @@
 #include "util/VarUtil.h"
 #include "video/Camera.h"
 #include "video/Texture.h"
+#include "video/Types.h"
 #include "video/tests/AbstractGLTest.h"
 #include "voxel/MeshState.h"
 #include "voxel/SurfaceExtractor.h"
@@ -41,6 +42,8 @@
 #include "math/Vec2i.h"
 
 namespace voxelrender {
+
+using video::VoxelBVHMode;
 
 TEST(BVHShadowTest, testAutoSelectionRejectsOutliersAndSmallGains) {
 	const auto choose = [](uint64_t pages) {
@@ -216,7 +219,8 @@ protected:
 		}
 		video::ShaderVarState state;
 		setShaderVars(state);
-		core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, 0, 0, 3, "", ""))->setVal(false);
+		core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, (int)VoxelBVHMode::Disabled,
+										   (int)VoxelBVHMode::Disabled, (int)VoxelBVHMode::ForcedPages, "", ""));
 		core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, "", ""))->setVal(useRaycast());
 		_meshState = core::make_shared<voxel::MeshState>();
 		_meshState->construct();
@@ -247,7 +251,7 @@ INSTANTIATE_TEST_SUITE_P(Forward, ForwardRendererTest, ::testing::Bool());
 
 TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
 	util::ScopedVarChange binary(cfg::VoxelMeshMode, (int)voxel::SurfaceExtractionType::Binary);
-	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, 2);
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, (int)VoxelBVHMode::ForcedDirect);
 	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
 	util::ScopedVarChange outline(cfg::RenderOutline, false);
 	_renderer.update(_meshState);
@@ -304,12 +308,12 @@ TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
 	_renderer.scheduleRegionExtraction(_meshState, scene.node(front).uuid(), scene.node(front).volume()->region());
 	EXPECT_GT(draw().g, 180);
 	{
-		util::ScopedVarChange automatic(cfg::RenderVoxelBVH, 1);
+		util::ScopedVarChange automatic(cfg::RenderVoxelBVH, (int)VoxelBVHMode::Automatic);
 		EXPECT_GT(draw(false).g, 180);
 		EXPECT_GT(_renderer.indexCount(scene.node(front).uuid(), voxel::MeshType_Opaque), 0u);
 	}
 	{
-		util::ScopedVarChange disabled(cfg::RenderVoxelBVH, 0);
+		util::ScopedVarChange disabled(cfg::RenderVoxelBVH, (int)VoxelBVHMode::Disabled);
 		EXPECT_GT(draw(false).g, 180);
 	}
 	EXPECT_GT(draw().g, 180);
@@ -374,13 +378,13 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 	video::Camera camera;
 	camera.setSize({129, 129});
 	camera.setFarPlane(100);
-	const auto draw = [&](int mode) {
-		util::ScopedVarChange enabled(cfg::RenderVoxelBVH, mode);
+	const auto draw = [&](VoxelBVHMode mode) {
+		util::ScopedVarChange enabled(cfg::RenderVoxelBVH, (int)mode);
 		context.beginFrame();
 		_renderer.render(_meshState, context, camera, true, true);
 		context.endFrame();
-		EXPECT_EQ(mode != 0, _renderer.usingBVH());
-		if (mode == 3 && video::hasFeature(video::Feature::FragmentStorage)) {
+		EXPECT_EQ(mode != VoxelBVHMode::Disabled, _renderer.usingBVH());
+		if (mode == VoxelBVHMode::ForcedPages && video::hasFeature(video::Feature::FragmentStorage)) {
 			EXPECT_NE(context.lighting.sunBVH, nullptr);
 			if (context.lighting.sunBVH) {
 				EXPECT_TRUE(context.lighting.sunBVH->usingPages());
@@ -396,9 +400,9 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 		const math::Vec3f dir = math::normalize(math::Vec3f(1, 1, i * 0.07f));
 		scene.node(sunId).transform().setLocalOrientation(math::rotation({0, 0, 1}, dir));
 		scene.updateTransforms();
-		const image::ImagePtr mesh = draw(0);
-		const image::ImagePtr bvh = draw(2);
-		const image::ImagePtr pages = draw(3);
+		const image::ImagePtr mesh = draw(VoxelBVHMode::Disabled);
+		const image::ImagePtr bvh = draw(VoxelBVHMode::ForcedDirect);
+		const image::ImagePtr pages = draw(VoxelBVHMode::ForcedPages);
 		ASSERT_TRUE(mesh && bvh && pages);
 		int intermediate = 0;
 		int errors = 0;
@@ -425,8 +429,8 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 	// Debug views use the shadow map even when the scene sun normally uses traced shadows.
 	{
 		util::ScopedVarChange debugShadow(cfg::ClientDebugShadow, true);
-		const image::ImagePtr mesh = draw(0);
-		const image::ImagePtr bvh = draw(2);
+		const image::ImagePtr mesh = draw(VoxelBVHMode::Disabled);
+		const image::ImagePtr bvh = draw(VoxelBVHMode::ForcedDirect);
 		ASSERT_TRUE(mesh && bvh);
 		EXPECT_GT(bvh->colorAt(40, 64).r, bvh->colorAt(64, 64).r + 20);
 		for (int x = 40; x <= 88; ++x) {
@@ -437,7 +441,7 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 }
 
 TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
-	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, 2);
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, (int)VoxelBVHMode::ForcedDirect);
 	util::ScopedVarChange shadows(cfg::ClientShadowMap, true);
 	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
 	util::ScopedVarChange outline(cfg::RenderOutline, false);
@@ -487,14 +491,14 @@ TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
 		EXPECT_TRUE(img);
 		return img ? img->colorAt(32, 32).r : 0;
 	};
-	for (int mode = 2; mode <= 3; ++mode) {
-		util::ScopedVarChange bvh(cfg::RenderVoxelBVH, mode);
+	for (VoxelBVHMode mode : {VoxelBVHMode::ForcedDirect, VoxelBVHMode::ForcedPages}) {
+		util::ScopedVarChange bvh(cfg::RenderVoxelBVH, (int)mode);
 		scene.node(caster).transform().setLocalTranslation({42, 43, 0});
 		const uint64_t before = video::renderStats().drawCalls;
 		const int shadow = draw(1);
 		const uint64_t after = video::renderStats().drawCalls;
 		EXPECT_EQ(shadow, draw(1));
-		if (mode == 3 && context.lighting.sunBVH && context.lighting.sunBVH->usingPages()) {
+		if (mode == VoxelBVHMode::ForcedPages && context.lighting.sunBVH && context.lighting.sunBVH->usingPages()) {
 			EXPECT_LT(video::renderStats().drawCalls - after, after - before);
 		}
 		EXPECT_GT(draw(-1), shadow + 20);
