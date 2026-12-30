@@ -15,6 +15,8 @@
 #include "BuildviewShader.h"
 #include "BvhShader.h"
 #include "BvhoitShader.h"
+#include "BvhpagesShader.h"
+#include "BvhpageshadowShader.h"
 #include "BvhshadowShader.h"
 #include "VoxelShader.h"
 #include "VoxeldepthShader.h"
@@ -39,6 +41,14 @@ TEST_P(VoxelRenderShaderTest, testBVHShaders) {
 	shader::BvhoitShader oit;
 	EXPECT_TRUE(oit.setup());
 	oit.shutdown();
+	if (video::hasFeature(video::Feature::FragmentStorage)) {
+		shader::BvhpagesShader pages;
+		EXPECT_TRUE(pages.setup());
+		pages.shutdown();
+		shader::BvhpageshadowShader shadow;
+		EXPECT_TRUE(shadow.setup());
+		shadow.shutdown();
+	}
 }
 
 TEST_P(VoxelRenderShaderTest, testBuildviewShader) {

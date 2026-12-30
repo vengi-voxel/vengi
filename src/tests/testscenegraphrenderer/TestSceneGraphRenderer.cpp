@@ -35,6 +35,7 @@ TestSceneGraphRenderer::TestSceneGraphRenderer(const io::FilesystemPtr &filesyst
 	setRenderPlane(true);
 	setRenderAxis(true);
 	registerArg("--decal").setDescription("Project a translucent color pattern onto the sphere").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--bvh-pages").setDescription("Trace BVH shadow pages on demand").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--bvh").setDescription("Trace the transformed models through the scene BVH").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--gray-sphere").setDescription("Render the sphere in grayscale").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--glass-cube").setDescription("Render a translucent cube over the background").addFlag(ARGUMENT_FLAG_BOOL);
@@ -53,9 +54,9 @@ app::AppState TestSceneGraphRenderer::onInit() {
 		return state;
 	}
 
-	if (hasArg("--bvh")) {
+	if (hasArg("--bvh") || hasArg("--bvh-pages")) {
 		core::getVar(cfg::RenderRaycast)->setVal(false);
-		core::getVar(cfg::RenderVoxelBVH)->setVal(2);
+		core::getVar(cfg::RenderVoxelBVH)->setVal(hasArg("--bvh-pages") ? 3 : 2);
 	}
 
 	_meshState = core::make_shared<voxel::MeshState>();

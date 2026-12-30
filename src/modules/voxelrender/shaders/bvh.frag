@@ -67,6 +67,26 @@ bool traceView(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	return found;
 }
 
+#ifdef BVHPAGES
+layout(std430, binding = 5) buffer PrimaryHits {
+	ivec4 u_hits[];
+};
+
+// Mark all pages intersected by the four shadow filter taps.
+void requestPages(vec3 world) {
+	int layer = shadowCascade(world);
+	vec2 uv = calculateShadowUVZ(vec4(world, 1.0), layer).xy;
+	ivec2 base = ivec2(floor(uv * u_depthsize - 0.5));
+	ivec2 lo = max(base, ivec2(0)) / PAGESIZE;
+	ivec2 hi = min(base + 1, ivec2(u_depthsize) - 1) / PAGESIZE;
+	for (int y = lo.y; y <= hi.y; ++y) {
+		for (int x = lo.x; x <= hi.x; ++x) {
+			atomicExchange(u_requests[pageIndex(ivec2(x, y), layer)], uint(u_pages.z));
+		}
+	}
+}
+#endif
+
 void main() {
 	vec3 origin, dir;
 	float dist;
@@ -74,9 +94,36 @@ void main() {
 	vec3 ox = dFdx(origin), oy = dFdy(origin);
 	vec3 dx = dFdx(dir), dy = dFdy(dir);
 	Hit hit;
+#ifdef BVHPAGES
+	int pixel = 2 * (int(gl_FragCoord.y) * u_pages.x + int(gl_FragCoord.x));
+	if (pixel < 0 || pixel + 1 >= u_hits.length()) {
+		discard;
+	}
+	if (u_pages.w == -1) {
+		if (!traceView(origin, dir, dist, hit)) {
+			u_hits[pixel] = ivec4(-1);
+			discard;
+		}
+		u_hits[pixel] = ivec4(hit.leaf, hit.address, floatBitsToInt(dist), 0);
+		u_hits[pixel + 1] = ivec4(hit.cell, int(dot(hit.face, vec3(1, 2, 3))));
+		requestPages(origin + dir * dist);
+		discard;
+	}
+	ivec4 sampleHit = u_hits[pixel];
+	if (sampleHit.x < 0) {
+		discard;
+	}
+	ivec4 cell = u_hits[pixel + 1];
+	hit.leaf = sampleHit.x;
+	hit.address = sampleHit.y;
+	dist = intBitsToFloat(sampleHit.z);
+	hit.cell = cell.xyz;
+	hit.face = vec3(equal(abs(cell.www), ivec3(1, 2, 3))) * sign(float(cell.w));
+#else
 	if (!traceView(origin, dir, dist, hit)) {
 		discard;
 	}
+#endif
 	v_lightspacepos = origin + dir * dist;
 	vec4 x = nodeData(hit.leaf);
 	vec4 y = nodeData(hit.leaf + 1);

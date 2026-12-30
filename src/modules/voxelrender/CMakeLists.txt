@@ -21,6 +21,8 @@ set(SRCS
 set(SHADERS
 	bvh
 	bvhshadow
+	bvhpages
+	bvhpageshadow
 	bvhoit
 	raycast
 	raycastdirect

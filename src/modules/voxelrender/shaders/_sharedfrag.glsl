@@ -30,7 +30,7 @@ float sampleShadow(in int cascade, in vec3 uv, in vec2 sampleUV, in vec2 depthGr
 	return textureGrad(u_shadowmaptex, vec4(sampleUV, cascade, min(compare, 1.0 - 0.000002)), vec2(0.0), vec2(0.0));
 }
 
-#if defined(BVHPALETTE) || defined(BVHRECEIVER)
+#if (defined(BVHPALETTE) || defined(BVHRECEIVER)) && !defined(BVHPAGES)
 float traceShadowFilter(mat3 rows, vec3 worldpos, vec3 uv, vec2 base, vec2 texel, vec2 fraction, vec2 depthGradient) {
 	// Invert the orthogonal cascade axes and sample at the same four texel centers.
 	vec3 stepX = rows[0] * (2.0 / dot(rows[0], rows[0]));
@@ -125,7 +125,7 @@ float filteredShadow(in int cascade, in vec3 uv, in vec3 worldpos, vec3 receiver
 	vec2 base = (floor(texelPosition) + 0.5) / size;
 	vec2 fraction = fract(texelPosition);
 	vec2 texel = 1.0 / size;
-#if defined(BVHPALETTE) || defined(BVHRECEIVER)
+#if (defined(BVHPALETTE) || defined(BVHRECEIVER)) && !defined(BVHPAGES)
 	if (u_shadowmap == 2) {
 		return traceShadowFilter(rows, worldpos, uv, base, texel, fraction, depthGradient);
 	}

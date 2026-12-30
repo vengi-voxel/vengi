@@ -4,6 +4,8 @@
 #include "VoxelBVH.h"
 #include "BrickGrid.h"
 #include "BvhShaderConstants.h"
+#include "BvhpagesShaderConstants.h"
+#include "Shadow.h"
 #include "core/Algorithm.h"
 #include "core/Log.h"
 #include "math/Mat4Ops.h"
@@ -50,6 +52,15 @@ bool VoxelBVH::init() {
 }
 
 void VoxelBVH::shutdown() {
+	_requests.shutdown();
+	_hits.shutdown();
+	if (_pages.isInitialized()) {
+		_pages.shutdown();
+	}
+	if (_pageShadow.isInitialized()) {
+		_pageShadow.shutdown();
+	}
+	_paged = false;
 	_placements.release();
 	_sources.release();
 	_treeDirty = true;
@@ -410,12 +421,13 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 	return !_treeDirty && prepareTiles(projection);
 }
 
-void VoxelBVH::bind(const math::Mat4f &projection, bool binary) {
+void VoxelBVH::bind(const math::Mat4f &projection, bool binary, const math::Vec4i &pages) {
 	alignas(16) shader::BvhData::TreeData tree{};
 	tree.unproject = math::inverse(projection);
 	tree.project = projection;
 	tree.nodeCount = _nodeCount;
 	tree.binary = binary ? 1 : 0;
+	tree.pages = pages;
 	core_assert_always(_data.update(tree));
 	bindShadowTextures();
 }
@@ -503,7 +515,73 @@ bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
 	return true;
 }
 
-void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting, bool binary) {
+bool VoxelBVH::drawPages(const math::Mat4f &projection, const video::UniformBuffer &palette,
+						 const video::UniformBuffer &lighting, bool binary, Shadow &shadow) {
+	if (!video::hasFeature(video::Feature::FragmentStorage)) {
+		return false;
+	}
+	int x, y, width, height;
+	video::getViewport(x, y, width, height);
+	const math::Vec2i dim = shadow.dimension();
+	if (x != 0 || y != 0 || width <= 0 || height <= 0 || dim.x != dim.y || dim.x <= 0) {
+		return false;
+	}
+	constexpr int pageSize = shader::BvhpagesShaderConstants::getPageSize();
+	const int columns = (dim.x + pageSize - 1) / pageSize;
+	const size_t requests = (size_t)columns * columns * shader::VoxelShaderConstants::getMaxDepthBuffers() * sizeof(uint32_t);
+	const size_t hits = (size_t)width * height * 2 * sizeof(math::Vec4i);
+	const int limit = video::limiti(video::Limit::MaxShaderStorageBufferSize);
+	if (limit <= 0 || core_max(requests, hits) > (size_t)limit) {
+		return false;
+	}
+	if ((!_pages.isInitialized() && !_pages.setup()) || (!_pageShadow.isInitialized() && !_pageShadow.setup())) {
+		return false;
+	}
+	if ((_requests.size() < requests && !_requests.create(nullptr, requests)) ||
+		(_hits.size() < hits && !_hits.create(nullptr, hits))) {
+		return false;
+	}
+
+	// Requests are valid for one frame. A stale match can only request an extra page.
+	const int stamp = (int)(++_pageStamp & 0x7fffffffu);
+	video::ScopedState cull(video::State::CullFace, false);
+	video::ScopedBuffer buffer(_quad);
+	core_assert_always(buffer.success());
+	core_assert_always(_requests.bind(_pages.getBindingPageRequests()));
+	core_assert_always(_hits.bind(_pages.getBindingPrimaryHits()));
+	const auto drawView = [&](int pass) {
+		video::ScopedShader scoped(_pages);
+		bind(projection, binary, {width, columns, stamp, pass});
+		core_assert_always(video::bindTexture(_pages.getBoundTilesTexUnit(), _tiles));
+		core_assert_always(video::bindTexture(_pages.getBoundPalettesTexUnit(), _palettes));
+		core_assert_always(_pages.setTree(_data.getTreeUniformBuffer()));
+		core_assert_always(_pages.setVert(palette));
+		core_assert_always(_pages.setFrag(lighting));
+		video::drawArrays(video::Primitive::Triangles, 6);
+	};
+	// Record primary hits and the pages needed for filtering before filling the depth layers.
+	video::waitShader(video::MemoryBarrierType::FragmentStorage);
+	drawView(-1);
+	video::waitShader(video::MemoryBarrierType::FragmentStorage);
+	shadow.render([&](int layer, const math::Mat4f &lightProjection) {
+		video::ScopedShader scoped(_pageShadow);
+		video::ScopedState doubleSided(video::State::CullFace, false);
+		bind(lightProjection, false, {dim.x, columns, stamp, layer});
+		core_assert_always(_pageShadow.setTree(_data.getTreeUniformBuffer()));
+		video::drawArrays(video::Primitive::Triangles, 6);
+		return true;
+	});
+	core_assert_always(shadow.bind(_pages.getBoundShadowmaptexTexUnit()));
+	drawView(-2);
+	return true;
+}
+
+void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &palette,
+					const video::UniformBuffer &lighting, bool binary, Shadow *pages) {
+	_paged = pages && drawPages(projection, palette, lighting, binary, *pages);
+	if (_paged) {
+		return;
+	}
 	video::ScopedShader scoped(_shader);
 	video::ScopedState cull(video::State::CullFace, false);
 	video::ScopedBuffer buffer(_quad);

@@ -205,7 +205,8 @@ static_assert(core::enumVal(BufferType::Max) == lengthof(BufferUsages), "Array s
 static const VkMemoryPropertyFlags MemoryProperties[] = {
 	VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,										// Static
 	VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, // Dynamic
-	VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT	// Stream
+	VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, // Stream
+	VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, // GpuStorage
 };
 static_assert(core::enumVal(BufferMode::Max) == lengthof(MemoryProperties), "Array sizes don't match Max");
 

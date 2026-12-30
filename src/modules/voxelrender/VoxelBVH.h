@@ -5,13 +5,18 @@
 
 #include "BvhShader.h"
 #include "BvhoitShader.h"
+#include "BvhpagesShader.h"
+#include "BvhpageshadowShader.h"
 #include "BvhshadowShader.h"
 #include "core/collection/Buffer.h"
 #include "video/Buffer.h"
+#include "video/ShaderStorageBuffer.h"
 #include "video/Texture.h"
 #include "voxel/MeshState.h"
 
 namespace voxelrender {
+
+class Shadow;
 
 /** Threaded BVH over transformed instances. Leaves share model-local voxel bricks. */
 class VoxelBVH {
@@ -62,6 +67,12 @@ class VoxelBVH {
 	shader::BvhData _data;
 	shader::BvhoitShader &_oit = shader::BvhoitShader::getInstance();
 	video::Buffer _quad;
+	shader::BvhpagesShader &_pages = shader::BvhpagesShader::getInstance();
+	shader::BvhpageshadowShader &_pageShadow = shader::BvhpageshadowShader::getInstance();
+	video::ShaderStorageBuffer _requests{video::BufferMode::GpuStorage};
+	video::ShaderStorageBuffer _hits{video::BufferMode::GpuStorage};
+	uint32_t _pageStamp = 0;
+	bool _paged = false;
 	math::Vec3f _eye{0.0f};
 	int _nodeCount = 0;
 	int _limit = 0;
@@ -75,14 +86,18 @@ class VoxelBVH {
 	bool upload();
 	bool prepareTiles(const math::Mat4f &projection);
 	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye);
-	void bind(const math::Mat4f &projection, bool binary);
+	void bind(const math::Mat4f &projection, bool binary, const math::Vec4i &pages = math::Vec4i(0));
+	bool drawPages(const math::Mat4f &projection, const video::UniformBuffer &palette,
+				   const video::UniformBuffer &lighting, bool binary, Shadow &shadow);
 
 public:
 	bool ready() const { return _ready; }
 	void invalidate(int source);
 	void shutdown();
 	bool prepare(const voxel::MeshState &state, const math::Vec3f &eye, const math::Mat4f &projection);
-	void draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting, bool binary);
+	void draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting,
+			  bool binary, Shadow *pages = nullptr);
+	bool usingPages() const { return _paged; }
 	shader::BvhoitShader &oit() { return _oit; }
 	void bindShadowTextures() const;
 	const video::UniformBuffer &tree() const { return _data.getTreeUniformBuffer(); }

@@ -118,7 +118,7 @@ protected:
 		}
 		video::ShaderVarState state;
 		setShaderVars(state);
-		core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, 0, 0, 2, "", ""))->setVal(false);
+		core::Var::registerVar(core::VarDef(cfg::RenderVoxelBVH, 0, 0, 3, "", ""))->setVal(false);
 		core::Var::registerVar(core::VarDef(cfg::RenderRaycast, false, "", ""))->setVal(useRaycast());
 		_meshState = core::make_shared<voxel::MeshState>();
 		_meshState->construct();
@@ -272,6 +272,12 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 		_renderer.render(_meshState, context, camera, true, true);
 		context.endFrame();
 		EXPECT_EQ(mode != 0, _renderer.usingBVH());
+		if (mode == 3 && video::hasFeature(video::Feature::FragmentStorage)) {
+			EXPECT_NE(context.lighting.sunBVH, nullptr);
+			if (context.lighting.sunBVH) {
+				EXPECT_TRUE(context.lighting.sunBVH->usingPages());
+			}
+		}
 		EXPECT_NE(context.lighting.localShadowMap, context.lighting.shadowMap);
 		return context.frameBuffer.image("filtered shadow");
 	};
@@ -284,7 +290,8 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 		scene.updateTransforms();
 		const image::ImagePtr mesh = draw(0);
 		const image::ImagePtr bvh = draw(2);
-		ASSERT_TRUE(mesh && bvh);
+		const image::ImagePtr pages = draw(3);
+		ASSERT_TRUE(mesh && bvh && pages);
 		int intermediate = 0;
 		int errors = 0;
 		const int dark = mesh->colorAt(64, 64).r;
@@ -296,6 +303,12 @@ TEST_F(SceneGraphRendererTest, testBVHFilteredShadowMatchesMeshes) {
 				const int expected = mesh->colorAt(x, y).r;
 				intermediate += expected > dark + 2 && expected < light - 2;
 				errors += math::abs(expected - (int)bvh->colorAt(x, y).r) > 2;
+				// Allow up to 1% of the full 8-bit range per color channel. Alpha must match exactly.
+				constexpr int tolerance = 255 / 100;
+				const color::RGBA ref = bvh->colorAt(x, y);
+				const color::RGBA actual = pages->colorAt(x, y);
+				errors += math::abs((int)actual.r - ref.r) > tolerance || math::abs((int)actual.g - ref.g) > tolerance ||
+						  math::abs((int)actual.b - ref.b) > tolerance || actual.a != ref.a;
 			}
 		}
 		EXPECT_GT(intermediate, 10);
@@ -338,7 +351,6 @@ TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
 		}
 	}
 	const int caster = scene.emplace(core::move(blocker));
-	scene.node(caster).transform().setLocalTranslation({42, 43, 0});
 	scenegraph::SceneGraphNodeLight sun;
 	sun.setLightType(scenegraph::LightType::Directional);
 	sun.setIntensity(2.0f);
@@ -367,11 +379,15 @@ TEST_F(SceneGraphRendererTest, testBVHMovingSunAndOffscreenCaster) {
 		EXPECT_TRUE(img);
 		return img ? img->colorAt(32, 32).r : 0;
 	};
-	const int shadow = draw(1);
-	EXPECT_GT(draw(-1), shadow + 20);
-	EXPECT_EQ(draw(1), shadow);
-	scene.node(caster).transform().setLocalTranslation({-42, 43, 0});
-	EXPECT_GT(draw(1), shadow + 20);
+	for (int mode = 2; mode <= 3; ++mode) {
+		util::ScopedVarChange bvh(cfg::RenderVoxelBVH, mode);
+		scene.node(caster).transform().setLocalTranslation({42, 43, 0});
+		const int shadow = draw(1);
+		EXPECT_GT(draw(-1), shadow + 20);
+		EXPECT_EQ(draw(1), shadow);
+		scene.node(caster).transform().setLocalTranslation({-42, 43, 0});
+		EXPECT_GT(draw(1), shadow + 20);
+	}
 	context.shutdown();
 }
 

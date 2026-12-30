@@ -126,6 +126,7 @@ static_assert(core::enumVal(ShaderType::Max) == lengthof(ShaderTypes), "Array si
 static const GLenum MemoryBarrierTypes[] {
 	0,
 	GL_SHADER_IMAGE_ACCESS_BARRIER_BIT,
+	GL_SHADER_STORAGE_BARRIER_BIT,
 	GL_ALL_BARRIER_BITS
 };
 static_assert(core::enumVal(MemoryBarrierType::Max) == lengthof(MemoryBarrierTypes), "Array sizes don't match Max");
@@ -188,7 +189,8 @@ static_assert(core::enumVal(Vendor::Max) == lengthof(VendorStrings), "Array size
 static const GLenum BufferModes[] {
 	GL_STATIC_DRAW,
 	GL_DYNAMIC_DRAW,
-	GL_STREAM_DRAW
+	GL_STREAM_DRAW,
+	GL_DYNAMIC_COPY
 };
 static_assert(core::enumVal(BufferMode::Max) == lengthof(BufferModes), "Array sizes don't match Max");
 
@@ -667,7 +669,8 @@ void setupFeatures(GLVersion version) {
 		{"GL_ARB_clip_control"},
 		{},
 		{},
-		{"GL_ARB_sample_shading"}
+		{"GL_ARB_sample_shading"},
+		{}
 	};
 	static_assert(core::enumVal(Feature::Max) == (int)lengthof(extensionArray), "Array sizes don't match for Feature enum");
 
@@ -704,6 +707,7 @@ void setupFeatures(GLVersion version) {
 	if (version.majorVersion > 4 || (version.majorVersion == 4 && version.minorVersion >= 3)) {
 		renderState().features[core::enumVal(Feature::MultiDrawIndirect)] = true;
 		renderState().features[core::enumVal(Feature::ShaderStorageBufferObject)] = true;
+		renderState().features[core::enumVal(Feature::FragmentStorage)] = true;
 		renderState().features[core::enumVal(Feature::ComputeShaders)] = true;
 	}
 	// Buffer storage is a core feature in OpenGL 4.4+

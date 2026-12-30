@@ -267,6 +267,8 @@ enum class BufferMode {
 	 * Compute and GPU copies require dedicated storage (Dynamic or Static).
 	 */
 	Stream,
+	/** Shader storage written and consumed on the GPU, without per-draw CPU snapshots. */
+	GpuStorage,
 
 	Max
 };
@@ -329,6 +331,7 @@ enum class FrameBufferAttachment {
 enum class MemoryBarrierType {
 	None,
 	ShaderImageAccess,
+	FragmentStorage,
 	All,
 
 	Max
@@ -505,6 +508,7 @@ enum class Feature {
 	/** Sampled R16F color attachments with blending. */
 	R16FBlend,
 	SampleRateShading,
+	FragmentStorage,
 
 	Max
 };

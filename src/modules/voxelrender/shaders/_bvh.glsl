@@ -8,7 +8,21 @@ layout(std140, binding = 10) uniform u_tree {
 	mat4 u_project;
 	int u_nodeCount;
 	int u_binary;
+	// View or shadow width, page columns, frame stamp, pass (-1 request, -2 resolve, otherwise cascade).
+	ivec4 u_pages;
 };
+
+#ifdef BVHPAGES
+#define PAGESIZE 4
+#pragma constant PageSize PAGESIZE
+layout(std430, binding = 3) buffer PageRequests {
+	uint u_requests[];
+};
+
+int pageIndex(ivec2 page, int layer) {
+	return (layer * u_pages.y + page.y) * u_pages.y + page.x;
+}
+#endif
 
 vec4 nodeData(int i) {
 	return texelFetch(u_nodes, ivec2(i & 255, i >> 8), 0);
@@ -76,6 +90,15 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 			hit.cell = cell;
 			hit.address = base + int(entry >> 8u) * 8 + slot(cell);
 			hit.leaf = leaf;
+#if defined(BVHPAGES) && defined(BVHSHADOW)
+			// Compare corrected depths per model, including overlapping sloped casters.
+			vec3 normal = rows * hit.face;
+			float slope = max(abs(dot(u_unproject[0].xyz, normal)), abs(dot(u_unproject[1].xyz, normal)));
+			t += slope * (2.0 / float(u_pages.x)) / max(abs(dot(dir, normal)), 1e-20);
+			if (t >= closest) {
+				return false;
+			}
+#endif
 			closest = t;
 			return true;
 		}

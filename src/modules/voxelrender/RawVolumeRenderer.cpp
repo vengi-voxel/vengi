@@ -943,7 +943,7 @@ void RawVolumeRenderer::prepareRenderFrame(const voxel::MeshStatePtr &meshState,
 			}
 		}
 		const uint64_t pixels = (uint64_t)camera.size().x * camera.size().y;
-		if (mode == 2 || triangles > (wasBVH ? pixels : 2 * pixels)) {
+		if (mode >= 2 || triangles > (wasBVH ? pixels : 2 * pixels)) {
 			_useBVH = _bvh.prepare(*meshState.get(), camera.eye(), camera.viewProjectionMatrix());
 		}
 	}
@@ -2387,7 +2387,8 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderVertData.shownormals = _renderNormals->intVal();
 			core_assert_always(uploadVertUniforms(true));
 			_bvh.draw(camera.viewProjectionMatrix(), _voxelData.getVertUniformBuffer(), _voxelData.getFragUniformBuffer(),
-					  meshState->meshMode() == voxel::SurfaceExtractionType::Binary);
+					  meshState->meshMode() == voxel::SurfaceExtractionType::Binary,
+					  traceSun && _bvhEnabled->intVal() == 3 ? &_shadow : nullptr);
 		} else {
 			renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 		}

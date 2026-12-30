@@ -2979,6 +2979,7 @@ bool _priv::VkRenderer::init(int windowWidth, int windowHeight, float scaleFacto
 		vkGetPhysicalDeviceFeatures(s.physicalDevice, &devFeatures);
 
 		renderState().features[core::enumVal(Feature::SampleRateShading)] = devFeatures.sampleRateShading;
+		renderState().features[core::enumVal(Feature::FragmentStorage)] = devFeatures.fragmentStoresAndAtomics;
 		// Vulkan 1.0 mandatory features
 		renderState().features[core::enumVal(Feature::TextureFloat)] = true;
 		renderState().features[core::enumVal(Feature::TextureHalfFloat)] = true;
@@ -5298,7 +5299,19 @@ void _priv::VkRenderer::bufferData(Id handle, BufferType type, BufferMode mode, 
 		_priv::destroyBufferAlloc(s, *h, true);
 	}
 	h->type = type;
-	if (h->size != size) {
+	if (mode == BufferMode::GpuStorage) {
+		core_assert(type == BufferType::ShaderStorageBuffer && data == nullptr);
+		core_free(h->data);
+		h->data = nullptr;
+		h->size = size;
+		h->stableRingBuffer = VK_NULL_HANDLE;
+		if (!_priv::ensureBufferAlloc(s, *h, size)) {
+			Log::error("Failed to allocate shader storage buffer of %zu bytes", size);
+		}
+		statsUploadScopeEnd();
+		return;
+	}
+	if (h->size != size || h->data == nullptr) {
 		if (h->data != nullptr) {
 			core_free((void *)h->data);
 			h->data = nullptr;
@@ -6834,6 +6847,17 @@ void _priv::VkRenderer::waitShader(MemoryBarrierType wait) {
 		return;
 	}
 	_priv::VkState &s = vkstate();
+	if (s.frameAcquired && wait == MemoryBarrierType::FragmentStorage) {
+		_priv::endFboRenderPassIfActive(s);
+		_priv::endMainRenderPassIfActive(s);
+		VkMemoryBarrier barrier{};
+		barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+		barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+		vkCmdPipelineBarrier(s.frameCommandBuffers[s.currentFrame], VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+							 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+		return;
+	}
 	if (!s.frameAcquired || s.mainRenderPassActive || s.fboRenderPassActive) {
 		return;
 	}
