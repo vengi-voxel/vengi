@@ -27,7 +27,7 @@ bool RaycastRenderer::init() {
 	}
 	_maxAxis = video::limiti(video::Limit::Max3DTextureSize);
 	const int position = _quad.createFullscreenQuad();
-	const uint16_t indices[] = {0, 1, 2, 3, 4, 5};
+	alignas(16) const uint16_t indices[] = {0, 1, 2, 3, 4, 5};
 	if (_quad.create(indices, sizeof(indices), video::BufferType::IndexBuffer) < 0) {
 		return false;
 	}
