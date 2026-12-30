@@ -103,6 +103,8 @@
 		let startupFailed = false;
 		var Module = {
 			canvas: document.getElementById("canvas"),
+			// The hosted shell opts in after checking the shared browser preference.
+			sceneMetricsEnabled: hosted ? false : undefined,
 			arguments: ["--scene", "/scene.vengi"],
 			preRun: [function () {
 				addRunDependency("scene-file");

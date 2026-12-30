@@ -36,6 +36,13 @@ scene target dimensions. Custom menus should pass active play to
 to distinguish hosted files from local uploads. The callback itself does
 not transmit anything.
 
+Set `Module.sceneMetricsEnabled` to a boolean before starting the player
+to manage consent for all games in a web shell. Start with `false` and
+set it to `true` only after consent. The player checks on each frame,
+ignores saved per-player preferences and hides in-game metrics controls.
+Leave the property undefined to use the standalone controls. High scores
+are independent of this preference.
+
 Run `node --test contrib/scenegame/test_navigation.cjs` to check the web
 shell's navigation callbacks.
 

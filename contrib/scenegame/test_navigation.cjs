@@ -17,6 +17,11 @@ function player(hostname) {
 	return {player: page.Module, home, location, page, elements};
 }
 
+test('hosted metrics start disabled even before the consent script loads', () => {
+	assert.equal(player('vengi-voxel.de').player.sceneMetricsEnabled, false);
+	assert.equal(player('localhost').player.sceneMetricsEnabled, undefined);
+});
+
 test('the menu handles quit for scenes, games have a home link', () => {
 	for (const custom of [0, 1]) {
 		const {player: app, home, location} = player('vengi-voxel.de');

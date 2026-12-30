@@ -1341,7 +1341,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 			assert(select("#", g_ui.thumbnail(preview, 80, 80, nil, false, "Preview")) == 0)
 			assert(g_ui.thumbnail(preview, 80, 80, "pick", step == 2, "Pick\n100%") == (step == 2))
 			g_ui.networkSetup(step == 1 and "join" or step == 2 and "create" or nil)
-			g_ui.metricsSettings()
+			g_ui.metricsSettings(step == 1 and "Action counts" or nil)
 			if step == 1 then g_ui.leaderboard("test_1", 2147483647) else g_ui.leaderboard("test_1") end
 			volume = g_ui.slider("volume", "Volume", volume, 0, 1)
 			assert(enabled == (step >= 2))
@@ -1390,6 +1390,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				EXPECT_EQ(step[0] == '1' ? "join" : step[0] == '2' ? "create" : "", cmd.label);
 				network = true;
 			} else if (cmd.type == SceneUICommand::Type::MetricsSettings) {
+				EXPECT_EQ(step[0] == '1' ? "Action counts" : "", cmd.label);
 				metrics = true;
 			} else if (cmd.type == SceneUICommand::Type::Leaderboard) {
 				EXPECT_EQ("test_1", cmd.id);

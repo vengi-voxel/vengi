@@ -15,7 +15,7 @@ Global: `g_ui`
 | `image(name, width, height, fit, x, y, opacity, overlay)` | Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space. |
 | `leaderboard(key)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
-| `metricsSettings()` | Add a checkbox to the current window so users can choose whether to share the scene filename and metrics. |
+| `metricsSettings(description)` | Offer the player metrics checkbox unless the host manages consent. |
 | `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `pointer(button)` | Read the last rendered UI pointer in tick, including over child panels. Returns nil outside the canvas. |
@@ -146,7 +146,13 @@ Ask the standalone player to quit or VoxEdit to leave Game View.
 
 ### metricsSettings
 
-Add a checkbox to the current window so users can choose whether to share the scene filename and metrics.
+Offer the player metrics checkbox unless the host manages consent.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `description` | `string` | Explain the game metrics below the checkbox. |
 
 ### networkSetup
 

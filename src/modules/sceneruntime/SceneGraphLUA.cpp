@@ -8473,7 +8473,10 @@ int uiPublishScore(lua_State *s) {
 }
 
 int uiMetricsSettings(lua_State *s) {
-	uiCommand(s, UIType::MetricsSettings);
+	SceneUICommand &cmd = uiCommand(s, UIType::MetricsSettings);
+	if (!lua_isnoneornil(s, 1)) {
+		cmd.label = uiString(s, 1);
+	}
 	return 0;
 }
 
@@ -8935,7 +8938,10 @@ int uiPublishScore_jsonhelp(lua_State *s) {
 int uiMetricsSettings_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "metricsSettings",
-		"summary": "Add a checkbox to the current window so users can choose whether to share the scene filename and metrics."
+		"summary": "Offer the player metrics checkbox unless the host manages consent.",
+		"parameters": [
+			{"name": "description", "type": "string", "optional": true, "description": "Explain the game metrics below the checkbox."}
+		]
 	})");
 	return 1;
 }

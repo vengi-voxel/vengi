@@ -318,6 +318,9 @@ void render(scenegraph::ISceneRuntime &runtime, const scenegraph::SceneGraph &gr
 		case Type::MetricsSettings:
 			if (metrics) {
 				ImGui::Checkbox(_("Share scene name & metrics"), &metrics->enabled);
+				if (!cmd.label.empty()) {
+					renderText(cmd.label.c_str(), 13, nullptr);
+				}
 				metrics->visible = true;
 			}
 			break;

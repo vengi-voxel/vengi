@@ -56,11 +56,20 @@ EM_JS(void, sceneFrame, (int enabled, int playing, int width, int height), {
 	}
 });
 
+EM_JS(int, sceneMetricsConsent, (), {
+	const consent = Module["sceneMetricsEnabled"];
+	return typeof consent === "boolean" ? Number(consent) : -1;
+});
+
 EM_JS(void, sceneQuit, (), {
 	if (Module["onSceneQuit"]) {
 		Module["onSceneQuit"]();
 	}
 });
+#else
+static constexpr int sceneMetricsConsent() {
+	return -1;
+}
 #endif
 
 #ifdef SDL_PLATFORM_IOS
@@ -110,23 +119,18 @@ private:
 	bool _metricsRunning = false;
 	bool _loadReported = false;
 
-	void updateMetrics(bool wasVisible, bool wasEnabled) {
-		if (_metrics.enabled != wasEnabled) {
-			if (!filesystem()->homeWrite("scene-metrics", _metrics.enabled ? "on" : "off")) {
-				Log::warn("Could not save metrics preference");
-			}
-			if (!_metrics.enabled && _metricsRunning) {
-				metric::shutdown();
-				_metricsRunning = false;
-			}
+	void updateMetrics(bool defaultJson) {
+		if (!_metrics.enabled && _metricsRunning) {
+			metric::shutdown();
+			_metricsRunning = false;
 		}
 		if (_metrics.visible || !_metrics.enabled || _metricsRunning) {
 			return;
 		}
-		if (!wasVisible && core::getVar(cfg::MetricFlavor)->strVal().empty()) {
+		if (!defaultJson && core::getVar(cfg::MetricFlavor)->strVal().empty()) {
 			return;
 		}
-		_metricsRunning = metric::init(fullAppname(), wasVisible);
+		_metricsRunning = metric::init(fullAppname(), defaultJson);
 		if (_metricsRunning && !_loadReported) {
 			metric::count("start", 1, {{"os", _osName}, {"os_version", _osVersion}});
 			metric::count("scene_load", 1, {{"scene", _sceneName}});
@@ -466,6 +470,13 @@ private:
 			}
 			sceneui::updateGameCamera(_camera, _cameraState, _scene, 0, _runtime.hud(), pixels);
 		}
+		sceneui::MetricsSettings *settings = &_metrics;
+		const int consent = sceneMetricsConsent();
+		if (consent >= 0) {
+			settings = nullptr;
+			_metrics.enabled = consent == 1;
+			updateMetrics(true);
+		}
 		updateEffects();
 
 		video::ScopedState depth(video::State::DepthTest, true);
@@ -493,11 +504,17 @@ private:
 		sceneui::renderHud(_runtime.hud(), _camera, view);
 		const sceneui::MetricsSettings previousMetrics = _metrics;
 		sceneui::render(_runtime, _scene, _sceneAssets, {canvas.x, canvas.y}, {canvas.z, canvas.w}, &_networkMenu,
-						&_metrics, &_leaderboard);
+						settings, &_leaderboard);
 		if (_leaderboard.renderNotice()) {
 			playNotice();
 		}
-		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
+		if (settings) {
+			if (_metrics.enabled != previousMetrics.enabled &&
+				!filesystem()->homeWrite("scene-metrics", _metrics.enabled ? "on" : "off")) {
+				Log::warn("Could not save metrics preference");
+			}
+			updateMetrics(previousMetrics.visible);
+		}
 #ifdef __EMSCRIPTEN__
 		const scenegraph::SceneScriptHud &hud = _runtime.hud();
 		bool playing = (!hud.customGameMenu || hud.playing) && !hud.pauseSimulation && !_metrics.visible &&
@@ -675,7 +692,7 @@ public:
 		_runtime.setScriptEnabled(_scene, true, source);
 		_leaderboard.init();
 		_sceneName = core::Path(path).basename().str();
-		_metrics.enabled = filesystem()->load("scene-metrics") != "off";
+		_metrics.enabled = sceneMetricsConsent() < 0 && filesystem()->load("scene-metrics") != "off";
 		setRelativeMouseMode(false);
 		return state;
 	}

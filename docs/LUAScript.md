@@ -511,10 +511,11 @@ Web saves belong to the browser profile and player origin. Files opened with
 the browser file picker use their file name. Hosts without a scene location
 use a slot derived from the script and its embedded modules.
 
-Call `g_ui.metricsSettings()` inside an opening menu window to let users
-choose whether to share the scene filename and metrics before reporting
-starts. The Scene Player remembers their choice across scenes. Scripts
-cannot change it.
+Call `g_ui.metricsSettings(description)` inside an opening menu window to
+let users choose whether to share the scene filename and metrics. The
+optional translated description explains which events the game sends.
+When the web host manages consent, the player hides both the checkbox
+and its description. Scripts cannot change the preference.
 
 From `tick()`, use `node:metricGauge("distance", meters)` to report a current
 value or `node:metricCount("visits")` to count one event. Pass a signed
