@@ -1324,7 +1324,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 				assert(x == nil)
 			end
 			if step < 3 then
-				g_ui.useGameMenu()
+				g_ui.useGameMenu(step == 1)
 				g_ui.setViewport(280, 50, 520, 550)
 				local preview = g_scenegraph.getByName("Preview")
 				g_ui.frameCamera(step == 1 and preview or nil, preview, 0.3, -0.25, step == 1 or nil, 0.8)
@@ -1422,6 +1422,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	EXPECT_FLOAT_EQ(0.8f, runtime.hud().cameraOrbitSeconds);
 	EXPECT_TRUE(runtime.hud().cameraKeyboardPan);
 	EXPECT_TRUE(runtime.hud().customGameMenu);
+	EXPECT_TRUE(runtime.hud().playing);
 	core::DynamicStringMap<float> &uiValues = runtime.input().uiValues;
 	uiValues.put("play", 1.0f);
 	uiValues.put("pick", 1.0f);
@@ -1430,6 +1431,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIFeedback) {
 	runtime.input().uiPointer = {{17, 22}, SDL_BUTTON_LMASK, SDL_BUTTON_LMASK, SDL_BUTTON_RMASK, true};
 	ASSERT_TRUE(runtime.tick(graph, Step / 2));
 	checkUI("2");
+	EXPECT_FALSE(runtime.hud().playing);
 	EXPECT_FALSE(runtime.hud().cameraKeyboardPan);
 	EXPECT_EQ(InvalidNodeId, runtime.hud().cameraTarget);
 	EXPECT_EQ(model, runtime.hud().cameraFollow);

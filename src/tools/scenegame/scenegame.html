@@ -112,6 +112,7 @@
 					const path = "/" + (/^.+[.]vengi$/i.test(base) && !base.includes(String.fromCharCode(0)) ? base : "scene.vengi");
 					FS.writeFile(path, new Uint8Array(bytes));
 					Module.arguments[1] = path;
+					Module["sceneSource"] = source;
 					if (source) Module.arguments.push("--scene-source", source);
 					if (/^https?:/.test(source)) {
 						Module["copyRoomLink"] = copyRoomLink;

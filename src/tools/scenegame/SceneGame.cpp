@@ -50,6 +50,12 @@ EM_JS(void, sceneStartupFinished, (int success, int customMenu), {
 	}
 });
 
+EM_JS(void, sceneFrame, (int enabled, int playing, int width, int height), {
+	if (Module["onSceneFrame"]) {
+		Module["onSceneFrame"](enabled, playing, width, height);
+	}
+});
+
 EM_JS(void, sceneQuit, (), {
 	if (Module["onSceneQuit"]) {
 		Module["onSceneQuit"]();
@@ -490,6 +496,18 @@ private:
 		}
 		updateMetrics(previousMetrics.visible, previousMetrics.enabled);
 #ifdef __EMSCRIPTEN__
+		const scenegraph::SceneScriptHud &hud = _runtime.hud();
+		bool playing = (!hud.customGameMenu || hud.playing) && !hud.pauseSimulation && !_metrics.visible &&
+							 !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+		if (!hud.customGameMenu) {
+			for (const scenegraph::SceneUICommand &cmd : hud.ui) {
+				if (cmd.type == scenegraph::SceneUICommand::Type::Leaderboard) {
+					playing = false;
+					break;
+				}
+			}
+		}
+		sceneFrame(_metrics.enabled, playing, pixels.x, pixels.y);
 		if (_webStartup) {
 			_webStartup = false;
 			sceneStartupFinished(true, _runtime.hud().customGameMenu);

@@ -32,7 +32,7 @@ Global: `g_ui`
 | `slider(id, label, value, min, max)` | Return the edited or current slider value within the given range. |
 | `text(text, size, font)` | Display unformatted text, up to 256 bytes. |
 | `thumbnail(node, width, height, id, selected, tooltip)` | Show an embedded image by name or a preview of a model or group at frame zero, including hidden models. |
-| `useGameMenu()` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
+| `useGameMenu(playing)` | Use script menus for this tick. Escape is passed to the script and the host network menu is hidden. |
 
 ## Detailed Documentation
 
@@ -327,4 +327,10 @@ Show an embedded image by name or a preview of a model or group at frame zero, i
 ### useGameMenu
 
 Use script menus for this tick. Escape is passed to the script and the host network menu is hidden.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `playing` | `boolean` | Mark active play for frame statistics. Defaults to false for menus, loading and pauses. |
 

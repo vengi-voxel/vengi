@@ -29,6 +29,13 @@ returns to the homepage. Games using their own menus can call
 `g_ui.leaveGame()` and have a home link in the browser. A custom web shell
 can handle a successful exit through `Module.onSceneQuit`.
 
+A web shell may set `Module.onSceneFrame(metricsEnabled, playing, width, height)`
+to observe rendered scene frames. The last two arguments are the scaled
+scene target dimensions. Custom menus should pass active play to
+`g_ui.useGameMenu(playing)` each tick. The shell can check `Module.sceneSource`
+to distinguish hosted files from local uploads. The callback itself does
+not transmit anything.
+
 Run `node --test contrib/scenegame/test_navigation.cjs` to check the web
 shell's navigation callbacks.
 

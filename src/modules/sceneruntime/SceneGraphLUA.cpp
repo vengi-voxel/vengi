@@ -8439,6 +8439,7 @@ int uiUseGameMenu(lua_State *s) {
 	ScriptContext &ctx = context(s);
 	luaL_argcheck(s, !ctx.fixed, 1, "game menus require tick");
 	ctx.hud.customGameMenu = true;
+	ctx.hud.playing = lua_toboolean(s, 1);
 	return 0;
 }
 
@@ -8902,7 +8903,10 @@ int uiFrameCamera_jsonhelp(lua_State *s) {
 int uiUseGameMenu_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "useGameMenu",
-		"summary": "Use script menus for this tick. Escape is passed to the script and the host network menu is hidden."
+		"summary": "Use script menus for this tick. Escape is passed to the script and the host network menu is hidden.",
+		"parameters": [
+			{"name": "playing", "type": "boolean", "optional": true, "description": "Mark active play for frame statistics. Defaults to false for menus, loading and pauses."}
+		]
 	})");
 	return 1;
 }
