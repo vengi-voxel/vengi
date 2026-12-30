@@ -222,8 +222,7 @@ bool VoxelBVH::upload() {
 }
 
 // Preorder plus an escape index permits stackless traversal. Visit the nearer child first.
-void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye) {
-	const int node = _nodeCount++;
+void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye, float parentArea) {
 	const Instance &item = _instances[first];
 	math::Vec3f mins = item.mins;
 	math::Vec3f maxs = item.maxs;
@@ -231,11 +230,21 @@ void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const ma
 		mins = math::min(mins, _instances[i].mins);
 		maxs = math::max(maxs, _instances[i].maxs);
 	}
-	const int index = node * 2;
-	_nodes[index] = math::Vec4f(mins, 0.0f);
-	if (end - first == 1) {
+	// A binary branch saves two child box tests on a miss. If the surface area
+	// predicts fewer than half misses, link its children directly into the parent.
+	const math::Vec3f d = maxs - mins;
+	const float area = d.x * d.y + d.y * d.z + d.z * d.x;
+	const bool leafNode = end - first == 1;
+	const bool emit = leafNode || parentArea == 0.0f || 2.0f * area < parentArea;
+	const int index = _nodeCount * 2;
+	if (emit) {
+		++_nodeCount;
+		_nodes[index] = math::Vec4f(mins, 0.0f);
+		_nodes[index + 1] = math::Vec4f(maxs, 0.0f);
+	}
+	if (leafNode) {
 		const int leaf = 2 * ((int)_instances.size() * 2 - 1) + 6 * first;
-		_nodes[index + 1] = math::Vec4f(maxs, state.opacity(item.idx) < 1.0f - 1e-5f ? -(float)leaf : (float)leaf);
+		_nodes[index + 1].w = state.opacity(item.idx) < 1.0f - 1e-5f ? -(float)leaf : (float)leaf;
 		const Source &src = _sources[item.source];
 		const math::Mat4f inv = math::inverse(state.model(item.idx));
 		const math::Vec3i lower = src.volume->region().getLowerCorner();
@@ -247,7 +256,6 @@ void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const ma
 		_nodes[leaf + 5] = math::Vec4f(state.opacity(item.idx), state.grayed(item.idx) ? 1.0f : 0.0f,
 									  state.locked(item.idx) ? 1.0f : 0.0f, 0.0f);
 	} else {
-		_nodes[index + 1] = math::Vec4f(maxs, 0.0f);
 		// Use a binned surface area heuristic to reduce overlap between siblings.
 		constexpr int Bins = 8;
 		struct Bin {
@@ -312,10 +320,13 @@ void VoxelBVH::build(const voxel::MeshState &state, int first, int end, const ma
 		} else {
 			mid = (first + end) / 2;
 		}
-		build(state, first, mid, eye);
-		build(state, mid, end, eye);
+		const float enclosingArea = emit ? area : parentArea;
+		build(state, first, mid, eye, enclosingArea);
+		build(state, mid, end, eye, enclosingArea);
 	}
-	_nodes[index].w = (float)_nodeCount;
+	if (emit) {
+		_nodes[index].w = (float)_nodeCount;
+	}
 }
 
 bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, const math::Mat4f &projection) {
@@ -416,7 +427,7 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 	}
 	_nodes.resize(height * PageWidth);
 	_nodeCount = 0;
-	build(state, 0, (int)_instances.size(), eye);
+	build(state, 0, (int)_instances.size(), eye, 0.0f);
 	if (!_tree || _tree->height() != height) {
 		_tree = table("bvh-nodes", PageWidth, height);
 	}

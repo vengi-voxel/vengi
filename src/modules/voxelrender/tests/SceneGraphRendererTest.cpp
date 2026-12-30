@@ -237,6 +237,12 @@ TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
 		const int other = scenegraph::createNodeReference(scene, scene.node(front));
 		scene.node(other).transform().setLocalTranslation({0, 0, (float)-i});
 	}
+	// Coincident bounds collapse to sibling leaves. A miss must skip the
+	// whole group and still reach the next model in either traversal order.
+	for (int i = 0; i < 40; ++i) {
+		const int other = scenegraph::createNodeReference(scene, scene.node(front));
+		scene.node(other).transform().setLocalTranslation({10, 0, -15});
+	}
 	add(-60.0f, color::RGBA(0, 0, 255));
 	EXPECT_GT(draw().g, 180);
 	camera.setWorldPosition({0, 0, -80});

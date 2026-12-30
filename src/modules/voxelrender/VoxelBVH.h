@@ -102,7 +102,7 @@ class VoxelBVH {
 	bool pack(Source &src, const voxel::RawVolume &volume);
 	bool upload();
 	bool prepareTiles(const math::Mat4f &projection);
-	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye);
+	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye, float parentArea);
 	void bind(const math::Mat4f &projection, bool binary, const math::Vec4i &pages = math::Vec4i(0));
 	bool autoPages(const Shadow &shadow, bool &measuring);
 	void drawDirect(const math::Mat4f &projection, const video::UniformBuffer &palette,
