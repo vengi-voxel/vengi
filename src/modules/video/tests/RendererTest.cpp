@@ -281,6 +281,25 @@ TEST_F(RendererStreamingTest, testIndexedBufferBindingsAreIndependent) {
 	deleteBuffer(uniform);
 }
 
+TEST_F(RendererStreamingTest, testDeletingBuffersClearsIndexedBindings) {
+	if (!hasFeature(Feature::ShaderStorageBufferObject)) {
+		GTEST_SKIP() << "Shader storage buffers unavailable";
+	}
+	Id ids[2];
+	genBuffers(lengthof(ids), ids);
+	bufferData(ids[0], BufferType::UniformBuffer, BufferMode::Dynamic, nullptr, 16u);
+	bufferData(ids[1], BufferType::ShaderStorageBuffer, BufferMode::Dynamic, nullptr, 16u);
+	EXPECT_TRUE(bindBufferBase(BufferType::UniformBuffer, ids[0], 3));
+	EXPECT_TRUE(bindBufferBase(BufferType::ShaderStorageBuffer, ids[1], 3));
+	EXPECT_TRUE(bindBufferBase(BufferType::ShaderStorageBuffer, ids[1], 1));
+	deleteBuffers(1, &ids[1]);
+	EXPECT_FALSE(bindBufferBase(BufferType::ShaderStorageBuffer, InvalidId, 3));
+	EXPECT_FALSE(bindBufferBase(BufferType::ShaderStorageBuffer, InvalidId, 1));
+	EXPECT_FALSE(bindBufferBase(BufferType::UniformBuffer, ids[0], 3));
+	deleteBuffers(1, &ids[0]);
+	EXPECT_FALSE(bindBufferBase(BufferType::UniformBuffer, InvalidId, 3));
+}
+
 TEST_F(RendererStreamingTest, testDrawStreamPreservesPartialUpdatesAfterResize) {
 	if (!hasFeature(Feature::ShaderStorageBufferObject)) {
 		GTEST_SKIP() << "Shader storage buffers unavailable";

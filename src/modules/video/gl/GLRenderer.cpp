@@ -1507,6 +1507,12 @@ void _priv::GLRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 				rendererState().bufferHandle[j] = InvalidId;
 			}
 		}
+		// Deletion unbinds indexed targets too. The next buffer can reuse this name.
+		for (auto it = rendererState().bufferBaseBindings.begin(); it != rendererState().bufferBaseBindings.end(); ++it) {
+			if (it->value == ids[i]) {
+				it->value = InvalidId;
+			}
+		}
 	}
 	static_assert(sizeof(Id) == sizeof(GLuint), "Unexpected sizes");
 	core_assert(glDeleteBuffers != nullptr);

@@ -4706,6 +4706,16 @@ void _priv::VkRenderer::deleteBuffers(uint8_t amount, Id *ids) {
 		if (id == InvalidId) {
 			continue;
 		}
+		for (Id &bound : s.boundUniformBuffers) {
+			if (bound == id) {
+				bound = InvalidId;
+			}
+		}
+		for (Id &bound : s.boundStorageBuffers) {
+			if (bound == id) {
+				bound = InvalidId;
+			}
+		}
 		_priv::VkState::BufferHandle *h = s.buffers.find(id);
 		if (h != nullptr) {
 			_priv::destroyBufferAlloc(s, *h);
