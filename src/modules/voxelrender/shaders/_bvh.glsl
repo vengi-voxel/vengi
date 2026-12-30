@@ -59,6 +59,17 @@ struct Hit {
 	int address;
 };
 
+// A rounded position alone can put a grazing ray on either side of a face.
+// Compare the nearest plane on each axis in the same units as the DDA.
+// At a tie, enter all crossed cells together, including on negative axes.
+ivec3 cameraCell(vec3 origin, vec3 dir, vec3 inv, float t) {
+	vec3 plane = round(origin + dir * t);
+	vec3 crossing = (plane - origin) * inv;
+	bvec3 before = greaterThan(crossing, vec3(t));
+	bvec3 positive = greaterThanEqual(dir, vec3(0.0));
+	return ivec3(plane) - ivec3(equal(before, positive));
+}
+
 bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	vec4 x = nodeData(leaf);
 	vec4 y = nodeData(leaf + 1);
@@ -76,9 +87,23 @@ bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float clo
 	if (t >= end) {
 		return false;
 	}
+	vec3 modelOrigin = o;
+#if __VERSION__ >= 400 || (defined(GL_ES) && __VERSION__ >= 320)
+	if (!shadowRay) {
+		// Start at most one voxel before entry to keep plane times small.
+		// A fused multiply-add preserves the low bits for distant models.
+		vec3 stepTime = abs(inv);
+		float offset = max(0.0, t - min(min(stepTime.x, stepTime.y), stepTime.z));
+		o = fma(d, vec3(offset), o);
+		bounds = interval(-o * inv, (size - o) * inv);
+		t = bounds.x;
+		end = min(bounds.y, closest - offset);
+	}
+#endif
 	int base = int(grid.w) * 256;
 	vec3 forward = step(vec3(0.0), d);
-	ivec3 cell = clamp(ivec3(floor(o + d * t)), ivec3(0), ivec3(size) - 1);
+	ivec3 cell = shadowRay ? ivec3(floor(o + d * t)) : cameraCell(o, d, inv, t);
+	cell = clamp(cell, ivec3(0), ivec3(size) - 1);
 	bool inside = t == 0.0;
 	for (int i = 0; i < int(size.x + size.y + size.z) && t < end; ++i) {
 		uint entry = wordAt(brickIndex(cell, ivec3(grid.xyz), base));
@@ -101,15 +126,20 @@ bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float clo
 				return false;
 			}
 #endif
+			if (!shadowRay) {
+				// Compare hits from different models in the original ray parameter.
+				vec3 worldEntry = (vec3(cell) + 1.0 - forward - modelOrigin) * inv;
+				t = max(max(worldEntry.x, worldEntry.y), worldEntry.z);
+				if (t >= closest) {
+					return false;
+				}
+			}
 			closest = t;
 			return true;
 		}
 		inside = solid;
 		vec3 plane = vec3(cell) + forward;
-		if (!shadowRay) {
-			int width = emptyBrick ? 1 << int((entry >> 26u) & 7u) : 1;
-			plane = vec3(cell & -width) + float(width) * forward;
-		} else if (emptyBrick) {
+		if (emptyBrick) {
 			// Each level spans eight cells per axis, starting at two voxels.
 			int width = 2 << (3 * (int(entry >> 30u) - 1));
 			// Box limits are packed in atlas order (X, Z, Y).
@@ -119,8 +149,12 @@ bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float clo
 		}
 		vec3 dist = (plane - o) * inv;
 		t = min(min(dist.x, dist.y), dist.z);
-		vec3 next = floor(o + d * t);
-		cell = ivec3(mix(next, plane + forward - 1.0, lessThanEqual(dist, vec3(t))));
+		if (shadowRay) {
+			vec3 next = floor(o + d * t);
+			cell = ivec3(mix(next, plane + forward - 1.0, lessThanEqual(dist, vec3(t))));
+		} else {
+			cell = cameraCell(o, d, inv, t);
+		}
 		if (any(greaterThanEqual(uvec3(cell), uvec3(size)))) {
 			break;
 		}

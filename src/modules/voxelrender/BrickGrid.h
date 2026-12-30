@@ -61,55 +61,8 @@ void buildEmptySpaceHierarchy(T *coarse, const math::Vec3i &size) {
 	}
 }
 
-// BVH leaves store 2x2x2 voxels per brick. Encode empty spans in voxel units
-// so every ray can use the width directly. Occupied bricks have an address in the high 24 bits.
-inline void buildBVHBrickGrid(uint32_t *grid, const math::Vec3i &size) {
-	buildEmptySpaceHierarchy(grid, size);
-	const size_t cells = (size_t)size.x * size.y * size.z;
-	for (size_t i = 0; i < cells; ++i) {
-		if (grid[i] < BrickIdBias) {
-			grid[i] = 2u << grid[i];
-		}
-	}
-
-	// Keep one block at each boundary at the fine step for grazing rays.
-	constexpr int BlockSize = 8;
-	const math::Vec3i end = size - BlockSize;
-	if (end.x <= BlockSize || end.y <= BlockSize || end.z <= BlockSize) {
-		return;
-	}
-
-	// Build three more levels over the empty blocks. The atlas still needs one word per brick.
-	const math::Vec3i blocks = (size + BlockSize - 1) / BlockSize;
-	core::Buffer<uint8_t> coarse((size_t)blocks.x * blocks.y * blocks.z);
-	for (int z = 0; z < blocks.z; ++z) {
-		for (int y = 0; y < blocks.y; ++y) {
-			for (int x = 0; x < blocks.x; ++x) {
-				const size_t i = ((size_t)z * blocks.y + y) * blocks.x + x;
-				const size_t first = BlockSize * (((size_t)z * size.y + y) * size.x + x);
-				coarse[i] = grid[first] == 2u * BlockSize ? 0u : 255u;
-			}
-		}
-	}
-	buildEmptySpaceHierarchy(coarse.data(), blocks);
-	for (int z = BlockSize; z < end.z; ++z) {
-		for (int y = BlockSize; y < end.y; ++y) {
-			const uint8_t *row = coarse.data() + ((size_t)(z / BlockSize) * blocks.y + y / BlockSize) * blocks.x;
-			uint32_t *dst = grid + ((size_t)z * size.y + y) * size.x;
-			for (int x = BlockSize; x < end.x; x += BlockSize) {
-				const uint8_t level = row[x / BlockSize];
-				if (level == 0 || level == 255) {
-					continue;
-				}
-				for (int i = x; i < core_min(x + BlockSize, end.x); ++i) {
-					dst[i] = (2u * BlockSize) << level;
-				}
-			}
-		}
-	}
-}
-
-// Combine the camera hierarchy with directional shadow spans in the same words.
-void buildBVHShadowGrid(uint32_t *grid, const math::Vec3i &size);
+// Encode directional empty boxes for camera and shadow rays. Occupied bricks
+// keep their eight occupancy bits and the address of their voxel payload.
+void buildBVHBrickGrid(uint32_t *grid, const math::Vec3i &size);
 
 } // namespace voxelrender

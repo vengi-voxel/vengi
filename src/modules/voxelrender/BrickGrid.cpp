@@ -3,14 +3,13 @@
  */
 
 #include "BrickGrid.h"
-#include "core/Bits.h"
 
 namespace voxelrender {
 
 namespace {
 
 // A parent with any occupied children cannot be skipped as a whole.
-// The marker is above all camera step widths and below all encoded boxes.
+// The marker is above the aligned hierarchy levels and below all encoded boxes.
 constexpr uint32_t Mixed = 256u;
 constexpr uint32_t MaxLevel = 3u;
 
@@ -81,8 +80,7 @@ struct BrickBlock {
 		return any != 0;
 	}
 
-	// Empty words in _bvh.glsl hold six inclusive box limits (bits 8..25),
-	// log2(camera step) (26..28) and the shadow level (30..31).
+	// Empty words hold six inclusive box limits (bits 8..25) and a level (30..31).
 	void writeSpans(uint32_t *base, const math::Vec3i &size, const math::Vec3i &end, uint32_t level) const {
 		const int pitch = size.x * size.y;
 		for (int k = 0; k < end.z; ++k) {
@@ -93,14 +91,13 @@ struct BrickBlock {
 						continue;
 					}
 					// Grow each aligned empty cube once. All its bricks share the same box.
-					const int width = level == 1 ? (int)row[i] / 2 : 1;
+					const int width = level == 1 ? 1 << row[i] : 1;
 					const int dx = i & (width - 1), dy = j & (width - 1), dz = k & (width - 1);
 					if (dx || dy || dz) {
 						row[i] = base[(k - dz) * pitch + (j - dy) * size.x + i - dx];
 						continue;
 					}
-					const uint32_t view = level == 1 ? (uint32_t)core::countTrailingZeros(row[i]) : 0u;
-					row[i] = (level << 30) | (view << 26) | bounds(i, j, k, width, end);
+					row[i] = (level << 30) | bounds(i, j, k, width, end);
 				}
 			}
 		}
@@ -119,8 +116,8 @@ void buildSpans(uint32_t *grid, const math::Vec3i &size, uint32_t level) {
 				const math::Vec3i end = math::min(size - math::Vec3i(x, y, z), math::Vec3i(8));
 				uint32_t *base = grid + z * pitch + y * size.x + x;
 				const int parent = ((z / 8) * parents.y + y / 8) * parents.x + x / 8;
-				// The view hierarchy already identified fully empty 8-brick blocks.
-				if (level == 1 && base[0] >= 16u && base[0] < Mixed) {
+				// Level 3 of the aligned hierarchy denotes an empty 8-brick block.
+				if (level == 1 && base[0] == 3u) {
 					continue;
 				}
 				BrickBlock block;
@@ -136,7 +133,7 @@ void buildSpans(uint32_t *grid, const math::Vec3i &size, uint32_t level) {
 		return;
 	}
 	buildSpans(upper.data(), parents, level + 1);
-	// Copy the parent box back to each empty child, preserving its camera step.
+	// Copy the parent box back to each empty child.
 	for (int z = 0; z < size.z; ++z) {
 		for (int y = 0; y < size.y; ++y) {
 			const uint32_t *row = upper.data() + ((z / 8) * parents.y + y / 8) * parents.x;
@@ -147,8 +144,7 @@ void buildSpans(uint32_t *grid, const math::Vec3i &size, uint32_t level) {
 					continue;
 				}
 				for (int i = x; i < core_min(x + 8, size.x); ++i) {
-					const uint32_t view = level == 1 ? (uint32_t)core::countTrailingZeros(dst[i]) : 0u;
-					dst[i] = span | (view << 26);
+					dst[i] = span;
 				}
 			}
 		}
@@ -157,8 +153,8 @@ void buildSpans(uint32_t *grid, const math::Vec3i &size, uint32_t level) {
 
 } // namespace
 
-void buildBVHShadowGrid(uint32_t *grid, const math::Vec3i &size) {
-	buildBVHBrickGrid(grid, size);
+void buildBVHBrickGrid(uint32_t *grid, const math::Vec3i &size) {
+	buildEmptySpaceHierarchy(grid, size);
 	buildSpans(grid, size, 1);
 }
 

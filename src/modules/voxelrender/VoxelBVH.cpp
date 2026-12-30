@@ -223,7 +223,7 @@ bool VoxelBVH::upload() {
 			if (!src.buildGrid || !src.volume || src.empty) {
 				continue;
 			}
-			buildBVHShadowGrid(_words.data() + src.start, {src.size.x, src.size.z, src.size.y});
+			buildBVHBrickGrid(_words.data() + src.start, {src.size.x, src.size.z, src.size.y});
 			src.buildGrid = false;
 		}
 	});

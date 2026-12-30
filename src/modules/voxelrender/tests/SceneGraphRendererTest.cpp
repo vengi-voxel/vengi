@@ -72,7 +72,7 @@ TEST(BrickGridTest, testDirectionalBoxLimits) {
 	cells[0] = 0x101u;
 	cells[7] = 0xffffffffu;
 	cells[12] = 0x280u;
-	buildBVHShadowGrid(cells, {13, 1, 1});
+	buildBVHBrickGrid(cells, {13, 1, 1});
 	EXPECT_EQ(0x101u, cells[0]);
 	EXPECT_EQ(0xffffffffu, cells[7]);
 	EXPECT_EQ(0x280u, cells[12]);
@@ -89,7 +89,7 @@ TEST(BrickGridTest, testDirectionalBoxLimits) {
 TEST(BrickGridTest, testBVHShadowBoxGrowthOrder) {
 	// In XZY storage the diagonal blocker permits growth along Y or Z, but not both.
 	uint32_t cells[4] = {0, 0, 0, 0x101u};
-	buildBVHShadowGrid(cells, {1, 2, 2});
+	buildBVHBrickGrid(cells, {1, 2, 2});
 	EXPECT_EQ(0u, (cells[0] >> 17u) & 7u); // Z
 	EXPECT_EQ(1u, (cells[0] >> 23u) & 7u); // Y
 	EXPECT_EQ(0x101u, cells[3]);
@@ -105,9 +105,7 @@ TEST(BrickGridTest, testDirectionalSpansStayEmpty) {
 		}
 	}
 	const core::Buffer<uint32_t> original(grid);
-	core::Buffer<uint32_t> view(original);
-	buildBVHBrickGrid(view.data(), size);
-	buildBVHShadowGrid(grid.data(), size);
+	buildBVHBrickGrid(grid.data(), size);
 	int levels = 0;
 	for (int i = 0; i < n; ++i) {
 		const uint32_t word = grid[i];
@@ -116,7 +114,6 @@ TEST(BrickGridTest, testDirectionalSpansStayEmpty) {
 			continue;
 		}
 		ASSERT_EQ(0u, word & 255u);
-		ASSERT_EQ(view[i], 1u << ((word >> 26u) & 7u));
 		const int level = word >> 30u;
 		ASSERT_GT(level, 0);
 		levels |= 1 << level;
@@ -158,21 +155,20 @@ TEST(BrickGridTest, testPartialBlocksAndAtlasLayers) {
 	EXPECT_EQ(3u, cells[12]);
 }
 
-TEST(BrickGridTest, testBVHSkipWidthsPreserveOccupiedBricks) {
+TEST(BrickGridTest, testBVHSpansPreserveOccupiedBricks) {
 	uint32_t cells[13] = {};
 	cells[0] = 0x180u;
 	cells[12] = 0x201u;
 	buildBVHBrickGrid(cells, {13, 1, 1});
 	EXPECT_EQ(0x180u, cells[0]);
-	EXPECT_EQ(2u, cells[1]);
-	EXPECT_EQ(4u, cells[2]);
-	EXPECT_EQ(8u, cells[7]);
-	EXPECT_EQ(8u, cells[11]);
+	for (int i = 1; i < 12; ++i) {
+		EXPECT_EQ(1u, cells[i] >> 30u);
+	}
 	EXPECT_EQ(0x201u, cells[12]);
 	uint32_t partial[9] = {};
 	partial[8] = 0x101u;
 	buildBVHBrickGrid(partial, {1, 1, 9});
-	EXPECT_EQ(16u, partial[7]);
+	EXPECT_EQ(2u, partial[7] >> 30u);
 	EXPECT_EQ(0x101u, partial[8]);
 }
 
@@ -184,22 +180,15 @@ TEST(BrickGridTest, testBVHLargeEmptyBlocksAndBoundaries) {
 	};
 	cells[index(7, 7, 7)] = 0x180u;
 	cells[index(136, 18, 18)] = 0x201u;
-	core::Buffer<uint32_t> shadows(cells);
-	buildBVHShadowGrid(shadows.data(), size);
 	buildBVHBrickGrid(cells.data(), size);
-	for (size_t i = 0; i < cells.size(); ++i) {
-		if (cells[i] < 256u) {
-			ASSERT_EQ(cells[i], 1u << ((shadows[i] >> 26u) & 7u));
-		}
-	}
 	EXPECT_EQ(0x180u, cells[index(7, 7, 7)]);
-	EXPECT_EQ(16u, cells[index(8, 8, 8)]);
-	EXPECT_EQ(32u, cells[index(16, 8, 8)]);
-	EXPECT_EQ(64u, cells[index(32, 8, 8)]);
-	EXPECT_EQ(128u, cells[index(64, 8, 8)]);
-	EXPECT_EQ(16u, cells[index(64, 7, 8)]);
-	EXPECT_EQ(16u, cells[index(64, 8, 11)]);
-	EXPECT_EQ(16u, cells[index(129, 8, 8)]);
+	EXPECT_EQ(1u, cells[index(6, 7, 7)] >> 30u);
+	EXPECT_EQ(2u, cells[index(8, 8, 8)] >> 30u);
+	EXPECT_EQ(2u, cells[index(63, 8, 8)] >> 30u);
+	EXPECT_EQ(3u, cells[index(64, 8, 8)] >> 30u);
+	EXPECT_EQ(3u, cells[index(127, 0, 0)] >> 30u);
+	EXPECT_EQ(2u, cells[index(128, 8, 8)] >> 30u);
+	EXPECT_EQ(1u, cells[index(136, 17, 18)] >> 30u);
 	EXPECT_EQ(0x201u, cells[index(136, 18, 18)]);
 }
 
@@ -399,6 +388,56 @@ TEST_F(SceneGraphRendererTest, testBVHSparseTileReferences) {
 	scene.node(source).volume()->setVoxel(0, 0, 0, solid);
 	_renderer.scheduleRegionExtraction(_meshState, scene.node(source).uuid(), scene.node(source).volume()->region());
 	EXPECT_GT(draw(0.5f).g, 180);
+	context.shutdown();
+}
+
+TEST_F(SceneGraphRendererTest, testBVHGrazingBrickEdges) {
+	util::ScopedVarChange enabled(cfg::RenderVoxelBVH, (int)VoxelBVHMode::ForcedDirect);
+	util::ScopedVarChange checker(cfg::RenderCheckerBoard, false);
+	util::ScopedVarChange outline(cfg::RenderOutline, false);
+	_renderer.update(_meshState);
+	_renderer.setAmbientColor(math::Vec3f(1));
+	_renderer.setDiffuseColor(math::Vec3f(0));
+	scenegraph::SceneGraph scene;
+	scenegraph::SceneGraphNode model(scenegraph::SceneGraphNodeType::Model);
+	// The X and Z brick boundaries are offset by one voxel. The diagonal
+	// crosses into the green cell and only touches the edge of the red one.
+	model.createVolume(voxel::Region(-8, 0, -9, 63, 0, 62));
+	model.palette().setColor(1, color::RGBA(255, 0, 0));
+	model.palette().setColor(2, color::RGBA(0, 255, 0));
+	model.volume()->setVoxel(1, 0, 2, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	model.volume()->setVoxel(1, 0, 1, voxel::createVoxel(voxel::VoxelType::Generic, 2));
+	const int id = scene.emplace(core::move(model));
+	scene.updateTransforms();
+	RenderContext context;
+	ASSERT_TRUE(context.init({65, 65}));
+	context.sceneGraph = &scene;
+	context.renderMode = RenderMode::Scene;
+	video::Camera camera;
+	camera.setSize({65, 65});
+	camera.setFarPlane(512);
+	const auto draw = [&](float offset) {
+		camera.setWorldPosition({128, 0.5f, 128 + offset});
+		camera.lookAt({0, 0.5f, offset});
+		camera.update(0);
+		context.beginFrame();
+		_renderer.render(_meshState, context, camera, false, true);
+		context.endFrame();
+		EXPECT_TRUE(_renderer.usingBVH());
+		const image::ImagePtr img = context.frameBuffer.image("edge");
+		EXPECT_TRUE(img);
+		return img ? img->colorAt(32, 32) : color::RGBA();
+	};
+	const auto checkEdge = [&]() {
+		EXPECT_GT(draw(-0.01f).g, 180);
+		EXPECT_GT(draw(0.0f).g, 180);
+		EXPECT_GT(draw(0.01f).r, 180);
+	};
+	checkEdge();
+	// Change the empty boxes along the ray without touching its path.
+	scene.node(id).volume()->setVoxel(31, 0, 35, voxel::createVoxel(voxel::VoxelType::Generic, 1));
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(id).uuid(), scene.node(id).volume()->region());
+	checkEdge();
 	context.shutdown();
 }
 
