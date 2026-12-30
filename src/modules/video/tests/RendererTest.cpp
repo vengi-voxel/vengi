@@ -34,7 +34,8 @@ TEST_F(RendererStreamingTest, testTimerQueryReuse) {
 	uint64_t total = 0;
 	for (int i = 0; i < 3; ++i) {
 		startFrame(_window, _ctx);
-		beginTimerQuery(timer);
+		ASSERT_TRUE(beginTimerQuery(timer));
+		EXPECT_FALSE(beginTimerQuery(timer));
 		clear(ClearFlag::Color);
 		endTimerQuery();
 		if (isVulkanRenderer()) {

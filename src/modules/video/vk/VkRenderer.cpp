@@ -7013,15 +7013,15 @@ void _priv::VkRenderer::deleteTimerQuery(Id &query) {
 	query = InvalidId;
 }
 
-void _priv::VkRenderer::beginTimerQuery(Id query) {
+bool _priv::VkRenderer::beginTimerQuery(Id query) {
 	VkState &s = vkstate();
 	VkState::TimerQuery *timer = s.timers.find(query);
 	if (!timer || s.activeTimer != InvalidId) {
-		return;
+		return false;
 	}
 	timer->epoch = 0;
 	if (!beginVulkanFrame(s)) {
-		return;
+		return false;
 	}
 	// A query reset must be recorded outside a render pass.
 	endFboRenderPassIfActive(s);
@@ -7030,6 +7030,7 @@ void _priv::VkRenderer::beginTimerQuery(Id query) {
 	vkCmdResetQueryPool(cmd, timer->pool, 0, 2);
 	vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timer->pool, 0);
 	s.activeTimer = query;
+	return true;
 }
 
 void _priv::VkRenderer::endTimerQuery() {

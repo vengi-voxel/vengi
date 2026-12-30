@@ -1864,11 +1864,19 @@ void _priv::GLRenderer::deleteTimerQuery(Id &query) {
 	query = InvalidId;
 }
 
-void _priv::GLRenderer::beginTimerQuery(Id query) {
-	core_assert(query != InvalidId);
+bool _priv::GLRenderer::beginTimerQuery(Id query) {
+	if (query == InvalidId) {
+		return false;
+	}
+	GLint active = 0;
+	glGetQueryiv(GL_TIME_ELAPSED, GL_CURRENT_QUERY, &active);
+	if (active != 0) {
+		return false;
+	}
 	syncState();
 	glBeginQuery(GL_TIME_ELAPSED, query);
 	checkError();
+	return true;
 }
 
 void _priv::GLRenderer::endTimerQuery() {

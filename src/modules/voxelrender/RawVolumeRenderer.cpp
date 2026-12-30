@@ -2386,9 +2386,10 @@ void RawVolumeRenderer::render(const voxel::MeshStatePtr &meshState, RenderConte
 			_voxelShaderVertData.vertrenderoutline = _renderOutline->intVal();
 			_voxelShaderVertData.shownormals = _renderNormals->intVal();
 			core_assert_always(uploadVertUniforms(true));
+			const int bvhMode = _bvhEnabled->intVal();
 			_bvh.draw(camera.viewProjectionMatrix(), _voxelData.getVertUniformBuffer(), _voxelData.getFragUniformBuffer(),
 					  meshState->meshMode() == voxel::SurfaceExtractionType::Binary,
-					  traceSun && _bvhEnabled->intVal() == 3 ? &_shadow : nullptr);
+					  traceSun && bvhMode != 2 ? &_shadow : nullptr, bvhMode == 1);
 		} else {
 			renderOpaque(meshState, camera, frame.opaque, depthPrepass);
 		}

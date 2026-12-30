@@ -52,6 +52,10 @@ bool VoxelBVH::init() {
 }
 
 void VoxelBVH::shutdown() {
+	video::deleteTimerQuery(_timer);
+	_pending = false;
+	_timings = {};
+	_sampleArea = 0;
 	_requests.shutdown();
 	_hits.shutdown();
 	if (_pages.isInitialized()) {
@@ -448,6 +452,7 @@ bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
 		_tiles = table("bvh-tiles", width * stride, height);
 		_bins.resize(width * height * stride);
 	}
+	_coveredTiles = 0;
 	for (int i = 0; i < width * height; ++i) {
 		_bins[i * stride].x = 0;
 	}
@@ -496,6 +501,7 @@ bool VoxelBVH::prepareTiles(const math::Mat4f &projection) {
 			for (int x = x0; x <= x1; ++x) {
 				math::Vec4f *bin = &_bins[(y * width + x) * stride];
 				int n = (int)bin->x;
+				_coveredTiles += n == 0;
 				if (n < count - 1) {
 					++n;
 					bin[n / 4][n % 4] = (float)(i * 2);
@@ -576,12 +582,83 @@ bool VoxelBVH::drawPages(const math::Mat4f &projection, const video::UniformBuff
 	return true;
 }
 
-void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &palette,
-					const video::UniformBuffer &lighting, bool binary, Shadow *pages) {
-	_paged = pages && drawPages(projection, palette, lighting, binary, *pages);
-	if (_paged) {
-		return;
+void BVHShadowTimings::record(uint64_t ns) {
+	core_assert(!complete());
+	_times[_count++] = ns;
+	if (_count == 3 || complete()) {
+		core::sort(_times + _count - 3, _times + _count, [](uint64_t a, uint64_t b) { return a < b; });
 	}
+}
+
+bool BVHShadowTimings::usePages() const {
+	// Use medians to reject shader compilation and require a 10% gain for the extra storage.
+	if (complete()) {
+		return _times[4] > 0 && _times[4] * 10 <= _times[1] * 9;
+	}
+	return _count >= 3;
+}
+
+bool VoxelBVH::autoPages(const Shadow &shadow, bool &measuring) {
+	if (!video::hasFeature(video::Feature::FragmentStorage) || !_coveredTiles) {
+		return false;
+	}
+	int x, y, width, height;
+	video::getViewport(x, y, width, height);
+	if (x || y || width <= 0 || height <= 0) {
+		return false;
+	}
+	// Recheck after large changes in projected coverage, without chasing small camera moves.
+	const uint64_t area = (uint64_t)_coveredTiles * width * height;
+	if (_shadowSize != shadow.dimension().x || area > 4 * _sampleArea || 4 * area < _sampleArea) {
+		video::deleteTimerQuery(_timer);
+		_pending = false;
+		_timings = {};
+		_sampleArea = area;
+		_shadowSize = shadow.dimension().x;
+		_timer = video::createTimerQuery();
+	}
+	if (_timer == video::InvalidId) {
+		return _timings.usePages();
+	}
+	if (_pending && video::timerQueryAvailable(_timer)) {
+		_timings.record(video::timerQueryResult(_timer));
+		_pending = false;
+		if (_timings.complete()) {
+			video::deleteTimerQuery(_timer);
+			if (!_timings.usePages()) {
+				_hits.shutdown();
+				_requests.shutdown();
+			}
+		}
+	}
+	if (!_pending && !_timings.complete()) {
+		measuring = video::beginTimerQuery(_timer);
+	}
+	return _timings.usePages();
+}
+
+void VoxelBVH::draw(const math::Mat4f &projection, const video::UniformBuffer &palette,
+					const video::UniformBuffer &lighting, bool binary, Shadow *pages, bool automatic) {
+	bool measuring = false;
+	const bool tryPages = pages && (!automatic || autoPages(*pages, measuring));
+	_paged = tryPages && drawPages(projection, palette, lighting, binary, *pages);
+	if (!_paged) {
+		drawDirect(projection, palette, lighting, binary);
+	}
+	if (measuring) {
+		video::endTimerQuery();
+		_pending = true;
+	}
+	if (automatic && tryPages && !_paged) {
+		// A failed allocation or unsupported viewport must not count as a page sample.
+		video::deleteTimerQuery(_timer);
+		_pending = false;
+		_timings = {};
+	}
+}
+
+void VoxelBVH::drawDirect(const math::Mat4f &projection, const video::UniformBuffer &palette,
+						  const video::UniformBuffer &lighting, bool binary) {
 	video::ScopedShader scoped(_shader);
 	video::ScopedState cull(video::State::CullFace, false);
 	video::ScopedBuffer buffer(_quad);

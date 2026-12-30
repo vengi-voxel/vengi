@@ -39,12 +39,14 @@ Regular voxel ray casting takes precedence, so turn it off first.
 vengi-scenegame -set r_raycast false -set r_voxelbvh 1 --scene level.vengi
 ```
 
-The BVH uses extra memory and can change the appearance of edges and shadows.
-Set `r_voxelbvh 0` to disable it (the default) or `r_voxelbvh 2` to force it
-where supported. The setting lasts for one session.
+With `r_voxelbvh 1`, large scenes that use the BVH can also use on-demand
+sun shadow pages. The renderer compares GPU timings for direct shadow rays
+and pages over several frames. It keeps pages if they save at least 10% of
+the opaque pass time. It checks again after large changes in screen coverage
+or a change in shadow map resolution.
 
-For scenes with expensive sun shadows, try `r_voxelbvh 3`. This mode forces
-the BVH and traces only the shadow map pages requested by visible opaque
-surfaces each frame. It needs about 29 MiB of extra GPU memory at 1280x720
-with four 1024x1024 cascades. It falls back to direct shadow rays when
-fragment shader storage is unavailable.
+The BVH uses extra memory and can change the appearance of edges and shadows.
+Set `r_voxelbvh 0` to disable it (the default), `2` to force the BVH with
+direct rays or `3` to force the BVH with pages where supported. Pages need
+about 29 MiB of extra GPU memory at 1280x720 with four 1024x1024 cascades.
+The setting lasts for one session.

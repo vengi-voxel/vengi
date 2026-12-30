@@ -18,6 +18,17 @@ namespace voxelrender {
 
 class Shadow;
 
+// Compare the complete opaque pass, including the cost of collecting and resolving pages.
+class BVHShadowTimings {
+	uint64_t _times[6]{};
+	int _count = 0;
+
+public:
+	bool complete() const { return _count == 6; }
+	bool usePages() const;
+	void record(uint64_t ns);
+};
+
 /** Threaded BVH over transformed instances. Leaves share model-local voxel bricks. */
 class VoxelBVH {
 	struct Source {
@@ -73,6 +84,12 @@ class VoxelBVH {
 	video::ShaderStorageBuffer _hits{video::BufferMode::GpuStorage};
 	uint32_t _pageStamp = 0;
 	bool _paged = false;
+	BVHShadowTimings _timings;
+	video::Id _timer = video::InvalidId;
+	bool _pending = false;
+	int _coveredTiles = 0;
+	uint64_t _sampleArea = 0;
+	int _shadowSize = 0;
 	math::Vec3f _eye{0.0f};
 	int _nodeCount = 0;
 	int _limit = 0;
@@ -87,6 +104,9 @@ class VoxelBVH {
 	bool prepareTiles(const math::Mat4f &projection);
 	void build(const voxel::MeshState &state, int first, int end, const math::Vec3f &eye);
 	void bind(const math::Mat4f &projection, bool binary, const math::Vec4i &pages = math::Vec4i(0));
+	bool autoPages(const Shadow &shadow, bool &measuring);
+	void drawDirect(const math::Mat4f &projection, const video::UniformBuffer &palette,
+					const video::UniformBuffer &lighting, bool binary);
 	bool drawPages(const math::Mat4f &projection, const video::UniformBuffer &palette,
 				   const video::UniformBuffer &lighting, bool binary, Shadow &shadow);
 
@@ -96,7 +116,7 @@ public:
 	void shutdown();
 	bool prepare(const voxel::MeshState &state, const math::Vec3f &eye, const math::Mat4f &projection);
 	void draw(const math::Mat4f &projection, const video::UniformBuffer &palette, const video::UniformBuffer &lighting,
-			  bool binary, Shadow *pages = nullptr);
+			  bool binary, Shadow *pages, bool automatic);
 	bool usingPages() const { return _paged; }
 	shader::BvhoitShader &oit() { return _oit; }
 	void bindShadowTextures() const;

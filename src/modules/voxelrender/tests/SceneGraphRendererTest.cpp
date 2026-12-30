@@ -42,6 +42,27 @@
 
 namespace voxelrender {
 
+TEST(BVHShadowTest, testAutoSelectionRejectsOutliersAndSmallGains) {
+	const auto choose = [](uint64_t pages) {
+		BVHShadowTimings timings;
+		EXPECT_FALSE(timings.usePages());
+		timings.record(1000);
+		timings.record(100);
+		timings.record(100);
+		EXPECT_TRUE(timings.usePages());
+		timings.record(pages);
+		timings.record(2000);
+		timings.record(pages);
+		EXPECT_TRUE(timings.complete());
+		return timings.usePages();
+	};
+	EXPECT_TRUE(choose(80));
+	EXPECT_TRUE(choose(90));
+	EXPECT_FALSE(choose(95));
+	EXPECT_FALSE(choose(150));
+	EXPECT_FALSE(choose(0));
+}
+
 TEST(BrickGridTest, testPartialBlocksAndAtlasLayers) {
 	EXPECT_EQ(math::Vec3i(1), brickAtlasDimensions(0, 4));
 	EXPECT_EQ(math::Vec3i(4, 4, 2), brickAtlasDimensions(17, 4));

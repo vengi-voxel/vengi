@@ -714,8 +714,8 @@ void finish();
 Id createTimerQuery();
 /** @brief Delete a timer query and reset its handle to InvalidId. */
 void deleteTimerQuery(Id &query);
-/** @brief Begin measuring GPU elapsed time. Queries must not be nested. */
-void beginTimerQuery(Id query);
+/** @brief Start a GPU timer. If another timer is active, return false and leave it running. */
+bool beginTimerQuery(Id query);
 /** @brief End the active GPU elapsed-time measurement. */
 void endTimerQuery();
 /** @brief Check whether a query result is ready without waiting for the GPU. */
