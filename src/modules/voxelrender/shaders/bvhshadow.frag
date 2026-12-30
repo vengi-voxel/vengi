@@ -12,7 +12,7 @@ void main() {
 	float dist;
 	viewRay(origin, dir, dist);
 	Hit hit;
-	if (!traceScene(origin, dir, dist, hit)) {
+	if (!traceScene(true, origin, dir, dist, hit)) {
 		discard;
 	}
 	gl_FragDepth = hitDepth(origin + dir * dist);

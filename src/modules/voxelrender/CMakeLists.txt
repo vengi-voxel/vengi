@@ -1,6 +1,6 @@
 set(LIB voxelrender)
 set(SRCS
-	BrickGrid.h
+	BrickGrid.h BrickGrid.cpp
 	VoxelBVH.h VoxelBVH.cpp
 	WorldGrid.h WorldGrid.cpp
 	BuildView.h BuildView.cpp

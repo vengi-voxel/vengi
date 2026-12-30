@@ -82,7 +82,7 @@ float traceShadowFilter(mat3 rows, vec3 worldpos, vec3 uv, vec2 base, vec2 texel
 			vec3 start = anchor + dx * corner.x + dy * corner.y;
 			float distance = distances[i];
 			Hit blocker;
-			if (traceModel(leaf, start, -u_lightdir, distance, blocker) &&
+			if (traceModel(true, leaf, start, -u_lightdir, distance, blocker) &&
 				distance + dot(abs(blocker.face), bias) <= distances[i]) {
 				mask &= ~(1 << i);
 			}

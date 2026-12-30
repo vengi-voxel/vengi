@@ -6,6 +6,7 @@
 #include "BvhShaderConstants.h"
 #include "BvhpagesShaderConstants.h"
 #include "Shadow.h"
+#include "app/ForParallel.h"
 #include "core/Algorithm.h"
 #include "core/Log.h"
 #include "math/Mat4Ops.h"
@@ -67,6 +68,7 @@ void VoxelBVH::shutdown() {
 	_paged = false;
 	_placements.release();
 	_sources.release();
+	_pendingGrids.release();
 	_treeDirty = true;
 	_instances.release();
 	_nodes.release();
@@ -134,11 +136,9 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 	src.size = size;
 	if (src.empty) {
 		src.volume = &volume;
-		src.dirty = false;
 		return true;
 	}
 	src.bounds = voxel::Region(mins, maxs + 1);
-	buildBVHBrickGrid(data.data(), size);
 	const uint32_t count = ((uint32_t)data.size() + PageWidth - 1) & ~(PageWidth - 1u);
 	if (count > src.capacity) {
 		// When an edit outgrows its slot, compact the other sources instead of
@@ -178,10 +178,24 @@ bool VoxelBVH::pack(Source &src, const voxel::RawVolume &volume) {
 	}
 	src.volume = &volume;
 	core_memcpy(_words.data() + src.start, data.data(), data.size() * sizeof(uint32_t));
+	src.buildGrid = true;
 	return true;
 }
 
 bool VoxelBVH::upload() {
+	// Packing may relocate the atlas. Once all ranges are stable, each
+	// changed model owns a disjoint range, even if it has many instances.
+	app::for_parallel(0, (int)_pendingGrids.size(), [&](int start, int end) {
+		for (int i = start; i < end; ++i) {
+			Source &src = _sources[_pendingGrids[i]];
+			if (!src.buildGrid || !src.volume || src.empty) {
+				continue;
+			}
+			buildBVHShadowGrid(_words.data() + src.start, src.size);
+			src.buildGrid = false;
+		}
+	});
+
 	if (_repack) {
 		const int depth = (int)(_words.size() + PageWords - 1) / PageWords;
 		_words.resize(depth * PageWords);
@@ -195,11 +209,9 @@ bool VoxelBVH::upload() {
 		}
 		Log::debug("Voxel BVH atlas: %i pages", depth);
 	}
-	for (Source &src : _sources) {
-		if (!src.dirty || !src.volume) {
-			continue;
-		}
-		if (!_repack && !src.empty) {
+	while (!_pendingGrids.empty()) {
+		Source &src = _sources[_pendingGrids.back()];
+		if (!_repack && src.volume && !src.empty) {
 			for (uint32_t pos = src.start; pos < src.start + src.capacity;) {
 				const int row = (pos / PageWidth) % PageWidth;
 				const int rows = core_min(PageWidth - row, (int)((src.start + src.capacity - pos) / PageWidth));
@@ -210,7 +222,8 @@ bool VoxelBVH::upload() {
 				pos += rows * PageWidth;
 			}
 		}
-		src.dirty = false;
+		src.queued = false;
+		_pendingGrids.pop();
 	}
 	_repack = false;
 	if (_colorsDirty) {
@@ -354,11 +367,14 @@ bool VoxelBVH::prepare(const voxel::MeshState &state, const math::Vec3f &eye, co
 		const bool changed = src.volume != volume;
 		if (changed) {
 			_treeDirty = true;
-			src.dirty = true;
 			if (!pack(src, *volume)) {
 				// Retry after a volume change, not on every frame of a large scene.
 				_atlasFull = true;
 				return false;
+			}
+			if (!src.empty && !src.queued) {
+				_pendingGrids.push_back(id);
+				src.queued = true;
 			}
 		}
 		if (src.empty) {

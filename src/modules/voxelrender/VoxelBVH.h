@@ -40,7 +40,8 @@ class VoxelBVH {
 		uint32_t capacity = 0;
 		uint64_t paletteHash = 0;
 		uint32_t normalsHash = 0;
-		bool dirty = true;
+		bool queued = false;
+		bool buildGrid = false;
 		bool empty = true;
 	};
 	struct Instance {
@@ -63,6 +64,7 @@ class VoxelBVH {
 	};
 	core::Buffer<Placement> _placements;
 	core::Buffer<Source> _sources;
+	core::Buffer<int> _pendingGrids;
 	core::Buffer<Instance> _instances;
 	core::Buffer<math::Vec4f> _nodes;
 	core::Buffer<math::Vec4f> _colors;

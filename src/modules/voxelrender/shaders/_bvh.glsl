@@ -58,7 +58,7 @@ struct Hit {
 	int address;
 };
 
-bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hit) {
+bool traceModel(bool shadowRay, int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	vec4 x = nodeData(leaf);
 	vec4 y = nodeData(leaf + 1);
 	vec4 z = nodeData(leaf + 2);
@@ -81,7 +81,8 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 	bool inside = t == 0.0;
 	for (int i = 0; i < int(size.x + size.y + size.z) && t < end; ++i) {
 		uint entry = wordAt(brickIndex(cell, ivec3(grid.xyz), base));
-		bool solid = entry >= 256u && (entry & (1u << slot(cell))) != 0u;
+		bool emptyBrick = (entry & 255u) == 0u;
+		bool solid = (entry & (1u << slot(cell))) != 0u;
 		if (solid && !inside) {
 			vec3 nearPlane = (vec3(cell) + 1.0 - forward - o) * inv;
 			vec3 axis = nearPlane.x >= max(nearPlane.y, nearPlane.z) ? vec3(1, 0, 0) :
@@ -103,8 +104,17 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 			return true;
 		}
 		inside = solid;
-		int width = entry < 256u ? int(entry) : 1;
-		vec3 plane = vec3(cell & -width) + float(width) * forward;
+		vec3 plane = vec3(cell) + forward;
+		if (!shadowRay) {
+			int width = emptyBrick ? 1 << int((entry >> 26u) & 7u) : 1;
+			plane = vec3(cell & -width) + float(width) * forward;
+		} else if (emptyBrick) {
+			// Each level spans eight cells per axis, starting at two voxels.
+			int width = 2 << (3 * (int(entry >> 30u) - 1));
+			uvec3 shifts = uvec3(8, 14, 20) + 3u * uvec3(forward);
+			vec3 edge = vec3((uvec3(entry) >> shifts) & 7u);
+			plane = vec3(cell & -(8 * width)) + float(width) * (edge + forward);
+		}
 		vec3 dist = (plane - o) * inv;
 		t = min(min(dist.x, dist.y), dist.z);
 		vec3 next = floor(o + d * t);
@@ -117,7 +127,7 @@ bool traceModel(int leaf, vec3 origin, vec3 dir, inout float closest, out Hit hi
 }
 
 #ifndef BVHRECEIVER
-bool traceScene(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
+bool traceScene(bool shadowRay, vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	vec3 inv = reciprocal(dir);
 	bool found = false;
 	int index = 0;
@@ -137,7 +147,7 @@ bool traceScene(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 			}
 #endif
 			Hit candidate;
-			if (traceModel(int(abs(hi.w)), origin, dir, closest, candidate)) {
+			if (traceModel(shadowRay, int(abs(hi.w)), origin, dir, closest, candidate)) {
 				found = true;
 				hit = candidate;
 			}

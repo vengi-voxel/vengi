@@ -46,7 +46,7 @@ bool traceView(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 	tile.x *= TILESTRIDE;
 	int count = int(texelFetch(u_tiles, tile, 0).x);
 	if (count >= TILESTRIDE * 4) {
-		return traceScene(origin, dir, closest, hit);
+		return traceScene(false, origin, dir, closest, hit);
 	}
 	vec3 inv = reciprocal(dir);
 	bool found = false;
@@ -59,7 +59,7 @@ bool traceView(vec3 origin, vec3 dir, inout float closest, out Hit hit) {
 			continue;
 		}
 		Hit candidate;
-		if (traceModel(int(hi.w), origin, dir, closest, candidate)) {
+		if (traceModel(false, int(hi.w), origin, dir, closest, candidate)) {
 			hit = candidate;
 			found = true;
 		}

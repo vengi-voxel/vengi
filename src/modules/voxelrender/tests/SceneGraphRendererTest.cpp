@@ -63,6 +63,76 @@ TEST(BVHShadowTest, testAutoSelectionRejectsOutliersAndSmallGains) {
 	EXPECT_FALSE(choose(0));
 }
 
+TEST(BrickGridTest, testDirectionalBoxLimits) {
+	// Check the empty strips in a full block and a partial block.
+	uint32_t cells[13] = {};
+	cells[0] = 0x101u;
+	cells[7] = 0xffffffffu;
+	cells[12] = 0x280u;
+	buildBVHShadowGrid(cells, {13, 1, 1});
+	EXPECT_EQ(0x101u, cells[0]);
+	EXPECT_EQ(0xffffffffu, cells[7]);
+	EXPECT_EQ(0x280u, cells[12]);
+	for (int x = 1; x < 12; ++x) {
+		if (x == 7) {
+			continue;
+		}
+		EXPECT_EQ(1u, cells[x] >> 30u);
+		EXPECT_EQ(x < 7 ? 1u : 0u, (cells[x] >> 8u) & 7u);
+		EXPECT_EQ(x < 7 ? 6u : 3u, (cells[x] >> 11u) & 7u);
+	}
+}
+
+TEST(BrickGridTest, testDirectionalSpansStayEmpty) {
+	const math::Vec3i size(137, 13, 9);
+	const int n = size.x * size.y * size.z;
+	core::Buffer<uint32_t> grid(n);
+	for (int i = 0; i < n; ++i) {
+		if (i % size.x < 17 && i % 11 == 0) {
+			grid[i] = 0xfe000081u;
+		}
+	}
+	const core::Buffer<uint32_t> original(grid);
+	core::Buffer<uint32_t> view(original);
+	buildBVHBrickGrid(view.data(), size);
+	buildBVHShadowGrid(grid.data(), size);
+	int levels = 0;
+	for (int i = 0; i < n; ++i) {
+		const uint32_t word = grid[i];
+		if (original[i]) {
+			ASSERT_EQ(original[i], word);
+			continue;
+		}
+		ASSERT_EQ(0u, word & 255u);
+		ASSERT_EQ(view[i], 1u << ((word >> 26u) & 7u));
+		const int level = word >> 30u;
+		ASSERT_GT(level, 0);
+		levels |= 1 << level;
+		const int w = 1 << (3 * (level - 1));
+		const math::Vec3i cell(i % size.x, i / size.x % size.y, i / (size.x * size.y));
+		math::Vec3i lo, hi;
+		for (int d = 0; d < 3; ++d) {
+			const int spans = word >> (8 + 6 * d);
+			const int block = cell[d] & -(8 * w);
+			lo[d] = block + (spans & 7) * w;
+			hi[d] = block + (1 + ((spans >> 3) & 7)) * w;
+			ASSERT_LE(lo[d], cell[d]);
+			ASSERT_GT(hi[d], cell[d]);
+			ASSERT_GE(lo[d], 0);
+		}
+		for (int z = lo.z; z < core_min(hi.z, size.z); ++z) {
+			for (int y = lo.y; y < core_min(hi.y, size.y); ++y) {
+				for (int x = lo.x; x < core_min(hi.x, size.x); ++x) {
+					if (original[(z * size.y + y) * size.x + x]) {
+						FAIL() << i;
+					}
+				}
+			}
+		}
+	}
+	EXPECT_EQ(14, levels);
+}
+
 TEST(BrickGridTest, testPartialBlocksAndAtlasLayers) {
 	EXPECT_EQ(math::Vec3i(1), brickAtlasDimensions(0, 4));
 	EXPECT_EQ(math::Vec3i(4, 4, 2), brickAtlasDimensions(17, 4));
@@ -102,7 +172,14 @@ TEST(BrickGridTest, testBVHLargeEmptyBlocksAndBoundaries) {
 	};
 	cells[index(7, 7, 7)] = 0x180u;
 	cells[index(136, 18, 18)] = 0x201u;
+	core::Buffer<uint32_t> shadows(cells);
+	buildBVHShadowGrid(shadows.data(), size);
 	buildBVHBrickGrid(cells.data(), size);
+	for (size_t i = 0; i < cells.size(); ++i) {
+		if (cells[i] < 256u) {
+			ASSERT_EQ(cells[i], 1u << ((shadows[i] >> 26u) & 7u));
+		}
+	}
 	EXPECT_EQ(0x180u, cells[index(7, 7, 7)]);
 	EXPECT_EQ(16u, cells[index(8, 8, 8)]);
 	EXPECT_EQ(32u, cells[index(16, 8, 8)]);
@@ -218,6 +295,10 @@ TEST_F(SceneGraphRendererTest, testBVHTransformsPaletteAndEdits) {
 	scene.node(ref).transform().setLocalTranslation({0, 0, 1.25f});
 	scene.node(front).palette().setColor(1, color::RGBA(0, 0, 255));
 	EXPECT_GT(draw().b, 180);
+	// The reference must lose and regain the same atlas slot as the edited model.
+	scene.node(front).volume()->fill(voxel::Voxel());
+	_renderer.scheduleRegionExtraction(_meshState, scene.node(front).uuid(), scene.node(front).volume()->region());
+	EXPECT_GT(draw().r, 180);
 	scene.node(front).volume()->fill(voxel::createVoxel(voxel::VoxelType::Generic, 2));
 	scene.node(front).palette().setColor(2, color::RGBA(0, 255, 0));
 	_renderer.scheduleRegionExtraction(_meshState, scene.node(front).uuid(), scene.node(front).volume()->region());

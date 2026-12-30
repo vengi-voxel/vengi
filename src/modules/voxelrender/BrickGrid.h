@@ -109,4 +109,7 @@ inline void buildBVHBrickGrid(uint32_t *grid, const math::Vec3i &size) {
 	}
 }
 
+// Combine the camera hierarchy with directional shadow spans in the same words.
+void buildBVHShadowGrid(uint32_t *grid, const math::Vec3i &size);
+
 } // namespace voxelrender
