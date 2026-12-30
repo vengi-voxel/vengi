@@ -430,16 +430,26 @@ bool isA(const io::FormatDescription &check, const io::FormatDescription &desc, 
 const io::FormatDescription *getDescription(const core::String &filename, uint32_t magic,
 											const io::FormatDescription *descriptions) {
 	const core::String ext = getFormatExtension(filename, descriptions);
+	const io::FormatDescription *fallback = nullptr;
 	for (const io::FormatDescription *desc = descriptions; desc->valid(); ++desc) {
 		if (ext.empty() || !desc->matchesExtension(ext)) {
 			continue;
 		}
-		if (magic > 0 && !desc->magics.empty() && !isA(*desc, magic)) {
+		if (magic > 0 && desc->magics.empty()) {
+			if (fallback == nullptr) {
+				fallback = desc;
+			}
+			continue;
+		}
+		if (magic > 0 && !isA(*desc, magic)) {
 			Log::debug("File doesn't have the expected magic number for %s", desc->name.c_str());
 			continue;
 		}
 		Log::debug("Found format %s for file %s", desc->name.c_str(), filename.c_str());
 		return desc;
+	}
+	if (fallback != nullptr) {
+		return fallback;
 	}
 	if (magic > 0) {
 		// search again - but this time only the magic bytes...

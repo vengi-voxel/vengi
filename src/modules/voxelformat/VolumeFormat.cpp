@@ -227,10 +227,10 @@ static core::SharedPtr<Format> getFormat(const io::FormatDescription &desc, uint
 			return core::make_shared<VENGIFormat>();
 		} else if (io::isA(QBFormat::format(), desc, ext, magic)) {
 			return core::make_shared<QBFormat>();
-		} else if (io::isA(TrenchblocksFormat::format(), desc, ext, magic)) {
-			return core::make_shared<TrenchblocksFormat>();
 		} else if (io::isA(VoxFormat::format(), desc, ext, magic)) {
 			return core::make_shared<VoxFormat>();
+		} else if (io::isA(TrenchblocksFormat::format(), desc, ext, magic)) {
+			return core::make_shared<TrenchblocksFormat>();
 		} else if (io::isA(SLAB6VoxFormat::format(), desc, ext, magic)) {
 			return core::make_shared<SLAB6VoxFormat>();
 		} else if (io::isA(QBTFormat::format(), desc, ext, magic)) {
