@@ -25,6 +25,9 @@ public:
 	bool connect(const core::String &hostname, uint16_t port);
 	void close();
 	void update() override;
+#ifdef __EMSCRIPTEN__
+	void setBatching(bool enabled) override;
+#endif
 	/** Host: peer=-1 broadcasts. Client: only peer=0 (the host) is valid. */
 	bool send(int peer, const core::String &payload) override;
 	bool receive(MessageEvent &event) override;

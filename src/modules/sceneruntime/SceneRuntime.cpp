@@ -133,7 +133,14 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 	if (_graph != &graph) {
 		_eventFrame = InvalidFrame;
 	}
+	if (_channel) {
+		_channel->update();
+		_channel->setBatching(true);
+	}
 	const bool result = tickScene(graph, deltaSeconds, nowSeconds, frameIdx);
+	if (_channel) {
+		_channel->setBatching(false);
+	}
 	_events.clear();
 	if (_scriptRuntime) {
 		_events.append(_scriptRuntime->events());
@@ -156,9 +163,6 @@ bool SceneRuntime::tick(SceneGraph &graph, double deltaSeconds, double nowSecond
 }
 
 bool SceneRuntime::tickScene(SceneGraph &graph, double deltaSeconds, double nowSeconds, FrameIndex frameIdx) {
-	if (_channel) {
-		_channel->update();
-	}
 	invalidateScriptApproval(graph);
 	ScenePhysics &physics = graph.physics();
 	if (_graph != &graph || _simulationRevision != physics.revision()) {

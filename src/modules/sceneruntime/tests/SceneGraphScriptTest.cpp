@@ -303,6 +303,11 @@ TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
 	public:
 		bool pending = true;
 		int updates = 0;
+		bool batching = false;
+		void setBatching(bool enabled) override {
+			EXPECT_NE(batching, enabled);
+			batching = enabled;
+		}
 		core::String reply;
 		void update() override {
 			++updates;
@@ -314,6 +319,7 @@ TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
 			return 0;
 		}
 		bool send(int peer, const core::String &payload) override {
+			EXPECT_TRUE(batching);
 			EXPECT_EQ(4, peer);
 			reply = payload;
 			return true;
@@ -354,6 +360,7 @@ TEST_F(SceneGraphScriptTest, testPlaySessionMessages) {
 	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 	runtime.setChannel(channel);
 	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
+	EXPECT_FALSE(channel->batching);
 	EXPECT_EQ("test", channel->reply);
 	EXPECT_EQ(1, channel->updates);
 	runtime.setScriptEnabled(graph, false);

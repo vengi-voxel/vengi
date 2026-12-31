@@ -97,6 +97,18 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         await host.close()
         await self.eventually(lambda: 12345 not in self.gateway.rooms)
 
+    async def test_batch_keeps_routes_and_order(self):
+        host, first = await self.room()
+        second = await self.join('c')
+        self.assertEqual(await second.recv(), frame(WELCOME, PEER.pack(2)))
+        self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(2)))
+        await host.send(frame(ROUTED, PEER.pack(1) + b'first') +
+                        frame(ROUTED, PEER.pack(2) + b'second') +
+                        frame(ROUTED, PEER.pack(0xffffffff) + b'end'))
+        for guest, expected in [(first, b'first'), (second, b'second')]:
+            self.assertEqual(await guest.recv(), frame(DATA, expected))
+            self.assertEqual(await guest.recv(), frame(DATA, b'end'))
+
     async def test_invalid_guest_frame_leaves_room_available(self):
         host, guest = await self.room()
         await guest.send(frame(DATA, b'invalid\x00payload'))

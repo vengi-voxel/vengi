@@ -67,6 +67,8 @@ struct MessageTransport::State {
 	Events events;
 	core::DynamicArray<int> peers;
 	core::Buffer<uint8_t> incoming;
+	core::Buffer<uint8_t> outgoing;
+	bool batching = false;
 	core::String url;
 	core::String error;
 	const char *sendError = "send_failed";
@@ -97,7 +99,18 @@ struct MessageTransport::State {
 		return false;
 	}
 
+	bool flush() {
+		if (outgoing.empty()) {
+			return true;
+		}
+		const bool sent = emscripten_websocket_send_binary(socket, outgoing.data(), outgoing.size()) == EMSCRIPTEN_RESULT_SUCCESS;
+		outgoing.clear();
+		return sent;
+	}
+
 	void drop() {
+		outgoing.clear();
+		batching = false;
 		if (socket > 0) {
 			emscripten_websocket_set_onmessage_callback(socket, nullptr, nullptr);
 			emscripten_websocket_set_onclose_callback(socket, nullptr, nullptr);
@@ -228,6 +241,7 @@ MessageTransport::~MessageTransport() {
 
 void MessageTransport::close() {
 	State &state = *_state;
+	state.flush();
 	state.drop();
 	state.events.clear();
 	state.peers.clear();
@@ -250,6 +264,15 @@ bool MessageTransport::connect(const core::String &address, uint16_t port) {
 	return _state->open(port, false, activityPath);
 }
 
+void MessageTransport::setBatching(bool enabled) {
+	State &state = *_state;
+	state.batching = enabled && state.hosting;
+	if (!state.batching && !state.flush()) {
+		state.error = "WebSocket batch send failed";
+		state.closeCode = 1006;
+	}
+}
+
 bool MessageTransport::send(int peer, const core::String &payload) {
 	State &state = *_state;
 	state.sendError = "send_failed";
@@ -259,21 +282,24 @@ bool MessageTransport::send(int peer, const core::String &payload) {
 	}
 	const size_t route = state.hosting ? 4 : 0;
 	const size_t bytes = HeaderBytes + payload.size() + route;
+	const size_t offset = state.outgoing.size();
 	size_t buffered;
-	if (emscripten_websocket_get_buffered_amount(state.socket, &buffered) != EMSCRIPTEN_RESULT_SUCCESS ||
-		buffered > MaxQueuedBytes - bytes) {
+	if (offset > MaxQueuedBytes - bytes ||
+		emscripten_websocket_get_buffered_amount(state.socket, &buffered) != EMSCRIPTEN_RESULT_SUCCESS ||
+		buffered > MaxQueuedBytes - bytes - offset) {
 		state.sendError = "backpressure";
 		return false;
 	}
-	core::Buffer<uint8_t> packet;
-	packet.resize(bytes);
-	write32(packet.data(), (uint32_t)(payload.size() + route));
+	// Each routed frame retains its peer and length so the relay can split the batch.
+	state.outgoing.resize(offset + bytes);
+	uint8_t *packet = state.outgoing.data() + offset;
+	write32(packet, (uint32_t)(payload.size() + route));
 	packet[4] = state.hosting ? Routed : Data;
 	if (state.hosting) {
-		write32(packet.data() + HeaderBytes, (uint32_t)peer);
+		write32(packet + HeaderBytes, (uint32_t)peer);
 	}
-	memcpy(packet.data() + HeaderBytes + route, payload.c_str(), payload.size());
-	return emscripten_websocket_send_binary(state.socket, packet.data(), packet.size()) == EMSCRIPTEN_RESULT_SUCCESS;
+	memcpy(packet + HeaderBytes + route, payload.c_str(), payload.size());
+	return state.batching || state.flush();
 }
 
 void MessageTransport::update() {

@@ -32,6 +32,9 @@ public:
 	virtual ~MessageChannel() = default;
 	virtual void update() {
 	}
+	/** Group sends within one scene tick. Disabling batching flushes pending frames. */
+	virtual void setBatching(bool) {
+	}
 	virtual Mode mode() const = 0;
 	virtual const char *connectionState() const {
 		return mode() == Mode::Offline ? "offline" : "connected";
