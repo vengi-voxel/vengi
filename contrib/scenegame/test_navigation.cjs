@@ -4,14 +4,14 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function player(hostname) {
+function player(hostname, search = '', dataset = {}) {
 	const html = fs.readFileSync(__dirname + '/../../src/tools/scenegame/scenegame.html', 'utf8');
 	const script = html.split('<script>')[1].split('</script>')[0];
 	const home = {href: '/', setAttribute() {}};
 	const elements = {home, loader: {append() {}}, canvas: {addEventListener() {}, focus() {}}, track: {}, status: {}};
-	elements['scene-file'] = {addEventListener() {}};
-	const location = {href: 'https://' + hostname + '/', hostname, replace(url) { this.redirect = url; }};
-	const document = {getElementById: id => elements[id], body: {hasAttribute: () => false, dataset: {}}};
+	elements['scene-file'] = {addEventListener() {}, setAttribute() {}};
+	const location = {href: 'https://' + hostname + '/', hostname, search, replace(url) { this.redirect = url; }};
+	const document = {getElementById: id => elements[id], body: {hasAttribute: () => false, dataset}};
 	const page = {document, location, URLSearchParams, navigator: {language: 'en'}};
 	vm.runInNewContext(script, page);
 	return {player: page.Module, home, location, page, elements};
@@ -79,8 +79,47 @@ test('missing assets stop startup and report the failed URL', async () => {
 	await assert.rejects(loadAssets(404), /scene-assets\/.*HTTP 404/);
 });
 
+test('opening the player without a scene waits for a local file without fetching one', async () => {
+	for (const search of ['', '?scene=']) {
+		const {player: app, page, elements} = player('vengi-voxel.de', search);
+		const input = elements['scene-file'];
+		let change;
+		input.addEventListener = (_, callback) => { change = callback; };
+		const requests = [];
+		Object.assign(page, {
+			URL, addRunDependency() {}, removeRunDependency() {}, FS: {writeFile() {}},
+			fetch(url) { requests.push(url.href); }
+		});
+		app.preRun[0]();
+		await new Promise(resolve => setImmediate(resolve));
+		assert.deepEqual(requests, []);
+		assert.equal(input.hidden, false);
+		assert.equal(elements.track.hidden, true);
+		assert.equal(elements.status.textContent, 'Open a VENGI scene');
+		assert.equal(app.arguments.length, 0);
+		input.files = [{name: 'local.vengi', arrayBuffer: async () => new ArrayBuffer(1)}];
+		await change();
+		assert.deepEqual(Array.from(app.arguments), ['--scene', '/local.vengi', '--scene-source', 'upload:local.vengi']);
+		assert.equal(input.hidden, true);
+	}
+});
+
+test('an explicit scene takes precedence over a packaged default', async () => {
+	for (const [search, expected] of [['', 'game.vengi'], ['?scene=other.vengi', 'other.vengi']]) {
+		const {player: app, page} = player('localhost', search, {scene: 'game.vengi'});
+		Object.assign(page, {
+			URL, addRunDependency() {}, removeRunDependency() {}, fetch: async url => ({url: url.href}),
+			readScene: async () => new ArrayBuffer(1), FS: {writeFile() {}}
+		});
+		app.preRun[0]();
+		await new Promise(resolve => setImmediate(resolve));
+		assert.equal(app.arguments[1], '/' + expected);
+		assert.equal(app.sceneSource, 'https://localhost/' + expected);
+	}
+});
+
 test('a late scene response cannot overwrite a startup failure', async () => {
-	const {player: app, page, elements} = player('localhost');
+	const {player: app, page, elements} = player('localhost', '?scene=remote.vengi');
 	Object.assign(page, {
 		URL, addRunDependency() {}, fetch: async url => ({url: url.href}),
 		readScene: async () => new ArrayBuffer(1), FS: {writeFile() {}}

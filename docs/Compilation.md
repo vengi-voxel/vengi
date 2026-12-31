@@ -146,6 +146,7 @@ python3 contrib/installer/emscripten/server.py -d build/emscripten/scenegame --s
 
 Open `http://localhost:8000/vengi-scenegame.html?scene=http://localhost:8000/scene.vengi` in your browser. The server makes the specified file available to the player. Alternatively, select a `.vengi` file in the browser or provide a relative or HTTP(S) scene URL with `?scene=...`. Cross-origin scene servers must permit CORS. A scene hosted remotely for an HTTPS player should also use HTTPS.
 
+Without a `?scene=` URL or a packaged `data-scene` value, the player shows the local file picker immediately.
 The local server also accepts `?scene=file:///absolute/path/to/scene.vengi` for the file specified via `--scene`.
 
 For static HTTPS hosting, deploy `vengi-scenegame.html`, `vengi-scenegame.js`, `vengi-scenegame.wasm` and `coi-serviceworker.js` together from the same build. If the server does not supply cross-origin isolation headers, the player waits for the service worker to activate and reloads once. Open a scene in the same directory with `vengi-scenegame.html?scene=harbor.vengi`.

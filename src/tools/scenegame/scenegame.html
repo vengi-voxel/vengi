@@ -63,9 +63,11 @@
 			layout();
 		}
 		const params = new URLSearchParams(location.search);
-		const scenePath = params.get("scene") || document.body.dataset.scene || "scene.vengi";
+		const scenePath = params.get("scene") || document.body.dataset.scene;
 		const statusLine = document.getElementById("status");
 		const fileInput = document.getElementById("scene-file");
+		const openScene = navigator.language.startsWith("de") ? "VENGI-Szene \u00f6ffnen" : "Open a VENGI scene";
+		fileInput.setAttribute("aria-label", openScene);
 		const loader = document.getElementById("loader");
 		const home = document.getElementById("home");
 		const hosted = location.hostname === "vengi-voxel.de";
@@ -105,7 +107,7 @@
 			canvas: document.getElementById("canvas"),
 			// The hosted shell opts in after checking the shared browser preference.
 			sceneMetricsEnabled: hosted ? false : undefined,
-			arguments: ["--scene", "/scene.vengi"],
+			arguments: [],
 			preRun: [function () {
 				addRunDependency("scene-file");
 				function loadScene(bytes, name, source) {
@@ -113,7 +115,7 @@
 					const base = name.split(/[\\/]/).pop();
 					const path = "/" + (/^.+[.]vengi$/i.test(base) && !base.includes(String.fromCharCode(0)) ? base : "scene.vengi");
 					FS.writeFile(path, new Uint8Array(bytes));
-					Module.arguments[1] = path;
+					Module.arguments.push("--scene", path);
 					Module["sceneSource"] = source;
 					if (source) Module.arguments.push("--scene-source", source);
 					if (/^https?:/.test(source)) {
@@ -130,7 +132,7 @@
 				function chooseFile(error) {
 					if (startupFailed) return;
 					document.getElementById("track").hidden = true;
-					statusLine.textContent = params.has("scene") ? error.message : "Open a VENGI scene";
+					statusLine.textContent = error && params.has("scene") ? error.message : openScene;
 					fileInput.hidden = false;
 				}
 				fileInput.addEventListener("change", async () => {
@@ -143,6 +145,7 @@
 						chooseFile(error);
 					}
 				});
+				if (!scenePath) return chooseFile();
 				statusLine.textContent = "Loading scene...";
 				Promise.resolve().then(() => fetch(sceneURL())).then(async response => {
 					const bytes = await readScene(response);
