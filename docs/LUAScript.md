@@ -274,6 +274,7 @@ The generated SceneScript reference covers the
 [input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md),
 [interactive UI](lua/scene-script-ui.md),
 [scene translations](lua/scene-script-i18n.md),
+[downloadable maps](lua/scene-script-http.md),
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 

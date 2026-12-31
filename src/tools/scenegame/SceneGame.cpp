@@ -12,6 +12,8 @@
 #include "core/StringUtil.h"
 #include "core/TimeProvider.h"
 #include "core/concurrent/Concurrency.h"
+#include "http/Client.h"
+#include "io/MemoryArchive.h"
 #include "io/Filesystem.h"
 #include "io/FilesystemArchive.h"
 #include "metric/MetricFacade.h"
@@ -118,6 +120,69 @@ private:
 	sceneui::Leaderboard _leaderboard;
 	bool _metricsRunning = false;
 	bool _loadReported = false;
+	core::String _mapPrefix;
+	scenegraph::SceneScriptMap _map;
+	scenegraph::SceneGraph _staged;
+	http::Client _mapClient;
+	http::RequestId _mapRequest = 0;
+
+	void readMap(const core::String &path, const io::ArchivePtr &archive) {
+		voxelformat::LoadContext ctx;
+		if (!voxelformat::loadVengi(path, archive, _staged, ctx) || _staged.nodeSize() != 2) {
+			return;
+		}
+		const scenegraph::SceneGraphNode *model = _staged.firstModelNode();
+		if (!model || !model->isModelNode() || !model->volume() || model->region().voxels() > 16 * 1024 * 1024 ||
+			model->property("map_id") != _map.key || model->property("layout").empty() ||
+			model->property("layout").size() > 65536) {
+			return;
+		}
+		_map.model = model;
+		_map.state = scenegraph::SceneScriptMap::State::Ready;
+	}
+
+	void updateMap() {
+		using State = scenegraph::SceneScriptMap::State;
+		if (_mapRequest && _map.state != State::Loading) {
+			_mapClient.cancel(_mapRequest);
+			_mapRequest = 0;
+		}
+		if (_map.state != State::Requested) {
+			if (_map.state == State::Idle && _staged.nodeSize() > 1) {
+				_staged.clear();
+			}
+			return;
+		}
+		_staged.clear();
+		const core::String path = _mapPrefix + _map.key + ".vengi";
+#ifdef __EMSCRIPTEN__
+		http::Request request(path, http::RequestType::GET);
+		request.setTimeoutSecond(15);
+		request.setFollowRedirects(false);
+		_map.state = State::Loading;
+		_mapRequest = _mapClient.execute(request, [this](const http::Response &response) {
+			_mapRequest = 0;
+			if (_map.state != State::Loading) {
+				return;
+			}
+			_map.state = State::Failed;
+			if (!response.success || response.statusCode != 200 || response.body.empty() ||
+				response.body.size() > 16 * 1024 * 1024) {
+				return;
+			}
+			const io::MemoryArchivePtr &archive = io::openMemoryArchive();
+			if (archive->add("map.vengi", response.body.data(), response.body.size())) {
+				readMap("map.vengi", archive);
+			}
+		});
+		if (!_mapRequest) {
+			_map.state = State::Failed;
+		}
+#else
+		_map.state = State::Failed;
+		readMap(path, io::openFilesystemArchive(filesystem()));
+#endif
+	}
 
 	void updateMetrics(bool defaultJson) {
 		if (!_metrics.enabled && _metricsRunning) {
@@ -426,6 +491,7 @@ private:
 		} else if (!_touch.collect(_runtime.input(), _camera, previous)) {
 			collectMouse(previous);
 		}
+		updateMap();
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			Log::error("Scene tick failed: %s", _runtime.error().c_str());
 			return false;
@@ -617,6 +683,7 @@ public:
 			.setDescription("VENGI scene to run, including its embedded Lua script")
 			.addFlag(ARGUMENT_FLAG_FILE);
 #ifdef __EMSCRIPTEN__
+		registerArg("--map-prefix").setDescription("Same-origin map prefix for a hosted scene");
 		registerArg("--scene-source").setDescription("Scene URL used for local saves");
 #else
 		registerArg("--ai-connect").setDescription("Inspect a Scene Player on a local or forwarded TCP port");
@@ -690,6 +757,14 @@ public:
 		const core::String source = filesystem()->sysAbsolutePath(path);
 #endif
 		_runtime.setScriptEnabled(_scene, true, source);
+#ifdef __EMSCRIPTEN__
+		_mapPrefix = getArgVal("--map-prefix");
+#else
+		_mapPrefix = core::Path(source).removeExtension().str() + "--";
+#endif
+		if (!_mapPrefix.empty()) {
+			_runtime.input().map = &_map;
+		}
 		_leaderboard.init();
 		_sceneName = core::Path(path).basename().str();
 		_metrics.enabled = sceneMetricsConsent() < 0 && filesystem()->load("scene-metrics") != "off";

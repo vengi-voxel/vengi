@@ -118,6 +118,9 @@
 					Module.arguments.push("--scene", path);
 					Module["sceneSource"] = source;
 					if (source) Module.arguments.push("--scene-source", source);
+					if (/^https?:.*[.]vengi$/i.test(source) && new URL(source).origin === location.origin) {
+						Module.arguments.push("--map-prefix", source.slice(0, -6) + "--");
+					}
 					if (/^https?:/.test(source)) {
 						Module["copyRoomLink"] = copyRoomLink;
 						const room = params.get("room");

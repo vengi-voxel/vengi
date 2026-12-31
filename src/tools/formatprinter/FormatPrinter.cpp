@@ -1155,6 +1155,8 @@ static core::String getDocPageName(const core::String &name) {
 static core::String getDocTitle(const core::String &pageName) {
 	if (pageName == "scene-script-i18n") {
 		return "SceneScript I18N";
+	} else if (pageName == "scene-script-http") {
+		return "SceneScript HTTP";
 	} else if (pageName == "scene-script-hud") {
 		return "SceneScript HUD";
 	} else if (pageName == "scene-script-ui") {
@@ -1228,6 +1230,8 @@ static core::String getDocTitle(const core::String &pageName) {
 static core::String getGlobalName(const core::String &pageName) {
 	if (pageName == "scene-script-i18n") {
 		return "g_i18n";
+	} else if (pageName == "scene-script-http") {
+		return "g_http";
 	} else if (pageName == "scene-script-hud") {
 		return "g_hud";
 	} else if (pageName == "scene-script-ui") {

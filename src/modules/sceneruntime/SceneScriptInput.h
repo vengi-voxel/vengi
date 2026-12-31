@@ -12,10 +12,21 @@
 
 namespace scenegraph {
 
+class SceneGraphNode;
+
+// One host-owned download slot. The scene can only request a sibling map by id.
+struct SceneScriptMap {
+	enum class State { Idle, Requested, Loading, Ready, Failed };
+	State state = State::Idle;
+	core::String key;
+	const SceneGraphNode *model = nullptr;
+};
+
 /**
  * Input supplied by a scene host, using keycodes, button IDs and modifier flags matching SDL.
  */
 struct SceneScriptInput {
+	SceneScriptMap *map = nullptr;
 	struct Touch {
 		math::Vec2f position{0.0f};
 		math::Vec2f origin{0.0f};

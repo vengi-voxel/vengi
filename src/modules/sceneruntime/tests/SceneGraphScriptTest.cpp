@@ -2027,6 +2027,45 @@ TEST_F(SceneGraphScriptTest, testPhysicsCollidesWithThinTransformedReference) {
 	EXPECT_FLOAT_EQ(-24.0f, body->velocity.x);
 }
 
+TEST_F(SceneGraphScriptTest, testMapSlot) {
+	SceneRuntime runtime;
+	SceneGraph scene, staged;
+	const int id = addModelNode(scene);
+	SceneGraphNode &model = staged.node(addModelNode(staged));
+	model.setProperty("layout", "abc");
+	model.volume()->setVoxel(1, 1, 1, voxel::createVoxel(model.palette(), 1));
+	SceneScriptMap map;
+	ASSERT_TRUE(scene.setScript(R"(
+		function tick()
+			for _,key in ipairs({"", "../x", "https://x", "x%00", "x"..string.char(0), string.rep("a",65)}) do
+				assert(select(2,g_http.getMap(key)) == "invalid")
+			end
+			local data,status = g_http.getMap("test-1")
+			assert(select(2,g_http.getMap("other")) == "busy")
+			local target = g_scenegraph.getByName("model")
+			if status == "pending" then assert(not g_http.applyMap(target))
+			elseif status == "failed" then g_http.cancelMap()
+			else
+				assert(data == "abc" and g_http.applyMap(target))
+				assert(not g_http.applyMap(target))
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(scene, true);
+	runtime.input().map = &map;
+	ASSERT_TRUE(runtime.tick(scene, 0.016, 0.016, 0)) << runtime.error();
+	ASSERT_EQ("test-1", map.key);
+	map.state = SceneScriptMap::State::Failed;
+	ASSERT_TRUE(runtime.tick(scene, 0.016, 0.032, 0));
+	ASSERT_EQ(SceneScriptMap::State::Idle, map.state);
+	map.key = "test-1";
+	map.model = &model;
+	map.state = SceneScriptMap::State::Ready;
+	ASSERT_TRUE(runtime.tick(scene, 0.016, 0.048, 0)) << runtime.error();
+	EXPECT_EQ(SceneScriptMap::State::Idle, map.state);
+	EXPECT_EQ(1, scene.node(id).volume()->voxel(1, 1, 1).getColor());
+}
+
 TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
@@ -2036,7 +2075,7 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 	const core::String script = R"(
 		function tick(dt, now, frame)
 			local blocked = (io == nil) and (os == nil) and (debug == nil) and (package == nil)
-				and (g_cmd == nil) and (g_http == nil) and (g_io == nil) and (g_sys == nil)
+				and (g_cmd == nil) and (g_http.get == nil and g_http.post == nil and select(2, g_http.getMap("test")) == "unavailable") and (g_io == nil) and (g_sys == nil)
 				and (require == nil) and (ioloader == nil) and (load == nil)
 				and (dofile == nil) and (loadfile == nil) and (coroutine == nil)
 				and (pcall == nil)

@@ -9453,6 +9453,97 @@ void registerSceneGraphNodeBindings(lua_State *s, bool sceneScript) {
 	clua_addfuncs(s, sceneScript ? sceneScriptNodeFuncs : generatorNodeFuncs, meta);
 }
 
+int getMap_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "getMap",
+		"summary": "Poll for a sibling `scene--id.vengi`. SceneGame uses same-origin HTTP on the web and local files on desktop. The map must contain one model with map_id and layout properties.",
+		"parameters": [{"name": "id", "type": "string", "description": "1-64 lowercase ASCII letters, digits, underscores or hyphens."}],
+		"returns": [{"type": "string", "description": "Layout to validate or nil."},{"type": "string", "description": "pending, ready, failed, busy, invalid or unavailable."}]
+	})");
+	return 1;
+}
+
+int getMap(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	SceneScriptMap *map = input ? input->map : nullptr;
+	size_t len;
+	const char *id = luaL_checklstring(s, 1, &len);
+	lua_pushnil(s);
+	if (!map) {
+		lua_pushliteral(s, "unavailable");
+		return 2;
+	}
+	if (len == 0 || len > 64 || strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789_-") != len) {
+		lua_pushliteral(s, "invalid");
+		return 2;
+	}
+	if (map->state == SceneScriptMap::State::Idle) {
+		map->key = id;
+		map->state = SceneScriptMap::State::Requested;
+	}
+	if (map->key != id) {
+		lua_pushliteral(s, "busy");
+	} else if (map->state == SceneScriptMap::State::Ready) {
+		lua_pop(s, 1);
+		lua_pushstring(s, map->model->property("layout").c_str());
+		lua_pushliteral(s, "ready");
+	} else if (map->state == SceneScriptMap::State::Failed) {
+		lua_pushliteral(s, "failed");
+	} else {
+		lua_pushliteral(s, "pending");
+	}
+	return 2;
+}
+
+int applyMap_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "applyMap",
+		"summary": "Consume the ready map, copying only its voxels and palette into a model of the same region.",
+		"parameters": [{"name": "target", "type": "SceneGraphNode", "description": "Destination model."}],
+		"returns": [{"type": "boolean", "description": "True on success."}]
+	})");
+	return 1;
+}
+
+int applyMap(lua_State *s) {
+	SceneGraphNode &node = getModelNode(s);
+	const SceneScriptInput *input = context(s).input;
+	SceneScriptMap *map = input ? input->map : nullptr;
+	if (!map || map->state != SceneScriptMap::State::Ready || !node.isModelNode() || node.locked() ||
+		node.region() != map->model->region()) {
+		lua_pushboolean(s, false);
+		return 1;
+	}
+	SceneScriptNodeChanges &changes = changesFor(s, node.id());
+	if (!node.volume()->copyInto(*map->model->volume())) {
+		lua_pushboolean(s, false);
+		return 1;
+	}
+	node.setPalette(map->model->palette());
+	changes.volume = node.region();
+	changes.wholeVolume = true;
+	changes.palette = true;
+	*map = {};
+	lua_pushboolean(s, true);
+	return 1;
+}
+
+int cancelMap_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "cancelMap",
+		"summary": "Discard a pending, failed or ready map before requesting another."
+	})");
+	return 1;
+}
+
+int cancelMap(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	if (input && input->map) {
+		*input->map = {};
+	}
+	return 0;
+}
+
 void registerEnvironment(lua_State *s) {
 	*(ScriptContext **)lua_getextraspace(s) = nullptr;
 	luaL_requiref(s, LUA_GNAME, luaopen_base, 0);
@@ -9491,6 +9582,13 @@ void registerEnvironment(lua_State *s) {
 		{nullptr, nullptr, nullptr},
 	};
 	clua_registerfuncsglobal(s, i18nFuncs, "__meta_scene_script_i18n", "g_i18n");
+	static const clua_Reg mapFuncs[] = {
+		{"getMap", getMap, getMap_jsonhelp},
+		{"applyMap", applyMap, applyMap_jsonhelp},
+		{"cancelMap", cancelMap, cancelMap_jsonhelp},
+		{nullptr, nullptr, nullptr},
+	};
+	clua_registerfuncsglobal(s, mapFuncs, "__meta_scene_script_http", "g_http");
 	registerInput(s);
 	registerHud(s);
 	registerUI(s);
@@ -9541,6 +9639,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *global
 		const char *meta;
 		const char *type;
 	} sections[] = {
+		{"scene-script-http", "__meta_scene_script_http", "global"},
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
 		{"scene-script-i18n", "__meta_scene_script_i18n", "global"},
 		{"scene-script-ui", "__meta_scene_script_ui", "global"},
