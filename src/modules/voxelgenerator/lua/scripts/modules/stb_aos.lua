@@ -778,6 +778,12 @@ function module.make_building(x0, y0, x1, y1, type, story1_height, story2_height
 		local y2 = math.floor((y0 * 2 + y1) / 3 + module.rnd(-6, 6))
 		local y3 = math.floor((y0 + y1 * 2) / 3 + module.rnd(-6, 6))
 
+		-- keep enough room between the walls for the doorways
+		x2 = module.stb_clamp(x2, x0 + 4, x1 - 8)
+		x3 = module.stb_clamp(x3, x2 + 4, x1 - 4)
+		y2 = module.stb_clamp(y2, y0 + 4, y1 - 8)
+		y3 = module.stb_clamp(y3, y2 + 4, y1 - 4)
+
 		local xpos = {x0, x2, x3, x1}
 		local ypos = {y0, y2, y3, y1}
 

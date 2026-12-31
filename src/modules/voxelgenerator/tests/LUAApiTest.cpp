@@ -1658,6 +1658,22 @@ TEST_F(LUAApiTest, DISABLED_testScriptAceOfSpadesCaves) {
 	runFile(sceneGraph, "aos_caves.lua");
 }
 
+TEST_F(LUAApiTest, testAceOfSpadesBuildingDoorways) {
+	scenegraph::SceneGraph sceneGraph;
+	run(sceneGraph, R"(
+		local stb_aos = require "modules.stb_aos"
+		function main()
+			-- the fortress building, then the smallest width and depth with room for all doorways
+			for _, size in ipairs({{34, 48}, {12, 48}, {48, 12}}) do
+				for seed = 1, 20 do
+					math.randomseed(seed)
+					stb_aos.make_building(416, 158, 416 + size[1], 158 + size[2], 0, 12, 28, 1, 1)
+				end
+			end
+		end
+	)");
+}
+
 TEST_F(LUAApiTest, testScriptImageAsVolume) {
 	{
 		scenegraph::SceneGraph sceneGraph;
