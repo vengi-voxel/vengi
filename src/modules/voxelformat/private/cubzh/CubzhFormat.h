@@ -12,7 +12,7 @@
 namespace voxelformat {
 
 /**
- * @brief Cubz (Particubes) 3zh format
+ * @brief Cubz (Particubes) 3zh format (renamed to blip)
  *
  * Cubzh uses a left-handed coordinates system. a positive value along its Z axis will move the object away from the
  * camera, a negative value will bring it closer or behind it if you go below zero
