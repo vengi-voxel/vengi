@@ -9,6 +9,7 @@ Global: `g_input`
 | `down(key)` | Check whether a layout-dependent keycode from g_input.KEY is held for this callback. Without scene input, all keys read as up. |
 | `modifiers()` | Read the held keyboard modifiers for this callback. Without scene input, the mask is zero. |
 | `mouseDown(button)` | Check whether a mouse button pressed in the scene viewport is still held. |
+| `mouseLook()` | Request relative mouse mode for this frame. Call once per tick during gameplay and omit in menus to release the pointer. Browsers may require a click. |
 | `mousePosition()` | Read the mouse position in viewport coordinates with the origin at the top left. |
 | `mousePressed(button)` | Check for a mouse press in the scene viewport since the last call to this callback. |
 | `mouseReleased(button)` | Check for the release of a mouse button that was pressed in the scene viewport. |
@@ -59,6 +60,18 @@ Check whether a mouse button pressed in the scene viewport is still held.
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True while the button is held, including during a drag outside the viewport. |
+
+### mouseLook
+
+Request relative mouse mode for this frame. Call once per tick during gameplay and omit in menus to release the pointer. Browsers may require a click.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `number` | Horizontal movement this frame, positive to the right. |
+| `number` | Vertical movement this frame, positive down. |
+| `boolean` | Whether the player has captured the mouse. |
 
 ### mousePosition
 

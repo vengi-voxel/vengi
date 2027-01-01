@@ -7248,6 +7248,17 @@ int inputTouch(lua_State *s) {
 	return 3;
 }
 
+int inputMouseLook(lua_State *s) {
+	ScriptContext &ctx = context(s);
+	ctx.hud.mouseLook = true;
+	const SceneScriptInput *input = ctx.input;
+	const bool locked = input && input->mouseLocked;
+	lua_pushnumber(s, locked ? input->mouseDelta.x : 0);
+	lua_pushnumber(s, locked ? input->mouseDelta.y : 0);
+	lua_pushboolean(s, locked);
+	return 3;
+}
+
 int inputMousePosition(lua_State *s) {
 	const SceneScriptInput *input = context(s).input;
 	if (!input || !input->mouseInViewport) {
@@ -7326,6 +7337,19 @@ int inputTouchMode_jsonhelp(lua_State *s) {
 		"parameters": [],
 		"returns": [
 			{"type": "boolean", "description": "True after a touch in the viewport until a mouse button or key is pressed."}
+		]})");
+	return 1;
+}
+
+int inputMouseLook_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mouseLook",
+		"summary": "Request relative mouse mode for this frame. Call once per tick during gameplay and omit in menus to release the pointer. Browsers may require a click.",
+		"parameters": [],
+		"returns": [
+			{"type": "number", "description": "Horizontal movement this frame, positive to the right."},
+			{"type": "number", "description": "Vertical movement this frame, positive down."},
+			{"type": "boolean", "description": "Whether the player has captured the mouse."}
 		]})");
 	return 1;
 }
@@ -8112,6 +8136,7 @@ void registerInput(lua_State *s) {
 		{"down", inputDown, inputDown_jsonhelp},
 		{"modifiers", inputModifiers, inputModifiers_jsonhelp},
 		{"mouseDown", inputMouseDown, inputMouseDown_jsonhelp},
+		{"mouseLook", inputMouseLook, inputMouseLook_jsonhelp},
 		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
 		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
 		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},

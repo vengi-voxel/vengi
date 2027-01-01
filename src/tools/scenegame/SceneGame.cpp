@@ -46,6 +46,10 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 
+EM_JS(int, sceneMouseLocked, (), {
+	return document.pointerLockElement === Module["canvas"] ? 1 : 0;
+});
+
 EM_JS(void, sceneStartupFinished, (int success, int customMenu), {
 	if (Module["onSceneReady"]) {
 		Module["onSceneReady"](success, customMenu);
@@ -303,7 +307,15 @@ private:
 		}
 		const ImVec2 min(canvas.x, canvas.y);
 		const ImVec2 max(canvas.x + canvas.z, canvas.y + canvas.w);
-		input.mouseInViewport = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max);
+		input.mouseLocked = isRelativeMouseMode();
+#ifdef __EMSCRIPTEN__
+		// SDL keeps relative mode requested while the browser waits for a click or handles Escape.
+		input.mouseLocked = input.mouseLocked && sceneMouseLocked();
+#endif
+		if (input.mouseLocked) {
+			input.mouseDelta = _mouseRelativePos;
+		}
+		input.mouseInViewport = input.mouseLocked || (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max));
 		input.hasViewportRay =
 			input.mouseInViewport && _camera.mouseRay(canvas, {io.MousePos.x, io.MousePos.y}, input.viewportRay);
 		input.mousePosition = {io.MousePos.x - canvas.x, io.MousePos.y - canvas.y};
@@ -500,6 +512,12 @@ private:
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {
 			Log::error("Scene tick failed: %s", _runtime.error().c_str());
 			return false;
+		}
+		const bool capture = _runtime.hud().mouseLook && !_runtime.input().touchMode &&
+							 (SDL_GetWindowFlags(_window) & SDL_WINDOW_INPUT_FOCUS) != 0 &&
+							 !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+		if (capture != isRelativeMouseMode()) {
+			setRelativeMouseMode(capture);
 		}
 		if (_runtime.hud().leaveGame) {
 			requestQuit();
@@ -858,6 +876,7 @@ public:
 	}
 
 	app::AppState onCleanup() override {
+		setRelativeMouseMode(false);
 #ifdef __EMSCRIPTEN__
 		if (_webStartup) {
 			sceneStartupFinished(false, false);

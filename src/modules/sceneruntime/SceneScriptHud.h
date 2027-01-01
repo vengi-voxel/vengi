@@ -56,6 +56,7 @@ struct SceneScriptHud {
 	int cameraTarget = InvalidNodeId;
 	int cameraFollow = InvalidNodeId;
 	bool cameraKeyboardPan = false;
+	bool mouseLook = false;
 	bool customGameMenu = false;
 	bool playing = false;
 	bool leaveGame = false;
@@ -70,7 +71,7 @@ struct SceneScriptHud {
 		cameraOrbitSeconds = 0.0f;
 		cameraTarget = cameraFollow = InvalidNodeId;
 		cameraKeyboardPan = false;
-		customGameMenu = playing = leaveGame = closeNetwork = pauseSimulation = false;
+		mouseLook = customGameMenu = playing = leaveGame = closeNetwork = pauseSimulation = false;
 		ui.clear();
 		texts.clear();
 		worldLines.clear();

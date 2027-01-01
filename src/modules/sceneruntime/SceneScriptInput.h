@@ -47,6 +47,8 @@ struct SceneScriptInput {
 		bool inside = false;
 	} uiPointer;
 	bool touchMode = false;
+	math::Vec2f mouseDelta{0.0f};
+	bool mouseLocked = false;
 	bool mouseInViewport = false;
 	math::Ray viewportRay{math::Vec3f(0.0f), math::Vec3f(0.0f)};
 	bool hasViewportRay = false;
@@ -74,6 +76,7 @@ struct SceneScriptInput {
 	}
 
 	void clearMouseEdges() {
+		mouseDelta = math::Vec2f(0.0f);
 		mousePressed = 0;
 		mouseReleased = 0;
 	}
@@ -82,6 +85,7 @@ struct SceneScriptInput {
 		for (Touch &touch : touches) {
 			touch = {};
 		}
+		mouseLocked = false;
 		mouseInViewport = false;
 		hasViewportRay = false;
 		mouseButtons = 0;

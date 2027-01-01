@@ -1143,6 +1143,29 @@ TEST_F(SceneGraphScriptTest, testTickAndFixedTickScheduling) {
 	EXPECT_TRUE(runtime.error().contains("fixedTick"));
 }
 
+TEST_F(SceneGraphScriptTest, testMouseLook) {
+	SceneRuntime runtime;
+	SceneGraph graph;
+	ASSERT_TRUE(graph.setScript(R"(
+		local first = true
+		function tick(dt)
+			if first then
+				local x,y,locked = g_input.mouseLook()
+				assert(locked and x == 3 and y == -7)
+				first = false
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(graph, true);
+	runtime.input().mouseLocked = true;
+	runtime.input().mouseDelta = {3, -7};
+	ASSERT_TRUE(runtime.tick(graph, 0.02)) << runtime.error().c_str();
+	EXPECT_TRUE(runtime.hud().mouseLook);
+	EXPECT_EQ(0.0f, runtime.input().mouseDelta.x);
+	ASSERT_TRUE(runtime.tick(graph, 0.02));
+	EXPECT_FALSE(runtime.hud().mouseLook);
+}
+
 TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph graph;
