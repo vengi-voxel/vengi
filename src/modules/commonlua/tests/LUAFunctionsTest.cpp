@@ -107,6 +107,38 @@ TEST_F(LUAFunctionsTest, testClosingLuaCancelsHttp) {
 	}
 }
 
+TEST_F(LUAFunctionsTest, testInvalidHttpArguments) {
+	testExec(R"(
+		function test()
+			local url = "https://example.org/"
+			assert(not pcall(g_http.getAsync, "file:///test"))
+			assert(not pcall(g_http.get, url .. "\0suffix"))
+			assert(not pcall(g_http.post, url, "ok", {["X-Test"] = "value\r\nX-Other: value"}))
+			assert(not pcall(g_http.patchAsync, url, "ok", {["Bad:Name"] = "value"}))
+		end
+	)");
+}
+
+TEST_F(LUAFunctionsTest, testSyncHttpBinaryResponse) {
+	const char *url = SDL_getenv("VENGI_HTTP_TEST_URL");
+	if (!url || !http::Request::supported()) {
+		GTEST_SKIP();
+	}
+	LUA lua;
+	clua_httpregister(lua);
+	clua_streamregister(lua);
+	lua_pushstring(lua, url);
+	lua_setglobal(lua, "url");
+	ASSERT_TRUE(lua.load(R"(
+		local bytes = "a\0b" .. string.char(255)
+		for method, send in pairs({POST = g_http.post, PATCH = g_http.patch}) do
+			local stream, headers = send(url .. "/binary", bytes, {["X-Test"] = "binary"})
+			assert(headers["X-Method"] == method and headers["X-Test"] == "binary")
+			assert(stream:readString() == bytes)
+		end
+	)")) << lua.error();
+}
+
 TEST_F(LUAFunctionsTest, testAsyncHttpBinaryResponse) {
 	const char *url = SDL_getenv("VENGI_HTTP_TEST_URL");
 	if (!url || !http::Request::supported()) {

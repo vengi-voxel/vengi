@@ -9544,7 +9544,7 @@ int cancelMap(lua_State *s) {
 	return 0;
 }
 
-void registerEnvironment(lua_State *s) {
+void registerEnvironment(lua_State *s, bool allowHttp) {
 	*(ScriptContext **)lua_getextraspace(s) = nullptr;
 	luaL_requiref(s, LUA_GNAME, luaopen_base, 0);
 
@@ -9588,7 +9588,13 @@ void registerEnvironment(lua_State *s) {
 		{"cancelMap", cancelMap, cancelMap_jsonhelp},
 		{nullptr, nullptr, nullptr},
 	};
-	clua_registerfuncsglobal(s, mapFuncs, "__meta_scene_script_http", "g_http");
+	if (allowHttp) {
+		clua_streamregister(s);
+		clua_httpregister(s);
+		clua_addfuncs(s, mapFuncs, clua_metahttp());
+	} else {
+		clua_registerfuncsglobal(s, mapFuncs, clua_metahttp(), "g_http");
+	}
 	registerInput(s);
 	registerHud(s);
 	registerUI(s);
@@ -9630,7 +9636,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *global
 	if (!s || !stream.writeString("{", false)) {
 		return false;
 	}
-	registerEnvironment(s);
+	registerEnvironment(s, true);
 	if (globals != nullptr) {
 		clua_collectglobals(s, *globals);
 	}
@@ -9639,7 +9645,7 @@ bool sceneScriptApiJsonToStream(io::WriteStream &stream, core::StringSet *global
 		const char *meta;
 		const char *type;
 	} sections[] = {
-		{"scene-script-http", "__meta_scene_script_http", "global"},
+		{"scene-script-http", clua_metahttp(), "global"},
 		{"scene-script-input", luaVoxel_metascenescriptinput(), "global"},
 		{"scene-script-i18n", "__meta_scene_script_i18n", "global"},
 		{"scene-script-ui", "__meta_scene_script_ui", "global"},
@@ -9726,7 +9732,7 @@ bool SceneGraphScript::call(int arguments, int results) {
 	return false;
 }
 
-bool SceneGraphScript::open() {
+bool SceneGraphScript::open(bool allowHttp) {
 	_lua.setMemoryLimit(MaxMemoryBytes);
 	if (!_lua.resetState()) {
 		_error = "Failed to initialize scene Lua state";
@@ -9735,7 +9741,7 @@ bool SceneGraphScript::open() {
 	}
 
 	lua_State *s = _lua.state();
-	registerEnvironment(s);
+	registerEnvironment(s, allowHttp);
 	return true;
 }
 
@@ -9784,7 +9790,7 @@ bool SceneGraphScript::runScript(const SceneGraphNodeBlobData &blob, double dt, 
 bool SceneGraphScript::tick(SceneGraph &sceneGraph, const SceneGraphNodeBlobData &blob, double deltaSeconds,
 							double nowSeconds, FrameIndex frameIdx, const SceneScriptInput *input,
 							network::MessageChannel *channel, bool fixed, SceneAIDebugger *aiDebugger) {
-	if (_failed || (!_loaded && !open())) {
+	if (_failed || (!_loaded && !open(input && input->allowHttp))) {
 		return false;
 	}
 	if (fixed && !_hasFixedTick) {

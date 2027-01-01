@@ -209,7 +209,7 @@ private:
 	bool _hasFixedTick = false;
 	bool _failed = false;
 
-	bool open();
+	bool open(bool allowHttp);
 	bool call(int arguments, int results = 0);
 	bool runScript(const SceneGraphNodeBlobData &blob, double dt, double now, FrameIndex frame);
 

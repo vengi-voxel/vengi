@@ -41,12 +41,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        self.send_response(404)
+        self.send_response(200 if self.path.endswith("/binary") else 404)
+        self.send_header("X-Method", self.command)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("X-Test", self.headers.get("X-Test", "missing"))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    do_PATCH = do_POST
 
     def log_message(self, *_):
         pass

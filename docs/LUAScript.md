@@ -274,7 +274,7 @@ The generated SceneScript reference covers the
 [input](lua/scene-script-input.md), [viewport HUD](lua/scene-script-hud.md),
 [interactive UI](lua/scene-script-ui.md),
 [scene translations](lua/scene-script-i18n.md),
-[downloadable maps](lua/scene-script-http.md),
+[HTTP and downloadable maps](lua/scene-script-http.md),
 [play session messages](lua/scene-script-network.md), [volumes](lua/scene-script-volume.md)
 and [palettes](lua/scene-script-palette.md).
 
@@ -282,6 +282,59 @@ Scene scripts can read and change existing [console variables](lua/var.md)
 through `g_var`. These settings affect the whole application and can persist
 after the scene closes. Scene scripts cannot create variables or read or write
 variables marked `CV_SECRET`. Regular generator scripts retain full access.
+
+### HTTP in SceneGame
+
+SceneGame exposes [g_http](lua/scene-script-http.md) to native games and to
+web scenes served from the player's origin. Only run trusted games. Same-origin
+requests in the browser can use the player's session. File uploads and scenes
+hosted on other origins do not get general HTTP access. Other scene hosts must
+enable `SceneScriptInput::allowHttp` before the first tick. Test for
+`g_http.getAsync` when supporting multiple hosts.
+
+Use `getAsync(url, headers)`, `postAsync(url, bytes, headers)` or
+`patchAsync(url, bytes, headers)` in games. Headers are optional. The browser
+resolves relative URLs against the player page and enforces CORS. Use absolute
+HTTP(S) URLs for portable scripts. Synchronous `get`, `post` and `patch` block
+the frame and cannot run on the browser main thread.
+
+Keep each [request](lua/httprequest.md) until it completes. Read the
+[stream](lua/stream.md) as bytes, including zero bytes. To display or play
+the result, create a uniquely named Data node once (up to 1 MiB per node).
+For example, with `base` set to the absolute URL of your asset directory:
+
+```lua
+local requests = {}
+local haveIcon = false
+
+function init()
+    if not g_http.getAsync then return end
+    requests.Icon = g_http.getAsync(base .. "/icon.png")
+    requests.Ping = g_http.getAsync(base .. "/ping.wav")
+end
+
+function tick()
+    for name, request in pairs(requests) do
+        if request:ready() then
+            local stream, headers, status, ok = request:response()
+            requests[name] = nil
+            if ok and status == 200 and stream:size() <= 1024 * 1024 then
+                local bytes = stream:readString()
+                if name == "Icon" then
+                    g_scenegraph.addData(name, "image/png", bytes)
+                    haveIcon = true
+                else
+                    g_scenegraph.addData(name, "audio/wav", bytes):playSound()
+                end
+            end
+        end
+    end
+    if haveIcon then g_ui.image("Icon", 64, 64, "contain", 8, 8) end
+end
+```
+
+Use `getMap`, `applyMap` and `cancelMap` for validated sibling maps.
+Their download slot is independent of general HTTP requests.
 
 ### SceneGame background
 

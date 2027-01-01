@@ -14,7 +14,7 @@ namespace scenegraph {
 
 class SceneGraphNode;
 
-// One host-owned download slot. The scene can only request a sibling map by id.
+// One host-owned slot for validated sibling maps.
 struct SceneScriptMap {
 	enum class State { Idle, Requested, Loading, Ready, Failed };
 	State state = State::Idle;
@@ -27,6 +27,7 @@ struct SceneScriptMap {
  */
 struct SceneScriptInput {
 	SceneScriptMap *map = nullptr;
+	bool allowHttp = false; // Host permission checked when opening the script.
 	struct Touch {
 		math::Vec2f position{0.0f};
 		math::Vec2f origin{0.0f};
@@ -96,6 +97,7 @@ struct SceneScriptInput {
 	}
 
 	void clear() {
+		allowHttp = false;
 		touchMode = false;
 		uiValues.clear();
 		uiSize = math::Vec2f(0.0f);

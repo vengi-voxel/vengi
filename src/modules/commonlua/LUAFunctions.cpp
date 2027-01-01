@@ -1331,69 +1331,20 @@ static void clua_http_headers(lua_State *&s, int n, http::Request &request) {
 	}
 }
 
-static int clua_http_requestexec(lua_State *s, http::Request &request) {
-	io::BufferedReadWriteStream *outStream = new io::BufferedReadWriteStream(512);
-	int status = 0;
-	http::Headers outheaders;
-	// TODO: this should be threaded and we should just return a future
-	if (!request.execute(*outStream, &status, &outheaders)) {
-		if (!outStream->empty()) {
-			outStream->seek(0);
-			core::String error;
-			outStream->readString(outStream->size(), error, true);
-			Log::error("%s", error.c_str());
-		}
-		delete outStream;
-		return 0;
-	}
-	// TODO: this should get handled in the lua code
-	if (!http::isValidStatusCode(status)) {
-		if (!outStream->empty()) {
-			outStream->seek(0);
-			core::String error;
-			outStream->readString(outStream->size(), error, true);
-			Log::error("%s", error.c_str());
-		}
-		delete outStream;
-		return 0;
-	}
-	outStream->seek(0);
-	clua_pushstream(s, outStream);
+static void pushHttpResponse(lua_State *s, io::BufferedReadWriteStream *stream, const http::Headers &headers) {
+	stream->seek(0);
+	clua_pushstream(s, stream);
 	lua_newtable(s);
-	for (const auto &it : outheaders) {
-		lua_pushstring(s, it->first.c_str());
-		lua_pushstring(s, it->second.c_str());
-		lua_settable(s, -3);
+	for (const auto &header : headers) {
+		lua_pushlstring(s, header->second.c_str(), header->second.size());
+		lua_setfield(s, -2, header->first.c_str());
 	}
-	return 2;
-}
-
-static int clua_http_get(lua_State *s) {
-	const char *url = luaL_checkstring(s, 1);
-	http::Request request(url, http::RequestType::GET);
-	clua_http_headers(s, 2, request);
-	const int ret = clua_http_requestexec(s, request);
-	if (ret == 0) {
-		const http::Headers &headers = request.headers();
-		core::String headersStr;
-		for (const auto &it : headers) {
-			if (!headersStr.empty()) {
-				headersStr += ", ";
-			}
-			headersStr += core::String::format("'%s: %s'", it->first.c_str(), it->second.c_str());
-		}
-		clua_error_prepare(s, "Failed to execute get request for url: %s (headers: %s)", request.url().c_str(),
-						  headersStr.c_str());
-		request.~Request();
-		return lua_error(s);
-	}
-	return ret;
 }
 
 static int clua_http_get_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "get",
-		"summary": "Perform an HTTP GET request.",
+		"summary": "Perform a synchronous HTTP GET request. Use getAsync in a browser.",
 		"parameters": [
 			{"name": "url", "type": "string", "description": "The URL to request."},
 			{"name": "headers", "type": "table", "description": "Optional headers table."}
@@ -1428,46 +1379,6 @@ static int clua_stream_readstring(lua_State *s) {
 	core::String str;
 	stream->readString(stream->size(), str, terminate);
 	lua_pushlstring(s, str.c_str(), str.size());
-	return 1;
-}
-
-static int clua_http_post(lua_State *s) {
-	const char *url = luaL_checkstring(s, 1);
-	http::Request request(url, http::RequestType::POST);
-	const char *body = luaL_checkstring(s, 2);
-	request.setBody(body);
-	clua_http_headers(s, 3, request);
-	const int ret = clua_http_requestexec(s, request);
-	if (ret == 0) {
-		const http::Headers &headers = request.headers();
-		core::String headersStr;
-		for (const auto &it : headers) {
-			if (!headersStr.empty()) {
-				headersStr += ", ";
-			}
-			headersStr += core::String::format("'%s: %s'", it->first.c_str(), it->second.c_str());
-		}
-		clua_error_prepare(s, "Failed to execute post request for url: %s and body of %u bytes (headers: %s)",
-						   request.url().c_str(), (unsigned)request.body().size(), headersStr.c_str());
-		request.~Request();
-		return lua_error(s);
-	}
-	return ret;
-}
-
-static int clua_http_post_jsonhelp(lua_State *s) {
-	lua_pushstring(s, R"({
-		"name": "post",
-		"summary": "Perform an HTTP POST request.",
-		"parameters": [
-			{"name": "url", "type": "string", "description": "The URL to request."},
-			{"name": "body", "type": "string", "description": "The request body."},
-			{"name": "headers", "type": "table", "description": "Optional headers table."}
-		],
-		"returns": [
-			{"type": "stream", "description": "Response body as stream."},
-			{"type": "table", "description": "Response headers."}
-		]})");
 	return 1;
 }
 
@@ -1511,15 +1422,9 @@ int httpRequestResponse(lua_State *s) {
 		return 0;
 	}
 	const http::Response &response = request->response;
-	auto *stream = new io::BufferedReadWriteStream();
+	io::BufferedReadWriteStream *stream = new io::BufferedReadWriteStream();
 	stream->write(response.body.data(), response.body.size());
-	stream->seek(0);
-	clua_pushstream(s, stream);
-	lua_newtable(s);
-	for (const auto &header : response.headers) {
-		lua_pushlstring(s, header->second.c_str(), header->second.size());
-		lua_setfield(s, -2, header->first.c_str());
-	}
+	pushHttpResponse(s, stream, response.headers);
 	lua_pushinteger(s, response.statusCode);
 	lua_pushboolean(s, response.success);
 	return 4;
@@ -1535,49 +1440,92 @@ int httpRequestResponseHelp(lua_State *s) {
 	return 1;
 }
 
-int startHttpRequest(lua_State *s, http::RequestType type) {
-	const char *url = luaL_checkstring(s, 1);
+// Validate before creating a request. Lua argument errors skip C++ destructors.
+const char *httpText(lua_State *s, int index) {
+	size_t length;
+	const char *value = luaL_checklstring(s, index, &length);
+	luaL_argcheck(s, length == SDL_strlen(value) && !SDL_strchr(value, '\r') && !SDL_strchr(value, '\n'), index,
+				  "invalid HTTP text");
+	return value;
+}
+
+int startHttpRequest(lua_State *s, http::RequestType type, bool async) {
+	const char *url = httpText(s, 1);
+	bool valid = SDL_strncasecmp(url, "http://", 7) == 0 || SDL_strncasecmp(url, "https://", 8) == 0;
+#ifdef __EMSCRIPTEN__
+	// The browser resolves relative URLs against the player page.
+	const char *colon = SDL_strchr(url, ':');
+	valid = valid || (*url && (!colon || strcspn(url, "/?#") < (size_t)(colon - url)));
+#endif
+	luaL_argcheck(s, valid, 1, "expected an HTTP or HTTPS URL");
 	size_t length = 0;
-	const char *body = type == http::RequestType::POST ? luaL_checklstring(s, 2, &length) : nullptr;
-	const int headerIndex = type == http::RequestType::POST ? 3 : 2;
-	if (lua_istable(s, headerIndex)) {
+	const char *body = type == http::RequestType::GET ? nullptr : luaL_checklstring(s, 2, &length);
+	const int headerIndex = type == http::RequestType::GET ? 2 : 3;
+	if (!lua_isnoneornil(s, headerIndex)) {
+		luaL_checktype(s, headerIndex, LUA_TTABLE);
 		lua_pushnil(s);
 		while (lua_next(s, headerIndex)) {
 			luaL_checktype(s, -2, LUA_TSTRING);
 			luaL_checktype(s, -1, LUA_TSTRING);
+			const char *key = httpText(s, -2);
+			constexpr const char *tokens =
+				"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~";
+			luaL_argcheck(s, *key && key[strspn(key, tokens)] == '\0', headerIndex, "invalid HTTP header name");
+			httpText(s, -1);
 			lua_pop(s, 1);
 		}
 	}
-	// Lua owns the client. Collecting this userdata cancels its callback, even if
-	// the caller abandons a coroutine or closes its Lua state before completion.
-	LuaHttpRequest **slot = (LuaHttpRequest **)lua_newuserdatauv(s, sizeof(LuaHttpRequest *), 0);
-	*slot = nullptr;
-	clua_assignmetatable(s, HttpRequestMeta);
-	LuaHttpRequest *pending = new LuaHttpRequest();
-	*slot = pending;
+	LuaHttpRequest *pending = nullptr;
+	if (async) {
+		// Collecting this userdata cancels its callback, even when the script closes.
+		LuaHttpRequest **slot = (LuaHttpRequest **)lua_newuserdatauv(s, sizeof(LuaHttpRequest *), 0);
+		*slot = nullptr;
+		clua_assignmetatable(s, HttpRequestMeta);
+		pending = *slot = new LuaHttpRequest();
+	}
+	int status = 0;
 	{
 		http::Request request(url, type);
 		if (body) {
 			request.setBody(body, length);
 		}
-		clua_http_headers(s, type == http::RequestType::POST ? 3 : 2, request);
-		pending->response.url = url;
-		if (!pending->client.execute(request, [pending](const http::Response &response) {
-				pending->response = response;
+		clua_http_headers(s, headerIndex, request);
+		if (async) {
+			if (!pending->client.execute(request, [pending](const http::Response &response) {
+					pending->response = response;
+					pending->ready = true;
+				})) {
 				pending->ready = true;
-			})) {
-			pending->ready = true;
+			}
+			return 1;
 		}
+		http::Headers headers;
+		io::BufferedReadWriteStream *stream = new io::BufferedReadWriteStream();
+		if (request.execute(*stream, &status, &headers) && http::isValidStatusCode(status)) {
+			pushHttpResponse(s, stream, headers);
+			return 2;
+		}
+		delete stream;
 	}
+	return clua_error(s, "HTTP request failed (status %d)", status);
+}
+
+template<http::RequestType Type, bool Async>
+int httpMethod(lua_State *s) {
+	return startHttpRequest(s, Type, Async);
+}
+
+template<bool Patch>
+int httpBodyHelp(lua_State *s) {
+	lua_pushfstring(
+		s, R"({"name":"%s", "summary":"Perform a synchronous HTTP %s request. Use the async variant in a browser.",
+		"parameters":[{"name":"url", "type":"string", "description":"The URL to request."},
+		{"name":"body", "type":"string", "description":"Request body bytes."},
+		{"name":"headers", "type":"table", "description":"Optional request headers."}],
+		"returns":[{"type":"stream", "description":"Response body as stream."},
+		{"type":"table", "description":"Response headers."}]})",
+		Patch ? "patch" : "post", Patch ? "PATCH" : "POST");
 	return 1;
-}
-
-int httpGetAsync(lua_State *s) {
-	return startHttpRequest(s, http::RequestType::GET);
-}
-
-int httpPostAsync(lua_State *s) {
-	return startHttpRequest(s, http::RequestType::POST);
 }
 
 int httpGetAsyncHelp(lua_State *s) {
@@ -1590,14 +1538,16 @@ int httpGetAsyncHelp(lua_State *s) {
 	return 1;
 }
 
-int httpPostAsyncHelp(lua_State *s) {
-	lua_pushstring(
+template<bool Patch>
+int httpBodyAsyncHelp(lua_State *s) {
+	lua_pushfstring(
 		s,
-		R"({"name":"postAsync", "summary":"Start an HTTP POST without blocking. The app dispatches completion each frame.",
+		R"({"name":"%sAsync", "summary":"Start an HTTP %s without blocking. The app dispatches completion each frame.",
 		"parameters":[{"name":"url", "type":"string", "description":"The URL to request."},
 		{"name":"body", "type":"string", "description":"Request body bytes."},
 		{"name":"headers", "type":"table", "description":"Optional request headers."}],
-		"returns":[{"type":"httpRequest", "description":"Use ready() and response(). Collection cancels the request."}]})");
+		"returns":[{"type":"httpRequest", "description":"Use ready() and response(). Collection cancels the request."}]})",
+		Patch ? "patch" : "post", Patch ? "PATCH" : "POST");
 	return 1;
 }
 
@@ -1609,10 +1559,13 @@ void clua_httpregister(lua_State *s) {
 											{"__gc", httpRequestGc, nullptr},
 											{nullptr, nullptr, nullptr}};
 	clua_registerfuncs(s, requestFuncs, HttpRequestMeta);
-	static const clua_Reg httpFuncs[] = {{"get", clua_http_get, clua_http_get_jsonhelp},
-										 {"post", clua_http_post, clua_http_post_jsonhelp},
-										 {"getAsync", httpGetAsync, httpGetAsyncHelp},
-										 {"postAsync", httpPostAsync, httpPostAsyncHelp},
+	using Type = http::RequestType;
+	static const clua_Reg httpFuncs[] = {{"get", httpMethod<Type::GET, false>, clua_http_get_jsonhelp},
+										 {"post", httpMethod<Type::POST, false>, httpBodyHelp<false>},
+										 {"patch", httpMethod<Type::PATCH, false>, httpBodyHelp<true>},
+										 {"getAsync", httpMethod<Type::GET, true>, httpGetAsyncHelp},
+										 {"postAsync", httpMethod<Type::POST, true>, httpBodyAsyncHelp<false>},
+										 {"patchAsync", httpMethod<Type::PATCH, true>, httpBodyAsyncHelp<true>},
 										 {nullptr, nullptr, nullptr}};
 	clua_registerfuncsglobal(s, httpFuncs, clua_metahttp(), "g_http");
 }

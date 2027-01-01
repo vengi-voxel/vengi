@@ -8,6 +8,7 @@
 #include "app/tests/AbstractTest.h"
 #include "core/MD5.h"
 #include "core/StringUtil.h"
+#include "http/Client.h"
 #include "io/BufferedReadWriteStream.h"
 #include "io/FormatDescription.h"
 #include "io/ScopedTempFile.h"
@@ -2044,6 +2045,7 @@ TEST_F(SceneGraphScriptTest, testMapSlot) {
 	SceneScriptMap map;
 	ASSERT_TRUE(scene.setScript(R"(
 		function tick()
+			assert(g_http.getAsync and g_http.postAsync)
 			for _,key in ipairs({"", "../x", "https://x", "x%00", "x"..string.char(0), string.rep("a",65)}) do
 				assert(select(2,g_http.getMap(key)) == "invalid")
 			end
@@ -2059,6 +2061,7 @@ TEST_F(SceneGraphScriptTest, testMapSlot) {
 		end
 	)"));
 	runtime.setScriptEnabled(scene, true);
+	runtime.input().allowHttp = true;
 	runtime.input().map = &map;
 	ASSERT_TRUE(runtime.tick(scene, 0.016, 0.016, 0)) << runtime.error();
 	ASSERT_EQ("test-1", map.key);
@@ -2073,6 +2076,38 @@ TEST_F(SceneGraphScriptTest, testMapSlot) {
 	EXPECT_EQ(1, scene.node(id).volume()->voxel(1, 1, 1).getColor());
 }
 
+TEST_F(SceneGraphScriptTest, testSceneHttp) {
+	SceneRuntime runtime;
+	SceneGraph scene;
+	addModelNode(scene);
+	ASSERT_TRUE(scene.setScript(R"(
+		local request
+		function init()
+			assert(g_http.get and g_http.post and g_http.patch)
+			assert(g_http.postAsync and g_http.patchAsync and g_http.applyMap and g_http.cancelMap)
+			assert(select(2, g_http.getMap("test")) == "unavailable")
+			assert(not g_io and not g_sys and not g_cmd)
+			request = g_http.getAsync("http://127.0.0.1:1/")
+		end
+		function tick()
+			if request:ready() then
+				local stream, headers, status, ok = request:response()
+				assert(not ok and status == 0 and type(headers) == "table")
+				assert(stream:size() == 0 and stream:readString() == "")
+				g_scenegraph.addData("done", "text/plain", "done")
+			end
+		end
+	)"));
+	runtime.setScriptEnabled(scene, true);
+	runtime.input().allowHttp = true;
+	for (int i = 0; i < 1000 && !scene.rootDataNode("done"); ++i) {
+		http::update();
+		ASSERT_TRUE(runtime.tick(scene, 0.016)) << runtime.error();
+		wait(5);
+	}
+	ASSERT_NE(nullptr, scene.rootDataNode("done"));
+}
+
 TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 	scenegraph::SceneRuntime runtime;
 	SceneGraph sceneGraph;
@@ -2082,7 +2117,9 @@ TEST_F(SceneGraphScriptTest, testTickSandboxed) {
 	const core::String script = R"(
 		function tick(dt, now, frame)
 			local blocked = (io == nil) and (os == nil) and (debug == nil) and (package == nil)
-				and (g_cmd == nil) and (g_http.get == nil and g_http.post == nil and select(2, g_http.getMap("test")) == "unavailable") and (g_io == nil) and (g_sys == nil)
+				and (g_cmd == nil) and (g_io == nil) and (g_sys == nil)
+				and not (g_http.get or g_http.post or g_http.patch or g_http.getAsync or g_http.postAsync or g_http.patchAsync)
+				and select(2, g_http.getMap("test")) == "unavailable"
 				and (require == nil) and (ioloader == nil) and (load == nil)
 				and (dofile == nil) and (loadfile == nil) and (coroutine == nil)
 				and (pcall == nil)

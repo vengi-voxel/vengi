@@ -58,6 +58,11 @@ EM_JS(void, sceneFrame, (int enabled, int playing, int width, int height), {
 	}
 });
 
+// Uploaded and externally hosted scenes must not run with the player site's session.
+EM_JS(int, sceneHttpAllowed, (const char *source), {
+	return location.origin != "null" && UTF8ToString(source).startsWith(location.origin + "/");
+});
+
 EM_JS(int, sceneMetricsConsent, (), {
 	const consent = Module["sceneMetricsEnabled"];
 	return typeof consent === "boolean" ? Number(consent) : -1;
@@ -758,8 +763,10 @@ public:
 #endif
 		_runtime.setScriptEnabled(_scene, true, source);
 #ifdef __EMSCRIPTEN__
+		_runtime.input().allowHttp = sceneHttpAllowed(source.c_str());
 		_mapPrefix = getArgVal("--map-prefix");
 #else
+		_runtime.input().allowHttp = true;
 		_mapPrefix = core::Path(source).removeExtension().str() + "--";
 #endif
 		if (!_mapPrefix.empty()) {

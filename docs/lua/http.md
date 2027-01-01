@@ -6,16 +6,18 @@ Global: `g_http`
 
 | Function | Description |
 | -------- | ----------- |
-| `get(url, headers)` | Perform an HTTP GET request. |
+| `get(url, headers)` | Perform a synchronous HTTP GET request. Use getAsync in a browser. |
 | `getAsync(url, headers)` | Start an HTTP GET without blocking. The app dispatches completion each frame. |
-| `post(url, body, headers)` | Perform an HTTP POST request. |
+| `patch(url, body, headers)` | Perform a synchronous HTTP PATCH request. Use the async variant in a browser. |
+| `patchAsync(url, body, headers)` | Start an HTTP PATCH without blocking. The app dispatches completion each frame. |
+| `post(url, body, headers)` | Perform a synchronous HTTP POST request. Use the async variant in a browser. |
 | `postAsync(url, body, headers)` | Start an HTTP POST without blocking. The app dispatches completion each frame. |
 
 ## Detailed Documentation
 
 ### get
 
-Perform an HTTP GET request.
+Perform a synchronous HTTP GET request. Use getAsync in a browser.
 
 **Parameters:**
 
@@ -48,17 +50,54 @@ Start an HTTP GET without blocking. The app dispatches completion each frame.
 | ---- | ----------- |
 | [`httpRequest`](httprequest.md) | Use ready() and response(). Collection cancels the request. |
 
-### post
+### patch
 
-Perform an HTTP POST request.
+Perform a synchronous HTTP PATCH request. Use the async variant in a browser.
 
 **Parameters:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `url` | `string` | The URL to request. |
-| `body` | `string` | The request body. |
-| `headers` | `table` | Optional headers table. |
+| `body` | `string` | Request body bytes. |
+| `headers` | `table` | Optional request headers. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`stream`](stream.md) | Response body as stream. |
+| `table` | Response headers. |
+
+### patchAsync
+
+Start an HTTP PATCH without blocking. The app dispatches completion each frame.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `url` | `string` | The URL to request. |
+| `body` | `string` | Request body bytes. |
+| `headers` | `table` | Optional request headers. |
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| [`httpRequest`](httprequest.md) | Use ready() and response(). Collection cancels the request. |
+
+### post
+
+Perform a synchronous HTTP POST request. Use the async variant in a browser.
+
+**Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `url` | `string` | The URL to request. |
+| `body` | `string` | Request body bytes. |
+| `headers` | `table` | Optional request headers. |
 
 **Returns:**
 
