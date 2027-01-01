@@ -1151,6 +1151,7 @@ TEST_F(SceneGraphScriptTest, testMouseLook) {
 		function tick(dt)
 			if first then
 				local x,y,locked = g_input.mouseLook()
+				assert(g_input.mouseWheel() == -0.5)
 				assert(locked and x == 3 and y == -7)
 				first = false
 			end
@@ -1159,9 +1160,11 @@ TEST_F(SceneGraphScriptTest, testMouseLook) {
 	runtime.setScriptEnabled(graph, true);
 	runtime.input().mouseLocked = true;
 	runtime.input().mouseDelta = {3, -7};
+	runtime.input().mouseWheel = -0.5f;
 	ASSERT_TRUE(runtime.tick(graph, 0.02)) << runtime.error().c_str();
 	EXPECT_TRUE(runtime.hud().mouseLook);
 	EXPECT_EQ(0.0f, runtime.input().mouseDelta.x);
+	EXPECT_EQ(0.0f, runtime.input().mouseWheel);
 	ASSERT_TRUE(runtime.tick(graph, 0.02));
 	EXPECT_FALSE(runtime.hud().mouseLook);
 }
@@ -1181,6 +1184,7 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 			local pos = input.mousePosition()
 			assert(input.mouseDown(button) == (step >= 2 and step <= 3))
 			assert(input.mousePressed(button) == (step == 2))
+			assert(input.mouseWheel() == (step == 2 and 1.5 or 0))
 			assert(input.mouseReleased(button) == (step == 4))
 			if step >= 2 and step <= 3 then
 				assert(pos.x == 12.5 and pos.y == 23)
@@ -1198,9 +1202,11 @@ TEST_F(SceneGraphScriptTest, testFixedStepMouseInput) {
 	input.mouseInViewport = true;
 	input.mouseButtons = SDL_BUTTON_LMASK;
 	input.mousePressed = SDL_BUTTON_LMASK;
+	input.mouseWheel = 0.5f;
 	ASSERT_TRUE(runtime.tick(graph, Step / 2, 1.5 * Step, 0));
 	EXPECT_EQ(0u, input.mousePressed);
 	EXPECT_EQ(SDL_BUTTON_LMASK, input.fixedMousePressed);
+	input.mouseWheel = 1.0f;
 	ASSERT_TRUE(runtime.tick(graph, 1.5 * Step, 3.0 * Step, 0)) << runtime.error().c_str();
 	EXPECT_EQ(0u, input.mousePressed);
 	input.mouseInViewport = false;

@@ -7259,6 +7259,13 @@ int inputMouseLook(lua_State *s) {
 	return 3;
 }
 
+int inputMouseWheel(lua_State *s) {
+	const ScriptContext &ctx = context(s);
+	const SceneScriptInput *input = ctx.input;
+	lua_pushnumber(s, input ? (ctx.fixed ? input->fixedMouseWheel : input->mouseWheel) : 0.0f);
+	return 1;
+}
+
 int inputMousePosition(lua_State *s) {
 	const SceneScriptInput *input = context(s).input;
 	if (!input || !input->mouseInViewport) {
@@ -7350,6 +7357,17 @@ int inputMouseLook_jsonhelp(lua_State *s) {
 			{"type": "number", "description": "Horizontal movement this frame, positive to the right."},
 			{"type": "number", "description": "Vertical movement this frame, positive down."},
 			{"type": "boolean", "description": "Whether the player has captured the mouse."}
+		]})");
+	return 1;
+}
+
+int inputMouseWheel_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "mouseWheel",
+		"summary": "Read vertical scrolling over the viewport, including while the mouse is captured. Fixed steps receive accumulated scrolling once.",
+		"parameters": [],
+		"returns": [
+			{"type": "number", "description": "Wheel delta, positive up and negative down. May be fractional."}
 		]})");
 	return 1;
 }
@@ -8137,6 +8155,7 @@ void registerInput(lua_State *s) {
 		{"modifiers", inputModifiers, inputModifiers_jsonhelp},
 		{"mouseDown", inputMouseDown, inputMouseDown_jsonhelp},
 		{"mouseLook", inputMouseLook, inputMouseLook_jsonhelp},
+		{"mouseWheel", inputMouseWheel, inputMouseWheel_jsonhelp},
 		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
 		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
 		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},

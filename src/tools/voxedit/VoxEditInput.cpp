@@ -104,6 +104,7 @@ void VoxEdit::collectSceneScriptMouse(const voxedit::Viewport &viewport) {
 		input.mouseInViewport && viewport.canvasRay(mouse, input.viewportRay);
 	if (input.mouseInViewport) {
 		input.mousePosition = viewport.canvasPosition(mouse);
+		input.mouseWheel = io.MouseWheel;
 	}
 	constexpr uint8_t buttons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2};
 	static_assert(lengthof(buttons) == ImGuiMouseButton_COUNT);

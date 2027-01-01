@@ -319,6 +319,7 @@ private:
 		input.hasViewportRay =
 			input.mouseInViewport && _camera.mouseRay(canvas, {io.MousePos.x, io.MousePos.y}, input.viewportRay);
 		input.mousePosition = {io.MousePos.x - canvas.x, io.MousePos.y - canvas.y};
+		input.mouseWheel = input.mouseInViewport ? io.MouseWheel : 0.0f;
 
 		constexpr uint8_t mouseButtons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1,
 											SDL_BUTTON_X2};

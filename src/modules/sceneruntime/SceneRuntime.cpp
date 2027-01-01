@@ -193,6 +193,7 @@ bool SceneRuntime::tickScene(SceneGraph &graph, double deltaSeconds, double nowS
 		ticked = _scriptRuntime->tick(graph, _approvedScript, deltaSeconds, nowSeconds, frameIdx, &_input,
 									  _channel.get(), false, &_aiDebugger);
 		if (physics.enabled()) {
+			_input.fixedMouseWheel += _input.mouseWheel;
 			_input.fixedMousePressed |= _input.mousePressed;
 			_input.fixedMouseReleased |= _input.mouseReleased;
 		}

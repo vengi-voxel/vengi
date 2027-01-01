@@ -48,6 +48,7 @@ struct SceneScriptInput {
 	} uiPointer;
 	bool touchMode = false;
 	math::Vec2f mouseDelta{0.0f};
+	float mouseWheel = 0.0f;
 	bool mouseLocked = false;
 	bool mouseInViewport = false;
 	math::Ray viewportRay{math::Vec3f(0.0f), math::Vec3f(0.0f)};
@@ -57,11 +58,13 @@ struct SceneScriptInput {
 	uint32_t mouseReleased = 0;
 
 	// A render update may have no physics step, or several.
+	float fixedMouseWheel = 0.0f;
 	uint32_t fixedMousePressed = 0;
 	uint32_t fixedMouseReleased = 0;
 	core::DynamicStringMap<float> uiValues;
 
 	void clearFixedEdges() {
+		fixedMouseWheel = 0.0f;
 		fixedMousePressed = 0;
 		fixedMouseReleased = 0;
 	}
@@ -76,6 +79,7 @@ struct SceneScriptInput {
 	}
 
 	void clearMouseEdges() {
+		mouseWheel = 0.0f;
 		mouseDelta = math::Vec2f(0.0f);
 		mousePressed = 0;
 		mouseReleased = 0;
