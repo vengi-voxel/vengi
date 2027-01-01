@@ -81,6 +81,7 @@
 				if (params.get(key)) invite.searchParams.set(key, params.get(key));
 			}
 			invite.searchParams.set("room", room);
+			if (Module["onRoomLink"]) Module["onRoomLink"](invite.href);
 			try {
 				await navigator.clipboard.writeText(invite.href);
 				Module["copiedRoom"] = room;
@@ -130,7 +131,11 @@
 					}
 					fileInput.hidden = true;
 					statusLine.textContent = "Building scene...";
-					removeRunDependency("scene-file");
+					Promise.resolve(Module["filesystemReady"]).then(function (ready) {
+						if (ready && Module["prepareScene"]) return Module["prepareScene"](source, FS);
+					}).catch(function (error) {
+						console.error("Scene preparation failed", error);
+					}).finally(function () { removeRunDependency("scene-file"); });
 				}
 				function chooseFile(error) {
 					if (startupFailed) return;

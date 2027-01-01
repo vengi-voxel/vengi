@@ -3,6 +3,9 @@
  */
 
 #include "SceneGraphLUA.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "SceneAI.h"
 #include "SceneScriptInput.h"
 #include "app/App.h"
@@ -9238,10 +9241,26 @@ int invokeCallback(lua_State *s, const char *name) {
 	return 1;
 }
 
+#ifdef __EMSCRIPTEN__
+EM_JS(void, sceneProfile, (char *out), {
+	const id = Module["sceneProfile"];
+	if (/^[a-f0-9]{32}$/.test(id)) stringToUTF8(id + "-", out, 34);
+});
+EM_JS(void, sceneSaved, (const char *slot), {
+	if (Module["onSceneSaved"]) Module["onSceneSaved"](UTF8ToString(slot));
+});
+#endif
+
 static constexpr size_t MaxSceneStateBytes = 64 * 1024;
 
 static core::String sceneStatePath(const core::String &identity) {
-	return "scene-state/" + core::md5sum((const uint8_t *)identity.c_str(), (uint32_t)identity.size()) + ".dat";
+	core::String folder = "scene-state/";
+#ifdef __EMSCRIPTEN__
+	char prefix[34] = {};
+	sceneProfile(prefix);
+	folder += prefix;
+#endif
+	return folder + core::md5sum((const uint8_t *)identity.c_str(), (uint32_t)identity.size()) + ".dat";
 }
 
 static core::String scriptStatePath(const SceneGraph &graph) {
@@ -9287,6 +9306,11 @@ static bool writeSceneData(const core::String &slot, const char *bytes, size_t l
 		if (!saved) {
 			io::Filesystem::sysRemoveFile(tempPath);
 		}
+#ifdef __EMSCRIPTEN__
+		if (saved) {
+			sceneSaved(slot.c_str());
+		}
+#endif
 	}
 	return saved;
 }

@@ -3,6 +3,9 @@
  */
 
 #include "Leaderboard.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "app/I18N.h"
 #include "core/ConfigVar.h"
 #include "core/Var.h"
@@ -18,6 +21,11 @@ void Leaderboard::init() {
 }
 
 void Leaderboard::publish(const core::String &key, int score) {
+#ifdef __EMSCRIPTEN__
+	EM_ASM({
+		if (Module["onSceneScore"]) Module["onSceneScore"](UTF8ToString($0), $1);
+	}, key.c_str(), score);
+#endif
 	if (ImGui::GetTime() < _nextPublish) {
 		return;
 	}
