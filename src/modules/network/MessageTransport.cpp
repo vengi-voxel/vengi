@@ -15,7 +15,7 @@
 
 namespace network {
 namespace {
-constexpr uint8_t Welcome = 1, Data = 2;
+constexpr uint8_t Welcome = 1, Data = 2, Roster = 6;
 constexpr size_t HeaderBytes = 5;
 constexpr size_t ChunkBytes = 16384;
 
@@ -182,6 +182,8 @@ struct MessageTransport::State {
 	SocketId listener = InvalidSocketId;
 	core::DynamicArray<Peer> peers;
 	Events events;
+	Players players;
+	bool sharePlayers = false;
 	core::String error;
 	const char *sendError = nullptr;
 	int identity = -1, nextPeer = 1;
@@ -268,7 +270,10 @@ struct MessageTransport::State {
 		const uint8_t *header = peer.incoming.data() + peer.consumed;
 		const size_t bytes = read32(header);
 		const bool welcome = identity < 0;
-		if (welcome ? (header[4] != Welcome || bytes != 4) : (header[4] != Data || !bytes || bytes > MaxFrameBytes)) {
+		const bool roster = !welcome && identity > 0 && header[4] == Roster;
+		if (roster ? (!bytes || bytes % 4 || bytes > MaxPeers * 4)
+				   : welcome ? (header[4] != Welcome || bytes != 4)
+							 : (header[4] != Data || !bytes || bytes > MaxFrameBytes)) {
 			peer.ended = "invalid_frame";
 			return false;
 		}
@@ -276,13 +281,25 @@ struct MessageTransport::State {
 			return false;
 		}
 		const uint8_t *payload = header + HeaderBytes;
-		if (welcome) {
+		if (roster) {
+			players.resize(1);
+			for (size_t offset = 0; offset < bytes; offset += 4) {
+				const uint32_t id = read32(payload + offset);
+				if (id > INT_MAX || (int)id <= players.back().peer) {
+					peer.ended = "invalid_roster";
+					return false;
+				}
+				players.push_back({(int)id, {}});
+			}
+		} else if (welcome) {
 			const uint32_t id = read32(payload);
 			if (!id || id > INT_MAX) {
 				peer.ended = "invalid_identity";
 				return false;
 			}
 			identity = (int)id;
+			players.push_back({HostPeer, {}});
+			players.push_back({identity, {}});
 			events.emplace_back(MessageEventType::Connected, HostPeer, core::String());
 		} else {
 			if (!validPayload(payload, bytes)) {
@@ -341,6 +358,7 @@ void MessageTransport::close() {
 		drop(peer.socket);
 	}
 	_state->peers.clear();
+	_state->players.clear();
 	_state->events.clear();
 	_state->identity = -1;
 	_state->port = 0;
@@ -349,6 +367,10 @@ void MessageTransport::close() {
 	_state->error.clear();
 	_state->sendError = nullptr;
 	_state->nextPeer = 1;
+}
+
+void MessageTransport::sharePlayers() {
+	_state->sharePlayers = true;
 }
 
 bool MessageTransport::host(uint16_t port, const core::String &bindAddress) {
@@ -390,6 +412,7 @@ bool MessageTransport::host(uint16_t port, const core::String &bindAddress) {
 	}
 	_state->listener = socket;
 	_state->identity = 0;
+	_state->players.push_back({HostPeer, {}});
 	_state->port = ntohs(address.sin_port);
 	return true;
 }
@@ -486,6 +509,7 @@ void MessageTransport::update() {
 			drop(peer.socket);
 			if (!server()) {
 				state.identity = -1;
+				state.players.clear();
 			}
 		}
 	}
@@ -494,6 +518,30 @@ void MessageTransport::update() {
 			state.peers.erase(i - 1);
 		}
 	}
+	if (server() && (state.players.size() != count + 1 || state.peers.size() != count)) {
+		// Native rooms have no accounts. Share stable guest numbers only when the membership changes.
+		const bool group = state.players.size() > 2 || state.peers.size() > 1;
+		state.players.resize(1);
+		uint8_t ids[MaxPeers * 4];
+		for (const Peer &peer : state.peers) {
+			write32(ids + (state.players.size() - 1) * 4, (uint32_t)peer.id);
+			state.players.push_back({peer.id, {}});
+		}
+		if (group && state.sharePlayers) {
+			for (Peer &peer : state.peers) {
+				const size_t bytes = state.peers.size() * 4;
+				if (peer.fits(bytes)) {
+					peer.queue(Roster, ids, bytes);
+				} else {
+					peer.ended = "queue_full";
+				}
+			}
+		}
+	}
+}
+
+const MessageTransport::Players &MessageTransport::players() const {
+	return _state->players;
 }
 
 const MessageTransport::Events &MessageTransport::events() const {

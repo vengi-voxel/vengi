@@ -8510,6 +8510,11 @@ int uiImage(lua_State *s) {
 	return 0;
 }
 
+int uiNetworkPlayers(lua_State *s) {
+	uiCommand(s, UIType::NetworkSetup).label = "players";
+	return 0;
+}
+
 int uiNetworkSetup(lua_State *s) {
 	SceneUICommand &cmd = uiCommand(s, UIType::NetworkSetup);
 	if (!lua_isnoneornil(s, 1)) {
@@ -8971,10 +8976,19 @@ int uiImage_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiNetworkPlayers_jsonhelp(lua_State *s) {
+	lua_pushliteral(s, R"({
+		"name": "networkPlayers",
+		"summary": "Show room members without the connection controls. Tap the names for the full list.",
+		"parameters": []
+	})");
+	return 1;
+}
+
 int uiNetworkSetup_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "networkSetup",
-		"summary": "Draw the host's network setup controls inside the current scene UI window.",
+		"summary": "Draw connection controls and the current room members inside the scene UI window.",
 		"parameters": [{"name": "mode", "type": "string", "description": "Show only create or join. Omit for both.", "optional": true}]
 	})");
 	return 1;
@@ -9015,6 +9029,7 @@ void registerUI(lua_State *s) {
 		{"publishScore", uiPublishScore, uiPublishScore_jsonhelp},
 		{"image", uiImage, uiImage_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},
+		{"networkPlayers", uiNetworkPlayers, uiNetworkPlayers_jsonhelp},
 		{"closeNetwork", uiCloseNetwork, uiCloseNetwork_jsonhelp},
 		{"leaveGame", uiLeaveGame, uiLeaveGame_jsonhelp},
 		{"pauseSimulation", uiPauseSimulation, uiPauseSimulation_jsonhelp},

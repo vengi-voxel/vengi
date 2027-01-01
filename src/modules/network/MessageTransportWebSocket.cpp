@@ -14,7 +14,7 @@
 namespace network {
 namespace {
 
-enum WireType : uint8_t { Welcome = 1, Data, Joined, Left, Routed };
+enum WireType : uint8_t { Welcome = 1, Data, Joined, Left, Routed, Roster };
 constexpr size_t HeaderBytes = 5;
 constexpr uint64_t RetryInterval = 500;
 constexpr uint64_t ReconnectWindow = 12000;
@@ -37,6 +37,7 @@ EM_JS(char *, roomURL, (int code, bool hosting, const char *activityPath), {
 			endpoint.searchParams.set("host", hosting ? "1" : "0");
 		}
 		endpoint.searchParams.set("token", token);
+		endpoint.searchParams.set("roster", "1");
 		const value = endpoint.href;
 		const result = _malloc(lengthBytesUTF8(value) + 1);
 		if (result) stringToUTF8(value, result, lengthBytesUTF8(value) + 1);
@@ -65,6 +66,7 @@ struct MessageTransport::State {
 
 	EMSCRIPTEN_WEBSOCKET_T socket = 0;
 	Events events;
+	Players players;
 	core::DynamicArray<int> peers;
 	core::Buffer<uint8_t> incoming;
 	core::Buffer<uint8_t> outgoing;
@@ -120,6 +122,7 @@ struct MessageTransport::State {
 		socket = 0;
 		incoming.clear();
 		welcomed = false;
+		players.clear();
 		closeCode = 0;
 	}
 
@@ -195,6 +198,32 @@ struct MessageTransport::State {
 		}
 		if (!welcomed) {
 			return false;
+		}
+		if (type == Roster) {
+			// Only the relay can send this frame. Game data is never interpreted as a name.
+			Players members;
+			while (bytes >= 5 && members.size() <= MaxPeers) {
+				const uint32_t id = read32(payload);
+				const size_t length = payload[4];
+				if (id > INT_MAX || (!members.empty() && (int)id <= members.back().peer) ||
+					length > bytes - 5 || length > 16 || (length && length < 3)) {
+					return false;
+				}
+				for (size_t i = 0; i < length; ++i) {
+					const uint8_t c = payload[5 + i];
+					if (!(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9')) {
+						return false;
+					}
+				}
+				members.push_back({(int)id, core::String((const char *)payload + 5, length)});
+				payload += 5 + length;
+				bytes -= 5 + length;
+			}
+			if (bytes || members.empty()) {
+				return false;
+			}
+			players = core::move(members);
+			return true;
 		}
 		if (!hosting) {
 			return type == Data && validPayload(payload, bytes) &&
@@ -358,6 +387,10 @@ void MessageTransport::update() {
 	if (!wasHost) {
 		state.event(MessageEventType::Disconnected, HostPeer, {}, "disconnected");
 	}
+}
+
+const MessageTransport::Players &MessageTransport::players() const {
+	return _state->players;
 }
 
 const MessageTransport::Events &MessageTransport::events() const {

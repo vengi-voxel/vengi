@@ -16,7 +16,8 @@ Global: `g_ui`
 | `leaderboard(key, legacyScore, timeBase)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
 | `metricsSettings(description)` | Offer the player metrics checkbox unless the host manages consent. |
-| `networkSetup(mode)` | Draw the host's network setup controls inside the current scene UI window. |
+| `networkPlayers()` | Show room members without the connection controls. Tap the names for the full list. |
+| `networkSetup(mode)` | Draw connection controls and the current room members inside the scene UI window. |
 | `pauseSimulation()` | Skip physics and fixedTick for this update. Call again each tick until play resumes. |
 | `pointer(button)` | Read the last rendered UI pointer in tick, including over child panels. Returns nil outside the canvas. |
 | `popStyleColor()` | Restore the previous style color. |
@@ -156,9 +157,13 @@ Offer the player metrics checkbox unless the host manages consent.
 | ---- | ---- | ----------- |
 | `description` | `string` | Explain the game metrics below the checkbox. |
 
+### networkPlayers
+
+Show room members without the connection controls. Tap the names for the full list.
+
 ### networkSetup
 
-Draw the host's network setup controls inside the current scene UI window.
+Draw connection controls and the current room members inside the scene UI window.
 
 **Parameters:**
 

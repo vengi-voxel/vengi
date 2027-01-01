@@ -6461,6 +6461,18 @@ msgstr "Netzwerk nicht verfügbar"
 msgid "Join activity"
 msgstr "Aktivität beitreten"
 
+msgctxt "Lobby"
+msgid "Guest #%u"
+msgstr "Gast Nr. %u"
+
+msgctxt "Lobby"
+msgid "Host"
+msgstr "Gastgeber"
+
+msgctxt "Lobby"
+msgid "You"
+msgstr "Du"
+
 msgid "Room code"
 msgstr "Raumcode"
 

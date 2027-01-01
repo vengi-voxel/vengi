@@ -4,6 +4,7 @@
 #pragma once
 #include "core/NonCopyable.h"
 #include "core/ScopedPtr.h"
+#include "core/collection/DynamicArray.h"
 #include "core/collection/RingBuffer.h"
 #include "network/MessageChannel.h"
 
@@ -17,6 +18,12 @@ class MessageTransport : public MessageChannel, public core::NonCopyable {
 public:
 	static constexpr size_t MaxPeers = 15;
 	static constexpr size_t MaxQueuedBytes = 262144;
+	struct Player {
+		int peer;
+		core::String name;
+	};
+	using Players = core::DynamicArray<Player>;
+	const Players &players() const;
 	using Events = core::RingBuffer<MessageEvent, 128>;
 	explicit MessageTransport(uint32_t timeoutMillis = 10000);
 	~MessageTransport() override;
@@ -27,6 +34,8 @@ public:
 	void update() override;
 #ifdef __EMSCRIPTEN__
 	void setBatching(bool enabled) override;
+#else
+	void sharePlayers();
 #endif
 	/** Host: peer=-1 broadcasts. Client: only peer=0 (the host) is valid. */
 	bool send(int peer, const core::String &payload) override;

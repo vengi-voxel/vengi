@@ -82,6 +82,27 @@ TEST_F(MessageTransportTest, testRealLoopbackPeersHaveSocketOwnedIdentitiesAndFr
 	EXPECT_EQ("state for everyone", second.events()[0].payload);
 }
 
+TEST_F(MessageTransportTest, testRoomPlayers) {
+	MessageTransport host, first, second;
+	host.sharePlayers();
+	ASSERT_TRUE(host.host(0));
+	ASSERT_TRUE(first.connect("127.0.0.1", host.port()));
+	ASSERT_TRUE(second.connect("127.0.0.1", host.port()));
+	ASSERT_TRUE(pump(host, first, second, [&] { return first.players().size() == 3 && second.players().size() == 3; }));
+	ASSERT_EQ(3u, host.players().size());
+	for (int i = 0; i < 3; ++i) {
+		EXPECT_EQ(i, host.players()[i].peer);
+		EXPECT_EQ(i, first.players()[i].peer);
+		EXPECT_EQ(i, second.players()[i].peer);
+	}
+	EXPECT_EQ(1u, second.events().size());
+	first.close();
+	EXPECT_TRUE(first.players().empty());
+	ASSERT_TRUE(pump(host, first, second, [&] { return second.players().size() == 2; }));
+	EXPECT_EQ(second.localPeer(), second.players()[1].peer);
+	EXPECT_EQ(1u, second.events().size());
+}
+
 TEST_F(MessageTransportTest, testLimitsRejectWholeFramesAndDisconnectsDoNotReuseIdentities) {
 	MessageTransport host, first, second;
 	ASSERT_TRUE(host.host(0));

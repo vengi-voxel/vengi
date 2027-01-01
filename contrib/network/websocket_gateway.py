@@ -5,6 +5,7 @@ import asyncio
 from dataclasses import dataclass, field
 from http import HTTPStatus
 import mimetypes
+import os
 from pathlib import Path
 import re
 import signal
@@ -14,7 +15,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-WELCOME, DATA, JOINED, LEFT, ROUTED = range(1, 6)
+WELCOME, DATA, JOINED, LEFT, ROUTED, ROSTER = range(1, 7)
 MAX_FRAME = 65536
 MAX_QUEUE = 262144
 MAX_PEERS = 15
@@ -51,7 +52,9 @@ async def frames(socket):
 
 
 class Channel:
-    def __init__(self, socket):
+    def __init__(self, socket, roster=False, tag=b""):
+        self.roster = roster
+        self.tag = tag
         self.socket = socket
         self.queue = asyncio.Queue()
         self.queued = 0
@@ -94,9 +97,20 @@ class Room:
     departed: list = field(default_factory=list)
     next_peer: int = 1
 
+    def publish_roster(self):
+        members = [(peer, slot.channel) for peer, slot in [(0, self.host), *self.clients.items()]
+                   if slot.channel]
+        # Send only on membership changes, never in the gameplay stream.
+        packet = frame(ROSTER, b''.join(PEER.pack(peer) + bytes([len(channel.tag)]) + channel.tag
+                                        for peer, channel in members))
+        for _, channel in members:
+            if channel.roster and not channel.enqueue(packet):
+                asyncio.create_task(channel.socket.close(1013, 'Roster queue exceeded'))
+
 
 class Gateway:
-    def __init__(self, directory, origins=(), max_rooms=128, max_connections=256, grace=15):
+    def __init__(self, directory, origins=(), max_rooms=128, max_connections=256, grace=15, trust_player_header=False):
+        self.trust_player_header = trust_player_header
         self.directory = Path(directory).resolve()
         self.origins = set(origins)
         self.max_rooms = max_rooms
@@ -192,7 +206,13 @@ class Gateway:
         if slot.expiry:
             slot.expiry.cancel()
             slot.expiry = None
-        channel = slot.channel = Channel(socket)
+        tag = b''
+        if self.trust_player_header and isinstance(code, int):
+            names = socket.request.headers.get_all('X-Vengi-Player')
+            if len(names) == 1 and re.fullmatch('[A-Za-z0-9]{3,16}', names[0]):
+                tag = names[0].encode('ascii')
+        query = parse_qs(urlsplit(socket.request.path).query)
+        channel = slot.channel = Channel(socket, query.get('roster') == ['1'], tag)
         channel.enqueue(frame(WELCOME, PEER.pack(identity)))
         if hosting:
             for peer in room.departed:
@@ -203,6 +223,7 @@ class Gateway:
         if new_guest and not room.host.channel.enqueue(frame(JOINED, PEER.pack(identity))):
             await socket.close(1013, 'Host queue exceeded')
         try:
+            room.publish_roster()
             async for kind, payload in frames(socket):
                 if hosting:
                     if kind != ROUTED or not 4 < len(payload) <= MAX_FRAME + 4 or b'\x00' in payload[4:]:
@@ -231,6 +252,8 @@ class Gateway:
             await channel.stop()
             slot.channel = None
             if self.rooms.get(code) is room and slot.channel is None:
+                if identity or socket.close_code == 1006:
+                    room.publish_roster()
                 if socket.close_code == 1006:
                     loop = asyncio.get_running_loop()
                     slot.expiry = loop.call_later(self.grace,
@@ -267,7 +290,8 @@ class Gateway:
 
 
 async def run(args):
-    gateway = Gateway(args.directory, args.origin, args.max_rooms, args.max_connections)
+    gateway = Gateway(args.directory, args.origin, args.max_rooms, args.max_connections,
+                      trust_player_header=args.trust_player_header)
     done = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -290,6 +314,10 @@ def main():
     parser.add_argument('--max-rooms', type=int, default=128)
     parser.add_argument('--max-connections', type=int, default=256)
     args = parser.parse_args()
+    # Enable only behind a reverse proxy which overwrites the header on every upgrade.
+    args.trust_player_header = os.environ.get('VENGI_TRUST_PLAYER_HEADER') == '1'
+    if args.trust_player_header and args.bind not in ('127.0.0.1', '::1'):
+        parser.error('Trusted player headers require a loopback listener')
     if not 0 <= args.port <= 65535:
         parser.error('Invalid port')
     if args.max_rooms < 1 or args.max_connections < 1:

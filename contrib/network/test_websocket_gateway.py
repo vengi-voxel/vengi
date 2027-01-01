@@ -7,7 +7,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from websocket_gateway import DATA, JOINED, LEFT, ROUTED, WELCOME, Gateway, PEER, frame
+from websocket_gateway import DATA, JOINED, LEFT, ROSTER, ROUTED, WELCOME, Gateway, PEER, frame
 
 
 class GatewayTest(unittest.IsolatedAsyncioTestCase):
@@ -37,6 +37,34 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await guest.recv(), frame(WELCOME, PEER.pack(1)))
         self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(1)))
         return host, guest
+
+    async def player(self, token, name, host=False):
+        url = f'{self.endpoint}/network/rooms/12345?host={int(host)}&token={token * 32}&roster=1'
+        socket = await connect(url, additional_headers={'X-Vengi-Player': name})
+        self.sockets.append(socket)
+        return socket
+
+    async def test_roster_uses_proxy_identity_and_tracks_reconnects(self):
+        host = await self.player('a', 'Spoof', True)
+        self.assertEqual(await host.recv(), frame(WELCOME, PEER.pack(0)))
+        anonymous = PEER.pack(0) + bytes([0])
+        self.assertEqual(await host.recv(), frame(ROSTER, anonymous))
+        self.gateway.trust_player_header = True
+        guest = await self.player('b', 'Milo23')
+        self.assertEqual(await guest.recv(), frame(WELCOME, PEER.pack(1)))
+        self.assertEqual(await host.recv(), frame(JOINED, PEER.pack(1)))
+        both = frame(ROSTER, anonymous + PEER.pack(1) + bytes([6]) + b'Milo23')
+        for client in (host, guest):
+            self.assertEqual(await client.recv(), both)
+        await self.drop(guest, lambda: self.gateway.rooms[12345].clients[1].channel is None)
+        self.assertEqual(await host.recv(), frame(ROSTER, anonymous))
+        guest = await self.player('b', 'invalid name')
+        self.assertEqual(await guest.recv(), frame(WELCOME, PEER.pack(1)))
+        for client in (host, guest):
+            self.assertEqual(await client.recv(), frame(ROSTER, anonymous + PEER.pack(1) + bytes([0])))
+        await guest.close()
+        self.assertEqual(await host.recv(), frame(ROSTER, anonymous))
+        self.assertEqual(await host.recv(), frame(LEFT, PEER.pack(1)))
 
     async def activity(self, instance, token):
         socket = await connect(f'{self.endpoint}/network/activities/{instance * 64}?token={token * 32}')

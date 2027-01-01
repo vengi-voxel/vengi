@@ -19,6 +19,8 @@ private:
 	core::String _address = "127.0.0.1";
 	int _port = 14000;
 
+	void renderPlayers();
+
 public:
 	bool open(scenegraph::ISceneRuntime &runtime, bool host, const core::String &address, uint16_t port);
 	void reset(scenegraph::ISceneRuntime &runtime);
