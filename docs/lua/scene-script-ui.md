@@ -15,6 +15,7 @@ Global: `g_ui`
 | `image(name, width, height, fit, x, y, opacity, overlay)` | Draw an embedded image in the current window layout or at canvas coordinates without reserving layout space. |
 | `leaderboard(key, legacyScore, timeBase)` | Show the public top ten and signed-in friend rankings in a Scene Player window. |
 | `leaveGame()` | Ask the standalone player to quit or VoxEdit to leave Game View. |
+| `levelResult(level, won)` | Report a completed level attempt to the host without publishing a score. |
 | `metricsSettings(description)` | Offer the player metrics checkbox unless the host manages consent. |
 | `networkPlayers()` | Show room members without the connection controls. Tap the names for the full list. |
 | `networkSetup(mode)` | Draw connection controls and the current room members inside the scene UI window. |
@@ -146,6 +147,15 @@ Show the public top ten and signed-in friend rankings in a Scene Player window.
 ### leaveGame
 
 Ask the standalone player to quit or VoxEdit to leave Game View.
+
+### levelResult
+
+Report a completed level attempt to the host without publishing a score.
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `level` | `integer` | Level number from 1 to 999. |
+| `won` | `boolean` | True if the player cleared the level. |
 
 ### metricsSettings
 

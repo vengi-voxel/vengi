@@ -167,7 +167,7 @@ Read a finger independently of mouse emulation and camera gestures in tick. The 
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| `slot` | `integer` | 1 or 2. A finger keeps its slot until lifted. |
+| `slot` | `integer` | 1 to 4. A finger keeps its slot until lifted. |
 
 **Returns:**
 

@@ -1068,6 +1068,7 @@ TEST_F(SceneGraphScriptTest, testTouchMode) {
 			end
 			if step == 2 then
 				assert(tap.y == 43 and held == false)
+				assert(g_input.touch(4).x == 500)
 			else
 				assert(tap == nil)
 			end
@@ -1077,6 +1078,7 @@ TEST_F(SceneGraphScriptTest, testTouchMode) {
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	runtime.input().touchMode = true;
 	runtime.input().touches[0] = {{75, 56}, {120, 56}, true, false};
+	runtime.input().touches[3] = {{500, 60}, {500, 60}, true, false};
 	runtime.input().touches[1] = {{300, 43}, {300, 43}, false, true};
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
@@ -1569,7 +1571,7 @@ TEST_F(SceneGraphScriptTest, testPublishScoreWithoutWindow) {
 	SceneRuntime runtime;
 	SceneGraph graph;
 	ASSERT_TRUE(graph.setScript("local first=true function tick() if first then "
-								"g_ui.publishScore('test_1', 42) first=false end end"));
+								"g_ui.levelResult(1,true) g_ui.publishScore('test_1', 42) first=false end end"));
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.016)) << runtime.error().c_str();
 	ASSERT_EQ(1u, runtime.hud().ui.size());
@@ -1612,7 +1614,7 @@ TEST_F(SceneGraphScriptTest, testSceneUIRejectsInvalidCommands) {
 		  "g_ui.pushStyleVar('WindowPadding',1)", "g_ui.pushStyleVar('Alpha',0.5)", "g_ui.popStyleColor()",
 		  "g_ui.pushStyleColor('Text',1,0,math.huge)", "g_ui.pushStyleColor('Missing',1,0,0)",
 		  "g_ui.leaderboard('a',1)", "g_ui.beginWindow('b',0,0,1,1) g_ui.leaderboard('a&b',1) g_ui.endWindow()",
-		  "g_ui.publishScore('a',0)", "g_ui.publishScore('a&b',1)", "g_ui.publishScore('a',2147483648)",
+		  "g_ui.levelResult(0,true)", "g_ui.levelResult(1,2)", "g_ui.publishScore('a',0)", "g_ui.publishScore('a&b',1)", "g_ui.publishScore('a',2147483648)",
 		  "g_ui.publishScore('a',1) g_ui.publishScore('b',2)",
 		  "g_ui.beginWindow('test',0,0,1,1,16,65) g_ui.endWindow()",
 		  "g_ui.beginWindow('test',0,0,1,1,7) g_ui.endWindow()",

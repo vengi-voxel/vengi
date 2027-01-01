@@ -34,7 +34,8 @@ struct SceneScriptInput {
 		bool down = false;
 		bool released = false;
 	};
-	Touch touches[2];
+	static constexpr int MaxTouches = 4;
+	Touch touches[MaxTouches];
 	core::DynamicSet<uint32_t> keys;
 	uint16_t modifiers = 0;
 	math::Vec2f mousePosition{0.0f};

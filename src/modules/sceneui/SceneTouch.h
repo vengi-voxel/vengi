@@ -14,8 +14,9 @@ class Camera;
 namespace sceneui {
 
 class SceneTouch {
-	SDL_FingerID _ids[2]{};
-	scenegraph::SceneScriptInput::Touch _contacts[2];
+	static constexpr int MaxTouches = scenegraph::SceneScriptInput::MaxTouches;
+	SDL_FingerID _ids[MaxTouches]{};
+	scenegraph::SceneScriptInput::Touch _contacts[MaxTouches];
 	SDL_TouchID _device = 0;
 	SDL_WindowID _window = 0;
 	math::Vec2f _pointer{0.0f};

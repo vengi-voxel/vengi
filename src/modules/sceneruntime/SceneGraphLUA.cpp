@@ -7254,7 +7254,7 @@ int inputTouchMode(lua_State *s) {
 
 int inputTouch(lua_State *s) {
 	const lua_Integer slot = luaL_checkinteger(s, 1);
-	luaL_argcheck(s, slot == 1 || slot == 2, 1, "expected touch slot 1 or 2");
+	luaL_argcheck(s, slot >= 1 && slot <= SceneScriptInput::MaxTouches, 1, "expected touch slot 1 to 4");
 	const SceneScriptInput *input = context(s).input;
 	if (!input || context(s).fixed) {
 		return 0;
@@ -7348,7 +7348,7 @@ int inputTouch_jsonhelp(lua_State *s) {
 		"name": "touch",
 		"summary": "Read a finger independently of mouse emulation and camera gestures in tick. The first contact must start in the viewport.",
 		"parameters": [
-			{"name": "slot", "type": "integer", "description": "1 or 2. A finger keeps its slot until lifted."}
+			{"name": "slot", "type": "integer", "description": "1 to 4. A finger keeps its slot until lifted."}
 		],
 		"returns": [
 			{"type": "g_vec2", "description": "Position in UI pixels relative to the viewport, or nil when inactive."},
@@ -8578,6 +8578,19 @@ int uiPublishScore(lua_State *s) {
 	return leaderboardCommand(s, UIType::PublishScore);
 }
 
+int uiLevelResult(lua_State *s) {
+	const int level = checkedInt(s, 1, 1, 999);
+	luaL_checktype(s, 2, LUA_TBOOLEAN);
+#ifdef __EMSCRIPTEN__
+	EM_ASM({
+		if (Module["onLevelResult"]) Module["onLevelResult"]($0, !!$1);
+	}, level, lua_toboolean(s, 2));
+#else
+	(void)level;
+#endif
+	return 0;
+}
+
 int uiMetricsSettings(lua_State *s) {
 	SceneUICommand &cmd = uiCommand(s, UIType::MetricsSettings);
 	if (!lua_isnoneornil(s, 1)) {
@@ -9048,6 +9061,17 @@ int uiPublishScore_jsonhelp(lua_State *s) {
 	return 1;
 }
 
+int uiLevelResult_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "levelResult",
+		"summary": "Report a completed level attempt to the host without publishing a score.",
+		"parameters": [
+			{"name": "level", "type": "integer", "description": "Level number from 1 to 999."},
+			{"name": "won", "type": "boolean", "description": "True if the player cleared the level."}
+		]})");
+	return 1;
+}
+
 int uiMetricsSettings_jsonhelp(lua_State *s) {
 	lua_pushstring(s, R"({
 		"name": "metricsSettings",
@@ -9127,6 +9151,7 @@ void registerUI(lua_State *s) {
 		{"useGameMenu", uiUseGameMenu, uiUseGameMenu_jsonhelp},
 		{"metricsSettings", uiMetricsSettings, uiMetricsSettings_jsonhelp},
 		{"leaderboard", uiLeaderboard, uiLeaderboard_jsonhelp},
+		{"levelResult", uiLevelResult, uiLevelResult_jsonhelp},
 		{"publishScore", uiPublishScore, uiPublishScore_jsonhelp},
 		{"image", uiImage, uiImage_jsonhelp},
 		{"networkSetup", uiNetworkSetup, uiNetworkSetup_jsonhelp},

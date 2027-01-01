@@ -86,11 +86,11 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 		}
 	}
 	int index = 0;
-	while (index < 2 && (!_contacts[index].down || _ids[index] != event.fingerID)) {
+	while (index < MaxTouches && (!_contacts[index].down || _ids[index] != event.fingerID)) {
 		++index;
 	}
 	if (event.type == SDL_EVENT_FINGER_DOWN) {
-		if (index < 2 || _count == 2) {
+		if (index < MaxTouches || _count == MaxTouches) {
 			return true;
 		}
 		if (_count == 0) {
@@ -116,13 +116,16 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 			_pressed = false;
 		}
 		// Keep the other finger in its original slot when one finger lifts.
-		index = _contacts[0].down ? 1 : 0;
+		index = 0;
+		while (_contacts[index].down) {
+			++index;
+		}
 		_ids[index] = event.fingerID;
 		_contacts[index] = {position, position, true, false};
 		++_count;
 		return true;
 	}
-	if (index == 2) {
+	if (index == MaxTouches) {
 		return _count > 0;
 	}
 	if (event.type == SDL_EVENT_FINGER_CANCELED) {
@@ -137,7 +140,7 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 		--_count;
 	} else if (event.type == SDL_EVENT_FINGER_MOTION) {
 		math::Vec2f &previous = _contacts[index].position;
-		if (_count == 2) {
+		if (_count == 2 && _contacts[0].down && _contacts[1].down) {
 			const math::Vec2f other = _contacts[1 - index].position;
 			const float before = math::length(previous - other);
 			const float after = math::length(position - other);
@@ -183,7 +186,9 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 		input.hasTouch = true;
 	}
 	const math::Vec2f offset(canvas.x, canvas.y);
-	for (int i = 0; i < 2; ++i) {
+	bool lifted = false;
+	for (int i = 0; i < MaxTouches; ++i) {
+		lifted |= _contacts[i].released;
 		input.touches[i] = _contacts[i];
 		input.touches[i].position -= offset;
 		input.touches[i].origin -= offset;
@@ -195,7 +200,7 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 		input.touchMode = true;
 	}
 	_menuTouch = false;
-	if (!_count && !_pressed && !_released && !_canceled && !input.touches[0].released && !input.touches[1].released) {
+	if (!_count && !_pressed && !_released && !_canceled && !lifted) {
 		return false;
 	}
 	const uint32_t left = SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
