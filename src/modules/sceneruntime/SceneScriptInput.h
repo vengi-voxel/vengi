@@ -46,6 +46,10 @@ struct SceneScriptInput {
 		uint32_t released = 0;
 		bool inside = false;
 	} uiPointer;
+	// Device availability is independent of the last input and survives focus changes.
+	bool hasTouch = false;
+	bool hasMouse = false;
+	bool hasKeyboard = false;
 	bool touchMode = false;
 	math::Vec2f mouseDelta{0.0f};
 	float mouseWheel = 0.0f;

@@ -7,6 +7,9 @@ Global: `g_input`
 | Function | Description |
 | -------- | ----------- |
 | `down(key)` | Check whether a layout-dependent keycode from g_input.KEY is held for this callback. Without scene input, all keys read as up. |
+| `hasKeyboard()` | Check for a hardware keyboard. On touch browsers this may require a key press outside a text field. |
+| `hasMouse()` | Check for a mouse or trackpad. Browsers report fine pointers. |
+| `hasTouch()` | Check for a touch screen, independently of the current control mode. |
 | `modifiers()` | Read the held keyboard modifiers for this callback. Without scene input, the mask is zero. |
 | `mouseDown(button)` | Check whether a mouse button pressed in the scene viewport is still held. |
 | `mouseLook()` | Request relative mouse mode for this frame. Call once per tick during gameplay and omit in menus to release the pointer. Browsers may require a click. |
@@ -35,6 +38,36 @@ Check whether a layout-dependent keycode from g_input.KEY is held for this callb
 | Type | Description |
 | ---- | ----------- |
 | `boolean` | True while the key is held. |
+
+### hasKeyboard
+
+Check for a hardware keyboard. On touch browsers this may require a key press outside a text field.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True when detected by the player. |
+
+### hasMouse
+
+Check for a mouse or trackpad. Browsers report fine pointers.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True when detected by the player. |
+
+### hasTouch
+
+Check for a touch screen, independently of the current control mode.
+
+**Returns:**
+
+| Type | Description |
+| ---- | ----------- |
+| `boolean` | True when detected by the player. |
 
 ### modifiers
 

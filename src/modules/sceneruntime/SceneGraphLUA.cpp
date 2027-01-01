@@ -7225,6 +7225,24 @@ int inputModifiers(lua_State *s) {
 	return 1;
 }
 
+int inputHasKeyboard(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushboolean(s, input && input->hasKeyboard);
+	return 1;
+}
+
+int inputHasMouse(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushboolean(s, input && input->hasMouse);
+	return 1;
+}
+
+int inputHasTouch(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushboolean(s, input && input->hasTouch);
+	return 1;
+}
+
 int inputTouchMode(lua_State *s) {
 	const SceneScriptInput *input = context(s).input;
 	lua_pushboolean(s, input && input->touchMode);
@@ -7333,6 +7351,39 @@ int inputTouch_jsonhelp(lua_State *s) {
 			{"type": "g_vec2", "description": "Position in UI pixels relative to the viewport, or nil when inactive."},
 			{"type": "g_vec2", "description": "Position where the finger first touched the screen."},
 			{"type": "boolean", "description": "True while held, false for one tick on release."}
+		]})");
+	return 1;
+}
+
+int inputHasKeyboard_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "hasKeyboard",
+		"summary": "Check for a hardware keyboard. On touch browsers this may require a key press outside a text field.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "True when detected by the player."}
+		]})");
+	return 1;
+}
+
+int inputHasMouse_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "hasMouse",
+		"summary": "Check for a mouse or trackpad. Browsers report fine pointers.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "True when detected by the player."}
+		]})");
+	return 1;
+}
+
+int inputHasTouch_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "hasTouch",
+		"summary": "Check for a touch screen, independently of the current control mode.",
+		"parameters": [],
+		"returns": [
+			{"type": "boolean", "description": "True when detected by the player."}
 		]})");
 	return 1;
 }
@@ -8152,6 +8203,9 @@ void registerInput(lua_State *s) {
 	};
 	static const clua_Reg inputFuncs[] = {
 		{"down", inputDown, inputDown_jsonhelp},
+		{"hasKeyboard", inputHasKeyboard, inputHasKeyboard_jsonhelp},
+		{"hasMouse", inputHasMouse, inputHasMouse_jsonhelp},
+		{"hasTouch", inputHasTouch, inputHasTouch_jsonhelp},
 		{"modifiers", inputModifiers, inputModifiers_jsonhelp},
 		{"mouseDown", inputMouseDown, inputMouseDown_jsonhelp},
 		{"mouseLook", inputMouseLook, inputMouseLook_jsonhelp},

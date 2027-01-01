@@ -8,11 +8,54 @@
 #include "ui/IMGUIEx.h"
 #include "ui/dearimgui/imgui_internal.h"
 #include "video/Camera.h"
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_touch.h>
 #include <SDL3/SDL_video.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
 namespace sceneui {
+
+#ifdef __EMSCRIPTEN__
+// SDL registers a default mouse and keyboard even in touch-only browsers.
+EM_JS(int, webInputDevices, (), {
+	const canvas = Module["canvas"];
+	if (!canvas.vengiPointers) {
+		canvas.vengiPointers = matchMedia("(any-pointer: fine)");
+		canvas.addEventListener("pointerdown", e => {
+			if (e.pointerType === "mouse" && !canvas.vengiPointers.matches) canvas.vengiMouse = true;
+		});
+		window.addEventListener("keydown", e => {
+			if (e.isTrusted && e.code && e.code !== "Unidentified" && !e.isComposing &&
+				e.target instanceof Element && !e.target.matches("input,textarea,[contenteditable]")) {
+				canvas.vengiKeys = true;
+			}
+		});
+	}
+	const touch = navigator.maxTouchPoints > 0;
+	return (touch ? 1 : 0) | (canvas.vengiPointers.matches || canvas.vengiMouse ? 2 : 0) |
+		   (!touch || canvas.vengiKeys ? 4 : 0);
+});
+#else
+static bool hasTouchScreen() {
+	int count = 0;
+	SDL_TouchID *devices = SDL_GetTouchDevices(&count);
+	bool direct = false;
+	for (int i = 0; i < count; ++i) {
+		if (devices[i] != SDL_MOUSE_TOUCHID && devices[i] != SDL_PEN_TOUCHID &&
+			SDL_GetTouchDeviceType(devices[i]) == SDL_TOUCH_DEVICE_DIRECT) {
+			direct = true;
+			break;
+		}
+	}
+	SDL_free(devices);
+	return direct;
+}
+#endif
 
 static bool contains(const math::Vec4f &canvas, const math::Vec2f &point) {
 	return point.x >= canvas.x && point.x < canvas.x + canvas.z &&
@@ -54,6 +97,8 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 			if (!windowName || !contains(canvas, position) || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
 				return false;
 			}
+			// A menu tap selects touch controls even when ImGui owns the contact.
+			_menuTouch = true;
 			ImGuiWindow *hovered = nullptr;
 			ImGuiWindow *underMoving = nullptr;
 			ImGui::FindHoveredWindowEx({position.x, position.y}, true, &hovered, &underMoving);
@@ -114,6 +159,29 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 
 bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camera &camera,
 						 const math::Vec4f &canvas) {
+#ifdef __EMSCRIPTEN__
+	const int devices = webInputDevices();
+	input.hasTouch = (devices & 1) != 0;
+	input.hasMouse = (devices & 2) != 0;
+	input.hasKeyboard = (devices & 4) != 0;
+#else
+	// SDL allocates the list and has no dedicated touch hotplug event.
+	const uint64_t now = SDL_GetTicks();
+	if (now >= _nextTouchCheck) {
+		input.hasTouch = hasTouchScreen();
+		_nextTouchCheck = now + 1000;
+	}
+	input.hasMouse = SDL_HasMouse();
+#ifdef __ANDROID__
+	// SDL does not enumerate physical keyboards on Android.
+	input.hasKeyboard = input.hasKeyboard || (!ImGui::GetIO().WantTextInput && !input.keys.empty());
+#else
+	input.hasKeyboard = SDL_HasKeyboard();
+#endif
+#endif
+	if (_menuTouch || _count || _pressed) {
+		input.hasTouch = true;
+	}
 	const math::Vec2f offset(canvas.x, canvas.y);
 	for (int i = 0; i < 2; ++i) {
 		input.touches[i] = _contacts[i];
@@ -123,9 +191,10 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 	}
 	if (!input.keys.empty() || (ImGui::GetIO().MouseSource == ImGuiMouseSource_Mouse && ImGui::IsAnyMouseDown())) {
 		input.touchMode = false;
-	} else if (_pressed || _count) {
+	} else if (_menuTouch || _pressed || _count) {
 		input.touchMode = true;
 	}
+	_menuTouch = false;
 	if (!_count && !_pressed && !_released && !_canceled && !input.touches[0].released && !input.touches[1].released) {
 		return false;
 	}
@@ -160,7 +229,7 @@ void SceneTouch::cancel() {
 	}
 	_canceled = _count > 0 || _pressed || _released;
 	_count = 0;
-	_pressed = _released = false;
+	_menuTouch = _pressed = _released = false;
 	_gesture = true;
 	_orbit = math::Vec2f(0.0f);
 	_zoom = 0.0f;

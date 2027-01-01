@@ -22,6 +22,10 @@ class SceneTouch {
 	math::Vec2f _orbit{0.0f};
 	float _zoom = 0.0f;
 	int _count = 0;
+#ifndef __EMSCRIPTEN__
+	uint64_t _nextTouchCheck = 0;
+#endif
+	bool _menuTouch = false;
 	bool _gesture = false;
 	bool _pressed = false;
 	bool _released = false;
