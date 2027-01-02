@@ -45,7 +45,9 @@ var VengiConvertFileFilter = (function () {
 		var hint = document.getElementById(options.hintId || 'dropzoneHint');
 		if (hint) {
 			var base = options.hintBase || 'Drag & drop files here or click to choose';
-			hint.textContent = accept ? (base + ' (' + accept.replace(/,/g, ', ') + ')') : base;
+			hint.textContent = base;
+			var types = document.getElementById('inputTypes');
+			if (types) types.textContent = accept.replace(/,/g, ', ');
 		}
 		return inputExts;
 	}

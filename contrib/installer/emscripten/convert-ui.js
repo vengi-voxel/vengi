@@ -69,7 +69,8 @@ function updateDownloadsButton() {
 }
 
 function addFilesToSelection(fileList) {
-    VengiConvertFileFilter.mergeAcceptedFiles(fileList, selectedFiles, { log: log });
+    const rejected = VengiConvertFileFilter.mergeAcceptedFiles(fileList, selectedFiles, { log: log });
+    document.getElementById('rejectedFiles').textContent = rejected.length ? 'Unsupported file type: ' + rejected.join(', ') : '';
     renderSelectedFiles();
 }
 
@@ -104,15 +105,70 @@ function renderSelectedFiles() {
     updateFileBadge();
 }
 
+async function runConvert(file, progressCb) {
+    const fs = Module.FS;
+    const ext = document.getElementById('formatSelect').value;
+    const base = file.name.replace(/\.[^/.]+$/, '') || file.name;
+    const outName = base + '.' + ext;
+    const root = '/tmp/convert';
+    const input = root + '/' + file.name;
+    const output = root + '/output';
+    const outPath = output + '/' + outName;
+    const zip = root + '/archive';
+    if (!ext || /[/\\]/.test(file.name) || !/\.[^.]+$/.test(file.name)) {
+        return { ok: false, error: 'Invalid filename or format' };
+    }
+    if (fs.analyzePath(root).exists) return { ok: false, error: 'Converter busy. Please retry.' };
+    try {
+        progressCb(0.05, 'Reading');
+        fs.mkdir(root);
+        fs.mkdir(output);
+        fs.writeFile(input, new Uint8Array(await file.arrayBuffer()));
+        const args = buildConvertArgs(input, outPath);
+        for (const [key, value] of Object.entries(window.runtimeOptions || {})) {
+            if (value != null && value !== '') args.push('-set', key, String(value));
+        }
+        progressCb(0.12, 'Running');
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        Module.firstError = '';
+        const status = Module.callMain(args);
+        if (status || !fs.analyzePath(outPath).exists || !fs.stat(outPath).size) {
+            throw new Error(Module.firstError.replaceAll(root + '/', '') || 'Could not convert ' + file.name + ' to .' + ext + '. Check the file and console output.');
+        }
+        const multiple = fs.readdir(output).length > 3; // Includes . and ..
+        if (multiple && !Module.ccall('zip_output', 'number', ['string', 'string'], [output, zip])) {
+            throw new Error('Could not package output files');
+        }
+        const blob = new Blob([fs.readFile(multiple ? zip : outPath)], { type: 'application/octet-stream' });
+        log('Finished: ' + file.name);
+        return { ok: true, outName: multiple ? base + '.zip' : outName, blobUrl: URL.createObjectURL(blob) };
+    } catch (e) {
+        log('Conversion error: ' + e);
+        return { ok: false, error: e.message || String(e) };
+    } finally {
+        if (fs.analyzePath(output).exists) {
+            for (const name of fs.readdir(output)) {
+                if (name !== '.' && name !== '..') fs.unlink(output + '/' + name);
+            }
+            fs.rmdir(output);
+        }
+        if (fs.analyzePath(input).exists) fs.unlink(input);
+        if (fs.analyzePath(zip).exists) fs.unlink(zip);
+        if (fs.analyzePath(root).exists) fs.rmdir(root);
+    }
+}
+
 async function runAll() {
     if (!selectedFiles.length) { log('No files selected'); return; }
 
     const runBtn = document.getElementById('runStart');
     const fileInput = document.getElementById('fileInput');
-    const pending = document.getElementById('pendingListRight') || document.getElementById('pendingList');
+    const pending = document.getElementById('pendingListRight');
     const historyGrid = document.getElementById('historyGrid');
 
-    if (runBtn) runBtn.disabled = true;
+    if (runBtn.disabled) return;
+    runBtn.disabled = true;
+    document.getElementById('runBack').disabled = true;
     if (fileInput) fileInput.disabled = true;
 
     for (let i = 0; i < selectedFiles.length; i++) {
@@ -125,7 +181,7 @@ async function runAll() {
         title.textContent = file.name;
         pending.appendChild(item);
 
-        const res = await runConvert(file, i, function (p, msg) {
+        const res = await runConvert(file, function (p, msg) {
             prog.value = Math.max(0, Math.min(1, p));
             title.textContent = file.name + ' - ' + msg;
         });
@@ -162,8 +218,9 @@ async function runAll() {
                 setTimeout(function () { card.remove(); updateDownloadsButton(); }, ANIM_CARD_MS);
             };
         } else {
-            meta.textContent = 'Failed: ' + (res.error || 'unknown');
-            row.innerHTML = '<div class="error-text">Error</div>';
+            row.classList.add('error-text');
+            row.setAttribute('role', 'alert');
+            row.textContent = res.error || 'Conversion failed';
         }
 
         historyGrid.appendChild(card);
@@ -171,7 +228,8 @@ async function runAll() {
         updateDownloadsButton();
     }
 
-    if (runBtn) runBtn.disabled = false;
+    runBtn.disabled = false;
+    document.getElementById('runBack').disabled = false;
     if (fileInput) fileInput.disabled = false;
 }
 
@@ -179,12 +237,14 @@ function showStep(id) {
     ['step-files', 'step-format', 'step-run'].forEach(function (s) {
         var el = document.getElementById(s);
         if (!el) return;
+        clearTimeout(el.stepTimer);
+        el.inert = s !== id;
         if (s === id) {
             el.classList.remove('hidden');
-            setTimeout(function () { el.classList.add('visible'); }, 10);
+            el.stepTimer = setTimeout(function () { el.classList.add('visible'); }, 10);
         } else {
             el.classList.remove('visible');
-            setTimeout(function () { el.classList.add('hidden'); }, ANIM_STEP_MS);
+            el.stepTimer = setTimeout(function () { el.classList.add('hidden'); }, ANIM_STEP_MS);
         }
     });
     var cb = document.getElementById('toggleConsoleBtn');
@@ -210,6 +270,12 @@ function buildUI() {
 
     if (fileInput) fileInput.onchange = function (e) { addFilesToSelection(e.target.files); e.target.value = ''; };
     if (dropzone) {
+        dropzone.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
         dropzone.addEventListener('click', function () { fileInput.click(); });
         dropzone.addEventListener('dragover', function (e) { e.preventDefault(); dropzone.classList.add('dragover'); });
         dropzone.addEventListener('dragleave', function (e) { e.preventDefault(); dropzone.classList.remove('dragover'); });
@@ -222,8 +288,6 @@ function buildUI() {
     document.getElementById('filesNext')?.addEventListener('click', function () {
         if (selectedFiles.length) {
             navigate('step-format', 'format');
-            fetchFormats();
-            try { fetchConfig(); } catch (e) { console.warn(e); }
         }
     });
     document.getElementById('formatBack')?.addEventListener('click', function () { navigate('step-files', 'files'); });
@@ -261,8 +325,7 @@ function buildUI() {
 
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') return;
-        var t = document.activeElement;
-        if (!t || t.isContentEditable || ['input', 'textarea', 'select'].includes(t.tagName?.toLowerCase())) return;
+        if (e.target !== document.body || document.querySelector('.modal-overlay.open')) return;
         var btnId = { 'step-files': 'filesNext', 'step-format': 'formatNext', 'step-run': 'runStart' }[window.currentStep || 'step-files'];
         var btn = document.getElementById(btnId);
         if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
@@ -272,6 +335,7 @@ function buildUI() {
 Module.onRuntimeInitialized = function () {
     buildUI();
     fetchFormats();
+    fetchConfig();
     document.getElementById('fileInput').disabled = false;
 };
 Module.onAbort = function () {

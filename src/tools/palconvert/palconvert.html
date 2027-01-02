@@ -235,7 +235,21 @@
             }
         }
 
+        @media (max-width: 760px) {
+            h1 { background: none; line-height: 1.3; }
+            .step-footer, .step-indicator, .config-row, .results-header { flex-wrap: wrap; }
+            .config-row > div { flex: 1 1 160px; }
+            .btn { max-width: 100%; }
+            .config-row > *, select { max-width: 100%; min-width: 0; }
+        }
+
+        button:has(> i[data-lucide])::after {
+            content: attr(title);
+        }
+
         .panel {
+            min-width: 0;
+            overflow-wrap: anywhere;
             background: var(--panel);
             padding: 16px;
             border-radius: var(--radius);
@@ -749,6 +763,7 @@
         const ANIM_STEP_MS = _readCssMsVar('--anim-step-duration', 360);
 
         function appendOutput(text) {
+            if (!Module.firstError && String(text).startsWith('ERROR:')) Module.firstError = String(text).slice(6).trim();
             var o = document.getElementById('output');
             if (o) { o.textContent += text + '\n'; o.scrollTop = o.scrollHeight; }
         }
@@ -963,69 +978,11 @@
 
         function buildConvertArgs(inPath, outPath) {
             var args = ['--input', inPath, '--output', outPath, '--force'];
-            try {
-                if (window.cliFlags) {
-                    if (window.cliFlags.quantize) args.push('--quantize');
-                    if (window.cliFlags.optimize) args.push('--optimize');
-                }
-                if (window.runtimeOptions) {
-                    Object.keys(window.runtimeOptions).forEach(function (k) {
-                        var v = window.runtimeOptions[k];
-                        if (v != null && v !== '') args.push('-set', k, String(v));
-                    });
-                }
-            } catch (e) { }
+            if (window.cliFlags?.quantize) args.push('--quantize');
+            if (window.cliFlags?.optimize) args.push('--optimize');
             return args;
         }
 
-        async function runConvert(file, idx, progressCb) {
-            var ext = document.getElementById('formatSelect').value;
-            if (!ext) throw new Error('No output format selected');
-
-            log('Reading: ' + file.name);
-            progressCb?.(0.05, 'Reading');
-
-            const inPath = '/' + Date.now() + '-' + idx + '-' + file.name;
-            try { Module.FS.writeFile(inPath, new Uint8Array(await file.arrayBuffer())); }
-            catch (e) { log('FS.writeFile error: ' + e); return { file: file.name, ok: false, error: e }; }
-
-            progressCb?.(0.12, 'Running');
-            const outName = (file.name.replace(/\.[^/.]+$/, '') || file.name) + '.' + ext;
-            const outPath = '/' + outName;
-            var args = buildConvertArgs(inPath, outPath);
-
-            var callMainOk = false;
-            try {
-                if (Module.callMain) {
-                    await Promise.resolve(Module.callMain(args));
-                    callMainOk = true;
-                }
-            } catch (e) { log('Conversion error: ' + e); }
-
-            if (!callMainOk) {
-                try {
-                    if (Module.ccall) {
-                        Module.ccall('convert_file', 'void', ['string', 'string'], [inPath, outPath]);
-                    } else if (Module._convert_file) {
-                        Module._convert_file(inPath, outPath);
-                    }
-                } catch (e2) { log('Fallback conversion error: ' + e2); }
-            }
-            progressCb?.(0.8, 'Finalizing');
-
-            let data = null;
-            try { data = Module.FS.readFile(outPath); }
-            catch (e) {
-                await new Promise(r => setTimeout(r, 200));
-                try { data = Module.FS.readFile(outPath); } catch (e2) { }
-            }
-            if (!data) { log('No output produced for ' + file.name); return { file: file.name, ok: false, error: 'no output' }; }
-
-            const blob = new Blob([data.slice ? data.slice(0) : new Uint8Array(data)], { type: 'application/octet-stream' });
-            log('Finished: ' + file.name);
-            progressCb?.(1, 'Done');
-            return { file: file.name, ok: true, outName: outName, blobUrl: URL.createObjectURL(blob) };
-        }
     </script>
 </head>
 
@@ -1068,10 +1025,12 @@
 
                 <div id="step-files" class="step visible">
                     <h3>Select input files</h3>
-                    <div id="dropzone" class="dropzone">
+                    <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-labelledby="dropzoneHint">
                         <div class="hint" id="dropzoneHint" role="status">Loading converter...</div>
                         <input type="file" id="fileInput" disabled multiple class="dropzone-input" />
                     </div>
+                    <div id="rejectedFiles" class="error-text" role="alert"></div>
+                    <details><summary>Supported file types</summary><span id="inputTypes"></span></details>
                     <label>Selected files:
                         <div id="selectedList" class="selected-list"></div>
                     </label>
@@ -1094,8 +1053,6 @@
 
                 <div id="step-run" class="step hidden">
                     <h3>Run conversion</h3>
-                    <div class="progress-title">In progress</div>
-                    <div id="pendingList" class="pending-list"></div>
                     <div class="step-footer">
                         <button id="runBack" class="btn ghost">Back to options</button>
                         <button id="runStart" class="btn">Start conversion</button>
@@ -1114,8 +1071,7 @@
                     </div>
                 </div>
                 <div id="results-area">
-                    <div class="progress-title">In progress</div>
-                    <div id="pendingListRight" class="pending-list"></div>
+                    <div id="pendingListRight" role="status" class="pending-list"></div>
                     <div class="downloads-title">Downloads</div>
                     <div id="historyGrid" class="history-grid"></div>
                 </div>

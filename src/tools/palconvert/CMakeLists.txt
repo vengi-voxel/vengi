@@ -3,7 +3,7 @@ set(SRCS
 	PalConvert.h PalConvert.cpp
 )
 if (EMSCRIPTEN)
-	list(APPEND SRCS Emscripten.cpp)
+	list(APPEND SRCS Emscripten.cpp ../EmscriptenZip.cpp)
 endif()
 
 engine_add_executable(TARGET ${PROJECT_NAME} SRCS ${SRCS} DESCRIPTION "Command line palette tool")
