@@ -55,9 +55,8 @@ void ThreadPool::parallelFor(int count, const core::Function<void(int)> &fn) {
 }
 
 ThreadPool::ThreadPool(size_t threads, const char *name)
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-	: _threads(0), _name(name) {
-	(void)threads;
+#ifdef __EMSCRIPTEN__
+	: _threads(core_min(threads, (size_t)VENGI_PTHREAD_POOL_SIZE)), _name(name) {
 #else
 	: _threads(threads), _name(name) {
 #endif

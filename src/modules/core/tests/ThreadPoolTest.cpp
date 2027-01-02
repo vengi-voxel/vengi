@@ -31,6 +31,13 @@ TEST_F(ThreadPoolTest, testMostCpus) {
 	EXPECT_LE(workers, cpus());
 }
 
+#ifdef __EMSCRIPTEN__
+TEST_F(ThreadPoolTest, testBrowserWorkerLimit) {
+	core::ThreadPool pool(VENGI_PTHREAD_POOL_SIZE + 1);
+	EXPECT_EQ(pool.size(), (size_t)VENGI_PTHREAD_POOL_SIZE);
+}
+#endif
+
 TEST_F(ThreadPoolTest, testNoWorkers) {
 	core::ThreadPool pool(0);
 	pool.init();

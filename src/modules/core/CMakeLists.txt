@@ -88,7 +88,7 @@ set(SRCS
 )
 
 if(EMSCRIPTEN)
-	set_source_files_properties(concurrent/Concurrency.cpp PROPERTIES
+	set_source_files_properties(concurrent/Concurrency.cpp concurrent/ThreadPool.cpp tests/ThreadPoolTest.cpp PROPERTIES
 		COMPILE_DEFINITIONS "VENGI_PTHREAD_POOL_SIZE=${VENGI_PTHREAD_POOL_SIZE}")
 endif()
 
