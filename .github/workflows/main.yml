@@ -13,6 +13,11 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      test_sign_voxedit:
+        description: Request a SignPath test signature for Windows VoxEdit
+        type: boolean
+        default: false
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
@@ -561,10 +566,40 @@ jobs:
             path: build/vengi.msi
 
         - name: Upload the voxedit artifacts
+          id: voxedit
           uses: actions/upload-artifact@v7
           with:
             name: win-voxedit${{ matrix.artifactsPostfix }}
             path: build/voxedit-install/
+            if-no-files-found: error
+
+        - name: Request a VoxEdit test signature
+          id: signpath
+          if: inputs.test_sign_voxedit && github.repository == 'vengi-voxel/vengi' && github.ref == 'refs/heads/master' && matrix.buildType == 'Release'
+          uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+          with:
+            api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+            organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+            project-slug: vengi
+            signing-policy-slug: test-signing
+            github-artifact-id: ${{ steps.voxedit.outputs.artifact-id }}
+            wait-for-completion: true
+            output-artifact-directory: test-signed
+
+        - name: Check the VoxEdit test signature
+          if: steps.signpath.outcome == 'success'
+          run: |
+            $signature = Get-AuthenticodeSignature test-signed/voxedit/vengi-voxedit.exe
+            if ($signature.SignerCertificate.Thumbprint -ne '374BB99C32154BE77566545DD1229A1058FC8587' -or $signature.Status -eq 'HashMismatch') {
+              throw "Unexpected VoxEdit test signature: $($signature.StatusMessage)"
+            }
+
+        - name: Upload test-signed VoxEdit
+          if: steps.signpath.outcome == 'success'
+          uses: actions/upload-artifact@v7
+          with:
+            name: win-voxedit-test-signed
+            path: test-signed/
             if-no-files-found: error
 
         - name: Upload the tests artifacts

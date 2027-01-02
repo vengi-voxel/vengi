@@ -62,6 +62,14 @@ Check out the Linux section about more details regarding the `Makefile` targets.
 >
 > If you want to go further, install vcpkg - see [dependencies](Dependencies.md) for the command line - but you can skip here if you don't want vcpkg.
 
+### Windows test signing
+
+Run the Build workflow on master with "Request a SignPath test signature for Windows VoxEdit" enabled.
+The Windows Release job submits the win-voxedit artifact to the vengi project's test-signing policy.
+If SignPath requests approval, approve it within 10 minutes. Download win-voxedit-test-signed from that workflow run.
+The test certificate is self-signed. Update its thumbprint in the workflow when renewing it.
+Release downloads and itch.io use the original build.
+
 ## Mac
 
 You can generate your xcode project via cmake or build like this:
