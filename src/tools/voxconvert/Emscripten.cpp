@@ -28,7 +28,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void convert_file(char *input, char *output) {
 	char outputArg[] = "--output";
 	char forceArg[] = "--force";
 	char *argv[] = {appnameArg, inputArg, input, outputArg, output, forceArg};
-	app.startMainLoop(lengthof(argv), argv);
+	app.runToCompletion(lengthof(argv), argv);
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE const char *get_config_json() {

@@ -1273,5 +1273,5 @@ int main(int argc, char *argv[]) {
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr &timeProvider = core::make_shared<core::TimeProvider>();
 	VoxConvert app(filesystem, timeProvider);
-	return app.startMainLoop(argc, argv);
+	return app.runToCompletion(argc, argv);
 }

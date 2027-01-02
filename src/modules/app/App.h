@@ -172,6 +172,7 @@ public:
 
 	void init(const core::String& organisation, const core::String& appname);
 	int startMainLoop(int argc, char *argv[]);
+	int runToCompletion(int argc, char *argv[]);
 	void setArgs(int argc, char *argv[]);
 
 	void writeConfigJson(io::WriteStream &stream) const;

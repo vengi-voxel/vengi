@@ -313,15 +313,6 @@ int main(int argc, char *argv[]) {
 	const io::FilesystemPtr &filesystem = core::make_shared<io::Filesystem>();
 	const core::TimeProviderPtr &timeProvider = core::make_shared<core::TimeProvider>();
 	Thumbnailer app(filesystem, timeProvider);
-#ifdef __EMSCRIPTEN__
-	// Module.callMain must finish writing the output before the shell reads it.
-	app.setArgs(argc, argv);
-	while (app.state() != app::AppState::InvalidAppState) {
-		app.onFrame();
-	}
-	return 0;
-#else
-	return app.startMainLoop(argc, argv);
-#endif
+	return app.runToCompletion(argc, argv);
 }
 #endif

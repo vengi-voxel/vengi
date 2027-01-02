@@ -271,16 +271,22 @@ void App::setArgs(int argc, char *argv[]) {
 }
 
 int App::startMainLoop(int argc, char *argv[]) {
-	setArgs(argc, argv);
 #ifdef __EMSCRIPTEN__
+	setArgs(argc, argv);
 	// ensure any previously installed main loop (e.g. from shell file) is cancelled
 	emscripten_cancel_main_loop();
 	emscripten_set_main_loop(runFrameEmscripten, 0, 1);
+	return _exitCode;
 #else
+	return runToCompletion(argc, argv);
+#endif
+}
+
+int App::runToCompletion(int argc, char *argv[]) {
+	setArgs(argc, argv);
 	while (AppState::InvalidAppState != _curState) {
 		onFrame();
 	}
-#endif
 	return _exitCode;
 }
 
