@@ -202,9 +202,10 @@ void CameraMovement::zoom(video::Camera &camera, float level) {
 		// Move the orbit target too, so wheel navigation can continue through the scene.
 		const float speed = core::getVar(cfg::ClientCameraZoomSpeed)->floatVal();
 		const float distance = camera.targetDistance() * (1.0f - math::exp(speed * level));
-		const math::Vec3f delta = camera.forward() * distance;
-		camera.setTarget(camera.target() + delta);
-		camera.setWorldPosition(camera.worldPosition() + delta);
+		camera.move({0.0f, 0.0f, -distance});
+		if (camera.rotationType() == video::CameraRotationType::Eye) {
+			camera.setTarget(camera.target() + camera.forward() * distance);
+		}
 	}
 }
 

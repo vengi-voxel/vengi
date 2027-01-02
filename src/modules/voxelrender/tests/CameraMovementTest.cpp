@@ -334,7 +334,9 @@ TEST_F(CameraMovementTest, perspectiveWheelKeepsMovingPastTarget) {
 		camera.setWorldPosition({0, 0, 100});
 		camera.setTargetDistance(100);
 		camera.setRotationType(rotation);
+		camera.setRoll(0.5f);
 		camera.update(0);
+		const math::Vec3f up = camera.up();
 		const math::Vec3f forward = camera.forward();
 		const float wupp = camera.worldUnitsPerPixel();
 		float firstStep = 0.0f;
@@ -353,6 +355,7 @@ TEST_F(CameraMovementTest, perspectiveWheelKeepsMovingPastTarget) {
 		EXPECT_NEAR(camera.targetDistance(), 100.0f, 0.001f);
 		EXPECT_NEAR(camera.worldUnitsPerPixel(), wupp, 0.0001f);
 		EXPECT_LT(math::distance(camera.forward(), forward), 0.001f);
+		EXPECT_LT(math::distance(camera.up(), up), 0.001f);
 		const math::Vec3f before = camera.worldPosition();
 		m.zoom(camera, 1);
 		camera.update(0);
