@@ -218,7 +218,7 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 	return true;
 }
 
-void SceneTouch::navigate(video::Camera &camera, const scenegraph::TouchGesture &gesture) {
+void SceneTouch::navigate(video::Camera &camera, const video::TouchGesture &gesture) {
 	if (gesture.pan != math::Vec2f(0.0f) || gesture.rotation != 0.0f) {
 		rotateGameCamera(camera, gesture.pan, gesture.rotation);
 	}

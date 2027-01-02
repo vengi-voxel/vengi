@@ -10,6 +10,7 @@
 #include "sceneruntime/SceneScriptInput.h"
 #include "ui/IMGUIApp.h"
 #include "video/TexturePool.h"
+#include "video/TouchGesture.h"
 #include "voxedit-util/ISceneRenderer.h"
 #include "voxedit-util/SceneManager.h"
 #include "voxedit-util/ScenePaletteCache.h"
@@ -87,7 +88,7 @@ protected:
 	SDL_TouchID _touchDevice = 0;
 	voxedit::Viewport *_touchViewport = nullptr;
 	math::Vec2f _touchOrigin{0.0f};
-	scenegraph::TouchGesture _touchGesture;
+	video::TouchGesture _touchGesture;
 	math::Vec2f _touchPanRemainder{0.0f};
 	int32_t _touchKey = 0;
 	bool _touchMultiple = false;

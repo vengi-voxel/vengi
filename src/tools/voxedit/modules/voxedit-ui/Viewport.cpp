@@ -40,6 +40,7 @@
 #include "ui/dearimgui/ImGuizmo.h"
 #include "video/Camera.h"
 #include "video/Renderer.h"
+#include "video/TouchGesture.h"
 #include "video/WindowedApp.h"
 #include "voxedit-ui/ViewportHud.h"
 #include "voxedit-ui/CameraPanel.h"
@@ -882,7 +883,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 				_gameTouch.cancel();
 			}
 			_gameTouch.collect(runtime.input(), _camera, {_canvasMin.x, _canvasMin.y, previousSize.x, previousSize.y});
-			const scenegraph::TouchGesture gesture = runtime.input().gesture;
+			const video::TouchGesture gesture = runtime.input().gesture;
 			_sceneMgr->updatePlay(nowSeconds);
 			const math::Vec4f view = sceneui::gameViewport(runtime, {origin.x, origin.y, available.x, available.y});
 			const math::Vec2i size(view.z, view.w);

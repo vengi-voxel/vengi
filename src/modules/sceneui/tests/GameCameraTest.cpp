@@ -14,6 +14,7 @@
 #include "sceneruntime/SceneScriptHud.h"
 #include "ui/dearimgui/imgui.h"
 #include "video/Camera.h"
+#include "video/TouchGesture.h"
 #include "voxel/RawVolume.h"
 
 namespace sceneui {
@@ -128,7 +129,7 @@ TEST_F(GameCameraTest, testTouchOrbit) {
 	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, runtime.hud(), {800, 600}));
 	const math::Vec3f target = camera.target();
 	const float distance = camera.targetDistance();
-	scenegraph::TouchGesture gesture;
+	video::TouchGesture gesture;
 	gesture.rotation = math::pi * 0.5f;
 	SceneTouch::navigate(camera, gesture);
 	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, runtime.hud(), {800, 600}));

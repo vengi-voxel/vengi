@@ -5,6 +5,7 @@
 
 #include "math/Vec4f.h"
 #include "sceneruntime/SceneScriptInput.h"
+#include "video/TouchGesture.h"
 #include <SDL3/SDL_events.h>
 
 namespace video {
@@ -20,7 +21,7 @@ class SceneTouch {
 	SDL_TouchID _device = 0;
 	SDL_WindowID _window = 0;
 	math::Vec2f _pointer{0.0f};
-	scenegraph::TouchGesture _motion;
+	video::TouchGesture _motion;
 	int _count = 0;
 #ifndef __EMSCRIPTEN__
 	uint64_t _nextTouchCheck = 0;
@@ -34,7 +35,7 @@ class SceneTouch {
 public:
 	bool handle(const SDL_TouchFingerEvent &event, const math::Vec4f &canvas, const char *windowName);
 	bool collect(scenegraph::SceneScriptInput &input, const video::Camera &camera, const math::Vec4f &canvas);
-	static void navigate(video::Camera &camera, const scenegraph::TouchGesture &gesture);
+	static void navigate(video::Camera &camera, const video::TouchGesture &gesture);
 	void cancel();
 };
 
