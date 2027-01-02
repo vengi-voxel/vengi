@@ -87,6 +87,7 @@ protected:
 	SDL_TouchID _touchDevice = 0;
 	voxedit::Viewport *_touchViewport = nullptr;
 	math::Vec2f _touchOrigin{0.0f};
+	scenegraph::TouchGesture _touchGesture;
 	math::Vec2f _touchPanRemainder{0.0f};
 	int32_t _touchKey = 0;
 	bool _touchMultiple = false;
@@ -98,6 +99,7 @@ protected:
 	void handleTouch(const SDL_TouchFingerEvent &event);
 	void setTouchKey(int32_t key);
 	void cancelTouch();
+	void applyTouchGesture();
 	void updateSlicePointer();
 	void releaseSlicePointer(bool canceled);
 	void cancelPointerEdit(uint64_t editId);

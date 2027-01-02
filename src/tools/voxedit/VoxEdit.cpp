@@ -880,6 +880,7 @@ bool VoxEdit::startGameView(bool approveScript) {
 }
 
 void VoxEdit::onRenderUI() {
+	applyTouchGesture();
 	bool startPlay = false;
 	bool approveScript = false;
 	const char *approval = _("Run scene script in Game View?");

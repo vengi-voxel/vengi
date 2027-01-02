@@ -261,11 +261,30 @@ void VoxEdit::cancelTouch() {
 		pointerPosition(ImGuiMouseSource_TouchScreen, {-FLT_MAX, -FLT_MAX});
 		pointerButton(ImGuiMouseSource_TouchScreen, 0, false);
 	}
+	_touchGesture = {};
 	cancelPointerEdit(_touchEditId);
 	setTouchKey(0);
 	_touchContacts.clear();
 	_touchWindow = 0;
 	_touchViewport = nullptr;
+}
+
+// SDL reports each finger separately. Apply both movements together before rendering.
+void VoxEdit::applyTouchGesture() {
+	if (_touchViewport == nullptr || _touchContacts.size() != 2 ||
+		(_touchGesture.pan == math::Vec2f(0.0f) && _touchGesture.pinch == 1.0f && _touchGesture.rotation == 0.0f)) {
+		return;
+	}
+	_touchPanRemainder += _touchGesture.pan;
+	const math::Vec2f pan((int)_touchPanRemainder.x, (int)_touchPanRemainder.y);
+	_touchPanRemainder -= pan;
+	video::Camera &camera = _touchViewport->camera();
+	const bool fixed = _touchViewport->isFixedCamera();
+	_sceneMgr->applyTouchCameraInput(camera, fixed, pan, -10.0f * math::log(_touchGesture.pinch));
+	if (!fixed) {
+		camera.setRoll(-_touchGesture.rotation);
+	}
+	_touchGesture = {};
 }
 
 void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
@@ -306,6 +325,7 @@ void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
 				pointerButton(ImGuiMouseSource_TouchScreen, 0, true);
 			}
 		}
+		applyTouchGesture();
 		_touchContacts.push_back({event.fingerID, position});
 		if (_touchContacts.size() == 2) {
 			_touchMultiple = true;
@@ -325,6 +345,7 @@ void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
 	const bool primary = contact == _touchContacts.begin();
 	const float slop = 12.0f * math::max(1.0f, SDL_GetWindowDisplayScale(window));
 	if (event.type == SDL_EVENT_FINGER_UP) {
+		applyTouchGesture();
 		if (_touchViewport == nullptr && primary) {
 			pointerPosition(ImGuiMouseSource_TouchScreen, position);
 			pointerButton(ImGuiMouseSource_TouchScreen, 0, false);
@@ -370,8 +391,6 @@ void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
 		return;
 	}
 
-	math::Vec2f panOrRotation(0.0f);
-	float zoom = 0.0f;
 	if (_touchContacts.size() == 1 && !_touchMultiple) {
 		if (_touchKey == 0) {
 			if (math::length(position - _touchOrigin) < slop) {
@@ -391,19 +410,11 @@ void VoxEdit::handleTouch(const SDL_TouchFingerEvent &event) {
 			}
 			return;
 		}
-		panOrRotation = position - previous;
-	} else if (_touchContacts.size() >= 2 && (primary || contact == _touchContacts.begin() + 1)) {
-		const math::Vec2f &other = _touchContacts[primary ? 1 : 0].position;
-		_touchPanRemainder += (position - previous) * 0.5f;
-		panOrRotation = math::Vec2f((int)_touchPanRemainder.x, (int)_touchPanRemainder.y);
-		_touchPanRemainder -= panOrRotation;
-		const float oldSpan = math::max(slop, math::length(other - previous));
-		const float newSpan = math::max(slop, math::length(other - position));
-		zoom = -10.0f * math::log(newSpan / oldSpan);
-	} else {
-		return;
+		_sceneMgr->applyTouchCameraInput(_touchViewport->camera(), _touchViewport->isFixedCamera(), position - previous,
+										 0.0f);
+	} else if (_touchContacts.size() == 2) {
+		_touchGesture.move(previous, position, _touchContacts[primary ? 1 : 0].position, slop);
 	}
-	_sceneMgr->applyTouchCameraInput(_touchViewport->camera(), _touchViewport->isFixedCamera(), panOrRotation, zoom);
 }
 
 void VoxEdit::updateSlicePointer() {

@@ -148,6 +148,7 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		const math::Vec3f target = camera.target();
 		const ImVec2 left(center.x - 40.0f, center.y);
 		const ImVec2 right(center.x + 40.0f, center.y);
+		const math::Vec3f up = camera.up();
 		const ImVec2 downLeft(left.x, left.y + 45.0f);
 		const ImVec2 downRight(right.x, right.y + 45.0f);
 		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, left));
@@ -156,6 +157,7 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, downRight));
 		ctx->Yield(2);
 		IM_CHECK(camera.target() != target);
+		IM_CHECK(math::dot(camera.up(), up) > 0.999f);
 		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, {downLeft.x - 50.0f, downLeft.y}));
 		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, {downRight.x + 50.0f, downRight.y}));
 		const math::Vec3f pannedEye = camera.worldPosition();
@@ -166,6 +168,32 @@ void Viewport::registerUITests(ImGuiTestEngine *engine, const char *) {
 		IM_CHECK(camera.isOrthographic() ? camera.orthoZoom() < pannedZoom : camera.worldPosition() != pannedEye);
 		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 0);
 
+		const auto twist = [&]() {
+			const ImVec2 top(center.x, center.y - 40.0f);
+			const ImVec2 bottom(center.x, center.y + 40.0f);
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, left));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 2, right));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, {left.x, top.y}));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, {right.x, bottom.y}));
+			ctx->Yield(2);
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 1, top));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_MOTION, 2, bottom));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 1, top));
+			IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_UP, 2, bottom));
+			ctx->Yield(2);
+		};
+		const math::Vec3f forward = camera.forward();
+		const math::Vec3f beforeRight = camera.right();
+		twist();
+		IM_CHECK(math::dot(camera.up(), beforeRight) < -0.999f);
+		IM_CHECK(math::dot(camera.forward(), forward) > 0.999f);
+		viewport->setCamMode(voxelrender::SceneCameraMode::Front);
+		ctx->Yield(2);
+		const math::Vec3f fixedUp = camera.up();
+		twist();
+		IM_CHECK(math::dot(camera.up(), fixedUp) > 0.999f);
+		IM_CHECK_EQ(voxelutil::countVoxels(*volume), 0);
+		viewport->setCamMode(voxelrender::SceneCameraMode::Free);
 		viewport->resetCamera();
 		ctx->Yield(2);
 		IM_CHECK(pushTouchEvent(window, SDL_EVENT_FINGER_DOWN, 1, center));
