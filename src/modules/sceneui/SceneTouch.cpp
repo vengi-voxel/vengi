@@ -140,14 +140,13 @@ bool SceneTouch::handle(const SDL_TouchFingerEvent &event, const math::Vec4f &ca
 		--_count;
 	} else if (event.type == SDL_EVENT_FINGER_MOTION) {
 		math::Vec2f &previous = _contacts[index].position;
-		if (_count == 2 && _contacts[0].down && _contacts[1].down) {
-			const math::Vec2f other = _contacts[1 - index].position;
-			const float before = math::length(previous - other);
-			const float after = math::length(position - other);
-			if (before > 1.0f && after > 1.0f) {
-				_zoom += math::log(after / before) * 9.0f;
+		if (_count == 2) {
+			for (int i = 0; i < MaxTouches; ++i) {
+				if (i != index && _contacts[i].down) {
+					_motion.move(previous, position, _contacts[i].position, 1.0f);
+					break;
+				}
 			}
-			_orbit += (position - previous) * 0.5f;
 		} else if (!_gesture) {
 			_pointer = position;
 			if (!contains(canvas, position)) {
@@ -199,6 +198,8 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 	} else if (_menuTouch || _pressed || _count) {
 		input.touchMode = true;
 	}
+	input.gesture = _motion;
+	_motion = {};
 	_menuTouch = false;
 	if (!_count && !_pressed && !_released && !_canceled && !lifted) {
 		return false;
@@ -217,15 +218,13 @@ bool SceneTouch::collect(scenegraph::SceneScriptInput &input, const video::Camer
 	return true;
 }
 
-void SceneTouch::navigate(video::Camera &camera) {
-	if (_orbit != math::Vec2f(0.0f)) {
-		rotateGameCamera(camera, _orbit);
+void SceneTouch::navigate(video::Camera &camera, const scenegraph::TouchGesture &gesture) {
+	if (gesture.pan != math::Vec2f(0.0f)) {
+		rotateGameCamera(camera, gesture.pan);
 	}
-	if (_zoom != 0.0f) {
-		camera.zoom(-_zoom);
+	if (gesture.pinch != 1.0f) {
+		camera.zoom(-9.0f * math::log(gesture.pinch));
 	}
-	_orbit = math::Vec2f(0.0f);
-	_zoom = 0.0f;
 }
 
 void SceneTouch::cancel() {
@@ -236,8 +235,7 @@ void SceneTouch::cancel() {
 	_count = 0;
 	_menuTouch = _pressed = _released = false;
 	_gesture = true;
-	_orbit = math::Vec2f(0.0f);
-	_zoom = 0.0f;
+	_motion = {};
 }
 
 } // namespace sceneui

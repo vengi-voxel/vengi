@@ -20,8 +20,7 @@ class SceneTouch {
 	SDL_TouchID _device = 0;
 	SDL_WindowID _window = 0;
 	math::Vec2f _pointer{0.0f};
-	math::Vec2f _orbit{0.0f};
-	float _zoom = 0.0f;
+	scenegraph::TouchGesture _motion;
 	int _count = 0;
 #ifndef __EMSCRIPTEN__
 	uint64_t _nextTouchCheck = 0;
@@ -35,7 +34,7 @@ class SceneTouch {
 public:
 	bool handle(const SDL_TouchFingerEvent &event, const math::Vec4f &canvas, const char *windowName);
 	bool collect(scenegraph::SceneScriptInput &input, const video::Camera &camera, const math::Vec4f &canvas);
-	void navigate(video::Camera &camera);
+	static void navigate(video::Camera &camera, const scenegraph::TouchGesture &gesture);
 	void cancel();
 };
 

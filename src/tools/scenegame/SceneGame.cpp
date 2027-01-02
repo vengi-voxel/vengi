@@ -497,7 +497,6 @@ private:
 														 previousSize, deltaFrameSeconds());
 		if (navigable) {
 			sceneui::navigateGameCamera(_camera, previous, _runtime.hud().cameraKeyboardPan);
-			_touch.navigate(_camera);
 			_camera.update(0.0);
 		}
 		if (ImGui::GetIO().WantTextInput) {
@@ -508,6 +507,9 @@ private:
 			_touch.cancel();
 		} else if (!_touch.collect(_runtime.input(), _camera, previous)) {
 			collectMouse(previous);
+		} else if (navigable) {
+			sceneui::SceneTouch::navigate(_camera, _runtime.input().gesture);
+			_camera.update(0.0);
 		}
 		updateMap();
 		if (!_runtime.tick(_scene, deltaFrameSeconds(), nowSeconds())) {

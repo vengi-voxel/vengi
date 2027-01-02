@@ -7252,6 +7252,24 @@ int inputTouchMode(lua_State *s) {
 	return 1;
 }
 
+int inputPan(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	clua_push(s, input && !context(s).fixed ? input->gesture.pan : math::Vec2f(0.0f));
+	return 1;
+}
+
+int inputPinch(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushnumber(s, input && !context(s).fixed ? input->gesture.pinch : 1.0f);
+	return 1;
+}
+
+int inputRotation(lua_State *s) {
+	const SceneScriptInput *input = context(s).input;
+	lua_pushnumber(s, input && !context(s).fixed ? input->gesture.rotation : 0.0f);
+	return 1;
+}
+
 int inputTouch(lua_State *s) {
 	const lua_Integer slot = luaL_checkinteger(s, 1);
 	luaL_argcheck(s, slot >= 1 && slot <= SceneScriptInput::MaxTouches, 1, "expected touch slot 1 to 4");
@@ -7341,6 +7359,39 @@ int inputMousePressed(lua_State *s) {
 int inputMouseReleased(lua_State *s) {
 	return inputMouseButton(s, context(s).fixed ? &SceneScriptInput::fixedMouseReleased
 												: &SceneScriptInput::mouseReleased);
+}
+
+int inputPan_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pan",
+		"summary": "Read two-finger movement in tick.",
+		"parameters": [],
+		"returns": [
+			{"type": "g_vec2", "description": "Center displacement in UI pixels."}
+		]})");
+	return 1;
+}
+
+int inputPinch_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "pinch",
+		"summary": "Read two-finger scaling in tick.",
+		"parameters": [],
+		"returns": [
+			{"type": "number", "description": "Span ratio, 1 when unchanged."}
+		]})");
+	return 1;
+}
+
+int inputRotation_jsonhelp(lua_State *s) {
+	lua_pushstring(s, R"({
+		"name": "rotation",
+		"summary": "Read two-finger rotation in tick.",
+		"parameters": [],
+		"returns": [
+			{"type": "number", "description": "Clockwise angle in radians, 0 when unchanged."}
+		]})");
+	return 1;
 }
 
 int inputTouch_jsonhelp(lua_State *s) {
@@ -8216,6 +8267,9 @@ void registerInput(lua_State *s) {
 		{"mousePosition", inputMousePosition, inputMousePosition_jsonhelp},
 		{"mousePressed", inputMousePressed, inputMousePressed_jsonhelp},
 		{"mouseReleased", inputMouseReleased, inputMouseReleased_jsonhelp},
+		{"pan", inputPan, inputPan_jsonhelp},
+		{"pinch", inputPinch, inputPinch_jsonhelp},
+		{"rotation", inputRotation, inputRotation_jsonhelp},
 		{"touch", inputTouch, inputTouch_jsonhelp},
 		{"touchMode", inputTouchMode, inputTouchMode_jsonhelp},
 		{"viewportRay", inputViewportRay, inputViewportRay_jsonhelp},

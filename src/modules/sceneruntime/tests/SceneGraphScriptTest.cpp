@@ -1067,9 +1067,14 @@ TEST_F(SceneGraphScriptTest, testTouchMode) {
 				assert(pos == nil)
 			end
 			if step == 2 then
+				assert(g_input.pan().x == -10 and g_input.pan().y == 20)
+				assert(g_input.pinch() == 2)
+				assert(math.abs(g_input.rotation() - math.pi / 2) < 0.0001)
 				assert(tap.y == 43 and held == false)
 				assert(g_input.touch(4).x == 500)
 			else
+				assert(g_input.pan().x == 0 and g_input.pan().y == 0)
+				assert(g_input.pinch() == 1 and g_input.rotation() == 0)
 				assert(tap == nil)
 			end
 		end
@@ -1077,6 +1082,7 @@ TEST_F(SceneGraphScriptTest, testTouchMode) {
 	runtime.setScriptEnabled(graph, true);
 	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
 	runtime.input().touchMode = true;
+	runtime.input().gesture.move({20, 0}, {0, 40}, {0, 0}, 1.0f);
 	runtime.input().touches[0] = {{75, 56}, {120, 56}, true, false};
 	runtime.input().touches[3] = {{500, 60}, {500, 60}, true, false};
 	runtime.input().touches[1] = {{300, 43}, {300, 43}, false, true};

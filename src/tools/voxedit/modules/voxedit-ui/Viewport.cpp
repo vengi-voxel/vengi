@@ -882,6 +882,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 				_gameTouch.cancel();
 			}
 			_gameTouch.collect(runtime.input(), _camera, {_canvasMin.x, _canvasMin.y, previousSize.x, previousSize.y});
+			const scenegraph::TouchGesture gesture = runtime.input().gesture;
 			_sceneMgr->updatePlay(nowSeconds);
 			const math::Vec4f view = sceneui::gameViewport(runtime, {origin.x, origin.y, available.x, available.y});
 			const math::Vec2i size(view.z, view.w);
@@ -891,7 +892,7 @@ bool Viewport::updateGame(double nowSeconds, sceneui::SceneNetworkMenu &networkM
 			if (sceneui::updateGameCamera(_camera, _gameCameraState, graph, frame, runtime.hud(), pixels,
 										  _app->deltaFrameSeconds())) {
 				sceneui::navigateGameCamera(_camera, view, runtime.hud().cameraKeyboardPan);
-				_gameTouch.navigate(_camera);
+				sceneui::SceneTouch::navigate(_camera, gesture);
 				_camera.update(0.0);
 			}
 			video::clearColor(color::Clear());
