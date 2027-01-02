@@ -539,6 +539,10 @@ jobs:
             cd build
             $configuration = '${{ matrix.buildType }}'
             cmake --install . --config $configuration --component voxedit --prefix voxedit-install
+            $info = (Get-Item voxedit-install/voxedit/vengi-voxedit.exe).VersionInfo
+            if ($info.OriginalFilename -ne 'vengi-voxedit.exe' -or $info.ProductName -ne 'vengi' -or !$info.ProductVersion -or $info.ProductVersion -ne $info.FileVersion) {
+              throw "Unexpected VoxEdit version information: $info"
+            }
             cmake --install . --config $configuration --component thumbnailer --prefix thumbnailer-install
             cmake --install . --config $configuration --component voxelthumb --prefix thumbnailer-install
             cmake --install . --config $configuration --component palconvert --prefix palconvert-install
