@@ -75,7 +75,8 @@
 				<option value="build">Build animation (GIF)</option>
 			</select></label>
 			<p data-modes="embedded" hidden>Extracts the stored image at its original size. Some formats have no embedded thumbnail.</p>
-			<label data-modes="render iso side path turn build">Size
+			<p data-modes="side" hidden>Side views use the original resolution (one pixel per voxel).</p>
+			<label data-modes="render iso path turn build">Size
 				<select id="size"><option>128</option><option>256</option><option selected>512</option><option>1024</option></select>
 			</label>
 			<label data-modes="iso side ascii" hidden>Face<select id="face">
@@ -108,7 +109,7 @@
 			<div id="status" role="status">Loading thumbnailer...</div>
 		</form>
 		<section aria-label="Preview">
-			<div class="bar"><strong>Preview</strong><a id="download" hidden>Download</a></div>
+			<div class="bar"><strong>Preview</strong><a id="archive" hidden>All frames (ZIP)</a><a id="download" hidden>Download</a></div>
 			<div id="stage">
 				<div id="empty">
 					<svg width="104" height="106" viewBox="0 0 104 106" aria-hidden="true">
@@ -131,7 +132,7 @@
 	let ready = false;
 	let frames = [];
 	let outputName = '';
-	let lastError = '';
+	let firstError = '';
 	function statusLine(message, error = false) {
 		el('status').textContent = message;
 		el('status').classList.toggle('error', error);
@@ -142,12 +143,18 @@
 			ready = true;
 			update();
 		},
-		printErr(line) { console.error(line); lastError = line; },
+		printErr(line) {
+			console.error(line);
+			if (!firstError && line.startsWith('ERROR:')) firstError = line.slice(6).trim().replace('/input/', '');
+		},
 		onAbort() { ready = false; el('run').disabled = true; statusLine('Renderer stopped. Reload this page to try again.', true); }
 	};
 	function clearOutput() {
 		for (const url of frames) URL.revokeObjectURL(url);
 		frames = [];
+		if (el('archive').href) URL.revokeObjectURL(el('archive').href);
+		el('archive').removeAttribute('href');
+		el('archive').hidden = true;
 		el('download').removeAttribute('href');
 		el('preview').removeAttribute('src');
 		el('text').textContent = '';
@@ -178,9 +185,10 @@
 	};
 	el('settings').onchange = () => { clearOutput(); update(); };
 	function args(mode) {
-		const options = ['--input', '/input/' + value('model'), '--output', mode === 'build' ? '/out.gif' : '/out.png'];
+		const options = ['--input', '/input/' + value('model'), '--output', mode === 'build' ? '/out.gif' : mode === 'turn' ? '/frames/out.png' : '/out.png'];
 		if (mode === 'embedded') return options.concat('--source', 'embedded');
-		options.push('--source', 'render', '--size', mode === 'ascii' ? '512' : value('size'));
+		options.push('--source', 'render');
+		if (mode !== 'side' && mode !== 'ascii') options.push('--size', value('size'));
 		if (mode === 'build') return options.concat('--build', '--build-mode', value('style'), '--build-seconds', value('seconds'));
 		if (['side','iso','ascii'].includes(mode)) {
 			options.push('--image', value('face'));
@@ -248,13 +256,14 @@
 		clearOutput();
 		const mode = value('mode');
 		const fs = Module.FS;
-		lastError = '';
+		firstError = '';
 		el('settings').inert = true;
 		statusLine('Processing ' + value('model') + '...');
-		const paths = mode === 'turn' ? Array.from({length:Number(value('frames'))}, (_,i) => '/out_' + i + '.png') :
+		const paths = mode === 'turn' ? Array.from({length:Number(value('frames'))}, (_,i) => '/frames/out_' + i + '.png') :
 			[mode === 'build' ? '/out.gif' : '/out.png'];
 		try {
 			fs.mkdir('/input');
+			if (mode === 'turn') fs.mkdir('/frames');
 			for (const file of el('file').files) {
 				if (/[/\\]/.test(file.name) || file.name === '.' || file.name === '..') throw Error('Invalid filename');
 				fs.writeFile('/input/' + file.name, new Uint8Array(await file.arrayBuffer()));
@@ -265,10 +274,16 @@
 			for (const path of paths) {
 				if (!fs.analyzePath(path).exists || !fs.stat(path).size) {
 					throw Error(mode === 'embedded' ? 'No embedded thumbnail found. Try a 3D screenshot instead.' :
-						lastError || 'Could not render this file. Check its format and any companion files.');
+						firstError || 'Could not render this file. Check its format and any companion files.');
 				}
 				const blob = new Blob([fs.readFile(path)], {type:mode === 'build' ? 'image/gif' : 'image/png'});
 				frames.push(URL.createObjectURL(mode === 'ascii' ? await ascii(blob) : blob));
+			}
+			if (mode === 'turn' && Module.ccall('zip_output', 'number', ['string', 'string'], ['/frames', '/frames.zip'])) {
+				const blob = new Blob([fs.readFile('/frames.zip')], {type:'application/zip'});
+				el('archive').href = URL.createObjectURL(blob);
+				el('archive').download = outputName + '.zip';
+				el('archive').hidden = false;
 			}
 			el('frame').max = frames.length - 1;
 			el('frame').value = 0;
@@ -282,6 +297,8 @@
 		} finally {
 			el('settings').inert = false;
 			for (const path of paths) if (fs.analyzePath(path).exists) fs.unlink(path);
+			if (fs.analyzePath('/frames.zip').exists) fs.unlink('/frames.zip');
+			if (mode === 'turn') fs.rmdir('/frames');
 			for (const name of fs.readdir('/input')) if (name !== '.' && name !== '..') fs.unlink('/input/' + name);
 			fs.rmdir('/input');
 		}
