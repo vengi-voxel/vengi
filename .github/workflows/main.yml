@@ -193,13 +193,15 @@ jobs:
           uses: actions/upload-artifact@v7
           with:
             name: mac-vengi-palconvert-app
-            path: build/palconvert/vengi-palconvert.app
+            path: build/mac-palconvert.zip
+            if-no-files-found: error
 
         - name: Upload the thumbnailer app
           uses: actions/upload-artifact@v7
           with:
             name: mac-vengi-thumbnailer-app
-            path: build/thumbnailer/vengi-thumbnailer.app
+            path: build/mac-thumbnailer.zip
+            if-no-files-found: error
 
         - name: Upload the mac release artifacts
           if: startsWith(github.ref, 'refs/tags/')
@@ -766,43 +768,31 @@ jobs:
             name: linux-appimage-voxedit
             path: itch/voxedit/linux
 
-        - name: Download voxedit Windows
+        - name: Download Windows tools
           uses: actions/download-artifact@v8
           with:
-            name: win-voxedit
-            path: itch/voxedit/windows
+            pattern: 'win-{voxedit,voxconvert,palconvert,thumbnailer}'
+            path: itch-downloads/windows
 
-        - name: Download voxedit macOS
+        - name: Download macOS tools
           uses: actions/download-artifact@v8
           with:
-            name: mac-vengi-voxedit-app
-            path: itch-downloads/macos
-
-        - name: Download voxconvert Windows
-          uses: actions/download-artifact@v8
-          with:
-            name: win-voxconvert
-            path: itch/voxconvert/windows
-
-        - name: Download voxconvert macOS
-          uses: actions/download-artifact@v8
-          with:
-            name: mac-vengi-voxconvert-app
+            pattern: 'mac-vengi-{voxedit,voxconvert,palconvert,thumbnailer}-app'
+            merge-multiple: true
             path: itch-downloads/macos
 
         - name: Prepare uploads
           run: |
-            unzip -q itch-downloads/macos/mac-voxedit.zip -d "$RUNNER_TEMP"
-            unzip -q itch-downloads/macos/mac-voxconvert.zip 'voxconvert/vengi-voxconvert.app/*' -d "$RUNNER_TEMP"
-            mkdir -p itch/voxedit/mac itch/voxconvert/mac
-            mv "$RUNNER_TEMP/voxedit/vengi-voxedit.app" itch/voxedit/mac/
-            mv "$RUNNER_TEMP/voxconvert/vengi-voxconvert.app" itch/voxconvert/mac/
-            test -f itch/voxedit/windows/voxedit/vengi-voxedit.exe
-            test -f itch/voxedit/mac/vengi-voxedit.app/Contents/Info.plist
-            test -x itch/voxedit/mac/vengi-voxedit.app/Contents/MacOS/vengi-voxedit
-            test -f itch/voxconvert/windows/voxconvert/vengi-voxconvert.exe
-            test -f itch/voxconvert/mac/vengi-voxconvert.app/Contents/Info.plist
-            test -x itch/voxconvert/mac/vengi-voxconvert.app/Contents/MacOS/vengi-voxconvert
+            for tool in voxedit voxconvert palconvert thumbnailer; do
+              mkdir -p "itch/$tool/mac"
+              mv "itch-downloads/windows/win-$tool" "itch/$tool/windows"
+              unzip -q "itch-downloads/macos/mac-$tool.zip" "$tool/vengi-$tool.app/*" -d "$RUNNER_TEMP"
+              mv "$RUNNER_TEMP/$tool/vengi-$tool.app" "itch/$tool/mac/"
+              test -s "itch/$tool/windows/$tool/vengi-$tool.exe"
+              test -s "itch/$tool/mac/vengi-$tool.app/Contents/Info.plist"
+              test -x "itch/$tool/mac/vengi-$tool.app/Contents/MacOS/vengi-$tool"
+            done
+            test -s itch/thumbnailer/windows/vengi-voxelthumb.dll
             test -n "$(find itch/voxedit/linux -maxdepth 1 -name '*.AppImage' -print -quit)"
             chmod +x itch/voxedit/linux/*.AppImage
             cp contrib/installer/windows/voxconvert.itch.toml itch/voxconvert/windows/.itch.toml
@@ -824,3 +814,7 @@ jobs:
             ./butler push itch/voxedit/mac     mgerhardy/vengi-voxel-editor:mac     --userversion "$VERSION"
             ./butler push itch/voxconvert/windows mgerhardy/voxel-voxconvert:windows --userversion "$VERSION"
             ./butler push itch/voxconvert/mac     mgerhardy/voxel-voxconvert:mac     --userversion "$VERSION"
+            ./butler push itch/palconvert/windows mgerhardy/vengi-palconvert:windows --userversion "$VERSION"
+            ./butler push itch/palconvert/mac     mgerhardy/vengi-palconvert:mac     --userversion "$VERSION"
+            ./butler push itch/thumbnailer/windows mgerhardy/vengi-thumbnailer:windows --userversion "$VERSION"
+            ./butler push itch/thumbnailer/mac     mgerhardy/vengi-thumbnailer:mac     --userversion "$VERSION"
