@@ -9,8 +9,9 @@ function player(hostname, search = '', dataset = {}) {
 	const script = html.split('<script>')[1].split('</script>')[0];
 	const home = {href: '/', setAttribute() {}};
 	const elements = {home, loader: {append() {}}, canvas: {addEventListener() {}, focus() {}}, track: {}, status: {}};
+	elements.retry = {hidden: true, focus() {}};
 	elements['scene-file'] = {addEventListener() {}, setAttribute() {}};
-	const location = {href: 'https://' + hostname + '/', hostname, search, replace(url) { this.redirect = url; }};
+	const location = {pathname: '/player/', href: 'https://' + hostname + '/', hostname, search, replace(url) { this.redirect = url; }};
 	const document = {getElementById: id => elements[id], body: {hasAttribute: () => false, dataset}};
 	const page = {document, location, URLSearchParams, navigator: {language: 'en'}};
 	vm.runInNewContext(script, page);
@@ -43,6 +44,16 @@ test('load errors stay visible and other hosts keep control of navigation', () =
 	local.player.onSceneQuit();
 	assert.equal(local.home.hidden, true);
 	assert.equal(local.location.redirect, undefined);
+});
+
+test('retry opens the file chooser even with a packaged default scene', () => {
+	for (const dataset of [{}, {scene: 'game.vengi'}]) {
+		const {player: app, elements, location} = player('localhost', '?scene=bad.vengi', dataset);
+		app.onSceneReady(false);
+		assert.equal(elements.retry.hidden, false);
+		elements.retry.onclick();
+		assert.equal(location.redirect, dataset.scene ? '/player/?scene=' : '/player/');
+	}
 });
 
 function loadAssets(status) {
@@ -81,7 +92,7 @@ test('missing assets stop startup and report the failed URL', async () => {
 
 test('opening the player without a scene waits for a local file without fetching one', async () => {
 	for (const search of ['', '?scene=']) {
-		const {player: app, page, elements} = player('vengi-voxel.de', search);
+		const {player: app, page, elements} = player('vengi-voxel.de', search, search ? {scene: 'game.vengi'} : {});
 		const input = elements['scene-file'];
 		let change;
 		input.addEventListener = (_, callback) => { change = callback; };

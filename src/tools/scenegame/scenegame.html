@@ -20,12 +20,13 @@
 			display: grid; place-content: center; justify-items: center; gap: 20px;
 			font: bold 18px monospace; text-align: center;
 		}
-		#rotate button { border: 0; padding: 16px 24px; font: inherit; background: #ffbf5b; color: #10191c; }
+		#rotate button, #retry { cursor: pointer; border: 0; padding: 16px 24px; font: inherit; background: #ffbf5b; color: #10191c; }
 	</style>
 </head>
 <body>
 	@SCENE_LOADER@
 	<input id="scene-file" type="file" accept=".vengi" aria-label="Open VENGI scene" hidden>
+	<button id="retry" hidden></button>
 	<canvas id="canvas" tabindex="0"></canvas>
 	<a id="home" href="/" hidden>
 		<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -40,10 +41,10 @@
 		<span></span><button type="button"></button>
 	</div>
 	<script>
+		const de = navigator.language.startsWith("de");
 		if (document.body.hasAttribute("data-landscape") && navigator.maxTouchPoints > 0) {
 			const rotate = document.getElementById("rotate");
 			const button = rotate.querySelector("button");
-			const de = navigator.language.startsWith("de");
 			const portrait = matchMedia("(orientation: portrait)");
 			function layout() {
 				rotate.hidden = !portrait.matches;
@@ -63,18 +64,21 @@
 			layout();
 		}
 		const params = new URLSearchParams(location.search);
-		const scenePath = params.get("scene") || document.body.dataset.scene;
+		const scenePath = params.has("scene") ? params.get("scene") : document.body.dataset.scene;
 		const statusLine = document.getElementById("status");
 		const fileInput = document.getElementById("scene-file");
-		const openScene = navigator.language.startsWith("de") ? "VENGI-Szene \u00f6ffnen" : "Open a VENGI scene";
+		const openScene = de ? "VENGI-Szene \u00f6ffnen" : "Open a VENGI scene";
 		fileInput.setAttribute("aria-label", openScene);
 		const loader = document.getElementById("loader");
 		const home = document.getElementById("home");
 		const hosted = location.hostname === "vengi-voxel.de";
 		home.hidden = !hosted;
-		home.title = navigator.language.startsWith("de") ? "Zur Startseite" : "Back to vengi";
+		home.title = de ? "Zur Startseite" : "Back to vengi";
 		home.setAttribute("aria-label", home.title);
-		loader.append(fileInput);
+		const retry = document.getElementById("retry");
+		retry.textContent = de ? "Andere Szene \u00f6ffnen" : "Open another scene";
+		retry.onclick = () => location.replace(location.pathname + (document.body.dataset.scene ? "?scene=" : ""));
+		loader.append(fileInput, retry);
 		async function copyRoomLink(room, label) {
 			const invite = new URL(location.pathname, location.origin);
 			for (const key of ["scene", "relay"]) {
@@ -173,7 +177,7 @@
 				}).catch(chooseFile);
 			}],
 			onSceneReady: function (success, customMenu) {
-				if (!success) return Module.onAbort("Could not load scene.");
+				if (!success) return Module.onAbort(de ? "Szene konnte nicht geladen werden." : "Could not load scene.");
 				home.hidden = !hosted || !customMenu;
 				loader.hidden = true;
 				Module.canvas.focus();
@@ -186,7 +190,9 @@
 				fileInput.hidden = true;
 				loader.hidden = false;
 				document.getElementById("track").hidden = true;
-				statusLine.textContent = "Game failed to start: " + message;
+				statusLine.textContent = (de ? "Start fehlgeschlagen: " : "Game failed to start: ") + message;
+				retry.hidden = false;
+				retry.focus();
 			}
 		};
 		Module.canvas.addEventListener("contextmenu", event => event.preventDefault());
