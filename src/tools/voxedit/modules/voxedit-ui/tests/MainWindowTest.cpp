@@ -149,6 +149,8 @@ void MainWindow::registerUITests(ImGuiTestEngine *engine, const char *id) {
 		const math::Vec2i &size = _app->windowDimension();
 		IM_CHECK(size.x > 0 && size.y > 0);
 		IM_CHECK(_app->windowDisplayScale() > 0.0f);
+		IM_CHECK(mobileViewMode(390.0f, 844.0f, 1.0f) == ViewMode::Compact);
+		IM_CHECK(mobileViewMode(844.0f, 390.0f, 1.0f) == ViewMode::Compact);
 		IM_CHECK(mobileViewMode(1080.0f, 2400.0f, 2.625f) == ViewMode::Compact);
 		IM_CHECK(mobileViewMode(2560.0f, 1600.0f, 2.0f) == ViewMode::Default);
 

@@ -128,7 +128,8 @@ bool MainWindow::initViewports() {
 bool MainWindow::init() {
 	_viewMode = core::getVar(cfg::VoxEditViewMode);
 	const uint32_t viewModeFlags = _viewMode->getFlags();
-	if (core::isMobilePlatform() && (viewModeFlags & (core::CV_FROMFILE | core::CV_FROMCOMMANDLINE | core::CV_FROMENV)) == 0) {
+	if ((core::isMobilePlatform() || core::isWebPlatform()) &&
+		(viewModeFlags & (core::CV_FROMFILE | core::CV_FROMCOMMANDLINE | core::CV_FROMENV)) == 0) {
 		const math::Vec2i &size = _app->windowDimension();
 		if (mobileViewMode(size.x, size.y, _app->windowDisplayScale()) == ViewMode::Compact) {
 			_viewMode->setVal((int)ViewMode::Compact);
@@ -580,9 +581,18 @@ void MainWindow::popupMinecraftMapping() {
 }
 
 void MainWindow::popupWelcome() {
-	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 30, 0));
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const float em = ImGui::GetFontSize();
+	const float width = core_min(30 * em, viewport->WorkSize.x * 0.96f);
+	const bool compact = width < 30 * em || viewport->WorkSize.y < 28 * em;
+	ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSize(ImVec2(width, compact ? core_min(34 * em, viewport->WorkSize.y * 0.95f) : 0));
 	const core::String &title = makeTitle(_("Welcome"), POPUP_TITLE_WELCOME);
 	if (ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+		if (compact) {
+			ImGui::BeginChild("##welcome", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()));
+			ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+		}
 		ImGui::IconDialog(ICON_LC_LIGHTBULB, _("Welcome to VoxEdit!"));
 		ImGui::TextWrappedUnformatted(_("The mission: Create a free, open-source and multi-platform voxel "
 						   "editor with animation support for artists and developers."));
@@ -601,12 +611,19 @@ void MainWindow::popupWelcome() {
 			_scriptBrowserPanel.open();
 			ImGui::CloseCurrentPopup();
 		}
-		ImGui::SameLine();
+		if (!compact) {
+			ImGui::SameLine();
+		}
 		if (ImGui::IconButton(ICON_LC_CLOUD_DOWNLOAD, _("VoxBox Browser..."))) {
 			_voxBoxBrowserPanel.open();
 			ImGui::CloseCurrentPopup();
 		}
-		ImGui::SameLine();
+		if (compact) {
+			ImGui::PopItemWidth();
+			ImGui::EndChild();
+		} else {
+			ImGui::SameLine();
+		}
 		if (ImGui::IconButton(ICON_LC_X, _("Close"))) {
 			ImGui::CloseCurrentPopup();
 		}
