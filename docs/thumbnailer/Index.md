@@ -25,7 +25,7 @@ and PCManFM.
 
 ## Windows Explorer
 
-There is a `voxelthumb.dll` that must get registered via `regsvr32 /s voxelthumb.dll`.
+To enable Explorer previews, open an elevated terminal in the folder containing `vengi-voxelthumb.dll` and run `regsvr32 vengi-voxelthumb.dll`. Before moving or deleting the DLL, run `regsvr32 /u vengi-voxelthumb.dll`.
 
 The DLL starts `vengi-thumbnailer.exe` in the background. Because each request uses an isolated
 home path, Explorer thumbnails do **not** read `thumbnailer.vars`. Tune brightness and lighting
