@@ -184,8 +184,8 @@
 		el('filename').textContent = files.length > 1 ? files.length + ' files selected' : files[0]?.name || 'Choose a voxel file';
 	};
 	el('settings').onchange = () => { clearOutput(); update(); };
-	function args(mode) {
-		const options = ['--input', '/input/' + value('model'), '--output', mode === 'build' ? '/out.gif' : mode === 'turn' ? '/frames/out.png' : '/out.png'];
+	function args(mode, output) {
+		const options = ['--input', '/input/' + value('model'), '--output', output];
 		if (mode === 'embedded') return options.concat('--source', 'embedded');
 		options.push('--source', 'render');
 		if (mode !== 'side' && mode !== 'ascii') options.push('--size', value('size'));
@@ -193,6 +193,7 @@
 		if (['side','iso','ascii'].includes(mode)) {
 			options.push('--image', value('face'));
 			if (mode === 'iso') options.push('--isometric');
+			if (mode === 'ascii') options.push('--ascii', '--columns', value('columns'));
 			return options;
 		}
 		options.push('--sunelevation', value('sun'), '--sunazimuth', value('azimuth'));
@@ -202,25 +203,6 @@
 		else options.push('--camera-mode', value('camera'));
 		if (mode === 'path') options.push('--pathtracer', '--quality', value('quality'), '--samples', value('samples'));
 		return options;
-	}
-	async function ascii(blob) {
-		const bitmap = await createImageBitmap(blob);
-		const canvas = document.createElement('canvas');
-		canvas.width = Number(value('columns'));
-		canvas.height = Math.max(1, Math.round(canvas.width * bitmap.height / bitmap.width * 0.55));
-		const ctx = canvas.getContext('2d');
-		ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-		bitmap.close();
-		const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-		const ramp = ' .:-=+*#%@';
-		let text = '';
-		for (let i = 0; i < data.length; i += 4) {
-			const y = 0.2126 * data[i] + 0.7152 * data[i+1] + 0.0722 * data[i+2];
-			text += ramp[Math.round(y * (ramp.length - 1) / 255)];
-			if ((i / 4 + 1) % canvas.width === 0) text += '\n';
-		}
-		el('text').textContent = text;
-		return new Blob([text], {type:'text/plain'});
 	}
 	function fitText() {
 		el('text').style.fontSize = Math.min(20, (el('stage').clientWidth - 36) / (Number(value('columns')) * .61)) + 'px';
@@ -259,8 +241,9 @@
 		firstError = '';
 		el('settings').inert = true;
 		statusLine('Processing ' + value('model') + '...');
+		const output = ({build: '/out.gif', turn: '/frames/out.png', ascii: '/out.txt'})[mode] || '/out.png';
 		const paths = mode === 'turn' ? Array.from({length:Number(value('frames'))}, (_,i) => '/frames/out_' + i + '.png') :
-			[mode === 'build' ? '/out.gif' : '/out.png'];
+			[output];
 		try {
 			fs.mkdir('/input');
 			if (mode === 'turn') fs.mkdir('/frames');
@@ -269,15 +252,17 @@
 				fs.writeFile('/input/' + file.name, new Uint8Array(await file.arrayBuffer()));
 			}
 			await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-			Module.callMain(args(mode));
+			Module.callMain(args(mode, output));
 			outputName = value('model').replace(/\.[^.]+$/, '') + '-' + mode;
 			for (const path of paths) {
 				if (!fs.analyzePath(path).exists || !fs.stat(path).size) {
 					throw Error(mode === 'embedded' ? 'No embedded thumbnail found. Try a 3D screenshot instead.' :
 						firstError || 'Could not render this file. Check its format and any companion files.');
 				}
-				const blob = new Blob([fs.readFile(path)], {type:mode === 'build' ? 'image/gif' : 'image/png'});
-				frames.push(URL.createObjectURL(mode === 'ascii' ? await ascii(blob) : blob));
+				const type = mode === 'ascii' ? 'text/plain' : mode === 'build' ? 'image/gif' : 'image/png';
+				const blob = new Blob([fs.readFile(path)], {type});
+				if (mode === 'ascii') el('text').textContent = await blob.text();
+				frames.push(URL.createObjectURL(blob));
 			}
 			if (mode === 'turn' && Module.ccall('zip_output', 'number', ['string', 'string'], ['/frames', '/frames.zip'])) {
 				const blob = new Blob([fs.readFile('/frames.zip')], {type:'application/zip'});

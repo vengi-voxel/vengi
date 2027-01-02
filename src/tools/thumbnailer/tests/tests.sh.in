@@ -33,6 +33,10 @@ if [ "$(uname -s)" = Linux ]; then
     echo "Thumbnailer entry did not generate $outfile without a display server"
     exit 1
   fi
+  SDL_VIDEO_DRIVER=offscreen "$BINARY" --input "@DATA_DIR@/tests/robo.vox" --output "$tmpdir/robo.txt" \
+    --source render --image Front --ascii --columns 47 || exit 1
+  LC_ALL=C awk 'length != 47 || /[^ .:+=*#%@-]/ { exit 1 } /[^ ]/ { ink = 1 } END { if (!ink) exit 1 }' \
+    "$tmpdir/robo.txt" || exit 1
   exit 0
 fi
 

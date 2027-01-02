@@ -27,6 +27,7 @@
 #include "math/Vec3f.h"
 #include "math/Vec2i.h"
 #include "math/Scalar.h"
+#include <limits.h>
 
 Thumbnailer::Thumbnailer(const io::FilesystemPtr &filesystem, const core::TimeProviderPtr &timeProvider)
 	: Super(filesystem, timeProvider, 2) {
@@ -61,7 +62,7 @@ app::AppState Thumbnailer::onConstruct() {
 		.addFlag(ARGUMENT_FLAG_MANDATORY);
 	registerArg("--output")
 		.setShort("-o")
-		.setDescription("The output image file")
+		.setDescription("The output image or ASCII text file")
 		.addFlag(ARGUMENT_FLAG_FILE | ARGUMENT_FLAG_MANDATORY);
 	registerArg("--size").setShort("-s").setDescription("Size of the thumbnail in pixels").setDefaultValue("128");
 	registerArg("--source")
@@ -92,6 +93,8 @@ app::AppState Thumbnailer::onConstruct() {
 		.setDescription("Set the sun azimuth");
 	registerArg("--position").setShort("-p").setDefaultValue("0:0:0").setDescription("Set the camera position");
 	registerArg("--image").setDescription("Create a simple 2d side view image of the scene - doesn't take any camera settings or lighting settings into account").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--ascii").setDescription("Write the thumbnail as ASCII art instead of PNG").addFlag(ARGUMENT_FLAG_BOOL);
+	registerArg("--columns").setDescription("Text width for --ascii (24-200)").setDefaultValue("80");
 	registerArg("--isometric").setDescription("Create an isometric thumbnail of the input file when --image is used").addFlag(ARGUMENT_FLAG_BOOL);
 	registerArg("--pathtracer")
 		.setDescription("Render with the GPU pathtracer instead of the forward renderer")
@@ -183,6 +186,10 @@ app::AppState Thumbnailer::onRunning() {
 
 	const int outputSize = core::string::toInt(getArgVal("--size"));
 
+	if (hasArg("--ascii") && (hasArg("--build") || hasArg("--turntable"))) {
+		Log::error("--ascii requires a single thumbnail");
+		return app::AppState::InitFailure;
+	}
 	if (hasArg("--build")) {
 		if (hasArg("--turntable") || hasArg("--pathtracer") || hasArg("--image")) {
 			Log::warn("--build ignores --turntable, --pathtracer and --image");
@@ -276,30 +283,64 @@ app::AppState Thumbnailer::onRunning() {
 			}
 			image = volumeThumbnail(infile, archive, ctx, frontFace, isometric2d, pathTracer, quality, samples);
 		}
-		saveImage(image);
+		if (!saveImage(image)) {
+			return app::AppState::InitFailure;
+		}
 	}
 
 	requestQuit();
 	return state;
 }
 
-bool Thumbnailer::saveImage(const image::ImagePtr &image) {
-	if (image) {
-		const io::FilePtr &outfile = io::filesystem()->open(_outfile, io::FileMode::SysWrite);
-		io::FileStream outStream(outfile);
-		if (!outStream.valid()) {
-			Log::error("Failed to open %s for writing", _outfile.c_str());
+static bool writeAscii(io::WriteStream &stream, const image::ImagePtr &image) {
+	static constexpr char ramp[] = " .:-=+*#%@";
+	core::String row(image->width(), ' ');
+	for (int y = 0; y < image->height(); ++y) {
+		for (int x = 0; x < image->width(); ++x) {
+			const color::RGBA c = image->colorAt(x, y);
+			const float luma = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+			row[x] = ramp[(int)math::round(luma * (sizeof(ramp) - 2) / 255.0f)];
+		}
+		if (!stream.writeLine(row)) {
 			return false;
 		}
-		if (!image::Image::writePNG(outStream, image->data(), image->width(), image->height(), image->components())) {
-			Log::error("Failed to write image %s", _outfile.c_str());
-		} else {
-			Log::info("Write image %s", _outfile.c_str());
-		}
-		return true;
 	}
-	Log::error("Failed to create thumbnail");
-	return false;
+	return true;
+}
+
+bool Thumbnailer::saveImage(const image::ImagePtr &image) {
+	if (!image || !image->isLoaded()) {
+		Log::error("Failed to create thumbnail");
+		return false;
+	}
+	const bool ascii = hasArg("--ascii");
+	if (ascii) {
+		const core::String &width = getArgVal("--columns");
+		const int columns = width.toInt();
+		if (!core::string::isInteger(width) || columns < 24 || columns > 200) {
+			Log::error("--columns must be an integer between 24 and 200");
+			return false;
+		}
+		// Monospace characters are taller than they are wide.
+		const double rows = math::round(0.55 * columns * image->height() / image->width());
+		if (rows > INT_MAX / columns / image->components() || !image->resize(columns, core_max(1, (int)rows))) {
+			Log::error("Failed to resize thumbnail for ASCII output");
+			return false;
+		}
+	}
+	const io::FilePtr &outfile = io::filesystem()->open(_outfile, io::FileMode::SysWrite);
+	io::FileStream outStream(outfile);
+	if (!outStream.valid()) {
+		Log::error("Failed to open %s for writing", _outfile.c_str());
+		return false;
+	}
+	const bool written = ascii ? writeAscii(outStream, image) : image->writePNG(outStream);
+	if (!written) {
+		Log::error("Failed to write thumbnail %s", _outfile.c_str());
+		return false;
+	}
+	Log::info("Wrote thumbnail %s", _outfile.c_str());
+	return true;
 }
 
 app::AppState Thumbnailer::onCleanup() {
