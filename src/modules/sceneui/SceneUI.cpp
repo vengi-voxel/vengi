@@ -180,11 +180,11 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 	return true;
 }
 
-void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels) {
+void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels, float rotation) {
 	const math::Vec2f angles = gameCameraAngles(camera);
-	const float yaw = angles.x - pixels.x * 0.008f;
+	const float yaw = angles.x + rotation - pixels.x * 0.008f;
 	const float pitch = angles.y + pixels.y * 0.006f;
-	orbitGameCamera(camera, yaw, math::clamp(pitch, 0.25f, 1.45f));
+	orbitGameCamera(camera, yaw, pixels.y == 0.0f ? angles.y : math::clamp(pitch, 0.25f, 1.45f));
 }
 
 static void panGameCamera(video::Camera &camera, const math::Vec2f &pixels) {

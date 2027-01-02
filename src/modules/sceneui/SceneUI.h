@@ -45,7 +45,7 @@ bool updateGameCamera(video::Camera &camera, GameCameraState &state, const scene
 					  scenegraph::FrameIndex frame, const scenegraph::SceneScriptHud &hud, const math::Vec2i &size,
 					  double deltaSeconds = 0.0);
 void navigateGameCamera(video::Camera &camera, const math::Vec4f &canvas, bool keyboardPan = false);
-void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels);
+void rotateGameCamera(video::Camera &camera, const math::Vec2f &pixels, float rotation = 0.0f);
 math::Vec4f gameClearColor(const scenegraph::SceneGraph &graph);
 math::Vec4f gameViewport(const scenegraph::ISceneRuntime &runtime, const math::Vec4f &canvas);
 void renderHud(const scenegraph::SceneScriptHud &hud, const video::Camera &camera, const math::Vec4f &canvas);

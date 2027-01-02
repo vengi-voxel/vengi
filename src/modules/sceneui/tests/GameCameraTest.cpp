@@ -2,6 +2,7 @@
  * @file
  */
 
+#include "sceneui/SceneTouch.h"
 #include "sceneui/SceneUI.h"
 #include "sceneui/SceneUIAssets.h"
 #include "io/Filesystem.h"
@@ -114,6 +115,28 @@ TEST_F(GameCameraTest, testOrbitOnFraming) {
 	EXPECT_GT(halfway, manual.y);
 	EXPECT_LT(halfway, math::sin(hud.cameraPitch));
 	EXPECT_NEAR(step().y, math::sin(hud.cameraPitch), 0.001f);
+}
+
+TEST_F(GameCameraTest, testTouchOrbit) {
+	video::Camera camera;
+	GameCameraState state;
+	scenegraph::SceneGraph graph;
+	scenegraph::SceneRuntime runtime;
+	ASSERT_TRUE(graph.setScript("function tick() g_ui.frameCamera(nil, nil, 0, 0) end"));
+	runtime.setScriptEnabled(graph, true);
+	ASSERT_TRUE(runtime.tick(graph, 0.01)) << runtime.error().c_str();
+	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, runtime.hud(), {800, 600}));
+	const math::Vec3f target = camera.target();
+	const float distance = camera.targetDistance();
+	scenegraph::TouchGesture gesture;
+	gesture.rotation = math::pi * 0.5f;
+	SceneTouch::navigate(camera, gesture);
+	ASSERT_TRUE(updateGameCamera(camera, state, graph, 0, runtime.hud(), {800, 600}));
+	EXPECT_EQ(target, camera.target());
+	const math::Vec3f offset = (camera.worldPosition() - target) / distance;
+	EXPECT_NEAR(1.0f, offset.x, 0.001f);
+	EXPECT_NEAR(0.0f, offset.y, 0.001f);
+	EXPECT_NEAR(0.0f, offset.z, 0.001f);
 }
 
 TEST_F(GameCameraTest, testKeyboardPan) {
