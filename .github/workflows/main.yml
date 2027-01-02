@@ -14,8 +14,8 @@ on:
       - master
   workflow_dispatch:
     inputs:
-      test_sign_voxedit:
-        description: Request a SignPath test signature for Windows VoxEdit
+      test_sign_windows:
+        description: Request SignPath test signatures for the Windows tools
         type: boolean
         default: false
 
@@ -552,6 +552,57 @@ jobs:
             cmake --install . --config $configuration --component voxconvertui --prefix voxconvert-install
             cmake --install . --config $configuration --component voxconvertblender --prefix voxconvert-install
             cpack -C $configuration
+
+        - name: Prepare Windows tools for signing
+          id: signing
+          if: >-
+            github.repository == 'vengi-voxel/vengi' && matrix.buildType == 'Release' &&
+            ((inputs.test_sign_windows && github.ref == 'refs/heads/master') ||
+            (github.ref_type == 'tag' && vars.SIGNPATH_RELEASE_POLICY != ''))
+          working-directory: build
+          run: ../contrib/installer/windows/signpath.ps1 -Prepare
+
+        - name: Upload unsigned Windows tools
+          id: unsigned
+          if: steps.signing.outcome == 'success'
+          uses: actions/upload-artifact@v7
+          with:
+            name: win-tools-unsigned
+            path: build/unsigned/
+            if-no-files-found: error
+
+        - name: Sign Windows tools
+          if: steps.unsigned.outcome == 'success'
+          id: signpath
+          uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+          with:
+            api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+            organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+            project-slug: vengi
+            signing-policy-slug: ${{ github.ref_type == 'tag' && vars.SIGNPATH_RELEASE_POLICY || 'test-signing' }}
+            artifact-configuration-slug: windows-tools
+            parameters: |
+              version: "${{ steps.signing.outputs.version }}"
+            github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+            wait-for-completion: true
+            output-artifact-directory: build/signed
+
+        - name: Verify Windows signatures
+          if: steps.signpath.outcome == 'success'
+          working-directory: build
+          run: ../contrib/installer/windows/signpath.ps1 ${{ github.ref_type == 'tag' && '-Release' || '' }}
+
+        - name: Upload test-signed Windows tools
+          if: steps.signpath.outcome == 'success' && github.ref_type != 'tag'
+          uses: actions/upload-artifact@v7
+          with:
+            name: win-tools-test-signed
+            path: build/signed/
+            if-no-files-found: error
+
+        - name: Package Windows downloads
+          working-directory: build
+          run: |
             Compress-Archive -Path vengi.msi -DestinationPath win-vengi-msi${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxedit-install -DestinationPath win-voxedit${{ matrix.artifactsPostfix }}.zip
             Compress-Archive -Path voxconvert-install -DestinationPath win-voxconvert${{ matrix.artifactsPostfix }}.zip
@@ -572,40 +623,10 @@ jobs:
             path: build/vengi.msi
 
         - name: Upload the voxedit artifacts
-          id: voxedit
           uses: actions/upload-artifact@v7
           with:
             name: win-voxedit${{ matrix.artifactsPostfix }}
             path: build/voxedit-install/
-            if-no-files-found: error
-
-        - name: Request a VoxEdit test signature
-          id: signpath
-          if: inputs.test_sign_voxedit && github.repository == 'vengi-voxel/vengi' && github.ref == 'refs/heads/master' && matrix.buildType == 'Release'
-          uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
-          with:
-            api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-            organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-            project-slug: vengi
-            signing-policy-slug: test-signing
-            github-artifact-id: ${{ steps.voxedit.outputs.artifact-id }}
-            wait-for-completion: true
-            output-artifact-directory: test-signed
-
-        - name: Check the VoxEdit test signature
-          if: steps.signpath.outcome == 'success'
-          run: |
-            $signature = Get-AuthenticodeSignature test-signed/voxedit/vengi-voxedit.exe
-            if ($signature.SignerCertificate.Thumbprint -ne '374BB99C32154BE77566545DD1229A1058FC8587' -or $signature.Status -eq 'HashMismatch') {
-              throw "Unexpected VoxEdit test signature: $($signature.StatusMessage)"
-            }
-
-        - name: Upload test-signed VoxEdit
-          if: steps.signpath.outcome == 'success'
-          uses: actions/upload-artifact@v7
-          with:
-            name: win-voxedit-test-signed
-            path: test-signed/
             if-no-files-found: error
 
         - name: Upload the tests artifacts
